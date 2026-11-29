@@ -123,6 +123,7 @@ Object.assign(PAGE_TEXT, {
     baseUrlGithub: ['GitHub 地址', 'GitHub base URL'], baseUrlOther: ['远程地址', 'Remote URL'],
     tokenMissingLocal: ['令牌未配置（不影响本地只读）', 'Token not configured (local read-only still works)'],
     branches: ['分支', 'Branches'], targetBranch: ['目标分支', 'Target branch'],
+    bots: ['允许的 Bot', 'Allowed Bots'],
     token: ['令牌', 'Token'], tokenConfigured: ['令牌已配置', 'Token configured'], tokenMissing: ['令牌未配置', 'Token missing'],
     verifyMode: ['验证方式', 'Verification'], acceptance: ['验收方式', 'Acceptance'],
     verifyModeWebUat: ['网页 UAT', 'Web UAT'], verifyModeManual: ['人工验收', 'Manual acceptance'],
