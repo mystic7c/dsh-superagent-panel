@@ -439,7 +439,8 @@ resolveDispatch(ticket, config, bots, ctx) -> {
 
 按顺序取第一层命中，**显式层永不静默替换**：
 
-1. **显式**：`ticket.botOverride` → `ticket.backendOverride`（映射到该后端的内置 Bot）→ `repo.bot` → `octo.chatRepos` 来源默认 → `executor.bot`。
+1. **显式**：`ticket.botOverride` → `ticket.backendOverride`（映射到该后端的内置 Bot）→ 旧版 `repo.bot` → `octo.chatRepos` 来源默认 → `executor.bot`。
+   - `repo.bots`（可多选）不是显式层：先按后端可用收窄，再在候选范围内走规则/模型挑选；单候选直接选。
    - 显式 Bot 能力不足时 → **拒绝执行**，`reason` 说明缺口，`source='explicit'`，`degraded='explicit-unusable'`。MUST NOT 换一个能用的。
 2. **规则**：按 `dispatch.rules` 顺序，取第一条全条件命中（`workTypes`/`keywords`/`repos`/`sources`/`deliverable` 都是 AND；数组内是 OR）。
 3. **决策模型**：`mode ∈ {'model','auto'}` 且（`mode==='auto'` 或规则无命中）时调用（§7.2）。

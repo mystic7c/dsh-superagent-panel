@@ -139,6 +139,10 @@ Object.assign(PAGE_TEXT, {
   'repos.field.project': ['远端项目', 'Remote project'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
+  'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
+  'repos.field.botsHint': ['只让选中的 Bot 接这个仓库的活；不选表示不限制。多个时派单模型在范围内挑，全部不可用会回退默认 Bot。',
+    'Only the selected Bots may take work from this repository; leave empty for no limit. With several, the dispatch model picks inside the range; if none are available it falls back to the default Bot.'],
+  'repos.noBots': ['还没有可选的 Bot；先去 Bot 页新建。', 'No Bots to choose yet; create one on the Bot page first.'],
   'repos.field.uatUrl': ['UAT 地址（可选）', 'UAT URL (optional)'],
   'repos.field.healthUrl': ['健康检查地址（可选）', 'Health URL (optional)'],
   'repos.field.makeDefault': ['设为默认仓库', 'Make default repository'],
@@ -156,6 +160,7 @@ Object.assign(PAGE_TEXT, {
   'repos.manageHint': ['自动接单群 → 仓库的绑定在「设置 → 来源」里管理；手工建单在「执行」页选择仓库。',
     'Group → repository bindings live under Settings → Source; manual tickets pick a repository under Settings → Runtime.'],
   'repos.gates': ['闸门', 'Gates'],
+  'repos.botsUnlimited': ['不限制', 'Any Bot'],
   'repos.gatesEmpty': ['默认闸门', 'Default gates'],
   'repos.tokenSaved': ['{name} 的 {host} 令牌已保存', '{host} token saved for {name}'],
   'repos.tokenCleared': ['已清除 {name} 的 {host} 令牌', '{host} token cleared for {name}'],
@@ -254,14 +259,14 @@ Object.assign(PAGE_TEXT, {
     'Dispatch filters on one hard fact — the backend can take work right now — and a judge model picks the bot by reading its own when-to-use note.'],
   'st.dispatchHow': ['怎么决定', 'How it decides'],
   'st.dispatchCandidates': ['候选', 'Candidates'],
-  'st.dispatchCandidatesText': ['所有 Bot 里，它自己的后端此刻可用的那些；不看预算、不看能力声明。只写报告的 Bot 也在候选里。',
-    'Every bot whose own backend is available right now; budgets and capability declarations are not filters, so a report-only bot still competes.'],
+  'st.dispatchCandidatesText': ['先取后端此刻可用的 Bot；仓库若选了 Bot，再收窄到这些 Bot。预算、能力声明不参与过滤，只写报告的 Bot 也在候选里。',
+    'Start with bots whose backend is available right now; if the repository selects bots, narrow to them. Budgets and capability declarations are not filters, so a report-only bot still competes.'],
   'st.dispatchPick': ['挑选', 'Pick'],
   'st.dispatchPickText': ['一次模型调用，把候选的说明与工单标题正文给它（截断 4000 字）；它答 {"botId","because"} 或 {"botId":null}。',
     'One model call sees each candidate note and the Ticket text (cut at 4000 characters) and answers {"botId","because"} or {"botId":null}.'],
   'st.dispatchNoModel': ['不调模型', 'No model call'],
-  'st.dispatchNoModelText': ['显式指定已命中、候选只有 1 个、或同一工单 {cacheSeconds} 秒内缓存命中。缓存按候选集合与它们的说明 + 工单标题正文算，说明一改旧答案就失效。',
-    'An explicit choice hit, only one candidate, or the same Ticket inside the {cacheSeconds}s cache. The cache key covers the candidate set with its notes plus the Ticket text, so editing a note invalidates it.'],
+  'st.dispatchNoModelText': ['工单手动指定或旧版仓库指定已命中、候选只有 1 个、或同一工单 {cacheSeconds} 秒内缓存命中。缓存按候选集合与它们的说明 + 工单标题正文算，说明一改旧答案就失效。',
+    'A Ticket override or a legacy repository choice hit, only one candidate, or the same Ticket inside the {cacheSeconds}s cache. The cache key covers the candidate set with its notes plus the Ticket text, so editing a note invalidates it.'],
   'st.dispatchFallback': ['失败回退', 'On failure'],
   'st.dispatchFallbackText': ['模型不可用、失败、答了候选之外或认为都不合适 → 一律回退默认 Bot，并把降级原因记在这次运行里，执行页与 Bot 统计都看得到。',
     'Unavailable, failed, answered outside the candidates or found none suitable: all fall back to the default bot, and the reason is recorded on the run and counted in the bot stats.'],
@@ -269,8 +274,8 @@ Object.assign(PAGE_TEXT, {
   'st.dispatchDangerText': ['闸门（standards/backend/frontend）、沙箱与拒绝规则是唯一的裁决权；派单不申请权限，UI 也不承诺隔离。只写报告的 Bot 由执行器置只读，改动不落盘、不提交、不推送。',
     'The gates, the sandbox and the deny rules decide. Dispatch grants no permission and the UI promises no isolation; a report-only bot runs read-only, writing nothing and pushing nothing.'],
   'st.dispatchExplicit': ['显式指定', 'Explicit choice'],
-  'st.dispatchExplicitText': ['仓库指定（repos[].bot）与工单手动指定（ticket.botOverride）永远先于挑选；即使后端此刻不可用也不会被静默换人，执行器会带着原因拒绝。',
-    'The repository bot and the one-run Ticket override always come before the pick; an explicit choice is never silently swapped, the executor refuses with the reason.'],
+  'st.dispatchExplicitText': ['工单手动指定（ticket.botOverride）和旧版仓库指定（repos[].bot）永远先于挑选，即使后端不可用也不会被静默换人。仓库多选（repos[].bots）只收窄候选范围，多个时仍由模型挑。',
+    'The one-run Ticket override and the legacy repository choice (repos[].bot) always come before the pick and are never silently swapped. A repository multi-selection (repos[].bots) only narrows the candidates; with several, the model still picks.'],
   'st.dispatchDefaultNote': ['默认 Bot（{id}）在「Bot」页选中它后点「设为默认」改；后端可用性在「Worker」组看。',
     'The default bot ({id}) is changed on the Bot page; backend availability lives in the Worker group.'],
   'st.dispatchOpenBots': ['打开 Bot 页', 'Open the Bot page'],
@@ -481,6 +486,7 @@ export const REPO_CONFIG_SAMPLE = `{
       "name": "my-repo",
       "repo": "/absolute/path/to/my-repo",
       "baseBranch": "dev",
+      "bots": ["db-migration", "reviewer"],
       "gitlab": {
         "baseUrl": "https://gitlab.example.com",
         "project": "group/my-repo",
@@ -495,6 +501,7 @@ export const REPO_CONFIG_SAMPLE = `{
 export const emptyRepoForm = () => ({
   id: '', name: '', kind: 'web', path: '', baseBranch: 'dev', featurePrefix: 'feature/', verifyMode: 'web-uat',
   acceptance: 'deployed', baseUrl: '', project: '', targetBranch: 'dev', uatUrl: '', healthUrl: '', makeDefault: false,
+  bots: [],
 })
 
 /** Group order of the left column; labels come from the shared settingsGroup dictionary in i18n.js, except the
@@ -789,11 +796,13 @@ export const TEST_LABELS = { config: 'repos.check.config', node: 'repos.check.no
 export function repoFactRows(t, repo) {
   const host = hostName(hostOfUrl(repo?.baseUrl))
   const gates = Array.isArray(repo.gates) ? repo.gates : []
+  const bots = Array.isArray(repo?.bots) && repo.bots.length ? repo.bots : (repo?.bot ? [repo.bot] : [])
   return [
     [pt(t, 'repo.project', { host }), repo.project ? <span className="sa-mono" translate="no">{String(repo.project)}</span> : t('empty')],
     [pt(t, 'repo.baseUrl', { host }), repo.baseUrl ? <span className="sa-mono" translate="no">{String(repo.baseUrl)}</span> : t('empty')],
     [pt(t, 'repo.localPath'), repo.repo ? <span className="sa-mono" translate="no">{String(repo.repo)}</span> : t('empty')],
     [pt(t, 'repo.branches'), `${repo.baseBranch ?? t('empty')} → ${repo.targetBranch ?? t('empty')}`],
+    [pt(t, 'repo.bots'), bots.length ? bots.join(t('listSeparator')) : pt(t, 'repos.botsUnlimited')],
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
@@ -950,8 +959,8 @@ Object.assign(PAGE_TEXT, {
   'st.botsDuplicate': ['另存为副本', 'Save a copy'],
   'st.botsDelete': ['删除', 'Delete'],
   'st.botsDeleteTitle': ['删除 Bot', 'Delete bot'],
-  'st.botsDeleteMessage': ['删除 Bot {id}？仓库或工单上显式指定它的地方会失效，落回正常派单。',
-    'Delete bot {id}? Repositories and Tickets that name it fall back to normal dispatch.'],
+  'st.botsDeleteMessage': ['删除 Bot {id}？仓库的 Bot 选择或工单手动指定它的地方会失效，落回正常派单。',
+    'Delete bot {id}? Repository bot selections and Ticket overrides that name it fall back to normal dispatch.'],
   'st.botsDeleteConfirm': ['删除', 'Delete'],
   'st.botsNew': ['新建 Bot', 'New bot'],
   'st.botsBackends': ['后端与派单', 'Backends and dispatch'],
@@ -989,10 +998,11 @@ Object.assign(PAGE_TEXT, {
   'st.botsBudgetInherit': ['跟随设置', 'From settings'],
   'st.botsClaims': ['谁会把活派给它', 'Who sends it work'],
   'st.botsClaimsDefault': ['默认 Bot：派单失败或候选为空时兜底。', 'Default bot: catches the run when a pick fails or no candidate is available.'],
-  'st.botsClaimsRepo': ['仓库指定：{repos}。命中即用，不再调模型。', 'Repositories name it: {repos}. An explicit choice skips the model.'],
+  'st.botsClaimsRepo': ['仓库纳入候选：{repos}。单一时直接选，多个时在范围内挑。',
+    'Selected by repositories: {repos}. One candidate is chosen directly; several compete for the pick.'],
   'st.botsClaimsTicket': ['工单手动指定：执行页「用这个 Bot 跑一次」，只影响这一次 run。',
     'Picked on a Ticket: "run once with this bot" affects that run only.'],
-  'st.botsClaimsNone': ['没有仓库指定它；工单上可以手动指定。', 'No repository names it; a Ticket can still name it for one run.'],
+  'st.botsClaimsNone': ['没有仓库选它；工单上可以手动指定。', 'No repository selects it; a Ticket can still name it for one run.'],
   'st.botsStats': ['最近表现', 'Recent performance'],
   'st.botsStatsPass': ['通过率', 'Pass rate'],
   'st.botsStatsRepairs': ['平均返工', 'Avg repairs'],
@@ -1215,7 +1225,8 @@ export function BotsCard() {
   const pick = id => { setPickedId(id); setEditor(undefined); setSaveError(undefined) }
   const detailForm = selected ? botToForm(selected) : undefined
   const repoClaims = (Array.isArray(config?.repos) ? config.repos : [])
-    .filter(repo => repo.bot === selected?.id).map(repo => repo.id)
+    .filter(repo => repo.bot === selected?.id || (Array.isArray(repo.bots) && repo.bots.includes(selected?.id)))
+    .map(repo => repo.id)
   const defaultBot = config?.executor?.bot ?? 'generalist'
   const statsOf = stats?.bots?.[selected?.id]
   const pending = Array.isArray(stats?.pending) ? stats.pending : []
@@ -1460,6 +1471,15 @@ export function LiveSettingsPage({ route }) {
     Promise.resolve().then(() => actions.botCatalog?.()).then(value => { if (active) setBotCatalog(value ?? {}) }).catch(() => {})
     return () => { active = false }
   }, [])
+  // Repository Bot selection reads the same store as the Bot page; a missing bot list simply leaves the picker empty.
+  const [botChoices, setBotChoices] = useState([])
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => actions.bots?.()).then(value => {
+      if (active && Array.isArray(value?.bots)) setBotChoices(value.bots)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
   const requestedGroup = route?.group && SETTINGS_GROUPS.some(group => group.id === route.group) ? route.group : 'source'
   const [active, setActive] = useState(requestedGroup)
   // Editable groups keep a group-local draft. A draft that exists only in memory is lost on reload / tab close, so it
@@ -1665,6 +1685,7 @@ export function LiveSettingsPage({ route }) {
       featurePrefix: form.featurePrefix.trim(),
       verifyMode: form.verifyMode,
       acceptance: form.acceptance,
+      bots: Array.isArray(form.bots) ? form.bots : [],
       gitlab: {
         baseUrl: form.baseUrl.trim(),
         project: form.project.trim(),
@@ -1702,8 +1723,10 @@ export function LiveSettingsPage({ route }) {
     setRepoEdit({
       id: repo.id, name: repo.name ?? repo.id, repo: repo.repo ?? '',
       baseBranch: repo.baseBranch ?? '', verifyMode: repo.verifyMode ?? 'manual', acceptance: repo.acceptance ?? 'merged',
-      baseUrl: repo.gitlab?.baseUrl ?? '', project: repo.gitlab?.project ?? '', targetBranch: repo.gitlab?.targetBranch ?? '',
-      uatUrl: repo.gitlab?.uatUrl ?? '', healthUrl: repo.gitlab?.healthUrl ?? '', gates,
+      bots: Array.isArray(repo.bots) ? repo.bots.slice() : (repo.bot ? [repo.bot] : []),
+      baseUrl: repo.baseUrl ?? repo.gitlab?.baseUrl ?? '', project: repo.project ?? repo.gitlab?.project ?? '',
+      targetBranch: repo.targetBranch ?? repo.gitlab?.targetBranch ?? '',
+      uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
     })
     setRepoEditError(undefined)
   }
@@ -1728,11 +1751,14 @@ export function LiveSettingsPage({ route }) {
     setRepoEditBusy(true)
     setRepoEditError(undefined)
     try {
+      const gitlab = { baseUrl: repoEdit.baseUrl.trim(), project: repoEdit.project.trim(),
+        targetBranch: repoEdit.targetBranch.trim() }
+      if (repoEdit.uatUrl.trim()) gitlab.uatUrl = repoEdit.uatUrl.trim()
+      if (repoEdit.healthUrl.trim()) gitlab.healthUrl = repoEdit.healthUrl.trim()
       await actions.updateRepo(repoEdit.id, {
         name: repoEdit.name.trim() || repoEdit.id, repo: repoEdit.repo.trim(), gates,
         baseBranch: repoEdit.baseBranch.trim(), verifyMode: repoEdit.verifyMode, acceptance: repoEdit.acceptance,
-        gitlab: { baseUrl: repoEdit.baseUrl.trim(), project: repoEdit.project.trim(),
-          targetBranch: repoEdit.targetBranch.trim(), uatUrl: repoEdit.uatUrl.trim(), healthUrl: repoEdit.healthUrl.trim() },
+        bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab,
       })
       await reload()
       setRepoEdit(undefined)
@@ -2679,6 +2705,30 @@ export function LiveSettingsPage({ route }) {
     <Input className="sa-input-full" value={repoEdit?.[field] ?? ''} aria-label={pt(t, labelKey)}
       onChange={event => setRepoEdit(previous => ({ ...previous, [field]: event.target.value }))} />
   </label>
+  // A repository may allow several Bots; the selection is an allow-list, not a single owner. Empty means no restriction.
+  const botPicker = (value, onChange) => {
+    const selected = Array.isArray(value) ? value : []
+    return <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
+      <span className="sa-field-head">{pt(t, 'repos.field.bots')}</span>
+      {botChoices.length
+        ? <div className="sa-botpick">
+          {botChoices.map(bot => {
+            const checked = selected.includes(bot.id)
+            return <label key={bot.id} className={`sa-botpick-item${checked ? ' is-checked' : ''}`}>
+              <input type="checkbox" checked={checked}
+                onChange={() => onChange(checked ? selected.filter(id => id !== bot.id) : [...selected, bot.id])} />
+              <span className="sa-botpick-text">
+                <b>{bot.name || bot.id}</b>
+                <code>{bot.id}</code>
+                {bot.backend ? <em>{bot.backend}</em> : null}
+              </span>
+            </label>
+          })}
+        </div>
+        : <p className="sa-hint">{pt(t, 'repos.noBots')}</p>}
+      <small className="sa-hint">{pt(t, 'repos.field.botsHint')}</small>
+    </div>
+  }
   const repoEditRows = (() => {
     if (!repoEdit) return []
     const current = repos.find(item => item.id === repoEdit.id) ?? {}
@@ -2687,14 +2737,19 @@ export function LiveSettingsPage({ route }) {
     if (repoEdit.name !== nameNow) rows.push([pt(t, 'repos.field.name'), nameNow, repoEdit.name])
     const repoNow = current.repo ?? ''
     if (repoEdit.repo !== repoNow) rows.push([pt(t, 'repos.field.repo'), repoNow, repoEdit.repo])
+    const botsBefore = Array.isArray(current.bots) ? current.bots : (current.bot ? [current.bot] : [])
+    const botsAfter = Array.isArray(repoEdit.bots) ? repoEdit.bots : []
+    if (botsBefore.join('\u0000') !== botsAfter.join('\u0000')) {
+      rows.push([pt(t, 'repos.field.bots'), botsBefore.join('、') || '—', botsAfter.join('、') || '—'])
+    }
     // Every field the editor owns is diffed, not only gates: a silently changed target branch is a delivery risk.
     const changed = [
       ['repos.field.baseBranch', current.baseBranch, repoEdit.baseBranch],
-      ['repos.field.targetBranch', current.gitlab?.targetBranch, repoEdit.targetBranch],
-      ['repos.field.baseUrl', current.gitlab?.baseUrl, repoEdit.baseUrl],
-      ['repos.field.project', current.gitlab?.project, repoEdit.project],
-      ['repos.field.uatUrl', current.gitlab?.uatUrl, repoEdit.uatUrl],
-      ['repos.field.healthUrl', current.gitlab?.healthUrl, repoEdit.healthUrl],
+      ['repos.field.targetBranch', current.targetBranch ?? current.gitlab?.targetBranch, repoEdit.targetBranch],
+      ['repos.field.baseUrl', current.baseUrl ?? current.gitlab?.baseUrl, repoEdit.baseUrl],
+      ['repos.field.project', current.project ?? current.gitlab?.project, repoEdit.project],
+      ['repos.field.uatUrl', current.uatUrl ?? current.gitlab?.uatUrl, repoEdit.uatUrl],
+      ['repos.field.healthUrl', current.healthUrl ?? current.gitlab?.healthUrl, repoEdit.healthUrl],
       ['repos.field.verifyMode', current.verifyMode, repoEdit.verifyMode],
       ['repos.field.acceptance', current.acceptance, repoEdit.acceptance],
     ]
@@ -2827,6 +2882,7 @@ export function LiveSettingsPage({ route }) {
               { value: 'deployed', label: pt(t, 'repo.acceptanceDeployed') }]}
             onChange={value => setRepoEdit(previous => ({ ...previous, acceptance: value }))} />
         </label>
+        {botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
         <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
           <span className="sa-field-head">{pt(t, 'repos.gates')}</span>
           {repoEdit.gates.length
@@ -2911,6 +2967,7 @@ export function LiveSettingsPage({ route }) {
             options={[{ value: 'deployed', label: pt(t, 'repos.acceptDeployed') }, { value: 'merged', label: pt(t, 'repos.acceptMerged') }]}
             onChange={next => setRepoForm(previous => ({ ...previous, acceptance: next }))} />
         </label>
+        {botPicker(repoForm.bots, next => setRepoForm(previous => ({ ...previous, bots: next })))}
         {repoInputField('uatUrl', 'repos.field.uatUrl', { placeholder: 'https://uat.example.com' })}
         {repoInputField('healthUrl', 'repos.field.healthUrl', { placeholder: 'https://uat.example.com/health' })}
       </div>
