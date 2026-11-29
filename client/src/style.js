@@ -624,6 +624,20 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-repo-modal .sa-modal-body { max-height: 62vh; overflow-y: auto; }
 .sa-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sa-sp-16); }
 @container (max-width: 700px) { .sa-form-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Repository Bot selection: an allow-list, not a single owner. The checkbox target is at least 32px high. */
+.sa-botpick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sa-sp-8); }
+@container (max-width: 700px) { .sa-botpick { grid-template-columns: minmax(0, 1fr); } }
+.sa-botpick-item { display: flex; align-items: flex-start; gap: var(--sa-sp-8); min-width: 0; min-height: 32px;
+  padding: var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-sm); cursor: pointer; }
+.sa-botpick-item:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
+.sa-botpick-item.is-checked { border-color: var(--dsw-alias-brand-primary); }
+.sa-botpick-item input { flex: none; margin: 2px 0 0; accent-color: var(--dsw-alias-brand-primary); }
+.sa-botpick-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.35; }
+.sa-botpick-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500;
+  color: var(--dsw-alias-label-primary); }
+.sa-botpick-text code { font-family: var(--ds-font-family-code, Menlo, monospace); font-size: var(--sa-fs-meta);
+  color: var(--sa-label-tertiary); overflow-wrap: anywhere; }
+.sa-botpick-text em { font-style: normal; font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); }
 
 /* ---------- sender allowlist chips ---------- */
 .sa-sender-list { display: flex; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); min-width: 0; }

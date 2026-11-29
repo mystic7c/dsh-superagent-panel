@@ -128,7 +128,7 @@ Bot 由四部分组成，缺一块就不是同一个执行者：
 
 ### 4.1 四层收敛
 
-1. **显式**：工单字段 `backendOverride`/`botOverride`、`repos[].bot`、来源默认 Bot。命中即用，永不静默替换（能力不足则拒绝执行并说明，与今天的 `manual override` 语义一致）。
+1. **显式**：工单字段 `backendOverride`/`botOverride`、旧版仓库单值 `repos[].bot`、来源默认 Bot。命中即用，永不静默替换（能力不足则拒绝执行并说明，与今天的 `manual override` 语义一致）。仓库多选 `repos[].bots` 是候选范围：先按后端可用收窄，再在范围内挑，不跳过挑选。
 2. **规则**：`dispatch.rules` 按 workType / 关键词 / 仓库 / 来源标签匹配，取第一条命中。
 3. **决策模型**：仅当 `dispatch.mode` 为 `model`（规则无命中时）或 `auto`（每条工单都问）时进入。候选只含能力满足的 Bot，模型只能从中选一个或返回 `null`，不能凭空造 id。
 4. **回退**：模型返回 null / 超时 / 输出不合法 → 用规则命中 → 用 `default` → 都不合适则**现拉 ad-hoc Bot**（§6）。ad-hoc **默认开启**，可用 `dispatch.adhoc=false` 关闭；关闭后无合适 Bot 即拒绝执行并说明原因，不静默降级。
