@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.14] — 2026-11-30
+
+### 全局守卫把 `db/apps/` 当成禁止路径，ml-ebs 的唯一 PL/SQL 源码无法交付
+
+工单 `tkt_8f5aaa0091cd4350` 的标准门、后端 `mvn test`、前端检查全绿，提交前却被
+`refusing to push forbidden path: db/apps/ap/Ml_Ap_Invoice_Push_Ebs_Pkg.pck` 拦在 `guard_failed`。
+根因是 `FORBIDDEN_PATH_PATTERNS` 里一条全局正则 `/^db\/apps\//i`，注释写的是"EBS write scripts"：
+它把 EBS 仓库的写库脚本和 `ml-ebs` 的受控 APPS PL/SQL 源码混为一谈。`ml-ebs` 的 `db/apps/`
+就是数据库代码的唯一源码位置，工单要求改的正是那里的包——守卫比工单更严，属于误伤，而不是安全性。
+
+- 删除该正则：`lib/live/repo.js` 的 `FORBIDDEN_PATH_PATTERNS` 只留 secrets、生成产物、本地工具状态；
+- worker 提示词不再把 `db/apps/` 列为禁止路径（`lib/live/executor.js:212`），仓库自己的
+  `protectedPaths` 仍然生效，敏感路径应由仓库声明而不是全局猜测；
+- 测试：`repo.test.js` 断言 `db/apps/.../Ml_Ap_Invoice_Push_Ebs_Pkg.pck` 可放行，`executor.test.js`
+  断言提示词不再出现 `db/apps/`；`node --test lib/live/repo.test.js lib/live/executor.test.js` 全绿，
+  全量 `node --test lib/live/*.test.js` 通过。
+
 ## [1.5.13] — 2026-11-30
 
 ### 派单器发的是 chat-completions，决策端点只认 System One：每次选 Bot 都降级成"模型不可用"
