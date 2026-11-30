@@ -1124,6 +1124,12 @@ const allFileRows = () => rootElement.querySelectorAll('.sa-changes-side .sa-fil
 check('a long changed-file list starts compact with a show-more control',
   Boolean(filesToggle) && fileRows() === 5 && filesMore()?.hidden === true,
   `rows=${fileRows()} more=${Boolean(filesMore())} hidden=${filesMore()?.hidden}`)
+// The attribute alone proved nothing: .sa-list sets display:flex, which outranked the UA [hidden] rule, so all eight
+// files painted while the toggle flipped an attribute with no visible effect. jsdom does not cascade stylesheets, so
+// the guard is on the rule itself (a browser honours !important over the class rule).
+check('a stylesheet rule makes [hidden] beat a class that sets display',
+  /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(PANEL_CSS),
+  PANEL_CSS.match(/\[hidden\][^}]*\}/)?.[0] ?? 'no [hidden] rule')
 filesToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(300)
 check('show more reveals every changed file',
@@ -1408,9 +1414,46 @@ await sleep(800)
 const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-settings-group')]
   .map(node => (node.textContent ?? '').trim()).filter(Boolean)
 check('settings rail separates writable groups from reference groups',
-  navLabels.slice(0, 6).join('/') === '来源/评估确认/运行/Worker/写权限/仓库'
-    && navLabels.slice(6).join('/') === '评估/派单/提示词'
+  navLabels.slice(0, 7).join('/') === '来源/评估确认/评估/运行/Worker/写权限/仓库'
+    && navLabels.slice(7).join('/') === '派单/提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
+
+// The eval group became writable: the decision-model connection is edited here (地址/模型名/令牌 + 测试连接) instead
+// of the read-only rows that used to point at live.json.
+clickByText('评估', '.sa-settings-nav button')
+await sleep(800)
+const evalEndpointInput = rootElement.querySelector('.sa-main input#sa-field-judge-endpoint')
+const evalModelInput = rootElement.querySelector('.sa-main input#sa-field-judge-model')
+const evalTokenInput = rootElement.querySelector('.sa-main input#sa-field-judge-token')
+const evalGroupText = text()
+check('eval group edits the decision endpoint and model in place',
+  Boolean(evalEndpointInput) && Boolean(evalModelInput) && !evalEndpointInput.disabled && !evalModelInput.disabled
+    && evalGroupText.includes('模型地址') && evalGroupText.includes('模型名'),
+  JSON.stringify({ endpoint: evalEndpointInput?.value, model: evalModelInput?.value }))
+check('eval group offers the connection test and a write-only token editor',
+  Boolean(evalTokenInput) && evalTokenInput.type === 'password'
+    && [...rootElement.querySelectorAll('.sa-main button')].some(node => (node.textContent ?? '').includes('测试连接')),
+  evalGroupText.slice(0, 400))
+if (evalModelInput) {
+  const evalPropsKey = Object.keys(evalModelInput).find(key => key.startsWith('__reactProps$'))
+  if (evalPropsKey) evalModelInput[evalPropsKey].onChange?.({ target: { value: 'decision-model' } })
+  else {
+    const nativeValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+    nativeValue?.call(evalModelInput, 'decision-model')
+    evalModelInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+  }
+  await sleep(200)
+  const evalSavebar = rootElement.querySelector('.sa-main .sa-savebar')
+  check('editing the eval model opens the group save bar', evalSavebar?.getAttribute('data-state') === 'dirty',
+    JSON.stringify({ state: evalSavebar?.getAttribute('data-state') }))
+  // Leave the group clean again so the U-06 two-step saves below start from a stored state.
+  ;[...rootElement.querySelectorAll('.sa-main .sa-savebar button')].pop()
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+}
+// Back to 写权限 for the switch and two-step-save checks below.
+clickByText('写权限', '.sa-settings-nav button')
+await sleep(800)
 
 // A switch row is text plus a control, not one big click target: clicking the title or the hint used to flip the
 // setting (the row was a <label>). Only the track toggles now.

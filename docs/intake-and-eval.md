@@ -26,7 +26,7 @@
     "mode": "hybrid",
     "decision": {
       "endpoint": "https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone",
-      "model": "decision-model-preview",
+      "model": "decision-model",
       "acceptAt": 0.8, "rejectAt": 0.2, "riskAt": 0.5, "maxPerPoll": 10
     }
   }
@@ -80,7 +80,7 @@ Superagent: 评估 #A7K2
 
 ## 决策模型 shadow（可选，落地第一步）
 
-接单判断仍由规则（R1–R3）决定。要让一个 System One 决策模型（阿里云百炼 `decision-model-preview`、
+接单判断仍由规则（R1–R3）决定。要让一个 System One 决策模型（阿里云百炼 `decision-model`、
 TypeSafe Jev、Kev/Von 等同一协议实现）对每条候选消息再判一次，把 `live.json` 的评估段改成：
 
 ```json
@@ -89,7 +89,7 @@ TypeSafe Jev、Kev/Von 等同一协议实现）对每条候选消息再判一次
     "mode": "shadow",
     "decision": {
       "endpoint": "https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone",
-      "model": "decision-model-preview",
+      "model": "decision-model",
       "timeoutMs": 6000,
       "acceptAt": 0.8,
       "rejectAt": 0.2,
@@ -100,8 +100,11 @@ TypeSafe Jev、Kev/Von 等同一协议实现）对每条候选消息再判一次
 }
 ```
 
-- **token**：写到 `~/.dsh/superagent/decision.token`（600），或设置 `DECISION_TOKEN`；也可以
-  `POST /superagent/api/engine/eval/token`（body `{"token":"..."}`）写入文件。面板永不回显 token。
+- **地址 / 模型名 / token**：设置 → 评估 可以直接改地址与模型名（写入 live.json 的 `eval.decision`），
+  token 写在 `~/.dsh/superagent/decision.token`（600）或由 `DECISION_TOKEN` 提供；同页可保存/清除 token
+  （`POST /superagent/api/engine/eval/token`，body `{"token":"..."}`），面板永不回显 token。
+  同页的「测试连接」用输入框里的值真实调用一次模型（`POST /superagent/api/engine/eval/test`），
+  不保存、失败时直接显示原因，换模型或换工作空间前先点它。
 - **先冒烟**：`node scripts/judge-smoke.mjs --text "修复：收款单保存时校验银行账户必填"` —— 不进引擎、不写状态，
   打印模型原始答案和将会记录的 shadow 行。
 - **批量取样（建议先做这个）**：`node scripts/shadow-collect.mjs --limit 100` 读取每个监听群最新 100 条消息，
@@ -118,8 +121,8 @@ TypeSafe Jev、Kev/Von 等同一协议实现）对每条候选消息再判一次
 - **记录什么**：每条 decision 的 `shadow` 字段：`status`、`p`（isRequest 概率）、`riskP`、`verdict`
   （accept / reject / uncertain）、`ruleKind`（规则当时的结果）、`latencyMs`、`questions` 版本；失败是
   `status:'error'` + `error`。模型答案不改变 kind、reason、工单。
-- **面板**：评估页每行多一个「模型 93% · 倾向接单」标签（hover 看模型与风险概率）；设置 → 评估只读显示
-  模型地址/模型名/token 是否就绪，以及本次进程的调用计数（成功 / 失败 / 跳过）。
+- **面板**：评估页每行多一个「模型 93% · 倾向接单」标签（hover 看模型与风险概率）；设置 → 评估可改
+  模型地址/模型名、保存 token 并测试连通性，同时显示本次进程的调用计数（成功 / 失败 / 跳过）。
 - **预算**：每轮轮询最多判 `maxPerPoll` 条、并发 `concurrency` 条，超出的跳过（`eval.judge.skipped` 计数）。
   dry run（「检查新消息」）不调用模型。
 - **下一步**：用原始信号的标签（正确/误报/漏报）积累 500–1000 条中文标注集，拟合温度并定阈值后才考虑

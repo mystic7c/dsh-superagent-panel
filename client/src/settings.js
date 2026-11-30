@@ -247,8 +247,8 @@ Object.assign(PAGE_TEXT, {
   // ---- one-line intro hints of the groups (the group name itself lives in the left nav) ----
   'st.sourceHint': ['输入通道：先连接 Octo，再选择监听群、触发人范围与轮询间隔；只读项由宿主状态提供。',
     'Intake: connect Octo first, then choose watched groups, who may trigger work, and the poll interval; read-only values come from the host.'],
-  'st.evalHint': ['评估方式、判定模型与规则目录由 live.json 和代码版本决定，这里只读展示。',
-    'The evaluation mode, decision model and rule catalog come from live.json and the code version; shown read-only here.'],
+  'st.evalHint': ['评估方式与规则目录由代码版本决定；判定模型的地址、模型名与令牌可以在这里修改，保存后下一轮轮询生效。',
+    'The evaluation mode and rule catalog come from the code version; the decision model endpoint, model and token can be changed here and apply on the next poll after saving.'],
   'st.runHint': ['执行器总开关、运行方式、闸门与超时。改完保存后立即生效；手工建单在「执行」页，worker 后端在「Worker」分组。',
     'The executor master switch, how work runs, gates/timeout and the manual Ticket form. Changes apply after saving; the worker backend lives in its own Worker group.'],
   'st.defaultBackend': ['默认后端', 'Default backend'],
@@ -364,8 +364,30 @@ Object.assign(PAGE_TEXT, {
   'st.reviewScope': ['确认范围', 'Review scope'],
   'st.reviewScopeAll': ['所有评估', 'Every evaluation'],
   'st.reviewScopeUncertain': ['仅分歧与不确定', 'Disagreements only'],
-  'st.judgeHint': ['shadow 模式下模型只记录意见；hybrid 下模型参与接单（repo_task 自动开单、risky 拦截、其余转人工）。地址与模型名在 live.json 的 eval.decision 里配置；token 通过接口写文件。',
-    'In shadow mode the model only records an opinion; in hybrid it takes part in intake (repo_task opens, risky blocks, the rest goes to review). Configure endpoint/model in live.json eval.decision; write the token through the token endpoint.'],
+  'st.judgeHint': ['shadow 模式下模型只记录意见；hybrid 下模型参与接单（repo_task 自动开单、risky 拦截、其余转人工）。',
+    'In shadow mode the model only records an opinion; in hybrid it takes part in intake (repo_task opens, risky blocks, the rest goes to review).'],
+  'st.judgeEndpointHint': ['OpenAI 兼容的 systemone 地址；令牌会随请求发送，因此只接受 https（本机回环地址可用 http）。',
+    'The OpenAI-compatible systemone endpoint; the token rides along, so https is required (plain http only for a loopback address).'],
+  'st.judgeModelHint': ['百炼模型 id，例如 decision-model。预览版模型下线时需要改这里。',
+    'The Bailian model id, e.g. decision-model. Change it here when a preview model is retired.'],
+  'st.judgeTokenHint': ['保存在 eval.decision.tokenFile 指向的本机文件（权限 600），保存后不回显。测试按钮会先用这里填写的令牌。',
+    'Stored in the local file eval.decision.tokenFile points at (mode 600) and never echoed back. The test button uses a token typed here first.'],
+  'st.judgeTokenPlaceholder': ['粘贴新的 API key（留空则沿用已保存的令牌）', 'Paste a new API key (empty keeps the saved token)'],
+  'st.judgeTokenSave': ['保存令牌', 'Save token'],
+  'st.judgeTokenSaved': ['模型令牌已保存', 'Model token saved'],
+  'st.judgeTokenCleared': ['模型令牌已清除', 'Model token cleared'],
+  'st.judgeTokenClear': ['清除令牌', 'Clear token'],
+  'st.judgeTokenClearTitle': ['清除模型令牌', 'Clear the model token'],
+  'st.judgeTokenClearMessage': ['清除后判定模型调用会失败，直到重新填写令牌。', 'Without a token, decision-model calls fail until a new token is saved.'],
+  'st.judgeTokenEnvHint': ['令牌来自环境变量 DECISION_TOKEN，优先级高于文件，界面不能修改。',
+    'The token comes from the DECISION_TOKEN environment variable, which wins over the file and cannot be changed here.'],
+  'st.judgeTest': ['测试连接', 'Test connection'],
+  'st.judgeTesting': ['正在请求判定模型…', 'Calling the decision model…'],
+  'st.judgeTestOk': ['可用：{model} 用时 {ms}ms，repo_task 概率 {p}。', 'Reachable: {model} answered in {ms}ms (repo_task probability {p}).'],
+  'st.judgeTestOkPlain': ['可用：{model} 用时 {ms}ms。', 'Reachable: {model} answered in {ms}ms.'],
+  'st.judgeTestFailed': ['测试失败', 'Test failed'],
+  'st.judgeTestHint': ['测试使用当前输入框里的地址、模型名和令牌（不保存），会真实调用一次模型并计费。',
+    'The test uses the endpoint, model and token currently in the fields (nothing is saved) and makes one real, billed call.'],
   'st.rules': ['规则目录', 'Rule catalog'],
   'st.noRules': ['没有可显示的规则。', 'No rules to show.'],
   'st.evalOpenLedger': ['在评估页查看判定记录', 'See the decision ledger'],
@@ -512,7 +534,7 @@ export const emptyRepoForm = () => ({
 export const SETTINGS_GROUPS = [
   { id: 'source', labelKey: 'settingsGroup.source', icon: 'inbox' },
   { id: 'review', labelKey: 'settingsGroup.review', icon: 'decision' },
-  { id: 'eval', labelKey: 'settingsGroup.eval', icon: 'decision', reference: true },
+  { id: 'eval', labelKey: 'settingsGroup.eval', icon: 'decision' },
   { id: 'run', labelKey: 'settingsGroup.run', icon: 'play' },
   { id: 'worker', labelKey: 'settingsGroup.worker', icon: 'robot' },
   { id: 'dispatch', labelKey: 'settingsGroup.dispatch', icon: 'decision', reference: true },
@@ -523,7 +545,7 @@ export const SETTINGS_GROUPS = [
 
 /** Only these groups own writable fields, so only they may ever render a save bar. `run`, `worker` and `write` keep
     separate drafts and separate save bars even though all three patch `executor.*`. */
-export const SETTINGS_SAVEABLE = ['source', 'review', 'run', 'worker', 'write']
+export const SETTINGS_SAVEABLE = ['source', 'review', 'eval', 'run', 'worker', 'write']
 
 /** Draft mirror for the current tab: a reload or an accidental page switch must not silently drop unsaved edits. */
 export const SETTINGS_DRAFT_CACHE = 'superagent-panel/settings-drafts'
@@ -627,6 +649,12 @@ export function settingsPatchOf(group, draft) {
         .split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
     }
     if ('review.expireHours' in draft) patch['review.expireHours'] = Number(draft['review.expireHours'])
+  }
+  if (group === 'eval') {
+    // Only the connection is editable; eval.mode and the thresholds stay file-only.
+    for (const key of ['eval.decision.endpoint', 'eval.decision.model']) {
+      if (key in draft) patch[key] = String(draft[key] ?? '').trim()
+    }
   }
   if (group === 'source') {
     // Bindings ride the same draft/save/confirm path as the switches above (review M-4).
@@ -1498,6 +1526,11 @@ export function LiveSettingsPage({ route }) {
   const [tokenSaving, setTokenSaving] = useState(null)
   const [octoTokenDraft, setOctoTokenDraft] = useState('')
   const [octoTokenBusy, setOctoTokenBusy] = useState(false)
+  // Decision-model connection: the token is write-only (same contract as the Octo token); the test result is local.
+  const [judgeTokenDraft, setJudgeTokenDraft] = useState('')
+  const [judgeTokenBusy, setJudgeTokenBusy] = useState(false)
+  const [judgeTest, setJudgeTest] = useState(undefined)
+  const judgeTestBusy = judgeTest?.state === 'testing'
   const [octoGroups, setOctoGroups] = useState({ open: false, busy: false, error: undefined, items: [] })
   const [octoGroupQuery, setOctoGroupQuery] = useState('')
   const [configSampleOpen, setConfigSampleOpen] = useState(false)
@@ -1599,6 +1632,41 @@ export function LiveSettingsPage({ route }) {
       notify(errorText(failure))
       return false
     } finally { setOctoTokenBusy(false) }
+  }
+
+  /** Save/clear the decision-model token; the value is write-only and the host never echoes it back. */
+  const saveJudgeTokenFor = async (value) => {
+    if (judgeTokenBusy) return false
+    setJudgeTokenBusy(true)
+    try {
+      await actions.saveDecisionToken(value)
+      await reload()
+      setJudgeTokenDraft('')
+      notify(pt(t, value ? 'st.judgeTokenSaved' : 'st.judgeTokenCleared'))
+      return true
+    } catch (failure) {
+      notify(errorText(failure))
+      return false
+    } finally { setJudgeTokenBusy(false) }
+  }
+
+  /** One real call through the decision model with what is typed right now; saving is a separate action.
+   * @param {{ endpoint?: string, model?: string }} [values] */
+  const runJudgeTest = async ({ endpoint, model } = /** @type {{ endpoint?: string, model?: string }} */ ({})) => {
+    if (judgeTestBusy) return
+    setJudgeTest({ state: 'testing' })
+    try {
+      const result = await actions.testDecision({
+        ...(String(endpoint ?? '').trim() ? { endpoint: String(endpoint).trim() } : {}),
+        ...(String(model ?? '').trim() ? { model: String(model).trim() } : {}),
+        ...(judgeTokenDraft.trim() ? { token: judgeTokenDraft.trim() } : {}),
+      })
+      setJudgeTest(result?.ok
+        ? { state: 'ok', result }
+        : { state: 'error', error: String(result?.error ?? pt(t, 'st.judgeTestFailed')) })
+    } catch (failure) {
+      setJudgeTest({ state: 'error', error: errorText(failure) })
+    }
   }
 
   /** Load the bot's group list through the host; this is a read-only query, not a poll. */
@@ -2330,7 +2398,7 @@ export function LiveSettingsPage({ route }) {
     </div>
   }
 
-  // ---- eval group (read-only) -------------------------------------------------------------------------------
+  // ---- eval group: the decision-model connection (editable) and the read-only rule catalog -------------------
   const renderEval = () => {
     const mode = data.eval?.mode ?? config.eval?.mode
     const modeText = mode === 'rules' ? pt(t, 'st.modeRules')
@@ -2340,24 +2408,97 @@ export function LiveSettingsPage({ route }) {
     const rules = Array.isArray(data.eval?.rules) ? data.eval.rules : []
     const decision = data.eval?.decision ?? {}
     const judge = data.eval?.judge ?? {}
-    const configured = value => value ? pt(t, 'st.configured') : pt(t, 'st.notConfigured')
+    const stored = config.eval?.decision ?? {}
+    const draft = drafts.eval ?? {}
+    const field = (key, fallback) => key in draft ? draft[key] : fallback
+    const endpoint = field('eval.decision.endpoint', stored.endpoint ?? '')
+    const model = field('eval.decision.model', stored.model ?? '')
+    const frozen = savingGroup === 'eval'
     const rows = [
       [pt(t, 'st.evalMode'), modeText],
-      [pt(t, 'st.judgeEndpoint'), configured(decision.endpointConfigured)],
-      [pt(t, 'st.judgeModel'), decision.model || t('empty')],
-      [pt(t, 'st.judgeToken'), configured(decision.tokenConfigured)],
       [pt(t, 'st.judgeCalls'), `${judge.calls ?? 0} / ${judge.ok ?? 0} / ${judge.errors ?? 0} / ${judge.skipped ?? 0}`],
       // The decision counts and their 24-hour window belong to the Eval ledger and the Overview summary; showing them
       // here too meant three pages quoting the same number (review P3). One link instead.
     ]
+    const configured = decision.tokenConfigured === true
+    const tokenSource = decision.tokenSource
+    const testResult = judgeTest && judgeTest.state !== 'testing'
+      ? <p className={judgeTest.state === 'ok' ? 'sa-hint' : 'sa-error'} role={judgeTest.state === 'ok' ? 'status' : 'alert'}>
+        {judgeTest.state === 'ok'
+          ? (Number.isFinite(judgeTest.result?.repoTask)
+            ? pt(t, 'st.judgeTestOk', { model: judgeTest.result.model, ms: judgeTest.result.latencyMs ?? 0,
+              p: Number(judgeTest.result.repoTask).toFixed(3) })
+            : pt(t, 'st.judgeTestOkPlain', { model: judgeTest.result?.model ?? model, ms: judgeTest.result?.latencyMs ?? 0 }))
+          : `${pt(t, 'st.judgeTestFailed')}：${judgeTest.error}`}
+      </p>
+      : null
     return <div className="sa-settings-group">
       {settingsHeading()}
       <Hint>{pt(t, 'st.evalHint')}</Hint>
       <KeyValues rows={rows} />
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-judge-endpoint">{pt(t, 'st.judgeEndpoint')}
+          {decision.endpointConfigured
+            ? <Tag tone="success">{pt(t, 'st.tokenOk')}</Tag>
+            : <Tag tone="outline">{pt(t, 'st.tokenMissing')}</Tag>}
+        </label>
+        <Input id="sa-field-judge-endpoint" className="sa-input-full" value={endpoint} disabled={frozen}
+          autoComplete="off" aria-describedby="sa-field-judge-endpoint-hint"
+          placeholder="https://…/compatible-mode/v1/systemone"
+          onChange={event => editField('eval', 'eval.decision.endpoint', event.target.value, stored.endpoint ?? '')} />
+        <p className="sa-hint" id="sa-field-judge-endpoint-hint">{pt(t, 'st.judgeEndpointHint')}</p>
+      </div>
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-judge-model">{pt(t, 'st.judgeModel')}</label>
+        <Input id="sa-field-judge-model" className="sa-input-full" value={model} disabled={frozen}
+          autoComplete="off" aria-describedby="sa-field-judge-model-hint" placeholder="decision-model"
+          onChange={event => editField('eval', 'eval.decision.model', event.target.value, stored.model ?? '')} />
+        <p className="sa-hint" id="sa-field-judge-model-hint">{pt(t, 'st.judgeModelHint')}</p>
+      </div>
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-judge-token">{pt(t, 'st.judgeToken')}
+          {configured
+            ? <Tag tone={tokenSource === 'env' ? 'info' : 'success'}>
+              {tokenSource === 'env' ? pt(t, 'st.octoTokenEnv') : pt(t, 'st.tokenOk')}
+            </Tag>
+            : <Tag tone="outline">{pt(t, 'st.tokenMissing')}</Tag>}
+        </label>
+        {tokenSource === 'env'
+          ? <Hint>{pt(t, 'st.judgeTokenEnvHint')}</Hint>
+          : <>
+            <div style={{ display: 'flex', maxWidth: '560px', minWidth: 0, gap: 'var(--sa-sp-8)', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex' }}>
+                <Input id="sa-field-judge-token" className="sa-input-full" type="password" value={judgeTokenDraft}
+                  autoComplete="off" aria-describedby="sa-field-judge-token-hint"
+                  placeholder={pt(t, 'st.judgeTokenPlaceholder')}
+                  disabled={judgeTokenBusy}
+                  onChange={event => setJudgeTokenDraft(event.target.value)} />
+              </div>
+              <Button variant="outline" size="sm" disabled={judgeTokenBusy || !judgeTokenDraft.trim()}
+                aria-busy={judgeTokenBusy ? 'true' : undefined}
+                onClick={() => { void saveJudgeTokenFor(judgeTokenDraft) }}>
+                {judgeTokenBusy ? t('saving') : pt(t, 'st.judgeTokenSave')}
+              </Button>
+              {configured
+                ? <ConfirmButton variant="outline" label={pt(t, 'st.judgeTokenClear')} title={pt(t, 'st.judgeTokenClearTitle')}
+                  message={pt(t, 'st.judgeTokenClearMessage')} confirmLabel={pt(t, 'st.judgeTokenClear')}
+                  onConfirm={async () => { if (!judgeTokenBusy) await saveJudgeTokenFor('') }} />
+                : null}
+            </div>
+            <p className="sa-hint" id="sa-field-judge-token-hint">{pt(t, 'st.judgeTokenHint')}</p>
+          </>}
+      </div>
       <div className="sa-actions">
+        <Button variant="outline" size="sm" disabled={judgeTestBusy || frozen}
+          aria-busy={judgeTestBusy ? 'true' : undefined}
+          onClick={() => { void runJudgeTest({ endpoint, model }) }}>
+          {judgeTestBusy ? pt(t, 'st.judgeTesting') : pt(t, 'st.judgeTest')}
+        </Button>
         <Button variant="ghost" size="sm" icon={<Icon name="decision" size={14} />}
           onClick={() => navigate({ page: 'eval' })}>{pt(t, 'st.evalOpenLedger')}</Button>
       </div>
+      {testResult}
+      <Hint>{pt(t, 'st.judgeTestHint')}</Hint>
       <Hint>{pt(t, 'st.judgeHint')}</Hint>
       <div className="sa-field">
         <span className="sa-field-head">{pt(t, 'st.rules')}</span>
@@ -2365,6 +2506,7 @@ export function LiveSettingsPage({ route }) {
           ? <KeyValues rows={rules.map(rule => [`${rule.id} · ${rule.name}`, rule.description])} />
           : <Hint>{pt(t, 'st.noRules')}</Hint>}
       </div>
+      {saveBarFor('eval')}
     </div>
   }
 
