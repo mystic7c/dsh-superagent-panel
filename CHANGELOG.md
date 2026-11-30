@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.13] — 2026-11-30
+
+### 派单器发的是 chat-completions，决策端点只认 System One：每次选 Bot 都降级成"模型不可用"
+
+工单下发时总提示「决策模型不可用，已回退默认 Bot」，但同一条消息的接单判断却正常。根因是两条缝用了同一组
+`eval.decision` 地址/模型/token，却发了两种协议：接单 judge 按 System One 发 `{model, state, questions}`；
+派单器按 OpenAI chat-completions 发 `{model, messages}`。百炼 `compatible-mode/v1/systemone` 对后者直接回
+`400 [STATE_INVALID] Invalid state at /state`，于是 picker 每次都降级到 `pick-unavailable` 并回退 `executor.bot`。
+
+- 派单改说 System One：`lib/live/dispatch.js` 只发 `{model, state, questions}`，`state` 里放工单与候选 Bot，
+  `questions.pick.criteria` 每个选项是「Bot 名：whenToUse」加一个"都不合适"，答案取 `answers.pick.choice`；
+  HTTP/超时/空答案的错误码与 judge 共用一套；改端点/模型/token 时接单与派单同时生效；
+- 理由改为可核对的事实：`because` 记「模型按 whenToUse 选 X（p=0.87）」，不再回显模型自由文本；
+  `__none__` 仍按 `pick-none` 回退默认 Bot；
+- 分类不再混用：HTTP/超时/空答案记 `pick-unavailable`，答案缺 `choice` 或取值非法记 `pick-failed`，
+  候选外 id 仍是 `pick-invalid`；
+- 测试：派单 26 项全绿（协议体、答案解析、缓存与降级各一例）；全量 784 项通过；
+- 文档：`docs/intake-and-eval.md` 补一段"派单走同一个协议"，记下 `STATE_INVALID` 这个失败模式。
+
 ## [1.5.12] — 2026-11-30
 
 ### 自动合并失败后工单停在 ci-passed：把合并阻塞变成状态，并给一次可点的重推
