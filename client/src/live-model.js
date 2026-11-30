@@ -39,6 +39,8 @@ import { React, h, useCallback, useMemo } from "./react.js"
  *   saveRepoToken: (repoId: string, token: string) => Promise<any>,
  *   testConfig: (repoId?: string) => Promise<any>,
  *   saveOctoToken: (token: string) => Promise<any>,
+ *   saveDecisionToken: (token: string) => Promise<any>,
+ *   testDecision: (override?: any) => Promise<any>,
  *   listOctoGroups: () => Promise<any>,
  *   addRepo: (repo: any, options?: any) => Promise<any>,
  *   updateRepo: (repoId: string, patch: any) => Promise<any>,
@@ -125,6 +127,10 @@ export function useEngineActions(call) {
     saveRepoToken: (repoId, token) => call('POST engine/repo/:id/token', { id: repoId, body: { token } }),
     // AC-11: read-only probe; the server runs no configured gate and writes nothing.
     testConfig: repoId => call('POST engine/config/test', { body: { repoId } }),
+    // Store the decision-model token in eval.decision.tokenFile; same no-echo contract as the repo token.
+    saveDecisionToken: (token) => call('POST engine/eval/token', { body: { token } }),
+    // One real request through the decision model; overrides let the settings page test a value before saving it.
+    testDecision: (override) => call('POST engine/eval/test', { body: override ?? {} }),
     // Store the Octo bot token in the file live.json declares; same no-echo contract as the repo token.
     saveOctoToken: (token) => call('POST engine/octo/token', { body: { token } }),
     // Read-only list of the bot's Octo groups, used by the settings picker.
