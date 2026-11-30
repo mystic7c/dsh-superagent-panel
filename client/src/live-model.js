@@ -85,6 +85,9 @@ export function useEngineActions(call) {
     verifyBotBackend: backend => call('POST engine/bots/verify', { body: { backend } }),
     publishTicket: (id, commitMessage) => call('POST engine/ticket/:id/publish', { id, body: commitMessage ? { commitMessage } : {} }),
     refreshCi: (id) => call('POST engine/ticket/:id/ci', { id }),
+    // One-click merge repair: rebase the conflicted branch onto its base and force-push it with a lease, then let the
+    // normal auto-merge take over. The host refuses it (409) unless the Ticket is `merge-blocked` by a real conflict.
+    mergeRepair: (id) => call('POST engine/ticket/:id/merge-repair', { id }),
     verifyTicket: (id) => call('POST engine/ticket/:id/verify', { id }),
     // Human acceptance of a deployed UAT build: records the sign-off so the ticket leaves "needs you". P1 adds
     // `intents` (unmet / new-idea / no-evidence) to a rejection so the executor knows why the round was sent back.

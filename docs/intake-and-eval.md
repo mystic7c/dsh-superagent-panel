@@ -105,6 +105,11 @@ TypeSafe Jev、Kev/Von 等同一协议实现）对每条候选消息再判一次
   （`POST /superagent/api/engine/eval/token`，body `{"token":"..."}`），面板永不回显 token。
   同页的「测试连接」用输入框里的值真实调用一次模型（`POST /superagent/api/engine/eval/test`），
   不保存、失败时直接显示原因，换模型或换工作空间前先点它。
+- **派单走同一个协议**：选 Bot（`lib/live/dispatch.js`）复用的就是这里的 System One 端点与 token —— 请求体是
+  `{model, state, questions}`，`state` 里放工单与候选 Bot，`questions.pick.criteria` 每个选项是「Bot 名：whenToUse」，
+  答案取 `answers.pick.choice`。不要按 OpenAI chat-completions 发 `messages`：百炼 `compatible-mode/v1/systemone`
+  会直接回 `[STATE_INVALID] Invalid state at /state`，表现为每次派单都降级成「决策模型不可用，已回退默认 Bot」。
+  换端点/模型/token 时接单与派单同时生效，测试连接也同时验证两条路。
 - **先冒烟**：`node scripts/judge-smoke.mjs --text "修复：收款单保存时校验银行账户必填"` —— 不进引擎、不写状态，
   打印模型原始答案和将会记录的 shadow 行。
 - **批量取样（建议先做这个）**：`node scripts/shadow-collect.mjs --limit 100` 读取每个监听群最新 100 条消息，

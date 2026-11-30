@@ -540,6 +540,36 @@ export function apply(ctx, config = {}) {
           send(res, 200, result)
           return
         }
+        // One-click merge repair (auto-merge blocked by a conflict): rebase the branch onto its base and force-push it
+        // with a lease, so the open MR follows the new head and the normal auto-merge takes over again. Only a real
+        // conflict is repairable — a policy block (approvals, protected branch) is a person's decision, not a rerun's.
+        if (method === 'POST' && second === 'ticket' && third && segments[3] === 'merge-repair') {
+          if (!engine.state.tickets?.[third]) throw new ActionError(404, '工单不存在')
+          requireExecutor(engine, { dryRun: false })
+          if (engine.readConfig().config.executor?.allowPush !== true) {
+            throw new ActionError(400, '执行器未允许推送（executor.allowPush=false）')
+          }
+          const ticket = engine.state.tickets[third]
+          if (ticket.status !== 'merge-blocked') {
+            throw new ActionError(409, `工单当前状态为 ${ticket.status}，没有可修复的合并阻塞`)
+          }
+          if (ticket.links?.autoMerge?.reason !== 'conflict' && ticket.links?.mergeRequest?.hasConflicts !== true) {
+            throw new ActionError(409, '合并阻塞不是冲突，自动重推解决不了；请在 GitLab 处理后再核对合并')
+          }
+          assertTicketFree(third)
+          const work = executeTicket({ ctx, engine, ticketId: third, trigger: 'merge-repair',
+            log: line => ctx.logger?.info?.('superagent executor: %s', line) })
+            .catch(error => {
+              const message = error instanceof Error ? error.message : String(error)
+              ctx.logger?.warn?.('merge repair failed: %s', message)
+              if (error?.code === 'ticket_busy') engine.noteTicketProblem?.(third, message)
+              return { status: 'failed', error: message }
+            })
+          if (body?.wait === true) { send(res, 200, await work); return }
+          void work
+          send(res, 202, { started: true, ticketId: third, trigger: 'merge-repair' })
+          return
+        }
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'verify') {
           const result = await verifyTicket({ engine, ticketId: third })
           // P1 §4.2: a successful deployment/merge completes the latest verifying acceptance round.

@@ -96,6 +96,23 @@ Object.assign(PAGE_TEXT, {
 
   // ---- P1 §3.2: the run's worktree diff, read on demand (the executor never stores the patch) --------------------
   'ticket.diffOpenFile': ['查看 {path} 的 diff', 'View the diff of {path}'],
+  'ticket.mergeRepairStarted': ['已开始解决冲突并重推，完成后会自动重新核对 CI 与合并。',
+    'Conflict repair started; CI and the merge will be checked again when it finishes.'],
+  'detail.mergeBlockedTitle': ['合并被阻塞', 'Merge blocked'],
+  'detail.mergeBlockedConflict': ['分支与目标分支冲突，自动合并过不去。可以在下方「解决冲突并重推」：先 rebase 到最新基线，能干净 rebase 就直接重推；有冲突则在新基线上重做这次改动，然后重推同一个分支和 MR。',
+    'The branch conflicts with the target, so the automatic merge cannot land. "Rebase and re-push" rebases onto the current base — a clean rebase is pushed as-is, a conflicting one rebuilds the change on the new base — then pushes the same branch and MR again.'],
+  'detail.mergeBlockedPolicy': ['合并被仓库策略挡住（审批、讨论或保护分支），自动重推解决不了；请到 MR 里处理后点「核对合并/UAT」。',
+    'Repository policy blocks the merge (approvals, discussions or a protected branch); a re-push cannot fix that. Settle it on the MR, then use "Verify merge/UAT".'],
+  'detail.mergeBlockedTransient': ['GitLab 暂时无法判定可合并性，自动巡检会继续核对；也可以点「刷新 CI」立即重试。',
+    'GitLab cannot settle mergeability right now; the automatic check keeps watching. "Refresh CI" retries immediately.'],
+  'detail.mergeBlockedDetail': ['GitLab 判定：{detail}', 'GitLab says: {detail}'],
+  'detail.mergeRepair': ['解决冲突并重推', 'Rebase and re-push'],
+  'detail.mergeRepairTitle': ['解决冲突并重推？', 'Rebase and re-push?'],
+  'detail.mergeRepairConfirm': ['会把分支 {branch} rebase 到最新目标分支并强制推送（--force-with-lease），然后重跑闸门；有冲突时会在新基线上重做这次改动。MR 会跟随新提交：{title}',
+    'Rebases {branch} onto the current target branch and force-pushes it with a lease, then re-runs the gates; a conflicting rebase rebuilds the change on the new base. The MR follows the new commit: {title}'],
+  'detail.confirmMergeRepair': ['重推', 'Re-push'],
+  'detail.mergeRepairUnavailable': ['执行器未启用、未允许推送，或缺少远端令牌，无法重推。',
+    'The executor is off, push is not allowed, or the remote token is missing: the branch cannot be re-pushed.'],
   'ticket.autoVerifyLimit': ['自动巡检已在同一提交上用完 3 次，不会继续刷新；点右上角 ⋯ →「核对合并/UAT」手动刷新。',
     'Automatic checks for this commit are used up; open ··· → “Verify merge/UAT” to refresh.'],
   'ticket.diffTitle': ['改动 diff', 'Change diff'],
@@ -1618,6 +1635,12 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     notify(pt(t, 'toast.publishStarted'))
   }, { reload: refreshAll })
   const refreshCi = useAction(() => act.refreshCi(id), { reload: refreshAll })
+  // The one-click conflict repair: it rebases the branch and force-pushes it, so the existing MR follows and the normal
+  // auto-merge takes over again. It is not a silent retry — a policy-blocked merge is refused by the host.
+  const mergeRepair = useAction(async () => {
+    await act.mergeRepair(id)
+    notify(pt(t, 'ticket.mergeRepairStarted'))
+  }, { reload: refreshAll })
   const verify = useAction(async () => {
     const result = await act.verifyTicket(id)
     notify(pt(t, result?.verification?.uat?.ok ? 'toast.verifyOk' : 'toast.verifyDown'))
@@ -1762,6 +1785,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // R2-10: match the server's PUBLISHABLE_STATUSES (ready/failed/pushed) — a queued Ticket has not run yet, so
   // offering "发布 MR" on it promised an action the API rejects.
   const canPush = canRun && config.executor?.allowPush === true && publishableStatusOf(ticket)
+  // A merge-repair run rewrites the branch on purpose, so the publishable-status list does not apply to it: what it
+  // needs is the executor, an allowed push and a branch to move.
+  const canRepair = canRun && config.executor?.allowPush === true && Boolean(ticket.links?.branch)
   // D2-09: finished-but-not-delivered Tickets (a dry run, a real run with push disabled) and queued stubs are
   // abandoned through the same cleanup path as a failed one, so the switch to remove them is not hidden behind `failed`.
   const dismissable = ticketDismissable(ticket)
@@ -1840,7 +1866,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     : ticket.status === 'awaiting-answer' ? 'answer'
       : ['dismissed', 'closed'].includes(ticket.status) || accepted ? 'ended' : undefined
   const uatUrl = manualVerify ? undefined : (repo?.uatUrl ?? config.gitlab?.uatUrl)
-  const busy = { dryRun: dryRun.busy, retry: retry.busy, publish: publish.busy, refreshCi: refreshCi.busy, verify: verify.busy }
+  const busy = { dryRun: dryRun.busy, retry: retry.busy, publish: publish.busy, refreshCi: refreshCi.busy,
+    verify: verify.busy, mergeRepair: mergeRepair.busy }
   // One state-following primary action (retry a failed run, review a pending acceptance, publish a finished dry run,
   // open the merged MR once accepted, dry run otherwise) plus a ⋯ menu for every other action (critique #4, O15).
   const activeRun = ticket.status === 'working' || ticket.status === 'queued' || ticket.status === 'preparing'
@@ -1850,6 +1877,11 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // A finished dry run is not "run it again": the next decision is publish. The rerun stays in the ⋯ menu.
   const dryRunReady = ticket.status === 'ready' && !interrupted && !accepted && !failed
   const mrUrl = ticket.links?.mergeRequest?.webUrl
+  // Auto-merge refused by GitLab. The reason decides the offer: a conflict is repaired from here (rebase + force push),
+  // a policy block is the person's to settle in GitLab — showing the same button for both would lie about what it does.
+  const mergeBlocked = ticket.status === 'merge-blocked'
+  const mergeBlocker = ticket.links?.autoMerge ?? {}
+  const mergeConflict = mergeBlocker.reason === 'conflict' || ticket.links?.mergeRequest?.hasConflicts === true
   const primaryAction = awaitingAnswer
     // A parked question owns the primary slot: the answer form is the banner right below the header.
     ? <Button variant="primary" size="sm" onClick={() =>
@@ -1877,7 +1909,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         // A parked gate already carries all three decisions in the banner above this row, and running work has
         // nothing to launch — both states keep only the ⋯ menu, so the page never shows a second button that either
         // duplicates the banner or invites "start another run" (T2/T3).
-        : gateBlocked || running
+        : gateBlocked || running || mergeBlocked
           ? null
           // P1-5: an interrupted run is resumable, so it outranks the generic dry-run action.
           : interrupted
@@ -1908,6 +1940,12 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     ...(dryRunReady ? [] : [{ key: 'publish', label: pt(t, 'menu.publish'), icon: 'external',
       onSelect: () => setPending('publish'), disabled: busy.publish || !canPush,
       note: canPush ? undefined : pt(t, 'ticket.publishUnavailable') }]),
+    // The repair entry only exists when there is a conflict to repair; the banner states why the other blocks are not.
+    ...(mergeBlocked && mergeConflict
+      ? [{ key: 'mergeRepair', label: pt(t, 'menu.mergeRepair'), icon: 'refresh',
+        onSelect: () => setPending('mergeRepair'), disabled: busy.mergeRepair || !canRepair,
+        note: canRepair ? undefined : pt(t, 'detail.mergeRepairUnavailable') }]
+      : []),
     { key: 'retry', label: pt(t, 'ticket.retry'), icon: 'refresh', onSelect: () => setPending('retry'),
       disabled: busy.retry || !canRun, note: canRun ? undefined : pt(t, 'ticket.retryUnavailable') },
     { key: 'stop', label: pt(t, ticket.stopRequested ? 'ticket.stopping' : 'menu.stop'), icon: 'stop',
@@ -1926,16 +1964,20 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     // Only promise a deletion when there is a branch/worktree to delete.
     dismiss: ticket.links?.branch || ticket.links?.worktree
       ? pt(t, 'detail.confirmDismiss') : pt(t, 'detail.dismiss'),
+    mergeRepair: pt(t, 'detail.confirmMergeRepair'),
   }
   const confirmDialog = pending
     ? <Modal open onClose={() => setPending(null)}
       title={pending === 'retry' ? pt(t, 'retryTitle') : pending === 'dismiss' ? pt(t, 'detail.dismissTitle')
-        : pending === 'stop' ? pt(t, 'menu.stop') : pt(t, 'ticket.publishTitle')}
+        : pending === 'stop' ? pt(t, 'menu.stop') : pending === 'mergeRepair' ? pt(t, 'detail.mergeRepairTitle')
+          : pt(t, 'ticket.publishTitle')}
       closeLabel={t('close')}
       description={pending === 'retry'
         ? pt(t, 'retryConfirm', { title: ticket.title ?? ticket.id })
         : pending === 'stop'
           ? pt(t, 'ticket.stopConfirm')
+        : pending === 'mergeRepair'
+          ? pt(t, 'detail.mergeRepairConfirm', { title: ticket.title ?? ticket.id, branch: ticket.links?.branch || '（无）' })
         : pending === 'dismiss'
           ? pt(t, 'detail.dismissConfirm', { title: ticket.title ?? ticket.id,
             branch: ticket.links?.branch || '（无）', worktree: ticket.links?.worktree || '（无）' })
@@ -1945,9 +1987,10 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         {/* The confirm button names the action it destroys; a destructive one (stop/dismiss) is styled as such. */}
         <Button variant={pending === 'dismiss' || pending === 'stop' ? 'danger' : 'primary'}
           disabled={pending === 'retry' ? busy.retry : pending === 'dismiss' ? busy.dismiss
-          : pending === 'stop' ? stopRun.busy : busy.publish}
+          : pending === 'stop' ? stopRun.busy : pending === 'mergeRepair' ? busy.mergeRepair : busy.publish}
           onClick={() => { void runPending(pending === 'retry' ? retry : pending === 'dismiss' ? dismiss
-            : pending === 'stop' ? stopRun : publish) }}>{confirmActionLabels[pending] ?? t('confirm')}</Button>
+            : pending === 'stop' ? stopRun : pending === 'mergeRepair' ? mergeRepair : publish) }}>
+          {confirmActionLabels[pending] ?? t('confirm')}</Button>
       </>} />
     : null
 
@@ -2086,6 +2129,47 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       </div>
     </div>
     : null
+  // Merge-blocked banner: why the automatic merge stopped, and the one action this page can take about it. A conflict
+  // is repaired in place (rebase + lease push on the same branch); a policy block sends the reader to the MR instead of
+  // offering a button that would only be refused.
+  const mergeBanner = mergeBlocked
+    ? <div id="sa-merge" className="sa-banner sa-warning" role="alert"
+      style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--sa-sp-8)' }}>
+      <StatusIcon state="warning" size={16} spin={false} />
+      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-4)' }}>
+        <strong style={{ fontSize: 'var(--sa-fs-body)', lineHeight: 1.5 }}>{pt(t, 'detail.mergeBlockedTitle')}</strong>
+        <p className="sa-hint">
+          {pt(t, mergeConflict ? 'detail.mergeBlockedConflict'
+            : mergeBlocker.reason === 'policy' ? 'detail.mergeBlockedPolicy' : 'detail.mergeBlockedTransient')}
+        </p>
+        {mergeBlocker.detail ? <p className="sa-hint">{pt(t, 'detail.mergeBlockedDetail', { detail: String(mergeBlocker.detail) })}</p> : null}
+        {mergeBlocker.error
+          ? <Folded summary={pt(t, 'detail.rawError')}><p className="sa-error">{String(mergeBlocker.error)}</p></Folded>
+          : null}
+        <div className="sa-actions">
+          {mergeConflict
+            ? canRepair
+              ? <ConfirmButton label={pt(t, 'detail.mergeRepair')} title={pt(t, 'detail.mergeRepairTitle')}
+                message={pt(t, 'detail.mergeRepairConfirm', { title: ticket.title ?? ticket.id,
+                  branch: ticket.links?.branch || '（无）' })}
+                confirmLabel={pt(t, 'detail.confirmMergeRepair')} variant="primary" icon="refresh"
+                onConfirm={async () => { await mergeRepair.run() }} />
+              // A disabled control still says why it is disabled, like the retry/publish rows do.
+              : <>
+                <Button variant="primary" size="sm" icon="refresh" disabled>{pt(t, 'detail.mergeRepair')}</Button>
+                <InfoTip text={pt(t, 'detail.mergeRepairUnavailable')} warn />
+              </>
+            : null}
+          {safeHttpUrl(mrUrl)
+            ? <a className="sa-btn sa-btn-outline sa-btn-sm" href={safeHttpUrl(mrUrl)} target="_blank"
+              rel="noopener noreferrer" style={{ textDecoration: 'none' }}>{pt(t, 'primary.openMr')}</a>
+            : null}
+          <Button variant="ghost" size="sm" icon="refresh" disabled={busy.refreshCi || !hasMr}
+            onClick={() => { void refreshCi.run() }}>{pt(t, 'menu.refreshCi')}</Button>
+        </div>
+      </div>
+    </div>
+    : null
   // A jump is only offered for a section this Ticket actually renders (dismissed/closed hide automation, a Ticket
   // without gate results hides the gates section) — the observer below uses the same filtered list.
   const jumps = ticketVisibleJumps(ticket, hasGateResults)
@@ -2154,6 +2238,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     {interruptedBanner}
     {failureBanner}
     {gateBanner}
+    {mergeBanner}
     {confirmDialog}
     {diffDialog}
     <nav className="sa-detail-nav" aria-label={pt(t, 'ticket.sectionNav')}>

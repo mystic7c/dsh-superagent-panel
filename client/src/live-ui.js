@@ -48,6 +48,8 @@ Object.assign(PAGE_TEXT, {
     'gate-blocked': ['闸门待处理', 'Gate needs you'],
     // P1-4: the worker asked a question; the run is parked until a person answers (group waiting, primary 'answer').
     'awaiting-answer': ['等待回答', 'Awaiting your answer'],
+    // Auto-merge is on: a green MR waits for the merge API, and a refused merge becomes a reason a person can act on.
+    'merge-pending': ['合并中', 'Merging'], 'merge-blocked': ['合并被阻塞', 'Merge blocked'],
     waiting_for_human: ['等你处理', 'Waiting on you'], interrupted: ['已中断', 'Interrupted'],
     accepted: ['已验收', 'Accepted'],
   },
@@ -56,7 +58,7 @@ Object.assign(PAGE_TEXT, {
   primary: { accept: ['去验收', 'Review UAT'], merge: ['去合并 MR', 'Merge MR'], deploy: ['刷新部署', 'Refresh deploy'],
     diagnose: ['查看原因', 'See what failed'], progress: ['干跑执行', 'Dry run'], openMr: ['打开 MR', 'Open MR'],
     gate: ['去处理闸门', 'Handle the gate'], answer: ['去回答', 'Answer the question'],
-    redeliver: ['重新交付', 'Re-deliver'] },
+    redeliver: ['重新交付', 'Re-deliver'], mergeRepair: ['解决冲突并重推', 'Rebase and re-push'] },
   disposition: { queued: ['排队', 'Queued'], evaluating: ['评估中', 'Evaluating'], delivered: ['已送达', 'Delivered'],
     fanout: ['扇出', 'Fanned out'], filtered: ['被过滤', 'Filtered'] },
   gate: { standards: ['规范', 'Standards'], backend: ['后端', 'Backend'], frontend: ['前端', 'Frontend'],
@@ -74,7 +76,8 @@ Object.assign(PAGE_TEXT, {
     // chip and AutomationBar so the two surfaces cannot drift apart.
     setupChip: ['还有 {remaining} 项待配置', '{remaining} setup steps left'] },
   menu: { label: ['工单动作', 'Ticket actions'], dryRun: ['干跑执行', 'Dry run'], publish: ['发布 MR', 'Publish MR'],
-    refreshCi: ['刷新 CI', 'Refresh CI'], verify: ['核对合并/UAT', 'Verify merge/UAT'], stop: ['停止工单', 'Stop ticket'] },
+    refreshCi: ['刷新 CI', 'Refresh CI'], verify: ['核对合并/UAT', 'Verify merge/UAT'], stop: ['停止工单', 'Stop ticket'],
+    mergeRepair: ['解决冲突并重推', 'Rebase and re-push'] },
   row: { untitled: ['（未命名工单）', '(Untitled Ticket)'], openDetail: ['打开工单详情', 'Open Ticket details'],
     evidenceMr: ['MR #{iid}', 'MR #{iid}'], evidencePr: ['PR 已创建', 'PR opened'], evidencePrWaiting: ['已推送，等待创建 PR', 'Pushed; waiting for PR'], evidenceCause: ['原因：{cause}', 'Cause: {cause}'],
     evidenceReview: ['待你验收', 'Review UAT'], evidenceMerge: ['待你合并', 'Merge MR'],
@@ -162,6 +165,11 @@ Object.assign(PAGE_TEXT, {
     pipelinePending: ['等待中', 'Pending'], pipelineCreated: ['已创建', 'Created'], pipelineCanceled: ['已取消', 'Canceled'],
     pipelineSkipped: ['已跳过', 'Skipped'], pipelineManual: ['手动', 'Manual'],
     autoMerged: ['已合并', 'Merged'], autoRequested: ['已请求', 'Requested'], autoFailed: ['失败', 'Failed'],
+    autoPending: ['待合并', 'Pending'], autoBlocked: ['被阻塞', 'Blocked'],
+    autoReason: ['原因', 'Reason'],
+    autoReasonConflict: ['与目标分支冲突，需要重推修复', 'Conflicts with the target branch; needs a re-push'],
+    autoReasonPolicy: ['仓库策略不允许自动合并，需要人工处理', 'Repository policy blocks auto-merge; a person must merge'],
+    autoReasonTransient: ['合并状态暂时不可判定，执行器会继续核对', 'Mergeability is not settled yet; the executor keeps checking'],
     checkedAt: ['检查时间', 'Checked at'], deployJob: ['部署', 'Deploy'], deployStatus: ['部署状态', 'Deploy status'],
     actions: ['工单动作', 'Ticket actions'], retry: ['重试执行', 'Retry run'], stop: ['停止工单', 'Stop ticket'],
     dryRun: ['干跑执行', 'Dry run'], publish: ['发布 MR', 'Publish MR'], refreshCi: ['刷新 CI', 'Refresh CI'],
@@ -470,6 +478,11 @@ export const TICKET_VIEW = {
   'gate-blocked': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'gate' },
   // P1-4: the worker asked a question; the Ticket waits in the same shape as a gate park, with the answer as its action.
   'awaiting-answer': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'answer' },
+  // Auto-merge in flight: the executor is still the one acting, so the row shows progress and no action.
+  'merge-pending': { state: 'ongoing', tone: 'info', group: 'working', needsHuman: false, primary: 'none' },
+  // Auto-merge refused: this needs a person — the detail page explains the reason and offers the repair (conflict) or
+  // the MR link (policy). The row opens the detail rather than pretending another automatic pass would help.
+  'merge-blocked': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'mergeRepair' },
   // Run-level statuses (runs never reach the waiting/failed ticket groups; they only borrow the label and shape).
   waiting_for_human: { state: 'warning', tone: 'warning', group: 'working', needsHuman: false, primary: 'none' },
   interrupted: { state: 'warning', tone: 'warning', group: 'failed', needsHuman: false, primary: 'none' },
@@ -827,6 +840,8 @@ export function primaryActionOf(ticket, view) {
     // question is the same contract: the answer form lives in the detail banner.
     case 'gate': return { labelKey: 'primary.gate', kind: 'detail' }
     case 'answer': return { labelKey: 'primary.answer', kind: 'detail' }
+    // The repair runs on this worktree under the executor's lease: the detail page owns it, the row only opens it.
+    case 'mergeRepair': return { labelKey: 'primary.mergeRepair', kind: 'detail' }
     case 'progress': return { labelKey: 'primary.progress', kind: 'dryRun' }
     default: return null
   }
@@ -1362,7 +1377,11 @@ export const MR_STATE_KEYS = { opened: 'ticket.mrOpened', merged: 'ticket.mrMerg
 export const PIPELINE_STATE_KEYS = { success: 'ticket.pipelineSuccess', failed: 'ticket.pipelineFailed', running: 'ticket.pipelineRunning',
   pending: 'ticket.pipelinePending', created: 'ticket.pipelineCreated', canceled: 'ticket.pipelineCanceled',
   skipped: 'ticket.pipelineSkipped', manual: 'ticket.pipelineManual' }
-export const AUTO_MERGE_KEYS = { merged: 'ticket.autoMerged', requested: 'ticket.autoRequested', failed: 'ticket.autoFailed' }
+export const AUTO_MERGE_KEYS = { merged: 'ticket.autoMerged', requested: 'ticket.autoRequested', failed: 'ticket.autoFailed',
+  pending: 'ticket.autoPending', blocked: 'ticket.autoBlocked' }
+/** Why the merge is blocked, in the reader's words; an unknown reason is shown raw rather than hidden. */
+export const AUTO_MERGE_REASON_KEYS = { conflict: 'ticket.autoReasonConflict', policy: 'ticket.autoReasonPolicy',
+  transient: 'ticket.autoReasonTransient' }
 export function providerStateText(t, map, value) {
   if (value === undefined || value === null || value === '') return ''
   const key = map[String(value)]
@@ -1427,6 +1446,7 @@ export function MergeRequestCard({ ticket }) {
   if (!mr.state && verification.merged === true) rows.push([pt(t, 'ticket.mergeState'), pt(t, 'ticket.mergedYes')])
   if (pipeline.status) rows.push([pt(t, 'ticket.pipeline'), providerStateText(t, PIPELINE_STATE_KEYS, pipeline.status)])
   if (autoMerge.state) rows.push([pt(t, 'ticket.autoMerge'), providerStateText(t, AUTO_MERGE_KEYS, autoMerge.state)])
+  if (autoMerge.reason) rows.push([pt(t, 'ticket.autoReason'), providerStateText(t, AUTO_MERGE_REASON_KEYS, autoMerge.reason)])
   // AC-05: acceptance is its own evidence even when the deliverable is a pushed branch.
   rows.push([pt(t, 'ticket.acceptState'), links.acceptance?.ok === true ? pt(t, 'ticket.acceptedYes') : pt(t, 'ticket.acceptedNo')])
   rows.push([pt(t, 'ticket.target'), ticket?.targetBranch ?? '—'])
