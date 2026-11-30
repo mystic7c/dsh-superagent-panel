@@ -321,7 +321,7 @@ export function apply(ctx, config = {}) {
           }
         }
         // Store the decision-model API key in the configured token file (mode 600, never echoed back). The shadow
-        // judge reads it from there; no panel screen is needed for the pilot.
+        // judge reads it from there; the settings page's 评估 group is the one writer.
         if (method === 'POST' && second === 'eval' && third === 'token') {
           if (typeof body?.token !== 'string') throw new ActionError(400, 'token 必须是字符串')
           try {
@@ -333,6 +333,12 @@ export function apply(ctx, config = {}) {
           } catch (error) {
             throw new ActionError(400, `保存 decision token 失败：${error instanceof Error ? error.message : String(error)}`)
           }
+        }
+        if (method === 'POST' && second === 'eval' && third === 'test') {
+          const result = await engine.testDecision(body ?? {})
+          // Renderer note: the panel prints `error` on failure, so a failed call is still a 200 with ok:false.
+          send(res, 200, result)
+          return
         }
         if (method === 'POST' && second === 'uat-check') {
           const config = engine.readConfig().config

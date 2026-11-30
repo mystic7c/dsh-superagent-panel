@@ -7,6 +7,10 @@ import { Panel, caller } from "./api.js"
 import { React, h } from "./react.js"
 export const PANEL_CSS = `
 
+/* A class that sets display outranks the UA [hidden] rule (equal specificity, later wins), so a hidden overflow
+   .sa-list or .sa-timeline still rendered and its 显示更多 / 更早 toggle looked dead. One rule, every hidden subtree. */
+[hidden] { display: none !important; }
+
 /* Scale tokens. Defined on the page (and on the two surfaces that can render outside it: the crash fallback and the
    toast), so every component below resolves them through inheritance. --sa-line is the single border-color alias. */
 .sa-page, .sa-main, .sa-toast {
