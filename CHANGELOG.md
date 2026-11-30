@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.5.12] — 2026-11-30
+
+### 自动合并失败后工单停在 ci-passed：把合并阻塞变成状态，并给一次可点的重推
+
+`refreshTicketCiInner` 在 MR 冲突时只把 405 写进 `links.autoMerge.state='failed'`，同一轮又把工单状态写成
+`ci-passed`；而自动核对只观察 `mr-open / ci-pending / merged / deploy-pending`，于是这个工单再也不会被
+观察——合并失败可被检查到，却没有任何人（也没有任何循环）接着处理，只能人工点「重试执行」或「追加并重跑」。
+
+现在合并阻塞是工单自己的状态，原因被分类，失败后有一个明确动作：
+
+- 新增 `merge-pending`（合并中：流水线绿了、MR 开着，但 GitLab 还在算可合并性）与 `merge-blocked`
+  （合并被阻塞：冲突需要重推，或仓库策略要求人工）；`ci-passed` 只表示"这个仓库根本不自动合并"；
+- `lib/live/merge-gate.js` 纯函数 `mergeBlockerOf()` 把 GitLab 的 `has_conflicts`、`detailed_merge_status`
+  与合并且返回的 405/409/422 分成冲突 / 暂时不可判定 / 策略三类；MR 没有结论时不猜，照旧尝试；
+- 只有看起来可合并时才调合并接口：冲突与策略不再每 10 分钟撞一次 405，而是记下原因后进入 `merge-blocked`；
+  暂时不可判定记 `pending` 并留在 `merge-pending`，由自动核对按原有的每 head 3 次预算继续看；
+- 自动核对观察这两个新状态，并接住旧版本留下的 `ci-passed` + `autoMerge=failed`（自动合并开启的仓库）；
+- 一键「解决冲突并重推」：`POST engine/ticket/:id/merge-repair` → 执行器先 `git rebase` 到当前基线；
+  rebase 干净就不跑 worker，直接过闸门、`--force-with-lease` 推回同一分支；rebase 冲突则 abort、
+  `reset --hard` 到新基线、让 worker 在新基线上重建改动，再闸门 + 强制推送——一次点击只推一次，且只对
+  `merge-blocked` 且原因为冲突的工单开放，策略阻塞会被接口明确拒绝；
+- `pushBranch` 只在这一条修复路径上传 `forceWithLease`，其余推送仍拒绝强推；工单详情新增合并阻塞横幅、
+  菜单项与确认框，MR 卡片显示阻塞原因；可行动栏新增阻塞型 `merge` 项；
+- MR 描述不再同时写着"自动合并"和"禁止自动合并"：自动合并开启时改为"CI 通过后由执行器自动合并"；
+- 测试：merge-gate 7 项、executor 合并分类/修复与 inbox 9 项、engine 观察 1 项、repo 强推 1 项；全量 784 项通过；
+  render-check 361 项通过、1 项跳过。
+
 ## [1.5.11] — 2026-11-30
 
 ### 决策模型换名要改文件、还看不出来：评估组的连接改成可配置并可测试

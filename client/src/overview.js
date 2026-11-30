@@ -163,8 +163,9 @@ export const ovClip = (value, limit = 64) => {
 }
 
 /** Inbox kind → the row's shape icon (the same icon family the other list rows use). Unknown kinds fall back to inbox. */
-export const OV_INBOX_ICON = { gate: 'blocked', accept: 'decision', publish: 'play', failure: 'alert-triangle', source: 'inbox',
-  engine: 'shield' }
+export const OV_INBOX_ICON = { gate: 'blocked', accept: 'decision', publish: 'play', failure: 'alert-triangle',
+  // A blocked merge is a delivery stop like a parked gate, so it wears the same shape.
+  merge: 'blocked', source: 'inbox', engine: 'shield' }
 export const ovInboxIcon = item => OV_INBOX_ICON[item?.kind] ?? 'inbox'
 /** Where one inbox item lives: its Ticket when it names one, else its Source, else the execution queue. */
 export function ovInboxTarget(item) {
