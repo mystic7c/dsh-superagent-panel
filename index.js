@@ -172,6 +172,11 @@ export function apply(ctx, config = {}) {
             ctx.logger?.warn?.('superagent inbox refresh failed: %s', error instanceof Error ? error.message : String(error))
           }
           send(res, 200, engine.status())
+          // The panel's clock also drives the notification pump: a human action taken elsewhere (panel click) is posted
+          // on the next status poll instead of waiting for the next message to arrive. Throttled inside the engine.
+          try { engine.kickNotifications?.() } catch (error) {
+            ctx.logger?.warn?.('superagent notify kick failed: %s', error instanceof Error ? error.message : String(error))
+          }
           return
         }
         // Actionable inbox (P0-5): persistent "needs you" items derived from tickets/runs/sources.
@@ -202,6 +207,20 @@ export function apply(ctx, config = {}) {
             if (error && error.code === 'inbox-blocking') throw new ActionError(409, '这是必须由动作解决的待办：请处理对应闸门或验收')
             throw error
           }
+        }
+        // Group notifications (outbox.js): settings, counts and the recent ledger for the settings page.
+        if (method === 'GET' && second === 'notifications') {
+          send(res, 200, await engine.notifyView?.() ?? { enabled: false, counts: { pending: 0, sent: 0 }, items: [] })
+          return
+        }
+        // Manual re-send of one failed/unknown post; the only path that retries, because a duplicate in the group
+        // cannot be taken back. Returns 404 for an unknown id and 409 for a row that is not resendable.
+        if (method === 'POST' && second === 'notification' && third && segments[3] === 'resend') {
+          const changed = await engine.resendNotification?.(third)
+          if (changed === undefined) throw new ActionError(404, `未知通知：${third}`)
+          if (!changed) throw new ActionError(409, '这条通知当前不能重发（只有失败/结果未知的才能重发）')
+          send(res, 200, { ok: true })
+          return
         }
         // P1-1: raw signals (including filtered/skipped events) and their decisions.
         if (method === 'GET' && second === 'signals') {

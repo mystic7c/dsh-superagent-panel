@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.5.21] — 2026-12-01
+
+### 群里能看见工单走到哪，也能直接在群里回话
+
+**1. 面板没有进度通知，人得回面板看。** 现在工单的关键进展回发到它的来源群：接单、执行失败、闸门未通过、
+待回答、待验收、合并被阻塞、等待发布、MR 已创建、已合并、关闭；来源异常与「开始执行」默认关。消息固定中文、
+`Superagent:` 开头（沿用自回复过滤）、一条不超过 1500 字，只带标题、短码、仓库、MR/UAT 链接与下一步，不带
+diff/日志/令牌/绝对路径。
+
+**2. 「通知」如果按状态赋值点发，会重发、会漏、会重启后重放。** 改成派生：每次泵从 `live-state.json` 现算事件，
+`key`（`intake:<decisionId>`、`inbox:<dedupeKey>`、`delivered:<ticketId>:<iid>:<headSha>`…）让同一件事只入队一次；
+投递走 `notify.json` 台账，`pending → sending → sent|failed|unknown|dropped|seeded`。`octo-cli message send` 没有
+服务端幂等键，所以是 at-most-once：超时记 `unknown`，绝不自动重发，只有人在面板或群里「重发」才再发一次。
+首次开启把当前状态记为 `seeded` 基线，不补发历史；安静时段只放 high/urgent，同一工单默认 60 秒最短间隔。
+
+**3. 群里只能看，不能办。** 命令 `知道了 / 回答 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 重发 T-XXXXX`，在 intake 前
+拦截（不会变成新需求），先于「接单/忽略」的评估短码解析；动作复用面板同一条 executor 入口。权限独立于评估确认：
+`notify.allowSenderIds`，空表示没人能在群里操作。未知短码、无权限、冲突短码都会回执并消费消息。
+
+**4. 设置与观测。** 新增 `live.json` 的 `notify.{enabled,allowSenderIds,types,silence{from,to},maxPerPump,perTicketSeconds}`，
+白名单写入；设置页新增「群通知」组；`GET engine/notifications`、`POST engine/notification/:id/resend`；面板的状态轮询
+也会顺带驱动泵（3 秒节流），点击面板按钮后群里同样能收到结果。
+
+- 验证：`node --test lib/live/*.test.js` 808 项通过（新增 `notify.test.js` 8 项、`outbox.test.js` 5 项、
+  `engine-notify.test.js` 2 项：短码/命令/派生/安静时段、失败不重发、首次开启只记基线、`知道了` 静音）；`check:js`、
+  `check-keys`、`build-client --check`、`render-check` 364 项 0 失败 1 skip（设置栏断言加上「群通知」）。
+  未做真实 Octo 群实测（按项目约定实测走独立端口/独立状态目录；本次只跑自动化闸门）。
+
 ## [1.5.20] — 2026-12-01
 
 ### Claude 干活时就能进那条会话看

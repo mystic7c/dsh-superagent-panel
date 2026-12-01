@@ -1454,8 +1454,8 @@ await sleep(800)
 const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-settings-group')]
   .map(node => (node.textContent ?? '').trim()).filter(Boolean)
 check('settings rail separates writable groups from reference groups',
-  navLabels.slice(0, 7).join('/') === '来源/评估确认/评估/运行/Worker/写权限/仓库'
-    && navLabels.slice(7).join('/') === '派单/提示词'
+  navLabels.slice(0, 8).join('/') === '来源/评估确认/群通知/评估/运行/Worker/写权限/仓库'
+    && navLabels.slice(8).join('/') === '派单/提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
 
 // The eval group became writable: the decision-model connection is edited here (地址/模型名/令牌 + 测试连接) instead

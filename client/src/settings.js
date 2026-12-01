@@ -183,6 +183,7 @@ Object.assign(PAGE_TEXT, {
   // The run/worker/write groups split the old executor group; their labels live here as page-local overrides of the
   // shared settingsGroup dictionary (i18n.js keeps source/eval/repos/prompts only).
   'settingsGroup.review': ['评估确认', 'Review'],
+  'settingsGroup.notify': ['群通知', 'Notifications'],
   'settingsGroup.run': ['运行', 'Runtime'],
   'settingsGroup.worker': ['Worker', 'Worker'],
   'settingsGroup.dispatch': ['派单', 'Dispatch'],
@@ -360,10 +361,44 @@ Object.assign(PAGE_TEXT, {
   'st.reviewExpire': ['回复有效期（小时）', 'Reply validity (hours)'],
   'st.reviewExpireHint': ['1–168 小时；过期的评估不再接受回复。', '1–168 hours; expired reviews no longer accept answers.'],
   'st.reviewExpireInvalid': ['回复有效期需为 1–168 之间的小时数。', 'Reply validity must be an integer between 1 and 168 hours.'],
+  'st.notifyGapInvalid': ['最短间隔需为 0–3600 之间的整数秒。', 'Minimum gap must be an integer between 0 and 3600 seconds.'],
+  'st.notifyBatchInvalid': ['每次最多发送需为 1–10 之间的整数。', 'Max posts per pump must be an integer between 1 and 10.'],
   'st.reviewExample': ['回复示例：接单 ABCD / 忽略 ABCD（短码在前也认）', 'Reply examples: 接单 ABCD / 忽略 ABCD (code-first also works)'],
   'st.reviewScope': ['确认范围', 'Review scope'],
   'st.reviewScopeAll': ['所有评估', 'Every evaluation'],
   'st.reviewScopeUncertain': ['仅分歧与不确定', 'Disagreements only'],
+  // ---- group notifications (outbox.js): the group is the notification surface, so these settings decide what it sees.
+  'st.notifyIntro': ['工单的关键进展回发到来源群：接单、失败、闸门未通过、待回答、待验收、MR/合并、关闭。首次开启会把当前状态记为基线，不补发历史。',
+    'Key Ticket progress is posted into the source group: intake, failures, blocked gates, questions, acceptance, MR/merge and closure. First enable records the current state as a baseline instead of replaying history.'],
+  'st.notifyEnabled': ['启用群通知', 'Enable group notifications'],
+  'st.notifyEnabledHint': ['关闭后群里不再收到进展，命令也不会被处理。', 'When off, the group receives no progress and commands are ignored.'],
+  'st.notifySenders': ['允许在群里操作的人（Octo uid）', 'Operators allowed to act in the group (Octo uids)'],
+  'st.notifySendersHint': ['逗号或换行分隔；留空表示没有人能在群里操作。和「评估确认」各自独立。',
+    'Comma or newline separated; empty means nobody can act from the group. Independent from the review operators.'],
+  'st.notifyTypes': ['通知内容', 'What to post'],
+  'st.notifyTypeIntake': ['已接单', 'Intake'],
+  'st.notifyTypeFailure': ['执行失败', 'Failure'],
+  'st.notifyTypeGate': ['闸门未通过', 'Gate blocked'],
+  'st.notifyTypeQuestion': ['需要回答', 'Question'],
+  'st.notifyTypeAccept': ['等待验收', 'Awaiting acceptance'],
+  'st.notifyTypeMerge': ['合并被阻塞', 'Merge blocked'],
+  'st.notifyTypePublish': ['等待发布', 'Awaiting publish'],
+  'st.notifyTypeDelivered': ['MR 已创建', 'Missive delivered'],
+  'st.notifyTypeMerged': ['已合并', 'Merged'],
+  'st.notifyTypeClosed': ['工单关闭', 'Closed'],
+  'st.notifyTypeStarted': ['开始执行（默认关）', 'Started (off by default)'],
+  'st.notifyTypeSystem': ['来源异常（默认关，每天一条）', 'Source errors (off by default, one per day)'],
+  'st.notifySilence': ['安静时段（HH:MM）', 'Quiet hours (HH:MM)'],
+  'st.notifySilenceHint': ['这期间只发 high/urgent，其余延后。留空表示不限；支持跨夜（22:00–08:00）。',
+    'Only high/urgent posts during this window; the rest are delayed. Empty means no quiet hours; overnight windows supported.'],
+  'st.notifyBatch': ['每次最多发送', 'Max posts per pump'],
+  'st.notifyBatchHint': ['1–10 条；积压按顺序慢慢发完。', '1–10; a backlog drains in order.'],
+  'st.notifyGap': ['同一工单最短间隔（秒）', 'Minimum gap per Ticket (seconds)'],
+  'st.notifyGapHint': ['0–3600；状态抖动会合并成一次通知。', '0–3600; rapid status churn is folded into one post.'],
+  'st.notifyExample': ['群内命令：知道了 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 回答 / 重发 T-XXXXX',
+    'Group commands: 知道了 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 回答 / 重发 T-XXXXX'],
+  'st.notifyCounts': ['通知投递（待发 {pending} / 已发 {sent} / 失败 {failed} / 未知 {unknown}）',
+    'Delivery (pending {pending} / sent {sent} / failed {failed} / unknown {unknown})'],
   'st.judgeHint': ['shadow 模式下模型只记录意见；hybrid 下模型参与接单（repo_task 自动开单、risky 拦截、其余转人工）。',
     'In shadow mode the model only records an opinion; in hybrid it takes part in intake (repo_task opens, risky blocks, the rest goes to review).'],
   'st.judgeEndpointHint': ['OpenAI 兼容的 systemone 地址；令牌会随请求发送，因此只接受 https（本机回环地址可用 http）。',
@@ -534,6 +569,7 @@ export const emptyRepoForm = () => ({
 export const SETTINGS_GROUPS = [
   { id: 'source', labelKey: 'settingsGroup.source', icon: 'inbox' },
   { id: 'review', labelKey: 'settingsGroup.review', icon: 'decision' },
+  { id: 'notify', labelKey: 'settingsGroup.notify', icon: 'message' },
   { id: 'eval', labelKey: 'settingsGroup.eval', icon: 'decision' },
   { id: 'run', labelKey: 'settingsGroup.run', icon: 'play' },
   { id: 'worker', labelKey: 'settingsGroup.worker', icon: 'robot' },
@@ -545,7 +581,7 @@ export const SETTINGS_GROUPS = [
 
 /** Only these groups own writable fields, so only they may ever render a save bar. `run`, `worker` and `write` keep
     separate drafts and separate save bars even though all three patch `executor.*`. */
-export const SETTINGS_SAVEABLE = ['source', 'review', 'eval', 'run', 'worker', 'write']
+export const SETTINGS_SAVEABLE = ['source', 'review', 'notify', 'eval', 'run', 'worker', 'write']
 
 /** Draft mirror for the current tab: a reload or an accidental page switch must not silently drop unsaved edits. */
 export const SETTINGS_DRAFT_CACHE = 'superagent-panel/settings-drafts'
@@ -649,6 +685,21 @@ export function settingsPatchOf(group, draft) {
         .split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
     }
     if ('review.expireHours' in draft) patch['review.expireHours'] = Number(draft['review.expireHours'])
+  }
+  if (group === 'notify') {
+    if ('notify.enabled' in draft) patch['notify.enabled'] = draft['notify.enabled'] === true
+    if ('notify.allowSenderIds' in draft) {
+      patch['notify.allowSenderIds'] = String(draft['notify.allowSenderIds'] ?? '')
+        .split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
+    }
+    if ('notify.types' in draft) {
+      const types = {}
+      for (const [type, value] of Object.entries(draft['notify.types'] ?? {})) types[type] = value === true
+      patch['notify.types'] = types
+    }
+    if ('notify.silence' in draft) patch['notify.silence'] = draft['notify.silence']
+    if ('notify.maxPerPump' in draft) patch['notify.maxPerPump'] = Number(draft['notify.maxPerPump'])
+    if ('notify.perTicketSeconds' in draft) patch['notify.perTicketSeconds'] = Number(draft['notify.perTicketSeconds'])
   }
   if (group === 'eval') {
     // Only the connection is editable; eval.mode and the thresholds stay file-only.
@@ -2032,6 +2083,16 @@ export function LiveSettingsPage({ route }) {
       failField(group, 'repair', 'st.repairBudgetInvalid')
       return
     }
+    if ('notify.perTicketSeconds' in patch && (!Number.isInteger(patch['notify.perTicketSeconds'])
+      || patch['notify.perTicketSeconds'] < 0 || patch['notify.perTicketSeconds'] > 3600)) {
+      failField(group, 'notifyGap', 'st.notifyGapInvalid')
+      return
+    }
+    if ('notify.maxPerPump' in patch && (!Number.isInteger(patch['notify.maxPerPump'])
+      || patch['notify.maxPerPump'] < 1 || patch['notify.maxPerPump'] > 10)) {
+      failField(group, 'notifyBatch', 'st.notifyBatchInvalid')
+      return
+    }
     if ('review.expireHours' in patch && (!Number.isInteger(patch['review.expireHours'])
       || patch['review.expireHours'] < 1 || patch['review.expireHours'] > 168)) {
       failField(group, 'expire', 'st.reviewExpireInvalid')
@@ -2560,6 +2621,86 @@ export function LiveSettingsPage({ route }) {
     </div>
   }
 
+  // ---- notify group: what the group sees and who may act from it --------------------------------------------
+  const renderNotify = () => {
+    const draft = drafts.notify ?? {}
+    const field = (key, fallback) => key in draft ? draft[key] : fallback
+    const frozen = savingGroup === 'notify'
+    const notify = data.notify ?? {}
+    const counts = notify.counts ?? {}
+    const options = notify.types ?? {}
+    const initialSenders = Array.isArray(notify.allowSenderIds) ? notify.allowSenderIds.join(', ') : ''
+    const senders = field('notify.allowSenderIds', initialSenders)
+    const types = field('notify.types', options)
+    const silence = field('notify.silence', { from: '', to: '', ...(notify.silence ?? {}) })
+    const typeRows = [
+      ['intake', 'st.notifyTypeIntake'], ['failure', 'st.notifyTypeFailure'], ['gate', 'st.notifyTypeGate'],
+      ['question', 'st.notifyTypeQuestion'], ['accept', 'st.notifyTypeAccept'], ['merge', 'st.notifyTypeMerge'],
+      ['publish', 'st.notifyTypePublish'], ['delivered', 'st.notifyTypeDelivered'], ['merged', 'st.notifyTypeMerged'],
+      ['closed', 'st.notifyTypeClosed'], ['started', 'st.notifyTypeStarted'], ['system', 'st.notifyTypeSystem'],
+    ]
+    return <div className="sa-settings-group">
+      {settingsHeading()}
+      <Hint>{pt(t, 'st.notifyIntro')}</Hint>
+      <SettingsSwitchRow label={pt(t, 'st.notifyEnabled')} hint={pt(t, 'st.notifyEnabledHint')}
+        checked={Boolean(field('notify.enabled', notify.enabled === true))} disabled={frozen}
+        onChange={next => editField('notify', 'notify.enabled', next, notify.enabled === true)} />
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-notify-senders">{pt(t, 'st.notifySenders')}</label>
+        <div style={{ display: 'flex', maxWidth: '520px', minWidth: 0 }}>
+          <Input id="sa-field-notify-senders" value={String(senders ?? '')} disabled={frozen}
+            aria-label={pt(t, 'st.notifySenders')} aria-describedby="sa-field-notify-senders-hint"
+            onChange={event => editField('notify', 'notify.allowSenderIds', event.target.value, initialSenders)} />
+        </div>
+        <p className="sa-hint" id="sa-field-notify-senders-hint">{pt(t, 'st.notifySendersHint')}</p>
+      </div>
+      <div className="sa-field">
+        <span className="sa-field-head">{pt(t, 'st.notifyTypes')}</span>
+        {typeRows.map(([type, labelKey]) => <SettingsSwitchRow key={type} label={pt(t, labelKey)}
+          checked={Boolean(types?.[type])} disabled={frozen}
+          onChange={next => editField('notify', 'notify.types', { ...types, [type]: next }, options)} />)}
+      </div>
+      <div className="sa-field">
+        <span className="sa-field-head">{pt(t, 'st.notifySilence')}</span>
+        <div style={{ display: 'flex', gap: '8px', maxWidth: '320px', minWidth: 0 }}>
+          <Input aria-label={`${pt(t, 'st.notifySilence')} from`} placeholder="22:00" value={String(silence.from ?? '')}
+            disabled={frozen}
+            onChange={event => editField('notify', 'notify.silence', { ...silence, from: event.target.value }, notify.silence)} />
+          <Input aria-label={`${pt(t, 'st.notifySilence')} to`} placeholder="08:00" value={String(silence.to ?? '')}
+            disabled={frozen}
+            onChange={event => editField('notify', 'notify.silence', { ...silence, to: event.target.value }, notify.silence)} />
+        </div>
+        <p className="sa-hint">{pt(t, 'st.notifySilenceHint')}</p>
+      </div>
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-notifyBatch">{pt(t, 'st.notifyBatch')}</label>
+        <div style={{ display: 'flex', maxWidth: '220px', minWidth: 0 }}>
+          <Input id="sa-field-notifyBatch" type="number" min={1} max={10} step={1}
+            value={String(field('notify.maxPerPump', String(notify.maxPerPump ?? 3)))} disabled={frozen}
+            aria-label={pt(t, 'st.notifyBatch')}
+            onChange={event => editField('notify', 'notify.maxPerPump', event.target.value, String(notify.maxPerPump ?? 3))} />
+        </div>
+        <p className="sa-hint">{pt(t, 'st.notifyBatchHint')}</p>
+        {fieldErrorMessage('notify', 'notifyBatch')}
+      </div>
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-notifyGap">{pt(t, 'st.notifyGap')}</label>
+        <div style={{ display: 'flex', maxWidth: '220px', minWidth: 0 }}>
+          <Input id="sa-field-notifyGap" type="number" min={0} max={3600} step={1}
+            value={String(field('notify.perTicketSeconds', String(notify.perTicketSeconds ?? 60)))} disabled={frozen}
+            aria-label={pt(t, 'st.notifyGap')}
+            onChange={event => editField('notify', 'notify.perTicketSeconds', event.target.value, String(notify.perTicketSeconds ?? 60))} />
+        </div>
+        <p className="sa-hint">{pt(t, 'st.notifyGapHint')}</p>
+        {fieldErrorMessage('notify', 'notifyGap')}
+      </div>
+      <Hint>{pt(t, 'st.notifyCounts', { pending: counts.pending ?? 0, sent: counts.sent ?? 0, failed: counts.failed ?? 0,
+        unknown: counts.unknown ?? 0 })}</Hint>
+      <Hint>{pt(t, 'st.notifyExample')}</Hint>
+      {saveBarFor('notify')}
+    </div>
+  }
+
   // ---- run group: the executor master switch, how it runs and the manual ticket form -------------------------
   const renderRun = () => {
     const draft = drafts.run ?? {}
@@ -2772,6 +2913,7 @@ export function LiveSettingsPage({ route }) {
 
   const renderGroup = () => {
     if (active === 'review') return renderReview()
+    if (active === 'notify') return renderNotify()
     if (active === 'eval') return renderEval()
     if (active === 'run') return renderRun()
     if (active === 'worker') return renderWorker()
