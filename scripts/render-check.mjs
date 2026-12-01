@@ -162,6 +162,14 @@ const nowIso = new Date().toISOString()
       sessionId: '11111111-2222-3333-4444-555555555555',
       // A human rerun that continued an earlier conversation: the row must say so (1.1.17).
       resumedFrom: '99999999-8888-7777-6666-555555555555' }, changedPaths: [] })
+  // The Sessions page reads the ledger's CLI-worker slice (`status.sessions`), not the capped run index, so the canned
+  // runs have to exist there too — a real host writes every run to `operations.json`. Copied in memory only: this check
+  // is read-only, and `DSH_SUPERAGENT_STATE_DIR` pointing at the operator's state must not gain a fixture row.
+  await engine.operations.load()
+  for (const run of engine.state.runs) {
+    engine.operations.state.items[run.id] = run
+    engine.operations.state.order.push(run.id)
+  }
 }
 // A working Ticket makes the "in progress" desk block and header count deterministic for this check.
 const demoWorkId = 'tkt_demo_running'
