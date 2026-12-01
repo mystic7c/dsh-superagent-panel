@@ -425,6 +425,8 @@ export const TEXT = {
     // R2-02: the source page had these phrases under `src.reason.*`; the eval page renders the same codes through
     // `reasonLabel`, so the shared vocabulary must carry them too (one set of words for both pages).
     highRisk: ['命中高风险主题（生产 / DDL / 合并 / 密钥）', 'High-risk topic (production / DDL / merge / secret)'],
+    // The rule names the topic it hit, so say that one instead of listing all four and leaving the reader to guess.
+    highRiskTopic: ['命中高风险主题：{topic}', 'High-risk topic: {topic}'],
     senderNotAllowed: ['发送者不在允许名单', 'The sender is not in the allow list'],
     channelMissing: ['缺少群 ID，无法匹配监听群', 'No chat ID, so it matches no watched chat'],
     chatNotWatched: ['不在监听群', 'The chat is not watched'],
@@ -575,7 +577,7 @@ export function reasonLabel(t, reason) {
   const list = reason === undefined ? [] : Array.isArray(reason) ? reason : [reason]
   return list.map(item => {
     if (typeof item === 'string') return item
-    const key = `reason.${item.code}`
+    const key = item.code === 'highRisk' && item.values?.topic ? 'reason.highRiskTopic' : `reason.${item.code}`
     const text = t(key, item.values ?? {})
     if (text !== key) return text
     // Shared vocabulary keys (contextOnly, …) live at the top level, not under `reason.`.

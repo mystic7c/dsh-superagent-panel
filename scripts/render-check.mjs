@@ -2392,11 +2392,13 @@ console.log('STEP pure projections')
   const reasonSamples = {
     botSender: signalReasonText(t, { skipReason: 'bot-sender' }),
     modelSkip: signalReasonText(t, { skipReason: 'modelSkip' }),
-    unknown: signalReasonText(t, { skipReason: 'no-such-code' })
+    unknown: signalReasonText(t, { skipReason: 'no-such-code' }),
+    risk: signalReasonText(t, { skipReason: 'highRisk', skipTopic: '发版/合并' })
   }
   check('raw signal rows phrase host skip codes in Chinese (U-11)',
     reasonSamples.botSender === '发送者是机器人' && reasonSamples.modelSkip === '模型判断这不是本仓库的任务'
-      && reasonSamples.unknown === '未识别原因（技术标识：no-such-code）',
+      && reasonSamples.unknown === '未识别原因（技术标识：no-such-code）'
+      && reasonSamples.risk === '命中高风险主题：发版/合并',
     JSON.stringify(reasonSamples))
   const unknownFailure = failureLabel(t, 'TypeError: something exploded deep inside')
   check('an unknown error leads with a Chinese conclusion (U-11)',
@@ -2451,10 +2453,13 @@ console.log('STEP pure projections')
 
   // R2-02: the eval page renders the same reason codes the source page does; every model verdict has words of its own.
   const modelReasons = ['modelSkip', 'modelRisk', 'modelUncertain', 'highRisk'].map(code => reasonLabel(t, { code }))
+  // A decision that records the topic says which one hit; one recorded before the rule named topics keeps the list.
+  const riskTopic = reasonLabel(t, { code: 'highRisk', values: { topic: '发版/合并' } })
   check('model verdicts and filter reasons read as Chinese on every page (R2-02)',
     modelReasons[0] === '模型判断这不是本仓库的任务' && modelReasons[1] === '模型判断属于高风险'
-      && modelReasons[2] === '模型不确定，留给人工' && modelReasons[3].startsWith('命中高风险主题'),
-    JSON.stringify(modelReasons))
+      && modelReasons[2] === '模型不确定，留给人工' && modelReasons[3].startsWith('命中高风险主题')
+      && riskTopic === '命中高风险主题：发版/合并',
+    JSON.stringify({ modelReasons, riskTopic }))
 
   // R2-03: four numbers need four labelled buckets; the old label named three.
   check('the judge counter labels all four numbers (R2-03)',

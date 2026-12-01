@@ -53,6 +53,8 @@ Object.assign(PAGE_TEXT, {
   'src.uatOk': ['UAT 正常（{status}）', 'UAT healthy ({status})'],
   'src.uatFail': ['UAT 检查失败：{error}', 'UAT check failed: {error}'],
   'src.reason.highRisk': ['命中高风险主题（生产 / DDL / 合并 / 密钥）', 'High-risk topic (production / DDL / merge / secret)'],
+  // The signal row carries the topic the rule hit, so the reason names it rather than the whole topic list.
+  'src.reason.highRiskTopic': ['命中高风险主题：{topic}', 'High-risk topic: {topic}'],
   'src.reason.sourceNotWatched': ['不在监听群', 'Chat is not watched'],
   'src.reason.senderNotAllowed': ['发送者不在允许名单', 'Sender is not in the allow list'],
   'src.reason.notText': ['不是文本消息', 'Not a text message'],
@@ -183,7 +185,9 @@ export function signalReasonText(t, item) {
   const code = item?.skipReason
   if (!code) return ''
   const key = SIGNAL_REASON_KEYS[String(code)]
-  return key ? pt(t, key) : pt(t, 'src.reasonUnknown', { code: String(code) })
+  if (!key) return pt(t, 'src.reasonUnknown', { code: String(code) })
+  const topic = String(item?.skipTopic ?? '')
+  return code === 'highRisk' && topic ? pt(t, 'src.reason.highRiskTopic', { topic }) : pt(t, key)
 }
 /** A replayable signal is one the rules did not deliver (P1 §2.2): skipped, ignored or failed. */
 export const signalReplayable = item => ['skipped', 'ignored', 'failed'].includes(item?.status)
