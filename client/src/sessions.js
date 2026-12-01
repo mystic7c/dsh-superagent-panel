@@ -8,7 +8,7 @@
 
 import { shortId } from "./util.js"
 import { when } from "./i18n.js"
-import { Button } from "./controls.js"
+import { Button, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, Hint, MarkdownLite, Section } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
@@ -44,6 +44,9 @@ Object.assign(PAGE_TEXT, {
   'sessions.toTerminal': ['在终端里打开', 'Open in terminal'],
   'sessions.toChat': ['返回对话', 'Back to chat'],
   'sessions.noWorktree': ['这条会话没有记录工作区，没法接着聊', 'This session recorded no worktree, so it cannot be continued'],
+  'sessions.running': ['这张工单还在执行，下面会随 Claude 干活实时刷新；等这一轮结束再接着聊',
+    'The Ticket is still running: this view refreshes as Claude works. Wait for the turn to end before replying'],
+  'sessions.runningTag': ['执行中', 'Running'],
 })
 
 /** A Claude Code session id: only a UUID is safe to resume — `claude --resume <value>` treats anything else as a
@@ -100,7 +103,10 @@ export function SessionsList({ rows, selected, onPick, text }) {
           <span className="sa-session-ticket">{row.title || row.ticketId || row.runId}</span>
           <span className="sa-mono sa-hint">{shortId(row.sessionId)}</span>
         </span>
-        <span className="sa-session-meta">{when(row.at, text.lang)}</span>
+        <span className="sa-session-meta">
+          {row.running ? <Tag tone="info">{pt(text, 'sessions.runningTag')}</Tag> : null}
+          {when(row.at, text.lang)}
+        </span>
       </button>
     </li>)}
   </ul>
@@ -121,6 +127,7 @@ export function SessionChat({ row, thread, draft, busy, onDraft, onSend, onTermi
     action={<Button variant="ghost" size="sm" className="sa-session-terminal" disabled={busy}
       onClick={() => void onTerminal(row)}>{pt(text, 'sessions.toTerminal')}</Button>}>
     {row.resumable ? null : <Hint>{pt(text, 'sessions.unsaved')}</Hint>}
+    {row.running ? <Hint>{pt(text, 'sessions.running')}</Hint> : null}
     <div className="sa-chat">
       <div className="sa-chat-body" ref={body}>
         <p className="sa-hint sa-chat-start">{pt(text, 'sessions.start')}</p>
@@ -138,7 +145,7 @@ export function SessionChat({ row, thread, draft, busy, onDraft, onSend, onTermi
       </div>
       <form className="sa-chat-input" onSubmit={event => { event.preventDefault(); void onSend() }}>
         <textarea ref={input} className="sa-chat-text" rows={2} value={draft}
-          placeholder={pt(text, 'sessions.placeholder')} disabled={busy || !row.resumable}
+          placeholder={pt(text, 'sessions.placeholder')} disabled={busy || !row.resumable || row.running === true}
           onChange={event => onDraft(event.target.value)}
           onKeyDown={event => {
             // Enter sends, Shift+Enter breaks the line — a chat box, not a document editor. An IME is the exception:
@@ -149,7 +156,7 @@ export function SessionChat({ row, thread, draft, busy, onDraft, onSend, onTermi
             void onSend()
           }} />
         <Button variant="primary" size="sm" className="sa-chat-send" type="submit"
-          disabled={busy || !row.resumable || !draft.trim()}>{pt(text, 'sessions.send')}</Button>
+          disabled={busy || !row.resumable || row.running === true || !draft.trim()}>{pt(text, 'sessions.send')}</Button>
       </form>
     </div>
   </Section>
@@ -163,6 +170,8 @@ export function LiveSessionsPage({ route }) {
   const rows = claudeSessions(Array.isArray(data?.sessions) ? data.sessions : data?.runs).map(row => ({
     ...row,
     title: ticketOf(data?.tickets, row.ticketId)?.title ?? '',
+    // A run in flight is still writing this conversation: the page reads it again instead of freezing the first look.
+    running: row.status === 'running',
   }))
   const [picked, setPicked] = useState('')
   // The terminal belongs to the session it was opened for: one shared id kept the old terminal (and its title) on
@@ -207,6 +216,32 @@ export function LiveSessionsPage({ route }) {
       }
     })()
   }, [call, row])
+  // Watching a worker work: while the run is `running` the conversation file grows under us, so re-read it on a timer.
+  // Read-only (the host only parses Claude Code's JSONL); the timer stops as soon as the run leaves `running`.
+  const runningSession = row?.running === true ? row.sessionId : ''
+  useEffect(() => {
+    if (!runningSession) return undefined
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          const history = await call('GET engine/workers/transcript', { query: { sessionId: runningSession } })
+          const messages = Array.isArray(history?.messages) ? history.messages : []
+          if (messages.length === 0) return
+          setThreads(current => {
+            const previous = current[runningSession]?.messages
+            const last = messages[messages.length - 1]
+            const before = previous?.[previous.length - 1]
+            if (previous?.length === messages.length && before?.text === last?.text) return current
+            return { ...current, [runningSession]: { ...(current[runningSession] ?? {}), messages } }
+          })
+        } catch {
+          // A read that fails changes nothing on screen and is not worth a toast: the next tick tries again.
+        }
+      })()
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [call, runningSession])
+
   const send = useCallback(async () => {
     if (row === undefined || busy) return false
     const message = String(drafts[row.sessionId] ?? '').trim()
@@ -259,7 +294,7 @@ export function LiveSessionsPage({ route }) {
       <EmptyState icon="session" title={pt(t, 'sessions.empty')} hint={pt(t, 'sessions.emptyHint')} />
     </div>
   }
-  return <div className="sa-page">
+  return <div className="sa-page sa-page-sessions">
     <p className="sa-hint sa-page-hint">{pt(t, 'sessions.hint')}</p>
     <div className="sa-sessions">
       <div className="sa-sessions-list">
