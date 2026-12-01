@@ -1,4 +1,4 @@
-> **状态**：P0 已实现（1.5.21）；P1 每日摘要、运维群、@ 提醒未做。实现见 `lib/live/notify.js`、`lib/live/outbox.js`、`lib/live/engine.js`。
+> **状态**：P0 + 每日摘要已实现（1.5.22）；运维群、`@` 提醒、面板投递列表未做。实现见 `lib/live/notify.js`、`lib/live/outbox.js`、`lib/live/engine.js`。
 > 2026-12-01 决策：不做运维群（通知只回来来源群）、不做 `@` 提醒、模板固定中文、每日摘要要做并带设置开关。
 > 关联：[pages.md](pages.md)（概览待办箱）、[intake-and-eval.md](intake-and-eval.md)（评估确认 `接单/忽略`）、
 > `lib/live/reviews.js`（现有群内确认闭环）。
@@ -117,19 +117,21 @@ UAT：https://uat.example.com/…（部署成功）
   现在只有一个监听群，等价于一条总结；以后多群也不用额外配置。
 - **何时**：引擎在每次轮询末尾检查本地时间，跨过 `time` 且当天该群未发过即入队一次；进程当时没起，
   当天首次轮询补发（不跨天补）。
-- **内容**（≤15 行）：
+- **内容**（固定中文，≤1500 字）：
 
 ```
-Superagent: 每日摘要 12-01
-待处理 3 条：待验收 2 · 失败 1（最久 2 天）
-昨天：新接 4 · 完成 2 · 失败 1
-最需要看：T-K7M2X 修复收款校验（待验收 1 天）· T-Q3P8A 导出对齐（失败）
-回复「知道了 T-XXXXX」静音，或到面板看全部
+Superagent: 昨日概况 2026-12-01
+新接单 4 · 已合并 2 · 失败 1 · 关闭 1 · 等你 2
+失败：修复收款校验（T-K7M2X）
+等你：导出对齐（T-Q3P8A）
+详情到面板查看。
 ```
 
-- **也走 outbox**：key `digest:<channelId>:<yyyy-mm-dd>`，同样最多一次、可在面板重发、受静默时段影响
-  （静默期内跳过当天，不补发）。摘要不参与 `perTicketSeconds`。
-- 摘要正文不列全部工单，只列计数 + 最多 3 条最需要看的；完整列表仍在面板。
+- **也走 outbox**：key `digest:<channelId>:<yyyy-mm-dd>`，同样最多一次、可在面板重发；摘要不参与
+  `perTicketSeconds`。静默期内按普通优先级挂起（10 分钟后重试），静默结束补发，不丢。
+- 统计窗口是最近 24 小时（不是自然日）；`close` 按 `status=closed` 的 `updatedAt` 计；等待数取当下的
+  `gate-blocked / awaiting-answer / merge-blocked`。
+- 摘要正文不列全部工单，只列计数 + 最多各 2 条失败/等待；完整列表仍在面板。
 
 ## 4. 投递语义：宁可漏发，不重复发
 

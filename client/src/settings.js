@@ -395,6 +395,14 @@ Object.assign(PAGE_TEXT, {
   'st.notifyBatchHint': ['1–10 条；积压按顺序慢慢发完。', '1–10; a backlog drains in order.'],
   'st.notifyGap': ['同一工单最短间隔（秒）', 'Minimum gap per Ticket (seconds)'],
   'st.notifyGapHint': ['0–3600；状态抖动会合并成一次通知。', '0–3600; rapid status churn is folded into one post.'],
+  'st.notifyDigest': ['每日摘要', 'Daily digest'],
+  'st.notifyDigestEnabled': ['发送每日摘要', 'Send a daily digest'],
+  'st.notifyDigestEnabledHint': ['每个来源群一条，只统计最近 24 小时的活动；没有活动就不发。',
+    'One message per source group, summarising the last 24 hours; nothing is sent on a quiet day.'],
+  'st.notifyDigestTime': ['发送时间（HH:MM）', 'Send at (HH:MM)'],
+  'st.notifyDigestHint': ['按服务器本地时间，每天最多一条；错过时刻由下一个轮询补发。',
+    'Server local time, at most one per day; a missed time is caught by the next poll.'],
+  'st.notifyDigestTimeInvalid': ['发送时间需为 HH:MM（例如 09:00）。', 'Send time must be HH:MM (for example 09:00).'],
   'st.notifyExample': ['群内命令：知道了 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 回答 / 重发 T-XXXXX',
     'Group commands: 知道了 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 回答 / 重发 T-XXXXX'],
   'st.notifyCounts': ['通知投递（待发 {pending} / 已发 {sent} / 失败 {failed} / 未知 {unknown}）',
@@ -700,6 +708,8 @@ export function settingsPatchOf(group, draft) {
     if ('notify.silence' in draft) patch['notify.silence'] = draft['notify.silence']
     if ('notify.maxPerPump' in draft) patch['notify.maxPerPump'] = Number(draft['notify.maxPerPump'])
     if ('notify.perTicketSeconds' in draft) patch['notify.perTicketSeconds'] = Number(draft['notify.perTicketSeconds'])
+    if ('notify.digest.enabled' in draft) patch['notify.digest.enabled'] = draft['notify.digest.enabled'] === true
+    if ('notify.digest.time' in draft) patch['notify.digest.time'] = String(draft['notify.digest.time'] ?? '').trim() || '09:00'
   }
   if (group === 'eval') {
     // Only the connection is editable; eval.mode and the thresholds stay file-only.
@@ -2088,6 +2098,10 @@ export function LiveSettingsPage({ route }) {
       failField(group, 'notifyGap', 'st.notifyGapInvalid')
       return
     }
+    if ('notify.digest.time' in patch && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(patch['notify.digest.time']))) {
+      failField(group, 'notifyDigest', 'st.notifyDigestTimeInvalid')
+      return
+    }
     if ('notify.maxPerPump' in patch && (!Number.isInteger(patch['notify.maxPerPump'])
       || patch['notify.maxPerPump'] < 1 || patch['notify.maxPerPump'] > 10)) {
       failField(group, 'notifyBatch', 'st.notifyBatchInvalid')
@@ -2693,6 +2707,20 @@ export function LiveSettingsPage({ route }) {
         </div>
         <p className="sa-hint">{pt(t, 'st.notifyGapHint')}</p>
         {fieldErrorMessage('notify', 'notifyGap')}
+      </div>
+      <div className="sa-field">
+        <span className="sa-field-head">{pt(t, 'st.notifyDigest')}</span>
+        <SettingsSwitchRow label={pt(t, 'st.notifyDigestEnabled')} hint={pt(t, 'st.notifyDigestEnabledHint')}
+          checked={Boolean(field('notify.digest.enabled', notify.digest?.enabled === true))} disabled={frozen}
+          onChange={next => editField('notify', 'notify.digest.enabled', next, notify.digest?.enabled === true)} />
+        <div style={{ display: 'flex', maxWidth: '220px', minWidth: 0 }}>
+          <Input aria-label={pt(t, 'st.notifyDigestTime')} placeholder="09:00"
+            value={String(field('notify.digest.time', String(notify.digest?.time ?? '09:00')))} disabled={frozen}
+            aria-describedby="sa-field-notify-digest-hint"
+            onChange={event => editField('notify', 'notify.digest.time', event.target.value, String(notify.digest?.time ?? '09:00'))} />
+        </div>
+        <p className="sa-hint" id="sa-field-notify-digest-hint">{pt(t, 'st.notifyDigestHint')}</p>
+        {fieldErrorMessage('notify', 'notifyDigest')}
       </div>
       <Hint>{pt(t, 'st.notifyCounts', { pending: counts.pending ?? 0, sent: counts.sent ?? 0, failed: counts.failed ?? 0,
         unknown: counts.unknown ?? 0 })}</Hint>
