@@ -162,6 +162,14 @@ const nowIso = new Date().toISOString()
       sessionId: '11111111-2222-3333-4444-555555555555',
       // A human rerun that continued an earlier conversation: the row must say so (1.1.17).
       resumedFrom: '99999999-8888-7777-6666-555555555555' }, changedPaths: [] })
+  // The Sessions page reads the ledger's CLI-worker slice (`status.sessions`), not the capped run index, so the canned
+  // runs have to exist there too — a real host writes every run to `operations.json`. Copied in memory only: this check
+  // is read-only, and `DSH_SUPERAGENT_STATE_DIR` pointing at the operator's state must not gain a fixture row.
+  await engine.operations.load()
+  for (const run of engine.state.runs) {
+    engine.operations.state.items[run.id] = run
+    engine.operations.state.order.push(run.id)
+  }
 }
 // A working Ticket makes the "in progress" desk block and header count deterministic for this check.
 const demoWorkId = 'tkt_demo_running'
@@ -245,6 +253,29 @@ engine.evidence.documents.set('tkt_demo_accept', {
       platform: { pushed: true, pr: 'merged', merged: true } },
   ],
 })
+
+// P1-3 fixture: one acceptance round with the two gates the run recorded, their raw output and the mixed failure
+// policy. The gate section is where these are read (the acceptance-round card is gone), so the checks below read the
+// round, the output tail, the note and the policy from `#sa-ticket-gates`.
+engine.acceptance.state = { schemaVersion: 1, items: { tkt_demo_accept: {
+  ticketId: 'tkt_demo_accept', requirement: 'UC-DEMO-001：验收按钮把工单移出待处理。', status: 'delivered',
+  rounds: [{
+    id: 'rnd_demo_1', roundIndex: 1, status: 'delivered', trigger: 'manual', at: nowIso,
+    plan: [{ id: 'chk_demo_standards', name: 'standards', required: true, verifierType: 'program', onFail: 'auto_repair' },
+      { id: 'chk_demo_deploy', name: 'demo-deploy', required: true, verifierType: 'program', onFail: 'manual' },
+      { id: 'chk_demo_access', name: 'demo-access', required: true, verifierType: 'program', onFail: 'manual' }],
+    checks: [
+      { id: 'chk_demo_standards', name: 'standards', required: true, verifierType: 'program', status: 'passed',
+        exitCode: 0, outputTail: 'PASS standards: 12 rules, 0 warnings', at: nowIso, onFail: 'auto_repair' },
+      { id: 'chk_demo_deploy', name: 'demo-deploy', required: true, verifierType: 'program', status: 'passed',
+        exitCode: 0, outputTail: 'PASS demo-deploy', at: nowIso, onFail: 'manual' },
+      // A check the run recorded no gate for keeps its own row: the acceptance result is a gate result.
+      { id: 'chk_demo_access', name: 'demo-access', required: true, verifierType: 'program', status: 'failed',
+        exitCode: 7, note: '部署脚本缺少 CUX schema', outputTail: 'FAIL demo-access: missing CUX schema',
+        at: nowIso, onFail: 'manual' },
+    ],
+  }],
+} } }
 
 engine.lastStatus = { phase: 'ok', mode: 'sync', at: new Date().toISOString() }
 engine.started = true
@@ -1080,20 +1111,21 @@ check('gate results name the gates the run recorded, including repository-define
   /规范/.test(rootElement.querySelector('#sa-ticket-gates')?.textContent ?? '')
   && /demo-deploy/.test(rootElement.querySelector('#sa-ticket-gates')?.textContent ?? ''),
   rootElement.querySelector('#sa-ticket-gates')?.textContent?.slice(0, 220) ?? 'no gate section')
-check('delivery evidence marks a truncated file list instead of counting deletions',
-  /证据不完整/.test(detailText) && /不当作删除/.test(detailText), detailText.slice(-600))
-check('delivery evidence refuses to confirm additions from an incomplete round',
-  /无法确认新增/.test(detailText) && /Service\.java/.test(detailText), detailText.slice(-600))
-check('delivery evidence warns that the baseline changed',
-  /基线已变化/.test(detailText) && /base-old/.test(detailText), detailText.slice(-600))
-check('delivery evidence names a gate that is still failing',
-  /仍未通过/.test(detailText) && /demo-deploy/.test(detailText), detailText.slice(-600))
-check('delivery evidence flags gate results reused from older code',
-  /沿用了旧代码/.test(detailText) && /standards/.test(detailText), detailText.slice(-600))
-check('delivery evidence compares acceptance requirements across rounds',
-  /UC-DEMO-005/.test(detailText), detailText.slice(-600))
-check('a truncated patch is visible on the evidence card',
-  /patch 已截断/.test(detailText), detailText.slice(-600))
+// P1-3: the acceptance round and its raw gate output live in 闸门结果. The delivery-evidence and acceptance-round
+// cards were duplicates of what this page already says, so they are gone — and a regression that brings them back
+// would put the same facts on screen twice.
+const gateText = () => rootElement.querySelector('#sa-ticket-gates')?.textContent ?? ''
+check('gate results name the acceptance round they came from', /第 1 轮/.test(gateText()), gateText().slice(0, 200))
+check('gate results carry each gate raw output instead of a separate round card',
+  /PASS standards/.test(gateText()) && /FAIL demo-access/.test(gateText()), gateText().slice(0, 300))
+check('a check the run recorded no gate for still gets a row', /demo-access/.test(gateText()) && /失败/.test(gateText()),
+  gateText().slice(0, 300))
+check('a failing gate keeps its note and exit code', /缺少 CUX schema/.test(gateText()) && /exit 7/.test(gateText()),
+  gateText().slice(0, 300))
+check('gate results keep a mixed failure policy per gate', /自动修复/.test(gateText()) && /人工/.test(gateText()),
+  gateText().slice(0, 300))
+check('the delivery-evidence and acceptance-round cards are gone',
+  !sectionTitles.includes('交付证据') && !sectionTitles.includes('验收轮次'), JSON.stringify(sectionTitles))
 {
   // R2-09: the request is promoted to its own expanded section above the changes, instead of a disclosure folded
   // into the right-hand column of "what changed".

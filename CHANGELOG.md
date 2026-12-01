@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.5.15] — 2026-12-01
+
+### 会话页看不到 `claude` 后端跑过的会话；派单器不告诉模型这一单属于哪个仓库
+
+三件事，前两件是同一个「页面上看不见事实」的问题。
+
+**1. 会话页永远是空的。** `client/src/sessions.js` 按 `run.worker.backend === 'claude'` 过滤 `engine/status`
+返回的运行行，但那些行由 `lib/live/operations.js:summarizeRun` 生成，只留了 id/状态/时间/触发——`worker`、
+`worktree`、`endedAt` 一个都没有，所以 claude 的会话即使跑过也筛不出来。修复：`summarizeRun` 增补
+`worker{backend,sessionId,resumedFrom}`、`worktree`、`endedAt`（按存在才写）。`engine.reconcile()` 每次会把
+`doc.runs` 逐行按 ledger 重算，所以插件重载一次，历史行也补齐，不必另做一次合并。
+
+补字段还不够：`engine/status` 的 `runs` 是**只留 10 行**的索引，一天前那条 claude 运行早已被挤出窗口——补了
+字段也还是看不见。所以 `status()` 另给一个 `sessions`：从 operation ledger 取所有非 `dsh` 后端的运行，按开始
+时间倒序留 30 条，`client/src/sessions.js` 优先读它（老宿主没有这个字段时退回读 `runs`）。会话页从此与运行
+索引的条数上限无关。
+
+**2. 派单把仓库丢了。** 工单 `tkt_f952fa811bdc4e44` 正文是「批量导入功能开发」，Bot 的 whenToUse 里写着
+「ml-ebs 项目开发实现」，模型却选了 generalist（p=0.81）。用真实决策端点复现：现在的 state 里根本没有
+「ml-ebs」这个词——`dispatchRequestOf` 只发 title/body，`resolveDispatch` 拿到了 `options.repoId` 却没往下传。
+补上 `repo` 后同一单 claude p=0.9991（换成 `dsh-superagent-panel` 仓库则 generalist p=0.9665，说明模型真在用
+这一维）。修复：`dispatchRequestOf(ticket, candidates, repoId)`、`pickRequestOf`、`callPickModel`、`pickByModel`
+一路带仓库，`dispatchCacheKey` 的 digest 也加 `repo`（否则同一 title/body 在不同仓库间串缓存）。
+
+**3. 工单详情页把同一件事说了两遍。** 「交付证据」区块与右侧 rail、UAT 卡重复；「验收轮次」列的就是闸门结果
+加原始输出。删除交付证据卡与验收轮次卡，`TicketGateResults` 改为一次说清：轮次与状态、自动修复轮数、验收要求、
+每个闸门的成败/退出码/失败策略，以及**每个闸门自己的原始输出**（折叠，可复制）；没有对应 run 闸门的验收 check
+单独成行，人的验收决定跟在最后。
+
+- 验证：`node --test lib/live/*.test.js` 785 项通过；`node --test lib/live/dispatch.test.js` 26 项、
+  `stores.test.js` 9 项；`node scripts/render-check.mjs` 359 项 0 失败（新增 6 条闸门结果断言，删掉 7 条证据卡断言）；
+  `check-keys.mjs`、`build-client --check`、`npm run types`、`npm run check:js` 全绿。
+
 ## [1.5.14] — 2026-11-30
 
 ### 全局守卫把 `db/apps/` 当成禁止路径，ml-ebs 的唯一 PL/SQL 源码无法交付

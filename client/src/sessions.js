@@ -158,7 +158,9 @@ export function SessionChat({ row, thread, draft, busy, onDraft, onSend, onTermi
 export function LiveSessionsPage({ route }) {
   const { t, notify, currentSessionId, call } = usePanel()
   const { data } = usePanelData()
-  const rows = claudeSessions(data?.runs).map(row => ({
+  // `sessions` is the CLI-worker slice of the ledger (older than the ten `runs` rows the overview keeps); fall back to
+  // `runs` for a host that predates it, so the page degrades to what it showed before instead of going blank.
+  const rows = claudeSessions(Array.isArray(data?.sessions) ? data.sessions : data?.runs).map(row => ({
     ...row,
     title: ticketOf(data?.tickets, row.ticketId)?.title ?? '',
   }))
