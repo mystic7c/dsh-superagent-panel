@@ -1,12 +1,12 @@
 import { Icon, executorSessionId, safeHttpUrl, scrollPanelTo, shortId } from "./util.js"
 import { errorText, fullTime, localized, reasonLabel, timeLocale, when } from "./i18n.js"
-import { Button, CopyButton, InfoTip, Input, Menu, Modal, SegmentedControl, Select, StatusIcon, StatusText, Switch, Tag } from "./controls.js"
+import { Button, CopyButton, InfoTip, Input, Menu, Modal, SegmentedControl, Select, StatusIcon, Switch, Tag } from "./controls.js"
 import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, MarkdownLite, PageHead, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { routeLabel } from "./router.js"
 import { useLiveResource } from "./live-model.js"
-import { GateSummary, MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, repoAcceptanceText, repoVerifyModeText, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
+import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, repoAcceptanceText, repoVerifyModeText, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
 import { ThreadRuleRows } from "./thread-detail.js"
 import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
@@ -180,42 +180,6 @@ Object.assign(PAGE_TEXT, {
   'detail.acceptLinePending': ['待你验收', 'Waiting for your sign-off'],
   'detail.acceptLineAccepted': ['已验收 · {time}', 'Accepted · {time}'],
   'detail.acceptLineRejected': ['已打回 · {time}', 'Rejected · {time}'],
-  'detail.evidenceTitle': ['交付证据', 'Delivery evidence'],
-  'detail.evidenceEmpty': ['这段交付还没有持久化的证据（旧工单或尚未跑完）。缺少历史时不推断“已修复”。',
-    'No persisted evidence for this delivery yet (an older Ticket or a run that has not delivered). Missing history never means “fixed”.'],
-  'detail.evidenceRound': ['第 {round} 轮', 'Round {round}'],
-  'detail.evidenceFiles': ['{count} 个文件', '{count} files'],
-  'detail.evidenceGates': ['闸门 {passed}/{total}', 'Gates {passed}/{total}'],
-  'detail.evidenceCompare': ['与上一轮对比：新增 {added}，删除 {removed}，修改 {changed}；闸门变化 {gates} 项。',
-    'Compared with the previous round: +{added} added, -{removed} removed, {changed} changed; {gates} gate change(s).'],
-  'detail.evidencePlatform': ['推送 {pushed} · PR {pr} · 合并 {merged} · 部署 {deployed} · 验收 {accepted}',
-    'pushed {pushed} · PR {pr} · merged {merged} · deployed {deployed} · accepted {accepted}'],
-  'detail.evidenceYes': ['是', 'yes'],
-  'detail.evidenceBranch': ['分支', 'Branch'],
-  'detail.evidenceFilesLabel': ['改动文件', 'Changed files'],
-  'detail.evidenceSummary': ['本轮 worker 总结', 'Worker summary for this round'],
-  'detail.evidenceNoHistory': ['只有这一轮证据，无法比较上一轮；不推断“已修复”。',
-    'Only this round is on file; there is no previous round to compare, so nothing is claimed as fixed.'],
-  'detail.evidenceNo': ['否', 'no'],
-  'detail.evidenceRequirements': ['验收要求变化：新增 {added}；移除 {removed}。',
-    'Acceptance requirements changed: added {added}; removed {removed}.'],
-  'detail.evidenceNotRerun': ['未重跑：{names}。这些结果不能算本轮已通过。',
-    'Not re-run: {names}. These results cannot count as passing in this round.'],
-  'detail.evidenceDeploy': ['部署 commit {sha}', 'Deployment commit {sha}'],
-  'detail.evidenceIncomplete': ['证据不完整：上一轮文件列表截断 {previousOmitted} 项、脱敏 {previousRedacted} 项；本轮截断 {currentOmitted} 项、脱敏 {currentRedacted} 项。缺失项不当作删除。',
-    'Incomplete evidence: the previous file list lost {previousOmitted} to truncation and {previousRedacted} to redaction; this round lost {currentOmitted} and {currentRedacted}. Missing entries are not counted as deletions.'],
-  'detail.evidenceUncertain': ['无法确认新增 {added}、删除 {removed}：对应轮次的文件列表不完整。',
-    'Additions ({added}) and deletions ({removed}) cannot be confirmed: the file list on that side is incomplete.'],
-  'detail.evidencePatchTruncated': ['本轮 patch 已截断（保留 {bytes}\u00A0字节），不是完整改动。',
-    'This round\'s patch was truncated ({bytes}\u00A0bytes kept); it is not the full change.'],
-  'detail.evidenceBaseline': ['基线已变化（{from} → {to}），上一轮的闸门结果不能直接沿用。',
-    'The baseline changed ({from} → {to}); the previous round\'s gate results cannot be reused as-is.'],
-  'detail.evidenceUnfinished': ['本轮仍未通过：{names}。',
-    'Still not passing in this round: {names}.'],
-  'detail.evidenceReleasedByHand': ['已由人工验收放行（{count} 项未过）。', 'Released after a manual sign-off ({count} failing).'],
-  'detail.evidenceStale': ['以下闸门沿用了旧代码的结果，需要重跑：{names}。',
-    'These gates reused results from older code and must be re-run: {names}.'],
-  'detail.evidenceNone': ['无', 'none'],
   'detail.acceptLineJump': ['去验收', 'Go to acceptance'],
   'detail.acceptLineView': ['查看验收', 'View acceptance'],
 
@@ -243,14 +207,11 @@ Object.assign(PAGE_TEXT, {
   'detail.reportExpected': ['期望输出：{text}', 'Expected: {text}'],
 
   // ---- P1-3: acceptance rounds -----------------------------------------------------------------------------------
-  'detail.acceptRecord': ['验收轮次', 'Acceptance rounds'],
   'detail.acceptStatus.unverified': ['未验收', 'Not verified'], 'detail.acceptStatus.verifying': ['验收中', 'Verifying'],
   'detail.acceptStatus.delivered': ['已送达', 'Delivered'], 'detail.acceptStatus.accepted': ['已验收', 'Accepted'],
   'detail.acceptStatus.rejected': ['已打回', 'Rejected'], 'detail.acceptStatus.closed': ['已关闭', 'Closed'],
   'detail.acceptStatus.errored': ['验收异常', 'Errored'],
   'detail.acceptRound': ['第 {round} 轮 · {status}', 'Round {round} · {status}'],
-  'detail.acceptChecks': ['逐项检查（{count}）', 'Checks ({count})'],
-  'detail.acceptNoChecks': ['这一轮还没有检查结果。', 'This round has no check results yet.'],
   'detail.acceptCheck.pending': ['待检查', 'Pending'], 'detail.acceptCheck.passed': ['通过', 'Passed'],
   'detail.acceptCheck.failed': ['失败', 'Failed'], 'detail.acceptCheck.errored': ['异常', 'Errored'],
   'detail.acceptCheck.skipped': ['跳过', 'Skipped'],
@@ -358,7 +319,6 @@ Object.assign(PAGE_TEXT, {
   'detail.confirmGateRelease': ['放行闸门', 'Release gate'],
   'detail.confirmAcceptPass': ['确认验收通过', 'Accept delivery'],
   'detail.confirmAcceptFail': ['确认打回', 'Reject delivery'],
-  'detail.prNone': ['无', 'none'],
   'detail.answerLabel': ['你的回答', 'Your answer'],
   'detail.dismissCleanupFailed': ['已忽略该工单，但清理失败：{reason}。本地分支或工作树可能仍在，请手动清理。',
     'Ticket dismissed, but cleanup failed: {reason}. The local branch or worktree may still exist; clean it up manually.'],
@@ -676,58 +636,120 @@ export const repairLabel = (t, repair) => {
 }
 
 /**
- * P2-2 gate results: the same three gates as the shared GateSummary, plus each gate's failure policy. The policy comes
- * from the run gate entry, the acceptance plan/checks, or (older payloads) defaults to manual — never throws.
+ * P2-2 gate results — the one place a Ticket's gates are read: every gate the run recorded (outcome, exit code,
+ * timeout, failure policy), each gate's raw output from the acceptance round, and the round itself (status, automatic
+ * repair, the person's last decision). The acceptance record used to print the same checks a second time in its own
+ * card, so the page said everything twice and the raw output sat away from the result it belongs to.
  */
 export function TicketGateResults({ ticket, record }) {
   const { t } = usePanel()
   const { run, gates } = latestGatesOf(ticket)
+  const round = latestAcceptanceRound(record)
+  const checks = Array.isArray(round?.checks) ? round.checks.filter(check => check && typeof check === 'object') : []
+  // A check whose gate the run did not record (a verification-only round) still gets a row: an acceptance check is a
+  // gate result. Without this, the record-only case would have nowhere to show it after the card was removed.
+  const orphans = checks.filter(check => !gates.some(gate => gate.name === check.name || gate.name === check.id))
   // The parked gate is not in run.gates yet (only finished gates are recorded there), so without this the section
   // would say "还没有闸门结果" while the banner above reports a failed gate (T4). Both read the same pendingGate.
   const pending = ticket?.pendingGate
     ?? run?.pendingGate
     ?? (Array.isArray(ticket?.runs) ? ticket.runs.find(entry => entry?.pendingGate)?.pendingGate : undefined)
-  if (!gates.length && !pending) return <Hint>{pt(t, 'gate.none')}</Hint>
-  const policies = gates.map(gate => gateOnFailOf(gate, record))
-  const sharedPolicy = policies.length && policies.every(policy => policy === policies[0]) ? policies[0] : undefined
-  // Render the gates this run actually has. A repository can configure its own names (ebs-deploy, ebs-access, …), so a
-  // fixed standards/backend/frontend list printed "— — —" while the rail above said "闸门 2/2" (critique 2026-11-11).
-  const gateRow = (gate, index) => {
+  if (!gates.length && !pending && !orphans.length) return <Hint>{pt(t, 'gate.none')}</Hint>
+  const checkOf = gate => checks.find(check => check.name === gate.name || check.id === gate.name)
+  const rows = gates.map(gate => {
     const ok = gate.exitCode === 0 && !gate.timedOut
-    const policy = gateOnFailOf(gate, record)
-    // The label gets its outcome as a text alternative: shape+colour alone leaves a screen reader with a bare name.
-    // `role="group"` makes that label a valid accessible name on a generic span (aria-label alone on a span is ignored).
-    return <span key={`${gate.name ?? 'gate'}-${index}`} className="sa-gate" role="group"
-      aria-label={`${ticketGateLabel(t, gate.name)} · ${pt(t, ok ? 'gate.passed' : 'gate.failed')}`}>
-      <StatusText state={ok ? 'done' : 'error'}>{ticketGateLabel(t, gate.name)}</StatusText>
-      {ok ? null : <span className="sa-hint">
-        {gate.timedOut ? pt(t, 'gate.timedOut')
-          : gate.exitCode !== undefined && gate.exitCode !== null ? pt(t, 'gate.exitCode', { code: gate.exitCode })
-            : ''}
-      </span>}
-      {/* The failure policy is one fact about the Ticket's gates, so it is said once under the row; only a mixed set
-          needs a tag per gate to tell them apart (T13). */}
-      {sharedPolicy ? null : <Tag tone={policy === 'auto_repair' ? 'info' : 'outline'}
-        title={pt(t, policy === 'auto_repair' ? 'gate.onFailHintAutoRepair' : 'gate.onFailHintManual')}>
-        {pt(t, GATE_ONFAIL_KEYS[policy])}
-      </Tag>}
-    </span>
-  }
+    return { name: gate.name, state: ok ? 'done' : 'error', tone: ok ? 'success' : 'danger',
+      label: pt(t, ok ? 'gate.passed' : 'gate.failed'), exitCode: gate.exitCode, timedOut: gate.timedOut,
+      policy: gateOnFailOf(gate, record), check: checkOf(gate) }
+  }).concat(orphans.map(check => {
+    const checkStatus = String(check.status ?? '')
+    return { name: check.name ?? check.id, state: ACCEPTANCE_CHECK_STATE[checkStatus] ?? 'idle',
+      tone: ACCEPTANCE_CHECK_TONE[checkStatus] ?? 'outline',
+      label: pt(t, ACCEPTANCE_CHECK_KEYS[checkStatus] ?? 'detail.acceptCheck.pending'),
+      exitCode: check.exitCode, timedOut: check.timedOut, policy: gateOnFailOf(check, record), check }
+  }))
+  const policies = rows.map(row => row.policy)
+  const sharedPolicy = policies.length && policies.every(policy => policy === policies[0]) ? policies[0] : undefined
+  const repair = round?.repair && typeof round.repair === 'object' ? round.repair : undefined
+  const decision = round?.userDecision && typeof round.userDecision === 'object' ? round.userDecision : undefined
+  const intents = Array.isArray(decision?.intents) ? decision.intents.filter(intent => typeof intent === 'string') : []
+  const status = String(record?.status ?? '')
   return <>
-    <div className="sa-gates">
+    {/* The round header: what was verified, in which round, how it ended, and whether repairing it took extra rounds. */}
+    {record
+      ? <div className="sa-actions" style={{ flexWrap: 'wrap', marginBottom: 'var(--sa-sp-8)' }}>
+        <Tag tone={ACCEPTANCE_TONE[status] ?? 'outline'}>{acceptanceStatusLabel(t, status)}</Tag>
+        {round ? <span className="sa-hint">
+          {pt(t, 'detail.acceptRound', { round: round.roundIndex ?? '—', status: acceptanceStatusLabel(t, round.status) })}
+        </span> : null}
+        {repair && repair.status && repair.status !== 'none'
+          ? <Tag tone={REPAIR_STATUS_TONE[String(repair.status)] ?? 'outline'} title={pt(t, 'detail.repairRunHint')}>
+            {`${pt(t, 'detail.repairRun', { attempts: Number(repair.attempts) || 0, max: Number(repair.max) || 0 })} · ${repairLabel(t, repair)}`}
+          </Tag>
+          : null}
+      </div>
+      : null}
+    {record?.requirement ? <p className="sa-hint">{pt(t, 'detail.acceptRequirement', { text: String(record.requirement) })}</p> : null}
+    <ul className="sa-list">
       {pending
-        ? <span className="sa-gate" role="group"
-          aria-label={`${ticketGateLabel(t, pending.name)} · ${pt(t, 'detail.gatePendingTag')}`}>
-          <StatusText state="error">{ticketGateLabel(t, pending.name)}</StatusText>
-          <Tag tone="warning">{pt(t, 'detail.gatePendingTag')}</Tag>
-        </span>
+        ? <li className="sa-row">
+          <StatusIcon state="error" size={14} spin={false} />
+          <div className="sa-row-main">
+            <div className="sa-row-title">
+              <span>{ticketGateLabel(t, pending.name)}</span>
+              <Tag tone="warning">{pt(t, 'detail.gatePendingTag')}</Tag>
+            </div>
+          </div>
+        </li>
         : null}
-      {gates.map(gateRow)}
-    </div>
-    {gates.length
+      {rows.map((row, index) => {
+        const check = row.check
+        const outputTail = typeof check?.outputTail === 'string' ? check.outputTail : ''
+        const note = check?.note ? String(check.note) : ''
+        return <li key={`${row.name ?? 'gate'}-${index}`} className="sa-row">
+          <StatusIcon state={row.state} size={14} spin={false} />
+          <div className="sa-row-main">
+            <div className="sa-row-title">
+              <span>{ticketGateLabel(t, row.name)}</span>
+              <Tag tone={row.tone}>{row.label}</Tag>
+              {/* The failure policy is one fact about the Ticket's gates, so it is said once under the list; only a
+                  mixed set needs a tag per gate to tell them apart (T13). */}
+              {sharedPolicy ? null : <Tag tone={row.policy === 'auto_repair' ? 'info' : 'outline'}
+                title={pt(t, row.policy === 'auto_repair' ? 'gate.onFailHintAutoRepair' : 'gate.onFailHintManual')}>
+                {pt(t, GATE_ONFAIL_KEYS[row.policy])}
+              </Tag>}
+              {Number.isFinite(row.exitCode) ? <span className="sa-mono sa-hint">{pt(t, 'gate.exitCode', { code: row.exitCode })}</span> : null}
+              {row.timedOut ? <Tag tone="warning">{pt(t, 'runStop.timeout')}</Tag> : null}
+            </div>
+            {note ? <div className="sa-row-meta"><span className="sa-hint">{note}</span></div> : null}
+            {outputTail
+              ? <Folded summary={pt(t, 'detail.acceptCheckOutput')}>
+                <div className="sa-actions"><CopyButton value={outputTail} /></div>
+                <pre className="sa-pre">{outputTail}</pre>
+              </Folded>
+              : null}
+          </div>
+        </li>
+      })}
+    </ul>
+    {rows.length
       ? <p className="sa-hint">{sharedPolicy
         ? pt(t, 'detail.gatePolicy', { policy: pt(t, GATE_ONFAIL_KEYS[sharedPolicy]) })
         : pt(t, 'detail.gatePolicyMixed')}</p>
+      : null}
+    {decision
+      ? <div className="sa-actions" style={{ flexWrap: 'wrap', marginTop: 'var(--sa-sp-8)' }}>
+        <Tag tone={decision.decision === 'rejected' ? 'danger' : 'success'}>
+          {pt(t, `detail.userDecision.${decision.decision === 'rejected' ? 'rejected' : decision.decision === 'overridden' ? 'overridden' : 'accepted'}`)}
+        </Tag>
+        {decision.at ? <TicketStamp at={decision.at} /> : null}
+        {decision.note ? <span className="sa-hint">{String(decision.note)}</span> : null}
+        {intents.length
+          ? <span className="sa-hint">
+            {`${pt(t, 'detail.acceptIntents')}：${intents.map(intent => pt(t, ACCEPTANCE_INTENT_KEYS[intent] ?? intent)).join('、')}`}
+          </span>
+          : null}
+      </div>
       : null}
   </>
 }
@@ -752,88 +774,6 @@ export const acceptanceStatusLabel = (t, status) => {
 export function latestAcceptanceRound(record) {
   const rounds = Array.isArray(record?.rounds) ? record.rounds.filter(round => round && typeof round === 'object') : []
   return rounds.length ? rounds[rounds.length - 1] : null
-}
-
-/** P1-3: one acceptance record — status, newest round, its checks and the person's last decision. */
-export function AcceptanceRecordCard({ record }) {
-  const { t } = usePanel()
-  if (!record || typeof record !== 'object') return null
-  const status = String(record.status ?? '')
-  const round = latestAcceptanceRound(record)
-  const checks = Array.isArray(round?.checks) ? round.checks.filter(check => check && typeof check === 'object') : []
-  const plan = Array.isArray(round?.plan) ? round.plan.filter(item => item && typeof item === 'object') : []
-  const repair = round?.repair && typeof round.repair === 'object' ? round.repair : undefined
-  const onFailOfCheck = check => gateOnFail(check?.onFail
-    ?? plan.find(item => item.id === check?.id || item.name === check?.name)?.onFail)
-  const decision = round?.userDecision && typeof round.userDecision === 'object' ? round.userDecision : undefined
-  const intents = Array.isArray(decision?.intents) ? decision.intents.filter(intent => typeof intent === 'string') : []
-  return <div className="sa-card">
-    <div className="sa-card-head">
-      <span className="sa-card-title">{pt(t, 'detail.acceptRecord')}</span>
-      <span className="sa-actions">
-        <Tag tone={ACCEPTANCE_TONE[status] ?? 'outline'}>{acceptanceStatusLabel(t, status)}</Tag>
-        {round ? <span className="sa-hint">
-          {pt(t, 'detail.acceptRound', { round: round.roundIndex ?? '—', status: acceptanceStatusLabel(t, round.status) })}
-        </span> : null}
-        {/* P2-2: a round that needed automatic repair says how many rounds it used and how it ended. */}
-        {repair && repair.status && repair.status !== 'none'
-          ? <Tag tone={REPAIR_STATUS_TONE[String(repair.status)] ?? 'outline'}
-            title={pt(t, 'detail.repairRunHint')}>
-            {`${pt(t, 'detail.repairRun', { attempts: Number(repair.attempts) || 0, max: Number(repair.max) || 0 })} · ${repairLabel(t, repair)}`}
-          </Tag>
-          : null}
-      </span>
-    </div>
-    {record.requirement ? <p className="sa-hint">{pt(t, 'detail.acceptRequirement', { text: String(record.requirement) })}</p> : null}
-    {checks.length
-      ? <div style={{ marginTop: 'var(--sa-sp-8)' }}>
-        <p className="sa-hint">{pt(t, 'detail.acceptChecks', { count: checks.length })}</p>
-        <ul className="sa-list">{checks.map((check, index) => {
-          const checkStatus = String(check.status ?? '')
-          const outputTail = typeof check.outputTail === 'string' ? check.outputTail : ''
-          return <li key={check.id ?? index} className="sa-row">
-            <StatusIcon state={ACCEPTANCE_CHECK_STATE[checkStatus] ?? 'idle'} size={14} spin={false} />
-            <div className="sa-row-main">
-              <div className="sa-row-title">
-                <span>{String(check.name ?? check.id ?? '—')}</span>
-                <Tag tone={ACCEPTANCE_CHECK_TONE[checkStatus] ?? 'outline'}>
-                  {pt(t, ACCEPTANCE_CHECK_KEYS[checkStatus] ?? 'detail.acceptCheck.pending')}
-                </Tag>
-                {/* P2-2: each check states whether its gate is auto-repaired or waits for a person (missing = manual). */}
-                <Tag tone={onFailOfCheck(check) === 'auto_repair' ? 'info' : 'outline'}
-                  title={pt(t, onFailOfCheck(check) === 'auto_repair' ? 'gate.onFailHintAutoRepair' : 'gate.onFailHintManual')}>
-                  {pt(t, GATE_ONFAIL_KEYS[onFailOfCheck(check)])}
-                </Tag>
-                {Number.isFinite(check.exitCode) ? <span className="sa-mono sa-hint">{pt(t, 'gate.exitCode', { code: check.exitCode })}</span> : null}
-                {check.timedOut ? <Tag tone="warning">{pt(t, 'runStop.timeout')}</Tag> : null}
-              </div>
-              {check.note ? <div className="sa-row-meta"><span className="sa-hint">{String(check.note)}</span></div> : null}
-              {outputTail
-                ? <Folded summary={pt(t, 'detail.acceptCheckOutput')}>
-                  <div className="sa-actions"><CopyButton value={outputTail} /></div>
-                  <pre className="sa-pre">{outputTail}</pre>
-                </Folded>
-                : null}
-            </div>
-          </li>
-        })}</ul>
-      </div>
-      : <Hint>{pt(t, 'detail.acceptNoChecks')}</Hint>}
-    {decision
-      ? <div className="sa-actions" style={{ marginTop: 'var(--sa-sp-8)', flexWrap: 'wrap' }}>
-        <Tag tone={decision.decision === 'rejected' ? 'danger' : 'success'}>
-          {pt(t, `detail.userDecision.${decision.decision === 'rejected' ? 'rejected' : decision.decision === 'overridden' ? 'overridden' : 'accepted'}`)}
-        </Tag>
-        {decision.at ? <TicketStamp at={decision.at} /> : null}
-        {decision.note ? <span className="sa-hint">{String(decision.note)}</span> : null}
-        {intents.length
-          ? <span className="sa-hint">
-            {`${pt(t, 'detail.acceptIntents')}：${intents.map(intent => pt(t, ACCEPTANCE_INTENT_KEYS[intent] ?? intent)).join('、')}`}
-          </span>
-          : null}
-      </div>
-      : null}
-  </div>
 }
 
 /** P1-7 activity row labels; an unknown kind stays raw so a new host event is never swallowed. */
@@ -1417,95 +1357,6 @@ export function ticketVisibleJumps(ticket, hasGateResults) {
   })
 }
 
-/** AC-08/09: bounded delivery evidence, independent of the worktree and the operation-ledger window. */
-export function DeliveryEvidenceCard({ data, id, loading, error, onRetry, accepted }) {
-  const { t } = usePanel()
-  const rounds = Array.isArray(data?.rounds) ? data.rounds : []
-  // The Host owns the comparison (completeness markers, baseline change, reused/stale gate results); the card must not
-  // recompute it from the rounds and quietly disagree (review P2 AC-08/AC-09).
-  const compare = useLiveResource('engine/evidence/:id/compare', { id }, 30000,
-    { enabled: Boolean(id) && rounds.length > 1 })
-  // A read still in flight or failed is not "no evidence yet" (audit P2): render the read's own state and retry it.
-  if (error && !data) return <ErrorState error={error} onRetry={onRetry} />
-  if (loading && !data) return <Skeleton rows={2} />
-  if (!rounds.length) return <Hint>{pt(t, 'detail.evidenceEmpty')}</Hint>
-  const latest = rounds.at(-1)
-  const diff = compare.data
-  const previous = rounds.length > 1 ? rounds.at(-2) : null
-  // The evidence record stores a state word; a run gate only carries exitCode. Counting one and rendering the other
-  // printed "闸门 0/6" directly above six green rows (design review P1).
-  const passed = (latest.gates ?? []).filter(gate => gate.state === 'passed' || gate.state === 'skipped'
-    || (gate.state === 'unknown' && gate.exitCode === 0 && gate.timedOut !== true)).length
-  const platform = latest.platform ?? {}
-  const incomplete = diff?.incomplete
-  const uncertain = diff?.filesUncertain
-  const incompleteLine = incomplete && (!incomplete.previous.fileList || !incomplete.current.fileList)
-    ? pt(t, 'detail.evidenceIncomplete', {
-      previousOmitted: incomplete.previous.filesOmitted, previousRedacted: incomplete.previous.filesRedacted,
-      currentOmitted: incomplete.current.filesOmitted, currentRedacted: incomplete.current.filesRedacted })
-    : ''
-  const uncertainAdded = (uncertain?.added ?? []).join('、')
-  const uncertainRemoved = (uncertain?.removed ?? []).join('、')
-  const requirementsAdded = diff?.acceptance?.added ?? []
-  const requirementsRemoved = diff?.acceptance?.removed ?? []
-  const unfinished = (diff?.gatesUnfinished ?? []).map(gate => gate.name)
-  return <div className="sa-card">
-    <div className="sa-card-head"><span className="sa-card-title">{pt(t, 'detail.evidenceTitle')}</span>
-      <Tag tone="neutral">{pt(t, 'detail.evidenceRound', { round: latest.round ?? rounds.length })}</Tag>
-    </div>
-    <KeyValues rows={[
-      [pt(t, 'detail.evidenceBranch'), <span className="sa-mono">{latest.branch || '—'}</span>],
-      [pt(t, 'ticket.commit'), <span className="sa-mono">{(latest.headSha ?? '—').slice(0, 8)}</span>],
-      [pt(t, 'detail.evidenceFilesLabel'), pt(t, 'detail.evidenceFiles', { count: (latest.files ?? []).length })],
-      [pt(t, 'ticket.gates'), pt(t, 'detail.evidenceGates', { passed, total: (latest.gates ?? []).length })],
-    ]} />
-    <p className="sa-hint">{pt(t, 'detail.evidencePlatform', { pushed: platform.pushed ? pt(t, 'detail.evidenceYes') : pt(t, 'detail.evidenceNo'),
-      pr: platform.pr ?? pt(t, 'detail.prNone'), merged: platform.merged ? pt(t, 'detail.evidenceYes') : pt(t, 'detail.evidenceNo'),
-      deployed: platform.deployed ? pt(t, 'detail.evidenceYes') : pt(t, 'detail.evidenceNo'),
-      accepted: platform.accepted ? pt(t, 'detail.evidenceYes') : pt(t, 'detail.evidenceNo') })}</p>
-    {diff
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceCompare', { added: diff.files.added.length,
-        removed: diff.files.removed.length, changed: diff.files.changed.length, gates: diff.gates.length })}</p>
-      : rounds.length < 2
-        ? <p className="sa-hint">{pt(t, 'detail.evidenceNoHistory')}</p>
-        : null}
-    {incompleteLine ? <p className="sa-hint">{incompleteLine}</p> : null}
-    {uncertainAdded || uncertainRemoved
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceUncertain', {
-        added: uncertainAdded || pt(t, 'detail.evidenceNone'), removed: uncertainRemoved || pt(t, 'detail.evidenceNone') })}</p>
-      : null}
-    {latest.patch?.truncated || diff?.incomplete?.previous?.patchTruncated || diff?.incomplete?.current?.patchTruncated
-      ? <p className="sa-hint">{pt(t, 'detail.evidencePatchTruncated', {
-        bytes: new Intl.NumberFormat(timeLocale(t.lang)).format(Number(latest.patch?.bytes ?? previous?.patch?.bytes ?? 0)) })}</p>
-      : null}
-    {diff?.baseline?.changed
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceBaseline', {
-        from: String(diff.baseline.from).slice(0, 8), to: String(diff.baseline.to).slice(0, 8) })}</p>
-      : null}
-    {unfinished.length
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceUnfinished', { names: unfinished.join('、') })}
-        {/* The head says 已验收 while the gates below say they failed; without this line the two read as a bug
-            (ui review P2-5). The sign-off itself is a human decision, and this is where the gap is visible. */}
-        {accepted ? ` ${pt(t, 'detail.evidenceReleasedByHand', { count: unfinished.length })}` : ''}</p>
-      : null}
-    {diff?.gatesStale?.length
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceStale', { names: diff.gatesStale.join('、') })}</p>
-      : null}
-    {diff?.gatesNotRun?.length
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceNotRerun', { names: diff.gatesNotRun.join('、') })}</p>
-      : null}
-    {requirementsAdded.length || requirementsRemoved.length
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceRequirements', {
-        added: requirementsAdded.join('；') || pt(t, 'detail.evidenceNone'),
-        removed: requirementsRemoved.join('；') || pt(t, 'detail.evidenceNone') })}</p>
-      : null}
-    {platform.deployCommit
-      ? <p className="sa-hint">{pt(t, 'detail.evidenceDeploy', { sha: String(platform.deployCommit).slice(0, 12) })}</p>
-      : null}
-    {latest.workerSummary ? <Folded summary={pt(t, 'detail.evidenceSummary')}><p>{latest.workerSummary}</p></Folded> : null}
-  </div>
-}
-
 /** Whitespace-insensitive comparison for "the body is just the title": both come from the same message text. */
 function normalized(value) {
   return String(value ?? '').replace(/\s+/g, ' ').trim()
@@ -1520,7 +1371,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const { t, navigate, notify, back } = usePanel()
   const model = usePanelData()
   const { data, error, loading, reload } = useLiveResource('engine/ticket/:id', { id }, 10000)
-  const evidence = useLiveResource('engine/evidence/:id', { id }, 30000)
   // The nav now has an at-rest state: the first section is where the page opens, so it is the current one before
   // any click. Scroll-spy would be better, but a truthful default beats an all-inactive link row.
   const [activeJump, setActiveJump] = useState('sa-ticket-changes')
@@ -1764,7 +1614,12 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // Gate results are only worth a section when there is a result (or a parked gate) to show (T9).
   const gateView = latestGatesOf({ ...ticket, runs })
   const parkedGate = ticket.pendingGate ?? gateView.run?.pendingGate
+  // P1-3 payloads are part of the ticket view; an older host simply has neither and the acceptance/gate blocks stay hidden.
+  const acceptanceRecord = data?.acceptance && typeof data.acceptance === 'object' ? data.acceptance : null
+  // A verification-only round has no run gates but still carries results and raw output, so it keeps the section.
+  const acceptanceChecks = latestAcceptanceRound(acceptanceRecord)?.checks
   const hasGateResults = gateView.gates.length > 0 || Boolean(parkedGate)
+    || (Array.isArray(acceptanceChecks) && acceptanceChecks.length > 0)
   // P1: the newest operation decides whether the run can be resumed; the parked question decides the answer banner.
   const latestRun = latestRunFor(ticket, runs)
   // AC-04: a stopped run keeps its checkpoint too, so the same resume action serves interrupted and stopped runs.
@@ -1775,8 +1630,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const pendingQuestion = ticket.pendingQuestion ?? latestRun?.pendingQuestion
   const answerOptions = Array.isArray(pendingQuestion?.options) ? pendingQuestion.options.filter(option => typeof option === 'string') : []
   const previousAnswers = Array.isArray(ticket.answers) ? ticket.answers.filter(entry => entry && typeof entry === 'object') : []
-  // P1-3 / P1-7 payloads are part of the ticket view; an older host simply has neither and the blocks stay hidden.
-  const acceptanceRecord = data?.acceptance && typeof data.acceptance === 'object' ? data.acceptance : null
   const activities = Array.isArray(data?.activities) ? data.activities.filter(entry => entry && typeof entry === 'object') : []
   const failedRun = view.state === 'error' ? runs.find(run => run.status === 'failed') : undefined
   const failedSteps = (failedRun?.steps ?? [])
@@ -2371,15 +2224,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     {/* 2. Acceptance: MR/UAT evidence plus the human sign-off actions. The acceptance state is already the PageHead
         tag, so this card only repeats the sign-off time once (critique #5: one "已验收" per screen). */}
     <Section id="sa-acceptance" title={pt(t, 'ticket.acceptCard')}>
-      {/* AC-08/09: durable evidence lives next to (not inside) the acceptance record. */}
-      <div style={{ marginBottom: 'var(--sa-sp-8)' }}>
-        <DeliveryEvidenceCard data={evidence.data} id={id} loading={evidence.loading} error={evidence.error} onRetry={evidence.reload}
-          accepted={accepted} />
-      </div>
-      {/* P1-3: the acceptance rounds (status, newest round, checks, last decision) lead the block when the host has them. */}
-      {acceptanceRecord
-        ? <div style={{ marginBottom: 'var(--sa-sp-8)' }}><AcceptanceRecordCard record={acceptanceRecord} /></div>
-        : null}
       {autoVerifyLimit ? <Hint>{pt(t, 'ticket.autoVerifyLimit')}</Hint> : null}
       {hasAcceptanceEvidence
         ? <>
