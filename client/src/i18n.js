@@ -416,6 +416,7 @@ export const TEXT = {
     explicitRequest: ['来自名单成员的明确请求', 'Explicit request from a listed sender'],
     humanStop: ['人要求停止', 'A person asked to stop'],
     retried: ['由人重新评估', 'Re-evaluated by a person'],
+    operatorAccept: ['人工接单（跳过规则判定）', 'Filed by a person (rules skipped)'],
     ignoredFromCard: ['从卡片忽略，未经规则评估', 'Ignored from its card, without a rule assessment'],
     observed: ['观察模式：本会接单（{text}）', 'Observe mode: would accept ({text})'],
     ciFailure: ['默认分支 CI 失败', 'Default-branch CI failed'],

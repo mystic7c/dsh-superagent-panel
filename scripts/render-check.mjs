@@ -3107,6 +3107,34 @@ console.log('STEP pure projections')
     JSON.stringify({ previewWhileClosed, previewWhileOpen, titleWhileOpen: openTitle?.textContent ?? null }))
   signalRoot.unmount()
   signalHost.remove()
+
+  // 接单: a message the rules refused (here a high-risk one) must still be fileable by hand, so the row's menu carries
+  // 接单 beside the quality labels.
+  const acceptHost = document.createElement('div')
+  document.body.appendChild(acceptHost)
+  const acceptRoot = ReactDOM.createRoot(acceptHost)
+  let accepted = ''
+  acceptRoot.render(React.createElement(Panel.Provider, { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(RawSignalRows, {
+      items: [{ id: 'sig_accept', source: 'octo', status: 'skipped', skipReason: 'highRisk', skipTopic: '发版/合并',
+        receivedAt: new Date().toISOString(), textPreview: '发布状态字段改一下', labels: [] }],
+      onReplay() {}, onAccept: item => { accepted = item.id }, onLabel() {}, busy: false, acceptBusy: false,
+      labelBusy: false, focusId: ''
+    })))
+  await sleep(150)
+  const acceptRowText = acceptHost.textContent
+  const acceptTrigger = acceptHost.querySelector('.sa-menu-trigger')
+  if (acceptTrigger) acceptTrigger.click()
+  await sleep(150)
+  const acceptItem = [...acceptHost.querySelectorAll('.sa-menu-item')].find(node => node.textContent === '接单')
+  if (acceptItem) acceptItem.click()
+  await sleep(150)
+  check('a filtered raw signal can be filed as a Ticket from its row menu',
+    accepted === 'sig_accept' && Boolean(acceptTrigger) && Boolean(acceptItem)
+      && acceptRowText.includes('命中高风险主题：发版/合并'),
+    JSON.stringify({ accepted, trigger: Boolean(acceptTrigger), item: Boolean(acceptItem) }))
+  acceptRoot.unmount()
+  acceptHost.remove()
 }
 
 // ---- batch 3 (U-01…U-06): the contract the checks above cannot see in a DOM diff -------------------------------
