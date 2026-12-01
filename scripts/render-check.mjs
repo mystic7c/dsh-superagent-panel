@@ -162,6 +162,13 @@ const nowIso = new Date().toISOString()
       sessionId: '11111111-2222-3333-4444-555555555555',
       // A human rerun that continued an earlier conversation: the row must say so (1.1.17).
       resumedFrom: '99999999-8888-7777-6666-555555555555' }, changedPaths: [] })
+  // A Claude Code run still in flight (1.5.20): the worker names its Session on the first stream event, so the run is
+  // openable while it works. Newest, so the Sessions page lists it first.
+  engine.state.runs.push({ id: 'run_demo_claude_live', ticketId: demoId, status: 'running',
+    startedAt: new Date(Date.now() - 2 * 60_000).toISOString(), repoId: primaryRepoId,
+    worktree: '/tmp/superagent-worktrees/tkt_demo_accept',
+    bot: { id: 'claude', name: 'claude开发', backend: 'claude' },
+    steps: [], worker: { backend: 'claude', sessionId: '22222222-3333-4444-5555-666666666666' }, changedPaths: [] })
   // The Sessions page reads the ledger's CLI-worker slice (`status.sessions`), not the capped run index, so the canned
   // runs have to exist there too — a real host writes every run to `operations.json`. Copied in memory only: this check
   // is read-only, and `DSH_SUPERAGENT_STATE_DIR` pointing at the operator's state must not gain a fixture row.
@@ -2114,7 +2121,7 @@ sessionsRoot.render(React.createElement(App, { openSession: async () => {}, t })
 await sleep(900)
 const sessionRows = [...rootElement.querySelectorAll('.sa-session-row')]
 check('the sessions tab lists the Claude Code worker session',
-  sessionRows.length === 1
+  sessionRows.length === 2
     && (rootElement.querySelector('.sa-sessions-pane')?.getAttribute('data-session') ?? '')
       === '11111111-2222-3333-4444-555555555555',
   `${sessionRows.length} row(s) · ${rootElement.querySelector('.sa-sessions-pane')?.getAttribute('data-session') ?? 'no selection'}`)
@@ -2139,7 +2146,34 @@ check('the sessions tab sits between execution and settings',
   [...rootElement.querySelectorAll('[role="tab"]')].map(node => node.textContent).join(','))
 check('the sessions page no longer floats a terminal over the ticket',
   rootElement.querySelectorAll('.sa-terminal').length === 0)
+// 1.5.20: the composer's bottom and right border were drawn on the page box's clipping edge and vanished (a half-pixel
+// border on the edge of an overflow:hidden box). jsdom paints nothing, so the guard is the rule itself plus the class
+// the page root has to carry for it to apply.
+check('the sessions page does not clip its composer, and keeps it off the page edge',
+  /\n\.sa-page-sessions\s*\{[^}]*overflow:\s*visible[^}]*padding:\s*0\s+var\(--sa-sp-2\)\s+var\(--sa-sp-2\)/.test(PANEL_CSS)
+    && Boolean(rootElement.querySelector('.sa-page.sa-page-sessions > .sa-sessions')),
+  PANEL_CSS.match(/\.sa-page-sessions[^}]*\}/)?.[0] ?? 'no .sa-page-sessions rule')
 sessionsRoot.unmount()
+
+// 1.5.20: a run in flight can be watched. The row is listed (its Session id arrived from the CLI stream, not from the
+// finished turn) and the chat box holds its reply until the turn ends, so two Claude processes never share a session.
+window.sessionStorage.setItem('superagent-panel/route',
+  JSON.stringify({ route: { page: 'sessions', id: '22222222-3333-4444-5555-666666666666' }, stack: [] }))
+const liveSessionsRoot = ReactDOM.createRoot(rootElement)
+liveSessionsRoot.render(React.createElement(App, { openSession: async () => {}, t }))
+await sleep(900)
+const liveRowText = [...rootElement.querySelectorAll('.sa-session-row')].map(row => row.textContent).join(' · ')
+const liveHint = rootElement.querySelector('.sa-sessions-pane')?.textContent ?? ''
+check('a run in flight is listed in the sessions tab with a running tag',
+  liveRowText.includes('执行中') && (rootElement.querySelector('.sa-sessions-pane')?.getAttribute('data-session') ?? '')
+    === '22222222-3333-4444-5555-666666666666',
+  liveRowText.slice(0, 200))
+check('the chat box of a running session holds the reply until the turn ends',
+  rootElement.querySelector('.sa-chat-text')?.disabled === true
+    && rootElement.querySelector('.sa-chat-send')?.disabled === true
+    && liveHint.includes('还在执行'),
+  liveHint.slice(0, 240))
+liveSessionsRoot.unmount()
 
 // AC-07 deep link: the Eval log links to page/source?id=<signalId>. The raw row may be filtered out or already
 // cleaned up, so the page must resolve the signal and either locate it or say plainly that its text is gone.
