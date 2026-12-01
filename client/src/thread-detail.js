@@ -82,9 +82,11 @@ export function ThreadTimeline({ triggers, decisions, onOpenTicket }) {
   const [expanded, setExpanded] = useState(false)
   if (!triggers.length) return h(Hint, null, pt(t, 'thread.noMessages'))
   const byId = new Map(decisions.map(decision => [decision.id, decision]))
-  const ordered = [...triggers].sort((left, right) => String(left.at ?? '').localeCompare(String(right.at ?? '')))
+  // Newest message on top: the question is "what just happened", so the fold keeps the head, not the tail, and 展开全部
+  // reveals the older history below it.
+  const ordered = [...triggers].sort((left, right) => String(right.at ?? '').localeCompare(String(left.at ?? '')))
   const folded = ordered.length > THREAD_TIMELINE_RECENT
-  const shown = expanded || !folded ? ordered : ordered.slice(-THREAD_TIMELINE_RECENT)
+  const shown = expanded || !folded ? ordered : ordered.slice(0, THREAD_TIMELINE_RECENT)
   return h(Fragment, null,
     h('ol', { className: 'sa-timeline' }, shown.map(trigger => {
       const decision = byId.get(trigger.disposition?.decisionId)
