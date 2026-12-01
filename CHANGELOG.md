@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.5.16] — 2026-12-01
+
+### Codex 的模型选择器只列了 3 个，桌面端有 12 个；核验失败只说「60 秒没有回答」
+
+**1. 模型清单读错了地方。** 面板的 CLI 目录只读 `~/.codex/config.toml`：那里写着一个 `model`、几个 profile、TUI
+记住的 2 个 id，于是编辑器里只有 `gpt-6.2-sol` / `gpt-5.5` / `gpt-5.6-sol`。桌面端选择器那份 12 个模型的列表是
+`~/.codex/models_cache.json`（`models[].slug` + `display_name`），面板没读它。修复：`codexModels()` 先取这份目录
+（带显示名），再用 config 里的条目补齐去重；本机实测从 3 个变成 13 个（12 + config 独有的 `gpt-5.5`）。
+
+**2. 核验失败的原因说是 CLI 没回答，实际是连不上 chatgpt.com。** 复现：同一个 CLI 在 shell 里
+`codex exec ... 'Reply with exactly: ok'` 只打出 `rmcp::transport::worker: worker quit with fatal: … ps/mcp`、
+`Reconnecting…`、`workspace routing discovery failed`，60 秒内没有任何模型输出。根因在本机网络：系统解析
+`chatgpt.com` 得到 `54.89.135.129`，该地址 443 静默丢包（`nc` 挂死），而真实 Cloudflare 地址
+`172.64.155.209` / `104.18.32.47` 从 shell 可达（`curl --resolve` 200）。桌面端能对话，是因为它自己解析/复用
+了真实地址；CLI 子进程没有这一层。面板修不了机器上的 DNS，但可以不再误导：`failureHint()` 现在识别输出里的
+网络痕迹（`rmcp::transport`、`workspace routing`、`ps/mcp`、`failed to refresh available models`、
+`error sending request` 等），报「CLI 连不上它自己的后端（网络 / DNS / 代理不通）」并附上那一行原文。
+
+- 验证：`node --test lib/live/cli-catalog.test.js` 7 项、`backend-smoke.test.js` 5 项通过；
+  本机 `cliCatalog({backend:'codex'})` 列出 13 个模型（含显示名）。
+
 ## [1.5.15] — 2026-12-01
 
 ### 会话页看不到 `claude` 后端跑过的会话；派单器不告诉模型这一单属于哪个仓库
