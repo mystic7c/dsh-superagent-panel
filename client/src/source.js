@@ -107,6 +107,7 @@ Object.assign(PAGE_TEXT, {
   'src.signalMenu': ['更多操作', 'More actions'],
   'src.signalAccept': ['接单', 'File a Ticket'],
   'src.signalAcceptTicket': ['已接单并新建工单', 'Filed a Ticket'],
+  'src.signalAcceptStarted': ['已接单并开始执行', 'Filed and started'],
   'src.labelMenu': ['标注判定', 'Label this signal'],
   // ---- P1 AC-07: a signal deep link from the Eval log; the row may be filtered out or already cleaned up ----
   'src.focusTitle': ['定位的原始信号', 'Located signal'],
@@ -526,14 +527,13 @@ export function LiveSourcePage({ route }) {
   const acceptLeaving = useRef(false)
   const accept = useAction(async signal => {
     const result = await actions.acceptSignal(signal.id)
+    // 接了单就已经在跑（executor.enabled 时引擎当场派执行），通知说清是「开始执行」还是只建了单。
+    notify(pt(t, result?.started ? 'src.signalAcceptStarted' : 'src.signalAcceptTicket'))
     const ticket = result?.ticket
     if (ticket?.id) {
-      notify(pt(t, 'src.signalAcceptTicket'))
       acceptLeaving.current = true
       leaveTo({ page: 'execution', id: ticket.id })
-      return
     }
-    notify(pt(t, 'src.signalAcceptTicket'))
   }, { reload: async () => {
     if (acceptLeaving.current) { acceptLeaving.current = false; return }
     await Promise.all([reload(), signals.reload?.()])

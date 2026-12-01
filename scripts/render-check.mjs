@@ -529,7 +529,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ConfirmButton, Modal, ticketVisibleJumps,
-  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, ApiError, apiCall, ThreadDetail, usePanel,
+  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   PanelProvider,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -587,6 +587,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   ApiError: 'api.js',
   apiCall: 'api.js',
   ThreadDetail: 'thread-detail.js',
+  ThreadTimeline: 'thread-detail.js',
   clampEvalOffset: 'eval.js',
   Menu: 'controls.js',
   openLinkedPanel: 'apply.js',
@@ -3229,6 +3230,30 @@ console.log('STEP pure projections')
     !asked.some(call => call.includes('thread/undefined')), JSON.stringify(asked.slice(0, 4)))
   root.unmount()
   host.remove()
+
+  // 消息时间线 newest first: the fold keeps the newest three at the top and 展开全部 reveals older messages below.
+  const timelineHost = document.createElement('div')
+  document.body.appendChild(timelineHost)
+  const timelineRoot = ReactDOM.createRoot(timelineHost)
+  const stamp = hour => new Date(Date.UTC(2026, 0, 1, hour)).toISOString()
+  const triggers = [1, 2, 3, 4, 5].map(hour => ({ id: `trg_${hour}`, at: stamp(hour), text: `第 ${hour} 条消息`,
+    actor: { kind: 'human', name: '张三' }, disposition: { state: 'accepted' } }))
+  timelineRoot.render(React.createElement(Panel.Provider,
+    { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(ThreadTimeline, { triggers, decisions: [], onOpenTicket() {} })))
+  await sleep(150)
+  const timelineTexts = () => [...timelineHost.querySelectorAll('.sa-event-text')].map(node => node.textContent)
+  const collapsedTexts = timelineTexts()
+  const showAll = [...timelineHost.querySelectorAll('button')].find(node => /展开全部/.test(node.textContent))
+  if (showAll) showAll.click()
+  await sleep(150)
+  const expandedTexts = timelineTexts()
+  check('the message timeline lists the newest message first',
+    collapsedTexts.length === 3 && collapsedTexts[0] === '第 5 条消息' && collapsedTexts[2] === '第 3 条消息'
+      && expandedTexts.length === 5 && expandedTexts[4] === '第 1 条消息',
+    JSON.stringify({ collapsedTexts, expandedTexts }))
+  timelineRoot.unmount()
+  timelineHost.remove()
 }
 
 // The panel's own terminal screen: the Host stream only advances when every render frame is written AND acknowledged,
