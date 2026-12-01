@@ -959,6 +959,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-terminal.is-floating { left: var(--sa-sp-8, 8px); right: var(--sa-sp-8, 8px); width: auto; height: 52vh; }
 }
 /* Sessions: the Host's own shape — a session list on the left, the conversation on the right. */
+/* This page renders inside the shell's scroll body, so its own height:100% resolves against an auto-height parent
+   and its box ends exactly where the composer does: the half-pixel bottom and right border of the composer then sat
+   on that box's clipping edge and disappeared. Don't clip, and keep a hair of padding so the border never lands on an
+   edge (the shell already leaves 32px below). */
+.sa-page-sessions { overflow: visible; padding: 0 var(--sa-sp-2) var(--sa-sp-2); }
 .sa-sessions { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: var(--sa-sp-16, 16px);
   height: max(420px, calc(100vh - 260px)); min-height: 0; }
 .sa-sessions-list { min-height: 0; overflow: auto; border-right: 0.5px solid var(--sa-line);
