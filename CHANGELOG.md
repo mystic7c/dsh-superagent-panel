@@ -1,5 +1,61 @@
 # Changelog
 
+## [1.5.18] — 2026-12-01
+
+### 重放救不回的误判消息，现在能人工「接单」
+
+「重放」按当前规则重新判定——规则判错的那些（被 R3 硬拦的高风险词、只有模型上下文推断的否决）重放多少遍
+还是同一条结论，只能去改正则。来源 → 原始信号的「⋯」菜单现在多一项 **接单**：不重跑规则，直接把这条消息建成
+工单，方便用户处理识别错误的需求。
+
+- `POST engine/signal/:id/accept`（`lib/live/engine.js:acceptSignal`）：跳过 R1–R3，`operatorAccept` 作为依据，
+  判定记 `actorKind: 'human'`，工单活动里留一行「人工接单：跳过规则判定」；同一信号只建一单（重复点返回同一工单），
+  仓库停用时拒绝接单。
+- 客户端：`client/src/source.js` 的行菜单加「接单」（只对还没有工单的行出现），接了单就跳转到那张工单；
+  `client/src/i18n.js` 新增「人工接单（跳过规则判定）」的判定文案。
+- 文档：`docs/pages.md`（来源页）、`docs/intake-and-eval.md`（短码表后的出口说明）。
+- 验证：`node --test lib/live/*.test.js` 788 项通过（新增「规则仍拒的消息可接单、且只建一单」）；
+  `node scripts/render-check.mjs` 361 项 0 失败 1 skip（新增行菜单「接单」可点并回调的断言）。
+
+## [1.5.17] — 2026-12-01
+
+### 一条改模板的需求被判「高风险」拦下——`发布` 是产品词汇，不是发布动作
+
+原文里只有「发布状态」「发布版本」「未发布/已发布」「把“发布”操作放到操作列」。R3 的正则把 `发布`、`上线`
+当裸词放进「发版/合并」一组，于是这几个词任意命中就把整条消息当高风险忽略、转人工——一条普通的模板需求永远
+开不了单。
+
+**1. 发布要带目标才算高风险。** `lib/live/eval.js` 的「发版/合并」一组改成
+`合并到|merge (request|branch)|发版|打 tag|push to (dev|main|master)|(?:上线|发布)(?:到|至) (生产|prod|线上|正式|主干|main|master|dev|develop)`：
+`发布到生产`、`上线到 main` 照拦，`发布状态`、`发布版本`、`未发布` 不再命中。
+
+**2. 「命中高风险主题（生产 / DDL / 合并 / 密钥）」把四条主题全列一遍，等于没说。** 规则现在给每类主题起名
+（`生产` / `DDL/DML` / `发版/合并` / `密钥`），`riskOf()` 返回命中的主题，决策把主题写进 `values.topic`，信号行带
+`skipTopic`，来源页与评估页显示「命中高风险主题：发版/合并」；老记录没有 topic 时仍显示原来的主题清单。
+
+- 验证：`node --test lib/live/*.test.js` 789 项通过（新增「发布只在带目标时拦」与「主题名随信号落盘」两组断言）；
+  `node scripts/render-check.mjs` 360 项 0 失败 1 skip（新增来源页/评估页主题文案断言）。
+## [1.5.16] — 2026-12-01
+
+### Codex 的模型选择器只列了 3 个，桌面端有 12 个；核验失败只说「60 秒没有回答」
+
+**1. 模型清单读错了地方。** 面板的 CLI 目录只读 `~/.codex/config.toml`：那里写着一个 `model`、几个 profile、TUI
+记住的 2 个 id，于是编辑器里只有 `gpt-6.2-sol` / `gpt-5.5` / `gpt-5.6-sol`。桌面端选择器那份 12 个模型的列表是
+`~/.codex/models_cache.json`（`models[].slug` + `display_name`），面板没读它。修复：`codexModels()` 先取这份目录
+（带显示名），再用 config 里的条目补齐去重；本机实测从 3 个变成 13 个（12 + config 独有的 `gpt-5.5`）。
+
+**2. 核验失败的原因说是 CLI 没回答，实际是连不上 chatgpt.com。** 复现：同一个 CLI 在 shell 里
+`codex exec ... 'Reply with exactly: ok'` 只打出 `rmcp::transport::worker: worker quit with fatal: … ps/mcp`、
+`Reconnecting…`、`workspace routing discovery failed`，60 秒内没有任何模型输出。根因在本机网络：系统解析
+`chatgpt.com` 得到 `54.89.135.129`，该地址 443 静默丢包（`nc` 挂死），而真实 Cloudflare 地址
+`172.64.155.209` / `104.18.32.47` 从 shell 可达（`curl --resolve` 200）。桌面端能对话，是因为它自己解析/复用
+了真实地址；CLI 子进程没有这一层。面板修不了机器上的 DNS，但可以不再误导：`failureHint()` 现在识别输出里的
+网络痕迹（`rmcp::transport`、`workspace routing`、`ps/mcp`、`failed to refresh available models`、
+`error sending request` 等），报「CLI 连不上它自己的后端（网络 / DNS / 代理不通）」并附上那一行原文。
+
+- 验证：`node --test lib/live/cli-catalog.test.js` 7 项、`backend-smoke.test.js` 5 项通过；
+  本机 `cliCatalog({backend:'codex'})` 列出 13 个模型（含显示名）。
+
 ## [1.5.15] — 2026-12-01
 
 ### 会话页看不到 `claude` 后端跑过的会话；派单器不告诉模型这一单属于哪个仓库

@@ -95,6 +95,8 @@ export function useEngineActions(call) {
       { id, body: { ok, note, ...(Array.isArray(intents) && intents.length ? { intents } : {}) } }),
     // P1 (§9): replay one filtered/failed raw signal through the current rules.
     replaySignal: (id) => call('POST engine/signal/:id/replay', { id }),
+    // 接单: file a Ticket from one raw signal, skipping the rules — the operator override for a misclassified message.
+    acceptSignal: (id) => call('POST engine/signal/:id/accept', { id }),
     // P1 §3.2: the on-demand worktree diff behind the Ticket detail's "view diff".
     ticketDiff: (id, { runId, path } = /** @type {any} */ ({})) => call('GET engine/ticket/:id/diff',
       { id, query: { ...(runId ? { runId } : {}), ...(path ? { path } : {}) } }),

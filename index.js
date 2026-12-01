@@ -232,6 +232,15 @@ export function apply(ctx, config = {}) {
           send(res, 200, result)
           return
         }
+        // 人工接单：skip the rules and file the Ticket the operator says this message is (a misclassified demand).
+        if (method === 'POST' && second === 'signal' && third && segments[3] === 'accept') {
+          const result = await engine.acceptSignal?.(third)
+          if (!result) throw new ActionError(503, '信号接单不可用')
+          if (result.missing) throw new ActionError(404, `未知信号：${third}`)
+          if (result.invalid) throw new ActionError(409, result.invalid)
+          send(res, 200, result)
+          return
+        }
         // P2-8: append a human quality label to one signal (correct / false wake / missed wake / cleared).
         if (method === 'POST' && second === 'signal' && third && segments[3] === 'label') {
           const result = await engine.labelSignal?.(third, {

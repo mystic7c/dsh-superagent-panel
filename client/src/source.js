@@ -53,6 +53,8 @@ Object.assign(PAGE_TEXT, {
   'src.uatOk': ['UAT 正常（{status}）', 'UAT healthy ({status})'],
   'src.uatFail': ['UAT 检查失败：{error}', 'UAT check failed: {error}'],
   'src.reason.highRisk': ['命中高风险主题（生产 / DDL / 合并 / 密钥）', 'High-risk topic (production / DDL / merge / secret)'],
+  // The signal row carries the topic the rule hit, so the reason names it rather than the whole topic list.
+  'src.reason.highRiskTopic': ['命中高风险主题：{topic}', 'High-risk topic: {topic}'],
   'src.reason.sourceNotWatched': ['不在监听群', 'Chat is not watched'],
   'src.reason.senderNotAllowed': ['发送者不在允许名单', 'Sender is not in the allow list'],
   'src.reason.notText': ['不是文本消息', 'Not a text message'],
@@ -102,6 +104,9 @@ Object.assign(PAGE_TEXT, {
   // ---- P2-8: human quality labels on raw signals ----------------------------------------------------------------
   'src.labelsSummary': ['正确 {correct} · 误报 {falseWake} · 漏报 {missedWake}',
     '{correct} correct · {falseWake} false wake · {missedWake} missed'],
+  'src.signalMenu': ['更多操作', 'More actions'],
+  'src.signalAccept': ['接单', 'File a Ticket'],
+  'src.signalAcceptTicket': ['已接单并新建工单', 'Filed a Ticket'],
   'src.labelMenu': ['标注判定', 'Label this signal'],
   // ---- P1 AC-07: a signal deep link from the Eval log; the row may be filtered out or already cleaned up ----
   'src.focusTitle': ['定位的原始信号', 'Located signal'],
@@ -183,7 +188,9 @@ export function signalReasonText(t, item) {
   const code = item?.skipReason
   if (!code) return ''
   const key = SIGNAL_REASON_KEYS[String(code)]
-  return key ? pt(t, key) : pt(t, 'src.reasonUnknown', { code: String(code) })
+  if (!key) return pt(t, 'src.reasonUnknown', { code: String(code) })
+  const topic = String(item?.skipTopic ?? '')
+  return code === 'highRisk' && topic ? pt(t, 'src.reason.highRiskTopic', { topic }) : pt(t, key)
 }
 /** A replayable signal is one the rules did not deliver (P1 §2.2): skipped, ignored or failed. */
 export const signalReplayable = item => ['skipped', 'ignored', 'failed'].includes(item?.status)
@@ -198,7 +205,7 @@ export const signalLabelText = (t, label) => {
 }
 
 /** The raw signal log as rows: status, text preview, why it did not become a Ticket, and the one replay action. */
-export function RawSignalRows({ items, onReplay, onLabel, busy, labelBusy, focusId, onOpenTicket }) {
+export function RawSignalRows({ items, onReplay, onAccept, onLabel, busy, acceptBusy, labelBusy, focusId, onOpenTicket }) {
   const { t, navigate } = usePanel()
   // U-05: the host only sends a 160-char preview, so a long message could never be read. The row stays one line when
   // collapsed (same row height as before) and expands in place; the open row is component state, never the URL.
@@ -211,6 +218,16 @@ export function RawSignalRows({ items, onReplay, onLabel, busy, labelBusy, focus
     const statusKey = `src.signalStatus.${status}`
     const statusLabel = pt(t, statusKey)
     const labels = Array.isArray(item?.labels) ? item.labels.filter(entry => entry && typeof entry === 'object') : []
+    const menuItems = [
+      ...(!item?.ticketId && typeof onAccept === 'function'
+        ? [{ key: 'accept', label: pt(t, 'src.signalAccept'), icon: 'plus', disabled: acceptBusy,
+          onSelect: () => onAccept(item) }]
+        : []),
+      ...(Array.isArray(item?.labels) && typeof onLabel === 'function'
+        ? SIGNAL_LABEL_ORDER.map(label => ({ key: label, label: signalLabelText(t, label), disabled: labelBusy,
+          onSelect: () => onLabel(item, label) }))
+        : []),
+    ]
     const preview = String(item?.textPreview ?? '')
     // `text` is only sent when the body is longer than the preview, so short rows keep today's plain one-liner.
     const full = typeof item?.text === 'string' && item.text ? item.text : preview
@@ -252,11 +269,10 @@ export function RawSignalRows({ items, onReplay, onLabel, busy, labelBusy, focus
         pt(t, 'src.signalTicket')) : null,
         signalReplayable(item) ? h(Button, { variant: 'outline', size: 'sm', icon: 'refresh', disabled: busy,
           onClick: () => onReplay(item) }, pt(t, 'src.signalReplay')) : null,
-        // A host that returns `labels` supports the P2-8 endpoint; an older one gets no dead menu entry.
-        Array.isArray(item?.labels) && typeof onLabel === 'function'
-          ? h(Menu, { label: pt(t, 'src.labelMenu'), align: 'end',
-            items: SIGNAL_LABEL_ORDER.map(label => ({ key: label, label: signalLabelText(t, label), disabled: labelBusy,
-              onSelect: () => onLabel(item, label) })) })
+        // 接单 files the Ticket the rules refused (a misclassified demand); a row that already became one links to it
+        // instead. A host that returns `labels` supports the P2-8 endpoint; an older one gets no dead menu entry.
+        menuItems.length
+          ? h(Menu, { label: pt(t, 'src.signalMenu'), align: 'end', items: menuItems })
           : null))
   }))
 }
@@ -505,6 +521,24 @@ export function LiveSourcePage({ route }) {
     await Promise.all([reload(), signals.reload?.()])
   } })
 
+  // 接单 skips the rules (that is the point: a misclassified message), lands on its Ticket, and leaves the page the
+  // same way a replay that creates one does.
+  const acceptLeaving = useRef(false)
+  const accept = useAction(async signal => {
+    const result = await actions.acceptSignal(signal.id)
+    const ticket = result?.ticket
+    if (ticket?.id) {
+      notify(pt(t, 'src.signalAcceptTicket'))
+      acceptLeaving.current = true
+      leaveTo({ page: 'execution', id: ticket.id })
+      return
+    }
+    notify(pt(t, 'src.signalAcceptTicket'))
+  }, { reload: async () => {
+    if (acceptLeaving.current) { acceptLeaving.current = false; return }
+    await Promise.all([reload(), signals.reload?.()])
+  } })
+
   if (!data) return error ? h(ErrorState, { error, onRetry: reload }) : h(Skeleton, { rows: 4 })
 
   const sources = Array.isArray(data.sources) ? data.sources : []
@@ -697,7 +731,9 @@ export function LiveSourcePage({ route }) {
             ? signals.error ? null : h(Skeleton, { rows: 3 })
             : signalItems.length ? h(Fragment, null,
               h(RawSignalRows, { items: signalItems, onReplay: item => { void replay.run(item) },
-                onLabel: (item, labelId) => { void label.run(item, labelId) }, busy: replay.busy, labelBusy: label.busy,
+                onAccept: item => { void accept.run(item) },
+                onLabel: (item, labelId) => { void label.run(item, labelId) }, busy: replay.busy,
+                acceptBusy: accept.busy, labelBusy: label.busy,
                 focusId, onOpenTicket: id => leaveTo({ page: 'execution', id }) }),
               h('div', { className: 'sa-pagination' },
                 h(Button, { variant: 'ghost', size: 'sm', disabled: sigOffset <= 0,
