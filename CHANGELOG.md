@@ -2,6 +2,23 @@
 
 ## [1.5.25] — 2026-12-02
 
+### 通知设置的操作人可以直接填人名
+
+`允许在群里操作的人` 以前只收 Octo uid，需要先去别处查。现在可以填群里看到的名字，保存时用来源页配置的
+Octo 令牌解析成 uid（`bot space-members --keyword`，LIKE 搜索）：
+
+- 唯一命中（或有多条但其中一条名字完全相同）→ 换成 uid 保存；
+- 查不到或多条同等匹配 → 字段上报错，不写 live.json（错误里列出候选名字 + uid 前缀）；
+- 已保存的 uid 在设置页显示为「祁聪聪（e9e4bc6b…）」，靠 `bot user-info` 回显，查不到就原样显示 uid。
+
+新增只读接口 `GET engine/octo/members?keyword=` 与 `GET engine/octo/user?uid=`；`octo.js` 增加
+`spaceMembers` / `groupMembers` / `userInfo` 三个归一化包装。存储仍是 uid，命令权限判定不变。
+
+- 验证：`node --test lib/live/*.test.js` 816 项通过（新增 space/group members 与 user-info 3 项）；
+  `render-check` 367 项 0 失败 1 skip（新增「名字换成 uid 保存」「查不到不保存」2 项）。
+
+## [1.5.25] — 2026-12-02
+
 ### Bot 的角色提示词与 Skill 偏好不再在 CLI 后端被丢弃
 
 **1. 根因。** Bot 的 `prompt.role` / `skills.prefer` 经 `botPromptSections` 生成 order 160 / 170 的段，但只有 dsh 后端

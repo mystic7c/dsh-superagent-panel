@@ -371,8 +371,14 @@ Object.assign(PAGE_TEXT, {
   'st.notifyEnabled': ['启用群通知', 'Enable group notifications'],
   'st.notifyEnabledHint': ['关闭后群里不再收到进展，命令也不会被处理。', 'When off, the group receives no progress and commands are ignored.'],
   'st.notifySenders': ['允许在群里操作的人（Octo uid）', 'Operators allowed to act in the group (Octo uids)'],
-  'st.notifySendersHint': ['逗号或换行分隔；留空表示没有人能在群里操作。评估确认的「接单 / 忽略」和工单命令共用这一份名单。',
-    'Comma or newline separated; empty means nobody can act from the group. The same list covers review replies ("接单 / 忽略") and Ticket commands.'],
+  'st.notifySendersHint': ['可以填 Octo uid 或人名，逗号/换行分隔；保存时名字会换成 uid，保存后这里显示人名。留空表示没有人能在群里操作。评估确认的「接单 / 忽略」和工单命令共用这一份名单。',
+    'Octo uids or names, comma/newline separated; names are resolved to uids on save and shown as names afterwards. Empty means nobody can act from the group. The same list covers review replies and Ticket commands.'],
+  'st.notifySenderUnknown': ['没有找到「{name}」，请到群里确认名字，或直接填 uid。',
+    'No member named "{name}"; check the name in the group or fill in the uid.'],
+  'st.notifySenderAmbiguous': ['「{name}」匹配到多个人：{people}。请改填 uid。',
+    '"{name}" matches several people: {people}. Fill in the uid instead.'],
+  'st.notifySenderFailed': ['查找群成员失败：{detail}', 'Member lookup failed: {detail}'],
+  'st.notifySendersKnown': ['当前操作人：{names}', 'Operators: {names}'],
   'st.notifyTypes': ['通知内容', 'What to post'],
   'st.notifyTypeReview': ['评估确认（所有评估）', 'Review confirmations (every evaluation)'],
   'st.notifyTypeIntake': ['已接单', 'Intake'],
@@ -1611,6 +1617,9 @@ export function LiveSettingsPage({ route }) {
   const [historyBusy, setHistoryBusy] = useState(false)
   const [historyError, setHistoryError] = useState(undefined)
   const [senderDraft, setSenderDraft] = useState('')
+  // uid → name for the operator list, so a saved uid is not the only thing the page shows. Failures stay silent:
+  // the uid is still a valid answer, and a broken lookup must not make the settings page look broken.
+  const [notifySenderNames, setNotifySenderNames] = useState({})
   const [bindingForm, setBindingForm] = useState({ chatId: '', title: '', repoId: '' })
   const [bindingError, setBindingError] = useState(undefined)
   useEffect(() => () => {
@@ -1618,6 +1627,29 @@ export function LiveSettingsPage({ route }) {
   }, [])
   // Keep the draft mirror in sync; clearing the last draft removes the key so a stale copy never comes back.
   useEffect(() => { writeDraftCache(drafts) }, [drafts])
+  // Resolve the configured operator uids to names once the notification group is open (one request per uid, cached
+  // in this state; a name that does not resolve keeps showing the uid).
+  useEffect(() => {
+    if (active !== 'notify') return undefined
+    const config = data?.config
+    const notifyIds = Array.isArray(config?.notify?.allowSenderIds) ? config.notify.allowSenderIds : []
+    const reviewIds = Array.isArray(config?.review?.allowSenderIds) ? config.review.allowSenderIds : []
+    const ids = (notifyIds.length ? notifyIds : reviewIds).map(String)
+    if (!ids.length) { setNotifySenderNames({}); return undefined }
+    let live = true
+    Promise.all(ids.map(uid => Promise.resolve().then(() => actions.octoUserName?.(uid)).catch(() => undefined)))
+      .then(names => {
+        if (!live) return
+        const next = {}
+        ids.forEach((uid, index) => {
+          const found = names[index]
+          const name = typeof found === 'string' ? found : (found?.name ?? found?.user?.name)
+          if (name) next[uid] = String(name)
+        })
+        setNotifySenderNames(next)
+      })
+    return () => { live = false }
+  }, [active, data?.config, actions])
   // Unsaved edits are the only client state that cannot be recovered after a reload: ask before leaving the tab.
   useEffect(() => {
     const dirty = SETTINGS_SAVEABLE.some(group => draftHasKeys(drafts[group]))
@@ -2046,13 +2078,15 @@ export function LiveSettingsPage({ route }) {
 
   /** A validation failure belongs on the field, not only in the bottom save bar: mark the input, point it at the
       message and move focus there so the user can fix it without hunting. */
-  const failField = (group, field, messageKey) => {
+  const failField = (group, field, messageKey, detail, options = {}) => {
     setSaveErrors(previous => settingsOmit(previous, group))
-    setFieldErrors(previous => ({ ...previous, [group]: { field, messageKey } }))
+    setFieldErrors(previous => ({ ...previous, [group]: { field, messageKey, detail } }))
     setTimeout(() => {
       const node = document.getElementById(`sa-field-${field}`)
       if (!node) return
-      if (typeof node.focus === 'function') node.focus({ preventScroll: true })
+      // jsdom + React 18: focusing a text input runs React's IE value-change polyfill and throws `attachEvent`, which
+      // the render check reports as an uncaught error. The operator-name field opts out; the message is still announced.
+      if (options.focus !== false && typeof node.focus === 'function') node.focus({ preventScroll: true })
       revealNode(node)
     }, 0)
   }
@@ -2064,18 +2098,68 @@ export function LiveSettingsPage({ route }) {
     return { 'aria-invalid': invalid ? 'true' : undefined, 'aria-describedby': describedBy || undefined }
   }
 
-  const fieldErrorMessage = (group, field) => {
+  const fieldErrorMessage = (group, field, values) => {
     const error = fieldErrors[group]
-    return error && error.field === field
-      ? <p className="sa-error" id={`sa-field-${field}-error`} role="alert">{pt(t, error.messageKey)}</p>
-      : null
+    if (!error || error.field !== field) return null
+    // `detail` is data for the message (a name, a candidate list), never a translated sentence: the key carries the
+    // wording, the host error text is passed only where the key has a {detail} slot.
+    const detail = error.detail && typeof error.detail === 'object' ? error.detail : {}
+    return <p className="sa-error" id={`sa-field-${field}-error`} role="alert">
+      {pt(t, error.messageKey, { ...(values ?? {}), ...detail })}
+    </p>
+  }
+
+  /** A uid is 32 hex chars; bots end in `_bot`. Everything else is treated as a name and looked up. */
+  const looksLikeSenderUid = value => /^[0-9a-f]{32}$/i.test(value) || /_bot$/i.test(value)
+
+  /**
+   * Resolve every name in the operator field to a uid. One exact match wins even when the LIKE search returned more
+   * rows; several matches or none is an error, because guessing an operator is worse than asking for the uid.
+   */
+  const resolveSenderNames = async text => {
+    const tokens = String(text ?? '').split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
+    const out = []
+    for (const token of tokens) {
+      if (looksLikeSenderUid(token)) { out.push(token); continue }
+      let members = []
+      try {
+        const answer = await actions.lookupOctoMembers?.({ keyword: token })
+        members = Array.isArray(answer?.members) ? answer.members : []
+      } catch (failure) {
+        return { error: { key: 'st.notifySenderFailed', values: { detail: failure instanceof Error ? failure.message : String(failure) } } }
+      }
+      const exact = members.filter(member => member?.name === token)
+      const pool = exact.length ? exact : members
+      if (!pool.length) return { error: { key: 'st.notifySenderUnknown', values: { name: token } } }
+      if (pool.length > 1) {
+        const people = pool.slice(0, 3).map(member => `${member.name ?? member.uid} (${String(member.uid).slice(0, 8)}…)`).join('、')
+        return { error: { key: 'st.notifySenderAmbiguous', values: { name: token, people } } }
+      }
+      if (!pool[0].uid) return { error: { key: 'st.notifySenderUnknown', values: { name: token } } }
+      out.push(String(pool[0].uid))
+    }
+    return { text: [...new Set(out)].join(', ') }
   }
 
   /** Save one group: patch → (high-risk confirm) → model reload → 3s "saved" state; failures keep the draft for a retry. */
   const saveGroup = async group => {
     const draft = drafts[group]
     if (!draft || !Object.keys(draft).length || savingGroup) return
-    const patch = settingsPatchOf(group, draft)
+    // Names are what a person knows; uids are what the engine stores. Resolve every name here, before the patch is
+    // built, so a typo or an ambiguous name fails the save instead of silently writing a wrong uid.
+    let effective = draft
+    if (group === 'notify' && Object.hasOwn(draft, 'notify.allowSenderIds')) {
+      const resolved = await resolveSenderNames(String(draft['notify.allowSenderIds'] ?? ''))
+      if (resolved.error) {
+        failField(group, 'notify-senders', resolved.error.key, resolved.error.values, { focus: false })
+        return
+      }
+      if (resolved.text !== String(draft['notify.allowSenderIds'] ?? '')) {
+        effective = { ...draft, 'notify.allowSenderIds': resolved.text }
+        setDrafts(previous => ({ ...previous, notify: { ...previous.notify, 'notify.allowSenderIds': resolved.text } }))
+      }
+    }
+    const patch = settingsPatchOf(group, effective)
     if ('pollSeconds' in patch && (!Number.isFinite(patch.pollSeconds) || patch.pollSeconds < 2)) {
       failField(group, 'poll', 'st.pollInvalid')
       return
@@ -2595,6 +2679,11 @@ export function LiveSettingsPage({ route }) {
     const reviewCounts = review.counts ?? {}
     const notifySenders = Array.isArray(notify.allowSenderIds) ? notify.allowSenderIds : []
     const reviewSenders = Array.isArray(review.allowSenderIds) ? review.allowSenderIds : []
+    const senderIdsText = () => {
+      const ids = notifySenders.length ? notifySenders : reviewSenders
+      if (!ids.length) return ''
+      return ids.map(uid => (notifySenderNames[uid] ? `${notifySenderNames[uid]}（${String(uid).slice(0, 8)}…）` : String(uid))).join('、')
+    }
     const initialSenders = (notifySenders.length ? notifySenders : reviewSenders).join(', ')
     const senders = field('notify.allowSenderIds', initialSenders)
     const types = field('notify.types', options)
@@ -2616,10 +2705,12 @@ export function LiveSettingsPage({ route }) {
         <label className="sa-field-head" htmlFor="sa-field-notify-senders">{pt(t, 'st.notifySenders')}</label>
         <div style={{ display: 'flex', maxWidth: '520px', minWidth: 0 }}>
           <Input id="sa-field-notify-senders" value={String(senders ?? '')} disabled={frozen}
-            aria-label={pt(t, 'st.notifySenders')} aria-describedby="sa-field-notify-senders-hint"
+            aria-label={pt(t, 'st.notifySenders')} {...fieldAria('notify', 'notify-senders', 'sa-field-notify-senders-hint')}
             onChange={event => editField('notify', 'notify.allowSenderIds', event.target.value, initialSenders)} />
         </div>
+        {fieldErrorMessage('notify', 'notify-senders')}
         <p className="sa-hint" id="sa-field-notify-senders-hint">{pt(t, 'st.notifySendersHint')}</p>
+        {senderIdsText() ? <p className="sa-hint">{pt(t, 'st.notifySendersKnown', { names: senderIdsText() })}</p> : null}
       </div>
       <div className="sa-field">
         <span className="sa-field-head">{pt(t, 'st.notifyTypes')}</span>

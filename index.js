@@ -327,6 +327,28 @@ export function apply(ctx, config = {}) {
             throw new ActionError(400, `无法读取 Octo 群列表：${error instanceof Error ? error.message : String(error)}`)
           }
         }
+        // Name → uid (and back) for the operator list: the settings page asks by name, stores the uid. Read-only.
+        if (method === 'GET' && second === 'octo' && third === 'members') {
+          try {
+            send(res, 200, await engine.octoMembers({
+              keyword: url.searchParams.get('keyword') ?? '',
+              chatId: url.searchParams.get('chatId') ?? '',
+            }))
+            return
+          } catch (error) {
+            throw new ActionError(400, `无法读取 Octo 成员：${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+        if (method === 'GET' && second === 'octo' && third === 'user') {
+          const uid = url.searchParams.get('uid') ?? ''
+          if (!uid) throw new ActionError(400, 'uid 不能为空')
+          try {
+            send(res, 200, { uid, name: await engine.octoUserName(uid) })
+            return
+          } catch (error) {
+            throw new ActionError(400, `无法读取 Octo 用户：${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
         // Add one repository definition; token values still go through the per-repo token route.
         if (method === 'POST' && second === 'repos') {
           try {
