@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.25] — 2026-12-02
+
+### Bot 的角色提示词与 Skill 偏好不再在 CLI 后端被丢弃
+
+**1. 根因。** Bot 的 `prompt.role` / `skills.prefer` 经 `botPromptSections` 生成 order 160 / 170 的段，但只有 dsh 后端
+把它接进 `runWorker` 的 `promptSections`；claude / codex 的 CLI 分支只把执行器 brief 放进
+`--append-system-prompt`（codex 是 prompt 头），Bot 的两段整体丢失。所以一个写着「UAT 地址与账号」的 Bot 派到
+claude 后，会话里只有工单标题/正文，worker 只能自己去找环境，才会说出 "Environment isn't running" 并去起本地栈。
+
+**2. 修改。** `worker-cli.js` 新增 `cliSystemPrompt(brief, promptSections)`：按 §9.5 的注入顺序（100 brief → 160 role →
+170 skills）过滤空段、排序后合成 system prompt；`runCliWorker` 新增 `promptSections` 参数并交给 `cliInvocation`；
+`executor.js` 的 CLI 调用点传入 `botSections`。Codex / Claude 拿到的系统提示与 dsh 后端一致。
+
+**3. 范围说明。** publish 修复轮不解析 Bot（它只按后端路由执行器 brief），没有 Bot 信息可传，行为保持不变。
+
+- 验证：`node --test lib/live/*.test.js` 814 项通过（新增 cliSystemPrompt 顺序、runCliWorker 传段、CLI 执行器透传
+  Bot 段 3 项）；`render-check` 365 项 0 失败 1 skip；`check:keys` 1039/559/1519；`check:js`、`types`、
+  `build-client --check` 通过。
+
 ## [1.5.24] — 2026-12-02
 
 ### 评估确认收进通知列表，回复有效期统一
