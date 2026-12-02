@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.26] — 2026-12-02
+
+### 评估确认开关的显示与轮询统一
+
+`评估确认（所有评估）` 在设置页显示为关，轮询却仍按旧 `review.enabled: true` 发确认（工单
+`tkt_b501b1e8251746f2` 的 `#6UAU`）。1.5.24 把开关挪进 `notify.types` 后保留 `review.enabled` 回落，但
+`status` 的 `notify.types` 用 `DEFAULT_NOTIFY_TYPES`（`review: false`）补齐，页面读补齐值、轮询读回落值。
+
+- `Engine.reviewEnabledOf(config)` 成为唯一解析点：显式 `notify.types.review` 优先，否则回落 `review.enabled`。
+- `notifySettingsOf` 返回前用它覆盖 `types.review`，`reviewSettingsOf` 也改用它；页面开关与轮询不再各说各话
+  （升级后这种配置会如实显示为开，关掉并保存即同时写入两处）。
+- 回归断言：`lib/live/engine.test.js` 新增 "the notifications page and the review poll resolve the switch identically"。
+
 ## [1.5.25] — 2026-12-02
 
 ### 通知设置的操作人可以直接填人名
