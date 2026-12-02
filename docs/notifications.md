@@ -181,7 +181,7 @@ Superagent: 昨日概况 2026-12-01
 | `接单/忽略 <4位>` | 评估确认（已有，不改） | 已有 `reviewAck` |
 
 - 解析只接受**精确命令形状**（`^命令\s+T-[字母表]{5}\s*参数$`），普通聊天「重试一下这个」不会命中。
-- 权限：`notify.allowSenderIds`，为空时回落到 `review.allowSenderIds`。无权限的命令**也要回执**
+- 权限：`notify.allowSenderIds`，为空时回落到 `review.allowSenderIds`。设置页把两者合并成一份「允许在群里操作的人」名单，保存时同时写进这两个键。无权限的命令**也要回执**
   （「只允许指定操作人」，同 `reviewAck` 的 `not-allowed`），但消息仍被消费。
 - 所有回执 `Superagent:` 开头、一句话，避免自己触发自己；回执失败只记日志。
 - 命令本身不推进工单以外的副作用：验收/停止/发布都走现有 route 的实现，`withTicketClaim` 保证重复命令不会开两个 run。
@@ -199,7 +199,7 @@ Superagent: 昨日概况 2026-12-01
 ```jsonc
 "notify": {
   "enabled": false,
-  "allowSenderIds": [],     // 空 = 回落到 review.allowSenderIds
+  "allowSenderIds": [],     // 空 = 回落到 review.allowSenderIds（设置页合并成一个输入，双写）
   "types": {                // 缺省项取默认值，见 §3
     "intake": true, "failure": true, "gate": true, "question": true,
     "accept": true, "merge": true, "publish": true, "delivered": true,
@@ -281,7 +281,7 @@ API：
 | `lib/live/notify.test.js`（新） | 短码稳定/互异；命令解析（合法、大小写、完整 id、普通聊天不命中、超长）；模板（前缀/截断/单行）；派生表：每个状态组合 → 期望 key 集合，`started` 关闭时不产出，dismissed 不产出，dry-run 不产出 |
 | `lib/live/outbox.test.js`（新） | 同 key 不重复；`sending` 超时→`unknown`；`pending` 才可发；过期→`dropped`；保留与 2000 上限；seed 基线 |
 | `lib/live/engine.test.js` | 泵两次只发一次；`sendText` 抛错只落 `failed` 不抛；命令被消费且不建单；无权限回执；未知短码回执；`回答` 恢复执行；`停止/验收` 状态不符时回执；review 命令仍正常；摘要：按来源群各发一条、只含本群工单、空群不发、同日不重发、关开关不发 |
-| `scripts/render-check.mjs` | 设置页「通知」组（含每日摘要开关）渲染 + 概览通知条 |
+| `scripts/render-check.mjs` | 设置页「通知设置」组（含评估确认与每日摘要）渲染 |
 | `scripts/check-keys.mjs` | 中英文 key |
 | 手工 | dev 实例（独立端口 + `DSH_SUPERAGENT_STATE_DIR=/tmp/…`）+ 测试群：接单→闸门失败→群里 `重试`→提问→`回答`→部署→`验收`；把摘要时间设到 1 分钟后验证一条摘要；重启实例确认不重发；断网制造 `failed` 后 `重发` |
 

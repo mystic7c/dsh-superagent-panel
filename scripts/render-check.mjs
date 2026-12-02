@@ -1454,8 +1454,8 @@ await sleep(800)
 const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-settings-group')]
   .map(node => (node.textContent ?? '').trim()).filter(Boolean)
 check('settings rail separates writable groups from reference groups',
-  navLabels.slice(0, 8).join('/') === '来源/评估确认/群通知/评估/运行/Worker/写权限/仓库'
-    && navLabels.slice(8).join('/') === '派单/提示词'
+  navLabels.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
+    && navLabels.slice(7).join('/') === '派单/提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
 
 // The eval group became writable: the decision-model connection is edited here (地址/模型名/令牌 + 测试连接) instead
@@ -1579,13 +1579,26 @@ if (pushSwitch && !pushSwitch.disabled) {
   skip('the confirmation writes the draft it re-reads, including edits made after the list opened (U-06)', 'no writable push switch on this machine')
 }
 
-clickByText('评估确认', '.sa-settings-nav button')
+clickByText('通知设置', '.sa-settings-nav button')
 await sleep(800)
 const reviewSettingsText = text()
-check('review group configures the operator allow-list, scope and expiry',
-  reviewSettingsText.includes('启用评估确认') && reviewSettingsText.includes('允许回复的操作人')
+check('notification settings fold in the review allow-list, scope and expiry',
+  reviewSettingsText.includes('启用评估确认') && reviewSettingsText.includes('允许在群里操作的人')
     && reviewSettingsText.includes('回复有效期') && reviewSettingsText.includes('确认范围'),
   reviewSettingsText.slice(0, 500))
+const notifySendersInput = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
+if (notifySendersInput) {
+  const senderKey = Object.keys(notifySendersInput).find(name => name.startsWith('__reactProps'))
+  notifySendersInput[senderKey].onChange({ target: { value: 'u_alice, u_bob' } })
+  await sleep(150)
+  clickByText('保存', '.sa-savebar button')
+  await sleep(300)
+  const mergedBody = lastSettingsBody ?? {}
+  check('one operator list is written to both review and notify allow-lists',
+    JSON.stringify(mergedBody['notify.allowSenderIds'] ?? null) === '["u_alice","u_bob"]'
+      && JSON.stringify(mergedBody['review.allowSenderIds'] ?? null) === '["u_alice","u_bob"]',
+    JSON.stringify(mergedBody).slice(0, 300))
+} else skip('one operator list is written to both review and notify allow-lists', 'no notify senders input')
 clickByText('来源', '.sa-settings-nav button')
 await sleep(900)
 const sourceSettingsText = text()

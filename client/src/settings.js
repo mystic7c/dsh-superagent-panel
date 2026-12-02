@@ -182,8 +182,7 @@ Object.assign(PAGE_TEXT, {
   'st.reference': ['参考', 'Reference'],
   // The run/worker/write groups split the old executor group; their labels live here as page-local overrides of the
   // shared settingsGroup dictionary (i18n.js keeps source/eval/repos/prompts only).
-  'settingsGroup.review': ['评估确认', 'Review'],
-  'settingsGroup.notify': ['群通知', 'Notifications'],
+  'settingsGroup.notify': ['通知设置', 'Notification settings'],
   'settingsGroup.run': ['运行', 'Runtime'],
   'settingsGroup.worker': ['Worker', 'Worker'],
   'settingsGroup.dispatch': ['派单', 'Dispatch'],
@@ -350,7 +349,7 @@ Object.assign(PAGE_TEXT, {
   'st.judgeCalls': ['模型调用（总计 / 成功 / 失败 / 跳过）', 'Model calls (total / ok / failed / skipped)'],
   'st.configured': ['已配置', 'Configured'],
   'st.notConfigured': ['未配置', 'Not configured'],
-  'st.reviewIntro': ['每条评估都会回发来源群；只有下面列出的操作人回复「接单 ABCD / 忽略 ABCD」才会生效。保存后下一轮轮询生效。',
+  'st.reviewIntro': ['评估确认也在这里设置：每条评估都会回发来源群，只有上面列出的操作人回复「接单 ABCD / 忽略 ABCD」才会生效。保存后下一轮轮询生效。',
     'Every evaluation is posted back to its source group; only the operators listed below can answer with “接单 ABCD / 忽略 ABCD”. Applies on the next poll after saving.'],
   'st.reviewSummary': ['评估确认（{pending} 待回复 / {answered} 已回复）', 'Evaluation review ({pending} awaiting / {answered} answered)'],
   'st.reviewEnabled': ['启用评估确认', 'Enable review prompts'],
@@ -373,8 +372,8 @@ Object.assign(PAGE_TEXT, {
   'st.notifyEnabled': ['启用群通知', 'Enable group notifications'],
   'st.notifyEnabledHint': ['关闭后群里不再收到进展，命令也不会被处理。', 'When off, the group receives no progress and commands are ignored.'],
   'st.notifySenders': ['允许在群里操作的人（Octo uid）', 'Operators allowed to act in the group (Octo uids)'],
-  'st.notifySendersHint': ['逗号或换行分隔；留空表示没有人能在群里操作。和「评估确认」各自独立。',
-    'Comma or newline separated; empty means nobody can act from the group. Independent from the review operators.'],
+  'st.notifySendersHint': ['逗号或换行分隔；留空表示没有人能在群里操作。评估确认的「接单 / 忽略」和工单命令共用这一份名单。',
+    'Comma or newline separated; empty means nobody can act from the group. The same list covers review replies ("接单 / 忽略") and Ticket commands.'],
   'st.notifyTypes': ['通知内容', 'What to post'],
   'st.notifyTypeIntake': ['已接单', 'Intake'],
   'st.notifyTypeFailure': ['执行失败', 'Failure'],
@@ -576,7 +575,6 @@ export const emptyRepoForm = () => ({
     the "参考" label, then these. The content column and the save-bar logic are unchanged — only the rail groups them. */
 export const SETTINGS_GROUPS = [
   { id: 'source', labelKey: 'settingsGroup.source', icon: 'inbox' },
-  { id: 'review', labelKey: 'settingsGroup.review', icon: 'decision' },
   { id: 'notify', labelKey: 'settingsGroup.notify', icon: 'message' },
   { id: 'eval', labelKey: 'settingsGroup.eval', icon: 'decision' },
   { id: 'run', labelKey: 'settingsGroup.run', icon: 'play' },
@@ -589,7 +587,7 @@ export const SETTINGS_GROUPS = [
 
 /** Only these groups own writable fields, so only they may ever render a save bar. `run`, `worker` and `write` keep
     separate drafts and separate save bars even though all three patch `executor.*`. */
-export const SETTINGS_SAVEABLE = ['source', 'review', 'notify', 'eval', 'run', 'worker', 'write']
+export const SETTINGS_SAVEABLE = ['source', 'notify', 'eval', 'run', 'worker', 'write']
 
 /** Draft mirror for the current tab: a reload or an accidental page switch must not silently drop unsaved edits. */
 export const SETTINGS_DRAFT_CACHE = 'superagent-panel/settings-drafts'
@@ -685,21 +683,19 @@ export function sameRiskChanges(a, b) {
 export function settingsPatchOf(group, draft) {
   const patch = {}
   if (!draft) return patch
-  if (group === 'review') {
-    if ('review.enabled' in draft) patch['review.enabled'] = draft['review.enabled'] === true
-    if ('review.scope' in draft) patch['review.scope'] = String(draft['review.scope'])
-    if ('review.allowSenderIds' in draft) {
-      patch['review.allowSenderIds'] = String(draft['review.allowSenderIds'] ?? '')
-        .split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
-    }
-    if ('review.expireHours' in draft) patch['review.expireHours'] = Number(draft['review.expireHours'])
-  }
   if (group === 'notify') {
     if ('notify.enabled' in draft) patch['notify.enabled'] = draft['notify.enabled'] === true
     if ('notify.allowSenderIds' in draft) {
-      patch['notify.allowSenderIds'] = String(draft['notify.allowSenderIds'] ?? '')
+      // One operator list for the whole notification surface: review replies and Ticket commands share it, so both
+      // live.json keys are written together (the engine still reads them per feature; either alone behaves as before).
+      const senders = String(draft['notify.allowSenderIds'] ?? '')
         .split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
+      patch['notify.allowSenderIds'] = senders
+      patch['review.allowSenderIds'] = senders
     }
+    if ('review.enabled' in draft) patch['review.enabled'] = draft['review.enabled'] === true
+    if ('review.scope' in draft) patch['review.scope'] = String(draft['review.scope'])
+    if ('review.expireHours' in draft) patch['review.expireHours'] = Number(draft['review.expireHours'])
     if ('notify.types' in draft) {
       const types = {}
       for (const [type, value] of Object.entries(draft['notify.types'] ?? {})) types[type] = value === true
@@ -2109,7 +2105,7 @@ export function LiveSettingsPage({ route }) {
     }
     if ('review.expireHours' in patch && (!Number.isInteger(patch['review.expireHours'])
       || patch['review.expireHours'] < 1 || patch['review.expireHours'] > 168)) {
-      failField(group, 'expire', 'st.reviewExpireInvalid')
+      failField(group, 'reviewExpire', 'st.reviewExpireInvalid')
       return
     }
     // U-06: enabling the engine, auto-run, pushes or merges is not a copy edit. The first Save only expands the
@@ -2585,56 +2581,6 @@ export function LiveSettingsPage({ route }) {
     </div>
   }
 
-  // ---- review group: the group-confirmation loop (who may answer, scope, expiry) --------------------------------
-  const renderReview = () => {
-    const draft = drafts.review ?? {}
-    const field = (key, fallback) => key in draft ? draft[key] : fallback
-    const frozen = savingGroup === 'review'
-    const review = data.review ?? {}
-    const counts = review.counts ?? {}
-    const initialSenders = Array.isArray(review.allowSenderIds) ? review.allowSenderIds.join(', ') : ''
-    const senders = field('review.allowSenderIds', initialSenders)
-    const expireHours = field('review.expireHours', String(review.expireHours ?? 24))
-    const scope = field('review.scope', review.scope === 'uncertain' ? 'uncertain' : 'all')
-    return <div className="sa-settings-group">
-      {settingsHeading()}
-      <Hint>{pt(t, 'st.reviewIntro')}</Hint>
-      <SettingsSwitchRow label={pt(t, 'st.reviewEnabled')} hint={pt(t, 'st.reviewEnabledHint')}
-        checked={Boolean(field('review.enabled', review.enabled === true))} disabled={frozen}
-        onChange={next => editField('review', 'review.enabled', next, review.enabled === true)} />
-      <div className="sa-field">
-        <span className="sa-field-head">{pt(t, 'st.reviewScope')}</span>
-        <Select label={pt(t, 'st.reviewScope')} disabled={frozen} value={scope}
-          options={[{ value: 'all', label: pt(t, 'st.reviewScopeAll') },
-            { value: 'uncertain', label: pt(t, 'st.reviewScopeUncertain') }]}
-          onChange={next => editField('review', 'review.scope', next, review.scope === 'uncertain' ? 'uncertain' : 'all')} />
-      </div>
-      <div className="sa-field">
-        <label className="sa-field-head" htmlFor="sa-field-review-senders">{pt(t, 'st.reviewSenders')}</label>
-        <div style={{ display: 'flex', maxWidth: '520px', minWidth: 0 }}>
-          <Input id="sa-field-review-senders" value={String(senders ?? '')} disabled={frozen}
-            aria-label={pt(t, 'st.reviewSenders')} aria-describedby="sa-field-review-senders-hint"
-            onChange={event => editField('review', 'review.allowSenderIds', event.target.value, initialSenders)} />
-        </div>
-        <p className="sa-hint" id="sa-field-review-senders-hint">{pt(t, 'st.reviewSendersHint')}</p>
-      </div>
-      <div className="sa-field">
-        <label className="sa-field-head" htmlFor="sa-field-expire">{pt(t, 'st.reviewExpire')}</label>
-        <div style={{ display: 'flex', maxWidth: '220px', minWidth: 0 }}>
-          <Input id="sa-field-expire" type="number" min={1} max={168} step={1} value={String(expireHours)} disabled={frozen}
-            aria-label={pt(t, 'st.reviewExpire')}
-            {...fieldAria('review', 'expire', 'sa-field-expire-hint')}
-            onChange={event => editField('review', 'review.expireHours', event.target.value, String(review.expireHours ?? 24))} />
-        </div>
-        <p className="sa-hint" id="sa-field-expire-hint">{pt(t, 'st.reviewExpireHint')}</p>
-        {fieldErrorMessage('review', 'expire')}
-      </div>
-      <Hint>{pt(t, 'st.reviewSummary', { pending: counts.pending ?? 0, answered: counts.answered ?? 0 })}</Hint>
-      <Hint>{pt(t, 'st.reviewExample')}</Hint>
-      {saveBarFor('review')}
-    </div>
-  }
-
   // ---- notify group: what the group sees and who may act from it --------------------------------------------
   const renderNotify = () => {
     const draft = drafts.notify ?? {}
@@ -2643,7 +2589,11 @@ export function LiveSettingsPage({ route }) {
     const notify = data.notify ?? {}
     const counts = notify.counts ?? {}
     const options = notify.types ?? {}
-    const initialSenders = Array.isArray(notify.allowSenderIds) ? notify.allowSenderIds.join(', ') : ''
+    const review = data.review ?? {}
+    const reviewCounts = review.counts ?? {}
+    const notifySenders = Array.isArray(notify.allowSenderIds) ? notify.allowSenderIds : []
+    const reviewSenders = Array.isArray(review.allowSenderIds) ? review.allowSenderIds : []
+    const initialSenders = (notifySenders.length ? notifySenders : reviewSenders).join(', ')
     const senders = field('notify.allowSenderIds', initialSenders)
     const types = field('notify.types', options)
     const silence = field('notify.silence', { from: '', to: '', ...(notify.silence ?? {}) })
@@ -2725,6 +2675,34 @@ export function LiveSettingsPage({ route }) {
       <Hint>{pt(t, 'st.notifyCounts', { pending: counts.pending ?? 0, sent: counts.sent ?? 0, failed: counts.failed ?? 0,
         unknown: counts.unknown ?? 0 })}</Hint>
       <Hint>{pt(t, 'st.notifyExample')}</Hint>
+      <div className="sa-field">
+        <span className="sa-field-head">{pt(t, 'st.reviewIntro')}</span>
+        <SettingsSwitchRow label={pt(t, 'st.reviewEnabled')} hint={pt(t, 'st.reviewEnabledHint')}
+          checked={Boolean(field('review.enabled', review.enabled === true))} disabled={frozen}
+          onChange={next => editField('notify', 'review.enabled', next, review.enabled === true)} />
+      </div>
+      <div className="sa-field">
+        <span className="sa-field-head">{pt(t, 'st.reviewScope')}</span>
+        <Select label={pt(t, 'st.reviewScope')} disabled={frozen}
+          value={field('review.scope', review.scope === 'uncertain' ? 'uncertain' : 'all')}
+          options={[{ value: 'all', label: pt(t, 'st.reviewScopeAll') },
+            { value: 'uncertain', label: pt(t, 'st.reviewScopeUncertain') }]}
+          onChange={next => editField('notify', 'review.scope', next, review.scope === 'uncertain' ? 'uncertain' : 'all')} />
+      </div>
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-review-expire">{pt(t, 'st.reviewExpire')}</label>
+        <div style={{ display: 'flex', maxWidth: '220px', minWidth: 0 }}>
+          <Input id="sa-field-review-expire" type="number" min={1} max={168} step={1}
+            value={String(field('review.expireHours', String(review.expireHours ?? 24)))} disabled={frozen}
+            aria-label={pt(t, 'st.reviewExpire')}
+            {...fieldAria('notify', 'reviewExpire', 'sa-field-review-expire-hint')}
+            onChange={event => editField('notify', 'review.expireHours', event.target.value, String(review.expireHours ?? 24))} />
+        </div>
+        <p className="sa-hint" id="sa-field-review-expire-hint">{pt(t, 'st.reviewExpireHint')}</p>
+        {fieldErrorMessage('notify', 'reviewExpire')}
+      </div>
+      <Hint>{pt(t, 'st.reviewSummary', { pending: reviewCounts.pending ?? 0, answered: reviewCounts.answered ?? 0 })}</Hint>
+      <Hint>{pt(t, 'st.reviewExample')}</Hint>
       {saveBarFor('notify')}
     </div>
   }
@@ -2940,7 +2918,6 @@ export function LiveSettingsPage({ route }) {
   }
 
   const renderGroup = () => {
-    if (active === 'review') return renderReview()
     if (active === 'notify') return renderNotify()
     if (active === 'eval') return renderEval()
     if (active === 'run') return renderRun()
