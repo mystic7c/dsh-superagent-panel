@@ -349,7 +349,7 @@ Object.assign(PAGE_TEXT, {
   'st.judgeCalls': ['模型调用（总计 / 成功 / 失败 / 跳过）', 'Model calls (total / ok / failed / skipped)'],
   'st.configured': ['已配置', 'Configured'],
   'st.notConfigured': ['未配置', 'Not configured'],
-  'st.reviewIntro': ['评估确认也在这里设置：每条评估都会回发来源群，只有上面列出的操作人回复「接单 ABCD / 忽略 ABCD」才会生效。保存后下一轮轮询生效。',
+  'st.reviewIntro': ['勾选「评估确认」后，每条评估都会回发来源群；只有上面列出的操作人回复「接单 ABCD / 忽略 ABCD」才会生效。关闭即不评估、不发确认。保存后下一轮轮询生效。',
     'Every evaluation is posted back to its source group; only the operators listed below can answer with “接单 ABCD / 忽略 ABCD”. Applies on the next poll after saving.'],
   'st.reviewSummary': ['评估确认（{pending} 待回复 / {answered} 已回复）', 'Evaluation review ({pending} awaiting / {answered} answered)'],
   'st.reviewEnabled': ['启用评估确认', 'Enable review prompts'],
@@ -358,14 +358,13 @@ Object.assign(PAGE_TEXT, {
   'st.reviewSendersHint': ['逗号或换行分隔；留空表示没有人能回复确认。uid 可从群成员资料或历史消息里查。',
     'Comma or newline separated; empty means nobody can confirm. Find uids in member bots or past messages.'],
   'st.reviewExpire': ['回复有效期（小时）', 'Reply validity (hours)'],
-  'st.reviewExpireHint': ['1–168 小时；过期的评估不再接受回复。', '1–168 hours; expired reviews no longer accept answers.'],
+  'st.reviewExpireHint': ['1–168 小时；所有需要人回复的通知（评估确认、待回答、待验收等）超过这个时间后不再接受群内回复，请到面板处理。',
+    '1–168 hours; after this window no notice that asks for an answer (review, question, acceptance…) accepts a group reply — use the panel.'],
   'st.reviewExpireInvalid': ['回复有效期需为 1–168 之间的小时数。', 'Reply validity must be an integer between 1 and 168 hours.'],
   'st.notifyGapInvalid': ['最短间隔需为 0–3600 之间的整数秒。', 'Minimum gap must be an integer between 0 and 3600 seconds.'],
   'st.notifyBatchInvalid': ['每次最多发送需为 1–10 之间的整数。', 'Max posts per pump must be an integer between 1 and 10.'],
   'st.reviewExample': ['回复示例：接单 ABCD / 忽略 ABCD（短码在前也认）', 'Reply examples: 接单 ABCD / 忽略 ABCD (code-first also works)'],
   'st.reviewScope': ['确认范围', 'Review scope'],
-  'st.reviewScopeAll': ['所有评估', 'Every evaluation'],
-  'st.reviewScopeUncertain': ['仅分歧与不确定', 'Disagreements only'],
   // ---- group notifications (outbox.js): the group is the notification surface, so these settings decide what it sees.
   'st.notifyIntro': ['工单的关键进展回发到来源群：接单、失败、闸门未通过、待回答、待验收、MR/合并、关闭。首次开启会把当前状态记为基线，不补发历史。',
     'Key Ticket progress is posted into the source group: intake, failures, blocked gates, questions, acceptance, MR/merge and closure. First enable records the current state as a baseline instead of replaying history.'],
@@ -375,6 +374,7 @@ Object.assign(PAGE_TEXT, {
   'st.notifySendersHint': ['逗号或换行分隔；留空表示没有人能在群里操作。评估确认的「接单 / 忽略」和工单命令共用这一份名单。',
     'Comma or newline separated; empty means nobody can act from the group. The same list covers review replies ("接单 / 忽略") and Ticket commands.'],
   'st.notifyTypes': ['通知内容', 'What to post'],
+  'st.notifyTypeReview': ['评估确认（所有评估）', 'Review confirmations (every evaluation)'],
   'st.notifyTypeIntake': ['已接单', 'Intake'],
   'st.notifyTypeFailure': ['执行失败', 'Failure'],
   'st.notifyTypeGate': ['闸门未通过', 'Gate blocked'],
@@ -693,9 +693,11 @@ export function settingsPatchOf(group, draft) {
       patch['notify.allowSenderIds'] = senders
       patch['review.allowSenderIds'] = senders
     }
-    if ('review.enabled' in draft) patch['review.enabled'] = draft['review.enabled'] === true
-    if ('review.scope' in draft) patch['review.scope'] = String(draft['review.scope'])
-    if ('review.expireHours' in draft) patch['review.expireHours'] = Number(draft['review.expireHours'])
+    // The review switch is one entry of `notify.types`; `review.enabled` is still written so older readers keep working.
+    if ('notify.types' in draft && typeof draft['notify.types']?.review === 'boolean') {
+      patch['review.enabled'] = draft['notify.types'].review === true
+    }
+    if ('notify.expireHours' in draft) patch['notify.expireHours'] = Number(draft['notify.expireHours'])
     if ('notify.types' in draft) {
       const types = {}
       for (const [type, value] of Object.entries(draft['notify.types'] ?? {})) types[type] = value === true
@@ -2103,9 +2105,9 @@ export function LiveSettingsPage({ route }) {
       failField(group, 'notifyBatch', 'st.notifyBatchInvalid')
       return
     }
-    if ('review.expireHours' in patch && (!Number.isInteger(patch['review.expireHours'])
-      || patch['review.expireHours'] < 1 || patch['review.expireHours'] > 168)) {
-      failField(group, 'reviewExpire', 'st.reviewExpireInvalid')
+    if ('notify.expireHours' in patch && (!Number.isInteger(patch['notify.expireHours'])
+      || patch['notify.expireHours'] < 1 || patch['notify.expireHours'] > 168)) {
+      failField(group, 'notifyExpire', 'st.reviewExpireInvalid')
       return
     }
     // U-06: enabling the engine, auto-run, pushes or merges is not a copy edit. The first Save only expands the
@@ -2598,6 +2600,7 @@ export function LiveSettingsPage({ route }) {
     const types = field('notify.types', options)
     const silence = field('notify.silence', { from: '', to: '', ...(notify.silence ?? {}) })
     const typeRows = [
+      ['review', 'st.notifyTypeReview', review.enabled === true],
       ['intake', 'st.notifyTypeIntake'], ['failure', 'st.notifyTypeFailure'], ['gate', 'st.notifyTypeGate'],
       ['question', 'st.notifyTypeQuestion'], ['accept', 'st.notifyTypeAccept'], ['merge', 'st.notifyTypeMerge'],
       ['publish', 'st.notifyTypePublish'], ['delivered', 'st.notifyTypeDelivered'], ['merged', 'st.notifyTypeMerged'],
@@ -2620,9 +2623,9 @@ export function LiveSettingsPage({ route }) {
       </div>
       <div className="sa-field">
         <span className="sa-field-head">{pt(t, 'st.notifyTypes')}</span>
-        {typeRows.map(([type, labelKey]) => <SettingsSwitchRow key={type} label={pt(t, labelKey)}
-          checked={Boolean(types?.[type])} disabled={frozen}
-          onChange={next => editField('notify', 'notify.types', { ...types, [type]: next }, options)} />)}
+        {typeRows.map(([type, labelKey, fallback]) => <SettingsSwitchRow key={type} label={pt(t, labelKey)}
+          checked={typeof types?.[type] === 'boolean' ? types[type] === true : fallback === true} disabled={frozen}
+          onChange={next => editField('notify', 'notify.types', { ...types, [String(type)]: next }, options)} />)}
       </div>
       <div className="sa-field">
         <span className="sa-field-head">{pt(t, 'st.notifySilence')}</span>
@@ -2676,30 +2679,16 @@ export function LiveSettingsPage({ route }) {
         unknown: counts.unknown ?? 0 })}</Hint>
       <Hint>{pt(t, 'st.notifyExample')}</Hint>
       <div className="sa-field">
-        <span className="sa-field-head">{pt(t, 'st.reviewIntro')}</span>
-        <SettingsSwitchRow label={pt(t, 'st.reviewEnabled')} hint={pt(t, 'st.reviewEnabledHint')}
-          checked={Boolean(field('review.enabled', review.enabled === true))} disabled={frozen}
-          onChange={next => editField('notify', 'review.enabled', next, review.enabled === true)} />
-      </div>
-      <div className="sa-field">
-        <span className="sa-field-head">{pt(t, 'st.reviewScope')}</span>
-        <Select label={pt(t, 'st.reviewScope')} disabled={frozen}
-          value={field('review.scope', review.scope === 'uncertain' ? 'uncertain' : 'all')}
-          options={[{ value: 'all', label: pt(t, 'st.reviewScopeAll') },
-            { value: 'uncertain', label: pt(t, 'st.reviewScopeUncertain') }]}
-          onChange={next => editField('notify', 'review.scope', next, review.scope === 'uncertain' ? 'uncertain' : 'all')} />
-      </div>
-      <div className="sa-field">
-        <label className="sa-field-head" htmlFor="sa-field-review-expire">{pt(t, 'st.reviewExpire')}</label>
+        <label className="sa-field-head" htmlFor="sa-field-notify-expire">{pt(t, 'st.reviewExpire')}</label>
         <div style={{ display: 'flex', maxWidth: '220px', minWidth: 0 }}>
-          <Input id="sa-field-review-expire" type="number" min={1} max={168} step={1}
-            value={String(field('review.expireHours', String(review.expireHours ?? 24)))} disabled={frozen}
+          <Input id="sa-field-notify-expire" type="number" min={1} max={168} step={1}
+            value={String(field('notify.expireHours', String(notify.expireHours ?? 24)))} disabled={frozen}
             aria-label={pt(t, 'st.reviewExpire')}
-            {...fieldAria('notify', 'reviewExpire', 'sa-field-review-expire-hint')}
-            onChange={event => editField('notify', 'review.expireHours', event.target.value, String(review.expireHours ?? 24))} />
+            {...fieldAria('notify', 'notifyExpire', 'sa-field-notify-expire-hint')}
+            onChange={event => editField('notify', 'notify.expireHours', event.target.value, String(notify.expireHours ?? 24))} />
         </div>
-        <p className="sa-hint" id="sa-field-review-expire-hint">{pt(t, 'st.reviewExpireHint')}</p>
-        {fieldErrorMessage('notify', 'reviewExpire')}
+        <p className="sa-hint" id="sa-field-notify-expire-hint">{pt(t, 'st.reviewExpireHint')}</p>
+        {fieldErrorMessage('notify', 'notifyExpire')}
       </div>
       <Hint>{pt(t, 'st.reviewSummary', { pending: reviewCounts.pending ?? 0, answered: reviewCounts.answered ?? 0 })}</Hint>
       <Hint>{pt(t, 'st.reviewExample')}</Hint>

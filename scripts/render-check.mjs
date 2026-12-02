@@ -1582,9 +1582,9 @@ if (pushSwitch && !pushSwitch.disabled) {
 clickByText('通知设置', '.sa-settings-nav button')
 await sleep(800)
 const reviewSettingsText = text()
-check('notification settings fold in the review allow-list, scope and expiry',
-  reviewSettingsText.includes('启用评估确认') && reviewSettingsText.includes('允许在群里操作的人')
-    && reviewSettingsText.includes('回复有效期') && reviewSettingsText.includes('确认范围'),
+check('notification settings fold in the review switch and the shared reply window',
+  reviewSettingsText.includes('评估确认（所有评估）') && reviewSettingsText.includes('允许在群里操作的人')
+    && reviewSettingsText.includes('回复有效期') && !reviewSettingsText.includes('确认范围'),
   reviewSettingsText.slice(0, 500))
 const notifySendersInput = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
 if (notifySendersInput) {
