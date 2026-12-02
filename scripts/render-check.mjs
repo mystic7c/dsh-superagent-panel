@@ -375,6 +375,16 @@ window.fetch = global.fetch = async (input, init = {}) => {
     })
   }
   if (method === 'GET' && p === 'engine/status') return json(fixtures.status)
+  // Name → uid for the operator list. The stub is what the real `bot space-members --keyword` answers for this name.
+  if (method === 'GET' && p === 'engine/octo/members') {
+    const keyword = url.searchParams.get('keyword') ?? ''
+    return json({ members: keyword === '祁聪聪'
+      ? [{ uid: 'e9e4bc6bc6fe425dbd59c205789d20be', name: '祁聪聪', robot: false }]
+      : [], source: 'space' })
+  }
+  if (method === 'GET' && p === 'engine/octo/user') {
+    return json({ uid: url.searchParams.get('uid') ?? '', name: '祁聪聪' })
+  }
   // The Worker group shows what each CLI is configured with; the stub mirrors a machine where both are installed and
   // named a model, so the group must offer those exact ids instead of asking the operator to type them.
   if (method === 'GET' && p === 'engine/bots/catalog') return json({
@@ -1454,7 +1464,7 @@ await sleep(800)
 const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-settings-group')]
   .map(node => (node.textContent ?? '').trim()).filter(Boolean)
 check('settings rail separates writable groups from reference groups',
-  navLabels.slice(0, 7).join('/') === '来源/评估确认/评估/运行/Worker/写权限/仓库'
+  navLabels.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
     && navLabels.slice(7).join('/') === '派单/提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
 
@@ -1579,13 +1589,41 @@ if (pushSwitch && !pushSwitch.disabled) {
   skip('the confirmation writes the draft it re-reads, including edits made after the list opened (U-06)', 'no writable push switch on this machine')
 }
 
-clickByText('评估确认', '.sa-settings-nav button')
+clickByText('通知设置', '.sa-settings-nav button')
 await sleep(800)
 const reviewSettingsText = text()
-check('review group configures the operator allow-list, scope and expiry',
-  reviewSettingsText.includes('启用评估确认') && reviewSettingsText.includes('允许回复的操作人')
-    && reviewSettingsText.includes('回复有效期') && reviewSettingsText.includes('确认范围'),
+check('notification settings fold in the review switch and the shared reply window',
+  reviewSettingsText.includes('评估确认（所有评估）') && reviewSettingsText.includes('允许在群里操作的人')
+    && reviewSettingsText.includes('回复有效期') && !reviewSettingsText.includes('确认范围'),
   reviewSettingsText.slice(0, 500))
+const notifySendersInput = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
+if (notifySendersInput) {
+  const senderKey = Object.keys(notifySendersInput).find(name => name.startsWith('__reactProps'))
+  // A person types the name they see in the group; the save resolves it and stores the uid in both allow-lists.
+  notifySendersInput[senderKey].onChange({ target: { value: '祁聪聪' } })
+  await sleep(150)
+  clickByText('保存', '.sa-savebar button')
+  await sleep(400)
+  const mergedBody = lastSettingsBody ?? {}
+  check('one operator list is written to both review and notify allow-lists, as uids',
+    JSON.stringify(mergedBody['notify.allowSenderIds'] ?? null) === '["e9e4bc6bc6fe425dbd59c205789d20be"]'
+      && JSON.stringify(mergedBody['review.allowSenderIds'] ?? null) === '["e9e4bc6bc6fe425dbd59c205789d20be"]',
+    JSON.stringify(mergedBody).slice(0, 300))
+  // A name nobody has must fail on the field, not be written as a bogus operator.
+  const retypedInput = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
+  const retypedKey = Object.keys(retypedInput ?? {}).find(name => name.startsWith('__reactProps'))
+  retypedInput[retypedKey].onChange({ target: { value: '查无此人' } })
+  await sleep(150)
+  clickByText('保存', '.sa-savebar button')
+  await sleep(500)
+  const unknownText = text()
+  check('an unknown operator name is rejected instead of saved',
+    unknownText.includes('没有找到「查无此人」') && !JSON.stringify(lastSettingsBody).includes('查无此人'),
+    unknownText.slice(-300))
+} else {
+  skip('one operator list is written to both review and notify allow-lists, as uids', 'no notify senders input')
+  skip('an unknown operator name is rejected instead of saved', 'no notify senders input')
+}
 clickByText('来源', '.sa-settings-nav button')
 await sleep(900)
 const sourceSettingsText = text()

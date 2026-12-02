@@ -1,5 +1,124 @@
 # Changelog
 
+## [1.5.25] — 2026-12-02
+
+### 通知设置的操作人可以直接填人名
+
+`允许在群里操作的人` 以前只收 Octo uid，需要先去别处查。现在可以填群里看到的名字，保存时用来源页配置的
+Octo 令牌解析成 uid（`bot space-members --keyword`，LIKE 搜索）：
+
+- 唯一命中（或有多条但其中一条名字完全相同）→ 换成 uid 保存；
+- 查不到或多条同等匹配 → 字段上报错，不写 live.json（错误里列出候选名字 + uid 前缀）；
+- 已保存的 uid 在设置页显示为「祁聪聪（e9e4bc6b…）」，靠 `bot user-info` 回显，查不到就原样显示 uid。
+
+新增只读接口 `GET engine/octo/members?keyword=` 与 `GET engine/octo/user?uid=`；`octo.js` 增加
+`spaceMembers` / `groupMembers` / `userInfo` 三个归一化包装。存储仍是 uid，命令权限判定不变。
+
+- 验证：`node --test lib/live/*.test.js` 816 项通过（新增 space/group members 与 user-info 3 项）；
+  `render-check` 367 项 0 失败 1 skip（新增「名字换成 uid 保存」「查不到不保存」2 项）。
+
+## [1.5.25] — 2026-12-02
+
+### Bot 的角色提示词与 Skill 偏好不再在 CLI 后端被丢弃
+
+**1. 根因。** Bot 的 `prompt.role` / `skills.prefer` 经 `botPromptSections` 生成 order 160 / 170 的段，但只有 dsh 后端
+把它接进 `runWorker` 的 `promptSections`；claude / codex 的 CLI 分支只把执行器 brief 放进
+`--append-system-prompt`（codex 是 prompt 头），Bot 的两段整体丢失。所以一个写着「UAT 地址与账号」的 Bot 派到
+claude 后，会话里只有工单标题/正文，worker 只能自己去找环境，才会说出 "Environment isn't running" 并去起本地栈。
+
+**2. 修改。** `worker-cli.js` 新增 `cliSystemPrompt(brief, promptSections)`：按 §9.5 的注入顺序（100 brief → 160 role →
+170 skills）过滤空段、排序后合成 system prompt；`runCliWorker` 新增 `promptSections` 参数并交给 `cliInvocation`；
+`executor.js` 的 CLI 调用点传入 `botSections`。Codex / Claude 拿到的系统提示与 dsh 后端一致。
+
+**3. 范围说明。** publish 修复轮不解析 Bot（它只按后端路由执行器 brief），没有 Bot 信息可传，行为保持不变。
+
+- 验证：`node --test lib/live/*.test.js` 814 项通过（新增 cliSystemPrompt 顺序、runCliWorker 传段、CLI 执行器透传
+  Bot 段 3 项）；`render-check` 365 项 0 失败 1 skip；`check:keys` 1039/559/1519；`check:js`、`types`、
+  `build-client --check` 通过。
+
+## [1.5.24] — 2026-12-02
+
+### 评估确认收进通知列表，回复有效期统一
+
+**1. 「启用评估确认」变成通知内容里的一个开关。** 设置 → 通知设置 → 通知内容 第一项「评估确认（所有评估）」：
+开 = 每条评估都回发来源群并等「接单 / 忽略」，关 = 不评估、不发确认。「确认范围（all / uncertain）」概念取消，
+UI 不再提供，`review.scope` 旧值保留在文件里但不再影响行为 —— 引擎只认开关。
+
+**2. 回复有效期对所有需要人回复的通知生效。** 新配置 `notify.expireHours`（1–168，默认 24），替代
+`review.expireHours`（旧键仍作回落读取）。评估确认行按它设 `expiresAt`；工单通知（失败、闸门、待回答、待验收、
+合并/发布）入 outbox 时同样带窗口，过期后群内 `回答/重试/停止/发布/验收/拒绝` 回执「已超过回复有效期，请到面板处理」，
+`知道了` 与 `重发` 不受影响。
+
+**3. 配置与校验。** `live.json` 白名单新增 `notify.expireHours`；`notify.types` 校验接受 `review`；通知命令与
+review 开关的优先关系：`notify.types.review` 存在时优先，否则回落 `review.enabled`（旧配置照常工作）。
+
+- 验证：`node --test lib/live/*.test.js` 812 项通过（新增共享有效期拦截、开关替代范围过滤 2 项）；`render-check` 365 项
+  0 失败 1 skip；`check:keys`、`types`、`check:js`、`build-client --check` 通过。
+
+## [1.5.23] — 2026-12-02
+
+### 通知设置只剩一个页面
+
+**1. 「评估确认」和「群通知」是同一个通知面的两半，却在设置页分成两组。** 原来改操作人要在两个组之间来回填，
+还容易一边填了一边空着。现在合并为一组「通知设置」：评估确认的启用开关、确认范围、回复有效期与统计挪进通知页，
+侧栏不再有「评估确认」组。配置键不变（`review.*` 原样保留），旧 `live.json` 照常可用。
+
+**2. 操作人名单合并。** 「允许回复的操作人」与「允许在群里操作的人」合成一个「允许在群里操作的人（Octo uid）」：
+读取时优先 `notify.allowSenderIds`、为空回落到 `review.allowSenderIds`；保存时同一份名单同时写入两个键。因此
+「接单/忽略」的评估回复与工单命令共享权限，不会出现能操作工单却不能回复评估的割裂。
+
+**3. 校验与回归。** 回复有效期的错误位从 review 组挪到 notify 组（`reviewExpire`）；`render-check` 的侧栏断言
+与评估确认控件断言同步更新。
+
+- 验证：`node --test lib/live/*.test.js` 811 项通过；`render-check` 365 项 0 失败 1 skip（新增「一份名单双写」断言）；`check:keys` 1045/559/1520；
+  `build-client --check`、`check:js`、`types` 通过。
+
+## [1.5.22] — 2026-12-01
+
+### 每天一条概况，群里的长活不用盯着
+
+**1. 通知只发「事件」，不发「回顾」。** 一天下来群里只有零散的单条，想知道「昨天接了多少、还剩什么等你」得回面板。
+新增每日摘要：`notify.digest.enabled`（默认关）+ `notify.digest.time`（默认 `09:00`，服务器本地时间），每个来源群
+各发各的，一条固定中文消息：昨日概况日期、新接单/已合并/失败/关闭/等你五个计数、最多各 2 条失败与等待工单（带短码）。
+
+**2. 摘要也走同一条 outbox，因此天然最多一次。** 摘要不是定时器发的：每次通知泵派生当天候选，`digest:<channelId>:<本地日期>`
+作 key 入队；进程 09:00 没起，第一次轮询补发；同一天不会重复。没有活动也没有待办的群不发，不刷空消息。
+静默期内按普通优先级挂起，静默结束补发。统计窗口是最近 24 小时，不是自然日。
+
+**3. 设置页与配置。** 「群通知」组新增「发送每日摘要」开关与时间输入（`HH:MM`，非法值在前端拦截）；
+`live.json` 白名单新增 `notify.digest.enabled`、`notify.digest.time`（新校验器 `notify-time`）。
+
+- 验证：`node --test lib/live/*.test.js` 811 项通过（新增 3 项：开关/时刻闸门、按群聚合计数与失败/等待列表、
+  摘要渲染）；`check:js`、`check-keys`（1047/559/1521）、`build-client --check`、`render-check` 364 项 0 失败 1 skip。
+
+## [1.5.21] — 2026-12-01
+
+### 群里能看见工单走到哪，也能直接在群里回话
+
+**1. 面板没有进度通知，人得回面板看。** 现在工单的关键进展回发到它的来源群：接单、执行失败、闸门未通过、
+待回答、待验收、合并被阻塞、等待发布、MR 已创建、已合并、关闭；来源异常与「开始执行」默认关。消息固定中文、
+`Superagent:` 开头（沿用自回复过滤）、一条不超过 1500 字，只带标题、短码、仓库、MR/UAT 链接与下一步，不带
+diff/日志/令牌/绝对路径。
+
+**2. 「通知」如果按状态赋值点发，会重发、会漏、会重启后重放。** 改成派生：每次泵从 `live-state.json` 现算事件，
+`key`（`intake:<decisionId>`、`inbox:<dedupeKey>`、`delivered:<ticketId>:<iid>:<headSha>`…）让同一件事只入队一次；
+投递走 `notify.json` 台账，`pending → sending → sent|failed|unknown|dropped|seeded`。`octo-cli message send` 没有
+服务端幂等键，所以是 at-most-once：超时记 `unknown`，绝不自动重发，只有人在面板或群里「重发」才再发一次。
+首次开启把当前状态记为 `seeded` 基线，不补发历史；安静时段只放 high/urgent，同一工单默认 60 秒最短间隔。
+
+**3. 群里只能看，不能办。** 命令 `知道了 / 回答 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 重发 T-XXXXX`，在 intake 前
+拦截（不会变成新需求），先于「接单/忽略」的评估短码解析；动作复用面板同一条 executor 入口。权限独立于评估确认：
+`notify.allowSenderIds`，空表示没人能在群里操作。未知短码、无权限、冲突短码都会回执并消费消息。
+
+**4. 设置与观测。** 新增 `live.json` 的 `notify.{enabled,allowSenderIds,types,silence{from,to},maxPerPump,perTicketSeconds}`，
+白名单写入；设置页新增「群通知」组；`GET engine/notifications`、`POST engine/notification/:id/resend`；面板的状态轮询
+也会顺带驱动泵（3 秒节流），点击面板按钮后群里同样能收到结果。
+
+- 验证：`node --test lib/live/*.test.js` 808 项通过（新增 `notify.test.js` 8 项、`outbox.test.js` 5 项、
+  `engine-notify.test.js` 2 项：短码/命令/派生/安静时段、失败不重发、首次开启只记基线、`知道了` 静音）；`check:js`、
+  `check-keys`、`build-client --check`、`render-check` 364 项 0 失败 1 skip（设置栏断言加上「群通知」）。
+  未做真实 Octo 群实测（按项目约定实测走独立端口/独立状态目录；本次只跑自动化闸门）。
+
 ## [1.5.20] — 2026-12-01
 
 ### Claude 干活时就能进那条会话看

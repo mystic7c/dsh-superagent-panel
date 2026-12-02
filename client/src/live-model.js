@@ -140,6 +140,10 @@ export function useEngineActions(call) {
     saveOctoToken: (token) => call('POST engine/octo/token', { body: { token } }),
     // Read-only list of the bot's Octo groups, used by the settings picker.
     listOctoGroups: () => call('GET engine/octo/groups'),
+    // Name ↔ uid for the operator list: a name is resolved by LIKE search and the uid is what gets stored.
+    lookupOctoMembers: ({ keyword = '', chatId = '' } = /** @type {any} */ ({})) => call('GET engine/octo/members',
+      { query: { ...(keyword ? { keyword } : {}), ...(chatId ? { chatId } : {}) } }),
+    octoUserName: uid => call('GET engine/octo/user', { query: { uid } }),
     // Add one repository definition to live.json; the token is saved separately on the repo card.
     addRepo: (repo, { makeDefault = false } = /** @type {any} */ ({})) => call('POST engine/repos', { body: { repo, makeDefault } }),
     updateRepo: (repoId, patch) => call('POST engine/repo/:id', { id: repoId, body: { patch } }),
