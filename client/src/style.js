@@ -657,6 +657,25 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-sender-remove:hover { color: var(--dsw-alias-state-error-primary); }
 .sa-sender-remove:focus-visible { outline: var(--sa-focus); outline-offset: 1px; border-radius: var(--sa-r-sm); }
 
+/* ---------- notification responders (settings → notifications) ---------- */
+.sa-responder-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
+.sa-responder-picker { margin-top: var(--sa-sp-8); }
+.sa-responder-options { display: flex; flex-direction: column; gap: var(--sa-sp-4); margin: var(--sa-sp-8) 0 0;
+  padding: 0; list-style: none; }
+.sa-responder-option { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8);
+  width: 100%; padding: var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-sm);
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sa-responder-option:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
+.sa-responder-option code { font-family: var(--ds-font-family-code, Menlo, monospace); font-size: var(--sa-fs-meta);
+  color: var(--sa-label-tertiary); overflow-wrap: anywhere; }
+.sa-responder-list { display: flex; flex-direction: column; gap: var(--sa-sp-4); margin: var(--sa-sp-8) 0 0;
+  padding: 0; list-style: none; }
+.sa-responder-row { display: flex; align-items: center; gap: var(--sa-sp-8); min-width: 0; }
+.sa-responder-name { flex: none; font-weight: 500; }
+.sa-responder-uid { flex: 1 1 auto; min-width: 0; font-family: var(--ds-font-family-code, Menlo, monospace);
+  font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); overflow-wrap: anywhere; }
+.sa-responder-row .sa-btn { flex: none; }
+
 /* ---------- forms ---------- */
 .sa-form { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; }
 .sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); font-size: var(--sa-fs-body); line-height: 1.5; min-width: 0; }

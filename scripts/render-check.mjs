@@ -1593,36 +1593,72 @@ clickByText('通知设置', '.sa-settings-nav button')
 await sleep(800)
 const reviewSettingsText = text()
 check('notification settings fold in the review switch and the shared reply window',
-  reviewSettingsText.includes('评估确认（所有评估）') && reviewSettingsText.includes('允许在群里操作的人')
-    && reviewSettingsText.includes('回复有效期') && !reviewSettingsText.includes('确认范围'),
+  reviewSettingsText.includes('评估确认（所有评估）') && reviewSettingsText.includes('通知回复人')
+    && reviewSettingsText.includes('回复有效期') && !reviewSettingsText.includes('确认范围')
+    && !reviewSettingsText.includes('允许在群里操作的人') && !reviewSettingsText.includes('可以填 Octo uid 或人名'),
   reviewSettingsText.slice(0, 500))
+const UID = 'e9e4bc6bc6fe425dbd59c205789d20be'
+const addButton = clickByText('添加', '.sa-responder-head button')
+await sleep(150)
 const notifySendersInput = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
+check('the responder list offers an add button that opens a name search',
+  Boolean(addButton) && Boolean(notifySendersInput), String(Boolean(notifySendersInput)))
+const typeSearch = async value => {
+  const input = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
+  const key = Object.keys(input ?? {}).find(name => name.startsWith('__reactProps'))
+  input[key].onChange({ target: { value } })
+  await sleep(450) // debounce 200ms + one mocked lookup
+  return input
+}
 if (notifySendersInput) {
-  const senderKey = Object.keys(notifySendersInput).find(name => name.startsWith('__reactProps'))
-  // A person types the name they see in the group; the save resolves it and stores the uid in both allow-lists.
-  notifySendersInput[senderKey].onChange({ target: { value: '祁聪聪' } })
+  await typeSearch('祁聪聪')
+  const options = [...rootElement.querySelectorAll('.sa-responder-options .sa-responder-option')]
+  check('typing a name lists the matching member with their uid',
+    options.length === 1 && (options[0].textContent ?? '').includes('祁聪聪')
+      && (options[0].textContent ?? '').includes(UID),
+    JSON.stringify(options.map(option => option.textContent)))
+  options[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const row = rootElement.querySelector('.sa-responder-list .sa-responder-row')
+  check('picking a member adds them to the responder list as name + uid',
+    Boolean(row) && (row.textContent ?? '').includes('祁聪聪') && (row.textContent ?? '').includes(UID),
+    JSON.stringify(row?.textContent))
+  const remove = row?.querySelector('button')
+  remove?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('a responder can be removed before saving',
+    !rootElement.querySelector('.sa-responder-list .sa-responder-row')
+      && text().includes('还没有人'), text().slice(-240))
+  // Add again, then save: both allow-lists get the uids the picker produced.
+  clickByText('添加', '.sa-responder-head button')
   await sleep(150)
+  await typeSearch('祁聪聪')
+  ;[...rootElement.querySelectorAll('.sa-responder-options .sa-responder-option')][0]
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
   clickByText('保存', '.sa-savebar button')
   await sleep(400)
   const mergedBody = lastSettingsBody ?? {}
-  check('one operator list is written to both review and notify allow-lists, as uids',
-    JSON.stringify(mergedBody['notify.allowSenderIds'] ?? null) === '["e9e4bc6bc6fe425dbd59c205789d20be"]'
-      && JSON.stringify(mergedBody['review.allowSenderIds'] ?? null) === '["e9e4bc6bc6fe425dbd59c205789d20be"]',
+  check('one responder list is written to both review and notify allow-lists, as uids',
+    JSON.stringify(mergedBody['notify.allowSenderIds'] ?? null) === `["${UID}"]`
+      && JSON.stringify(mergedBody['review.allowSenderIds'] ?? null) === `["${UID}"]`,
     JSON.stringify(mergedBody).slice(0, 300))
-  // A name nobody has must fail on the field, not be written as a bogus operator.
-  const retypedInput = rootElement.querySelector('.sa-main input#sa-field-notify-senders')
-  const retypedKey = Object.keys(retypedInput ?? {}).find(name => name.startsWith('__reactProps'))
-  retypedInput[retypedKey].onChange({ target: { value: '查无此人' } })
+  // A search with no match offers nothing to pick, and nothing reaches live.json.
+  clickByText('添加', '.sa-responder-head button')
   await sleep(150)
-  clickByText('保存', '.sa-savebar button')
-  await sleep(500)
-  const unknownText = text()
-  check('an unknown operator name is rejected instead of saved',
-    unknownText.includes('没有找到「查无此人」') && !JSON.stringify(lastSettingsBody).includes('查无此人'),
-    unknownText.slice(-300))
+  await typeSearch('查无此人')
+  const unmatched = [...rootElement.querySelectorAll('.sa-responder-options .sa-responder-option')]
+  check('a search with no match offers nothing to add',
+    unmatched.length === 0 && !JSON.stringify(lastSettingsBody).includes('查无此人'),
+    text().slice(-240))
+  clickByText('添加', '.sa-responder-head button') // close the picker, leaving the saved list untouched
+  await sleep(150)
 } else {
-  skip('one operator list is written to both review and notify allow-lists, as uids', 'no notify senders input')
-  skip('an unknown operator name is rejected instead of saved', 'no notify senders input')
+  skip('typing a name lists the matching member with their uid', 'no responder add button')
+  skip('picking a member adds them to the responder list as name + uid', 'no responder add button')
+  skip('a responder can be removed before saving', 'no responder add button')
+  skip('one responder list is written to both review and notify allow-lists, as uids', 'no responder add button')
+  skip('a search with no match offers nothing to add', 'no responder add button')
 }
 clickByText('来源', '.sa-settings-nav button')
 await sleep(900)
