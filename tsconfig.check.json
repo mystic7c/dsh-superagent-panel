@@ -43,6 +43,8 @@
     "lib/live/config.js",
     "lib/live/signals.js",
     "lib/live/inbox.js",
+    "lib/live/outbox.js",
+    "lib/live/notify.js",
     "lib/live/live-json.js",
     "lib/live/worker.js",
     "lib/live/worker-bot.js",
