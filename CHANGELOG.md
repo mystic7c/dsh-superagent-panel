@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.5.27] — 2026-12-02
+
+### 通知回复人：按名字添加、逐条删除
+
+设置 → 通知设置里的「允许在群里操作的人（Octo uid）」改成「通知回复人」：
+
+- 去掉手填 uid 串的输入框和说明文字；「通知回复人」右侧的「添加」打开搜索框，输入名字即列出
+  `bot space-members` 的匹配成员（人名 + 完整 uid），点选后加入名单，不再需要保存时再解析名字。
+- 名单里每位成员显示完整人名与完整 Octo uid，后面跟「删除」按钮；搜索没有匹配时没有可选项，脏数据写不进去。
+- 保存仍然把同一份 uid 列表同时写进 `notify.allowSenderIds` 与 `review.allowSenderIds`。
+- 删掉保存时的人名解析（`resolveSenderNames`）与其错误文案；render-check 新增 5 条断言覆盖添加、删除、
+  写两份名单、无匹配四种情况。
+- 「添加」「删除」和搜索框都占满整列，右边缘与「通知内容」那组开关对齐（之前被 560px 上限卡窄了一截）。
+
+## [1.5.26] — 2026-12-02
+
+### 评估确认开关的显示与轮询统一
+
+`评估确认（所有评估）` 在设置页显示为关，轮询却仍按旧 `review.enabled: true` 发确认（工单
+`tkt_b501b1e8251746f2` 的 `#6UAU`）。1.5.24 把开关挪进 `notify.types` 后保留 `review.enabled` 回落，但
+`status` 的 `notify.types` 用 `DEFAULT_NOTIFY_TYPES`（`review: false`）补齐，页面读补齐值、轮询读回落值。
+
+- `Engine.reviewEnabledOf(config)` 成为唯一解析点：显式 `notify.types.review` 优先，否则回落 `review.enabled`。
+- `notifySettingsOf` 返回前用它覆盖 `types.review`，`reviewSettingsOf` 也改用它；页面开关与轮询不再各说各话
+  （升级后这种配置会如实显示为开，关掉并保存即同时写入两处）。
+- 回归断言：`lib/live/engine.test.js` 新增 "the notifications page and the review poll resolve the switch identically"。
+
 ## [1.5.25] — 2026-12-02
 
 ### 通知设置的操作人可以直接填人名

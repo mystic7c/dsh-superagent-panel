@@ -370,15 +370,13 @@ Object.assign(PAGE_TEXT, {
     'Key Ticket progress is posted into the source group: intake, failures, blocked gates, questions, acceptance, MR/merge and closure. First enable records the current state as a baseline instead of replaying history.'],
   'st.notifyEnabled': ['启用群通知', 'Enable group notifications'],
   'st.notifyEnabledHint': ['关闭后群里不再收到进展，命令也不会被处理。', 'When off, the group receives no progress and commands are ignored.'],
-  'st.notifySenders': ['允许在群里操作的人（Octo uid）', 'Operators allowed to act in the group (Octo uids)'],
-  'st.notifySendersHint': ['可以填 Octo uid 或人名，逗号/换行分隔；保存时名字会换成 uid，保存后这里显示人名。留空表示没有人能在群里操作。评估确认的「接单 / 忽略」和工单命令共用这一份名单。',
-    'Octo uids or names, comma/newline separated; names are resolved to uids on save and shown as names afterwards. Empty means nobody can act from the group. The same list covers review replies and Ticket commands.'],
-  'st.notifySenderUnknown': ['没有找到「{name}」，请到群里确认名字，或直接填 uid。',
-    'No member named "{name}"; check the name in the group or fill in the uid.'],
-  'st.notifySenderAmbiguous': ['「{name}」匹配到多个人：{people}。请改填 uid。',
-    '"{name}" matches several people: {people}. Fill in the uid instead.'],
+  'st.notifySenders': ['通知回复人', 'Notification responders'],
+  'st.notifySendersAdd': ['添加', 'Add'],
+  'st.notifySendersRemove': ['删除', 'Remove'],
+  'st.notifySendersPlaceholder': ['输入名字搜索', 'Search by name'],
+  'st.notifySendersEmpty': ['还没有人，添加后才能回复通知或下达工单命令。',
+    'Nobody yet; add a person so they can answer notifications or run ticket commands.'],
   'st.notifySenderFailed': ['查找群成员失败：{detail}', 'Member lookup failed: {detail}'],
-  'st.notifySendersKnown': ['当前操作人：{names}', 'Operators: {names}'],
   'st.notifyTypes': ['通知内容', 'What to post'],
   'st.notifyTypeReview': ['评估确认（所有评估）', 'Review confirmations (every evaluation)'],
   'st.notifyTypeIntake': ['已接单', 'Intake'],
@@ -694,8 +692,8 @@ export function settingsPatchOf(group, draft) {
     if ('notify.allowSenderIds' in draft) {
       // One operator list for the whole notification surface: review replies and Ticket commands share it, so both
       // live.json keys are written together (the engine still reads them per feature; either alone behaves as before).
-      const senders = String(draft['notify.allowSenderIds'] ?? '')
-        .split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
+      const senders = (Array.isArray(draft['notify.allowSenderIds']) ? draft['notify.allowSenderIds'] : [])
+        .map(value => String(value).trim()).filter(Boolean)
       patch['notify.allowSenderIds'] = senders
       patch['review.allowSenderIds'] = senders
     }
@@ -1620,6 +1618,12 @@ export function LiveSettingsPage({ route }) {
   // uid → name for the operator list, so a saved uid is not the only thing the page shows. Failures stay silent:
   // the uid is still a valid answer, and a broken lookup must not make the settings page look broken.
   const [notifySenderNames, setNotifySenderNames] = useState({})
+  // The 「添加」 picker: a search box whose matches are listed and clicked; nothing is stored until the operator picks
+  // one, so a half-typed name can never end up in live.json.
+  const [senderPickerOpen, setSenderPickerOpen] = useState(false)
+  const [senderQuery, setSenderQuery] = useState('')
+  const [senderOptions, setSenderOptions] = useState([])
+  const [senderError, setSenderError] = useState(undefined)
   const [bindingForm, setBindingForm] = useState({ chatId: '', title: '', repoId: '' })
   const [bindingError, setBindingError] = useState(undefined)
   useEffect(() => () => {
@@ -1646,10 +1650,33 @@ export function LiveSettingsPage({ route }) {
           const name = typeof found === 'string' ? found : (found?.name ?? found?.user?.name)
           if (name) next[uid] = String(name)
         })
-        setNotifySenderNames(next)
+        setNotifySenderNames(previous => ({ ...previous, ...next }))
       })
     return () => { live = false }
   }, [active, data?.config, actions])
+  // The 「添加」 picker searches the space by name and lists the matches; the operator clicks one. Debounced so typing
+  // does not launch one CLI lookup per keystroke, and cancelled when the query or the page changes.
+  useEffect(() => {
+    const keyword = senderPickerOpen ? senderQuery.trim() : ''
+    if (!keyword) { setSenderOptions([]); return undefined }
+    let live = true
+    const timer = setTimeout(() => {
+      Promise.resolve()
+        .then(() => actions.lookupOctoMembers?.({ keyword }))
+        .then(answer => {
+          if (!live) return
+          setSenderError(undefined)
+          setSenderOptions((Array.isArray(answer?.members) ? answer.members : [])
+            .filter(member => member?.uid && member.robot !== true))
+        })
+        .catch(failure => {
+          if (!live) return
+          setSenderOptions([])
+          setSenderError(failure instanceof Error ? failure.message : String(failure))
+        })
+    }, 200)
+    return () => { live = false; clearTimeout(timer) }
+  }, [senderPickerOpen, senderQuery, actions])
   // Unsaved edits are the only client state that cannot be recovered after a reload: ask before leaving the tab.
   useEffect(() => {
     const dirty = SETTINGS_SAVEABLE.some(group => draftHasKeys(drafts[group]))
@@ -2109,57 +2136,11 @@ export function LiveSettingsPage({ route }) {
     </p>
   }
 
-  /** A uid is 32 hex chars; bots end in `_bot`. Everything else is treated as a name and looked up. */
-  const looksLikeSenderUid = value => /^[0-9a-f]{32}$/i.test(value) || /_bot$/i.test(value)
-
-  /**
-   * Resolve every name in the operator field to a uid. One exact match wins even when the LIKE search returned more
-   * rows; several matches or none is an error, because guessing an operator is worse than asking for the uid.
-   */
-  const resolveSenderNames = async text => {
-    const tokens = String(text ?? '').split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
-    const out = []
-    for (const token of tokens) {
-      if (looksLikeSenderUid(token)) { out.push(token); continue }
-      let members = []
-      try {
-        const answer = await actions.lookupOctoMembers?.({ keyword: token })
-        members = Array.isArray(answer?.members) ? answer.members : []
-      } catch (failure) {
-        return { error: { key: 'st.notifySenderFailed', values: { detail: failure instanceof Error ? failure.message : String(failure) } } }
-      }
-      const exact = members.filter(member => member?.name === token)
-      const pool = exact.length ? exact : members
-      if (!pool.length) return { error: { key: 'st.notifySenderUnknown', values: { name: token } } }
-      if (pool.length > 1) {
-        const people = pool.slice(0, 3).map(member => `${member.name ?? member.uid} (${String(member.uid).slice(0, 8)}…)`).join('、')
-        return { error: { key: 'st.notifySenderAmbiguous', values: { name: token, people } } }
-      }
-      if (!pool[0].uid) return { error: { key: 'st.notifySenderUnknown', values: { name: token } } }
-      out.push(String(pool[0].uid))
-    }
-    return { text: [...new Set(out)].join(', ') }
-  }
-
   /** Save one group: patch → (high-risk confirm) → model reload → 3s "saved" state; failures keep the draft for a retry. */
   const saveGroup = async group => {
     const draft = drafts[group]
     if (!draft || !Object.keys(draft).length || savingGroup) return
-    // Names are what a person knows; uids are what the engine stores. Resolve every name here, before the patch is
-    // built, so a typo or an ambiguous name fails the save instead of silently writing a wrong uid.
-    let effective = draft
-    if (group === 'notify' && Object.hasOwn(draft, 'notify.allowSenderIds')) {
-      const resolved = await resolveSenderNames(String(draft['notify.allowSenderIds'] ?? ''))
-      if (resolved.error) {
-        failField(group, 'notify-senders', resolved.error.key, resolved.error.values, { focus: false })
-        return
-      }
-      if (resolved.text !== String(draft['notify.allowSenderIds'] ?? '')) {
-        effective = { ...draft, 'notify.allowSenderIds': resolved.text }
-        setDrafts(previous => ({ ...previous, notify: { ...previous.notify, 'notify.allowSenderIds': resolved.text } }))
-      }
-    }
-    const patch = settingsPatchOf(group, effective)
+    const patch = settingsPatchOf(group, draft)
     if ('pollSeconds' in patch && (!Number.isFinite(patch.pollSeconds) || patch.pollSeconds < 2)) {
       failField(group, 'poll', 'st.pollInvalid')
       return
@@ -2679,13 +2660,24 @@ export function LiveSettingsPage({ route }) {
     const reviewCounts = review.counts ?? {}
     const notifySenders = Array.isArray(notify.allowSenderIds) ? notify.allowSenderIds : []
     const reviewSenders = Array.isArray(review.allowSenderIds) ? review.allowSenderIds : []
-    const senderIdsText = () => {
-      const ids = notifySenders.length ? notifySenders : reviewSenders
-      if (!ids.length) return ''
-      return ids.map(uid => (notifySenderNames[uid] ? `${notifySenderNames[uid]}（${String(uid).slice(0, 8)}…）` : String(uid))).join('、')
+    const initialSenderIds = notifySenders.length ? notifySenders : reviewSenders
+    const fieldSenderIds = field('notify.allowSenderIds', initialSenderIds)
+    const senderIds = (Array.isArray(fieldSenderIds) ? fieldSenderIds : initialSenderIds).map(String)
+    const closeSenderPicker = () => {
+      setSenderPickerOpen(false)
+      setSenderQuery('')
+      setSenderOptions([])
+      setSenderError(undefined)
     }
-    const initialSenders = (notifySenders.length ? notifySenders : reviewSenders).join(', ')
-    const senders = field('notify.allowSenderIds', initialSenders)
+    const addSender = member => {
+      const uid = String(member?.uid ?? '')
+      if (!uid) return
+      if (member.name) setNotifySenderNames(previous => ({ ...previous, [uid]: String(member.name) }))
+      if (!senderIds.includes(uid)) editField('notify', 'notify.allowSenderIds', [...senderIds, uid], initialSenderIds)
+      closeSenderPicker()
+    }
+    const removeSender = uid => editField('notify', 'notify.allowSenderIds',
+      senderIds.filter(id => id !== uid), initialSenderIds)
     const types = field('notify.types', options)
     const silence = field('notify.silence', { from: '', to: '', ...(notify.silence ?? {}) })
     const typeRows = [
@@ -2702,15 +2694,44 @@ export function LiveSettingsPage({ route }) {
         checked={Boolean(field('notify.enabled', notify.enabled === true))} disabled={frozen}
         onChange={next => editField('notify', 'notify.enabled', next, notify.enabled === true)} />
       <div className="sa-field">
-        <label className="sa-field-head" htmlFor="sa-field-notify-senders">{pt(t, 'st.notifySenders')}</label>
-        <div style={{ display: 'flex', maxWidth: '520px', minWidth: 0 }}>
-          <Input id="sa-field-notify-senders" value={String(senders ?? '')} disabled={frozen}
-            aria-label={pt(t, 'st.notifySenders')} {...fieldAria('notify', 'notify-senders', 'sa-field-notify-senders-hint')}
-            onChange={event => editField('notify', 'notify.allowSenderIds', event.target.value, initialSenders)} />
+        <div className="sa-responder-head">
+          <span className="sa-field-head">{pt(t, 'st.notifySenders')}</span>
+          <Button variant="outline" size="sm" disabled={frozen}
+            onClick={() => (senderPickerOpen ? closeSenderPicker() : setSenderPickerOpen(true))}>
+            {pt(t, 'st.notifySendersAdd')}
+          </Button>
         </div>
-        {fieldErrorMessage('notify', 'notify-senders')}
-        <p className="sa-hint" id="sa-field-notify-senders-hint">{pt(t, 'st.notifySendersHint')}</p>
-        {senderIdsText() ? <p className="sa-hint">{pt(t, 'st.notifySendersKnown', { names: senderIdsText() })}</p> : null}
+        {senderPickerOpen ? <div className="sa-responder-picker">
+          <Input id="sa-field-notify-senders" value={senderQuery} disabled={frozen}
+            placeholder={pt(t, 'st.notifySendersPlaceholder')}
+            aria-label={pt(t, 'st.notifySendersPlaceholder')}
+            onChange={event => setSenderQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') { event.preventDefault(); closeSenderPicker() }
+              if (event.key === 'Enter' && senderOptions.length) { event.preventDefault(); addSender(senderOptions[0]) }
+            }} />
+          {senderError
+            ? <p className="sa-error" role="alert">{pt(t, 'st.notifySenderFailed', { detail: senderError })}</p>
+            : null}
+          {senderOptions.length ? <ul className="sa-responder-options">
+            {senderOptions.map(member => <li key={member.uid}>
+              <button type="button" className="sa-responder-option" disabled={frozen} onClick={() => addSender(member)}>
+                <span>{member.name ?? String(member.uid)}</span><code>{String(member.uid)}</code>
+              </button>
+            </li>)}
+          </ul> : null}
+        </div> : null}
+        {senderIds.length
+          ? <ul className="sa-responder-list">
+            {senderIds.map(uid => <li key={uid} className="sa-responder-row">
+              <span className="sa-responder-name">{notifySenderNames[uid] ?? uid}</span>
+              <code className="sa-responder-uid">{uid}</code>
+              <Button variant="outline" size="sm" disabled={frozen}
+                aria-label={`${pt(t, 'st.notifySendersRemove')} ${notifySenderNames[uid] ?? uid}`}
+                onClick={() => removeSender(uid)}>{pt(t, 'st.notifySendersRemove')}</Button>
+            </li>)}
+          </ul>
+          : <Hint>{pt(t, 'st.notifySendersEmpty')}</Hint>}
       </div>
       <div className="sa-field">
         <span className="sa-field-head">{pt(t, 'st.notifyTypes')}</span>
