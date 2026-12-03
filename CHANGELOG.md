@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.28] — 2026-12-03
+
+### Bot 可以声明交付物：验收型 Bot 不再因「没有代码改动」失败
+
+工单 `tkt_042ea0c9500b4a65`（让测试 Bot 试跑应收发票新增/提交审批）失败在 `no_changes`。根因不在 Bot
+提示词：路由只认工单正文，`新增`/`修复` 命中 `CHANGE_INTENT` 就判成 `dev/change`，而 Bot 对交付物没有任何
+发言权——之前想靠 `whenToUse`/`role` 写「只记录问题」绕过去，改的是提示词不是交付判定。
+
+- Bot 契约新增可选 `deliverable: change | report`（`lib/live/worker-bot.js`，`BOT_SCHEMA_INVALID` 拒绝未知值）。
+- `executeTicket` 在派单之后解析路由，交付物优先级：per-run 覆盖 → 工单 `routeSelection.deliverable` → Bot 声明
+  → 正文判断。选中的 Bot 声明 `report` 时，run 走只读档（`--permission-mode plan` / DSH readOnly）、零改动
+  以 `closed` + `links.report` 结单，不再抛 `no_changes`。
+- Bot 编辑器「高级设置」新增「交付物」选择（按工单判断 / 改动 / 报告），详情页只读回显；`stripBotForSave`
+  带上该字段，保存不再丢。
+- 测试：契约归一化/校验各一条，执行器一条「声明 report 的 Bot 把修复型工单跑成结单报告」，render-check
+  5 处控件计数与创建断言同步。
+- 不改 `dismissTicket` 的可忽略状态集合：报告类（含 code review）工单结单后仍留在「已完成」，报告与证据不随
+  忽略消失，避免一键把待读的 review 藏起来。
+
 ## [1.5.27] — 2026-12-02
 
 ### 通知回复人：按名字添加、逐条删除

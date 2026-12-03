@@ -1072,6 +1072,10 @@ Object.assign(PAGE_TEXT, {
   'st.botsFieldDescriptionHint': ['给人扫列表看的，不超过 120 字。', 'For a human scanning the list; up to 120 characters.'],
   'st.botsFieldWhenToUse': ['什么时候派给它', 'When to send it work'],
   'st.botsFieldBackend': ['后端', 'Backend'],
+  'st.botsFieldDeliverable': ['交付物', 'Deliverable'],
+  'st.botsDeliverableAuto': ['按工单内容判断（默认）', 'Decide per Ticket (default)'],
+  'st.botsDeliverableChange': ['改动：写代码并提交', 'Change: writes code'],
+  'st.botsDeliverableReport': ['报告：只读，不改代码', 'Report: read-only'],
   'st.botsFieldRole': ['角色提示词', 'Role prompt'],
   'st.botsAdvanced': ['高级设置', 'Advanced'],
   'st.botsFieldPreset': ['预设', 'Preset'],
@@ -1122,7 +1126,7 @@ export const slugOf = name => String(name ?? '').toLowerCase().trim()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30)
 
 export const emptyBotForm = () => ({
-  id: '', name: '', description: '', whenToUse: '', backend: 'dsh', preset: '', modelProvider: '',
+  id: '', name: '', description: '', whenToUse: '', backend: 'dsh', deliverable: '', preset: '', modelProvider: '',
   modelModel: '', reasoningEffort: 'auto', prefer: '', skillsPolicy: 'prompt', role: '', budget: undefined,
 })
 
@@ -1136,7 +1140,8 @@ export function botToForm(bot) {
   return {
     ...emptyBotForm(),
     id: String(bot?.id ?? ''), name: String(bot?.name ?? ''), description: String(bot?.description ?? ''),
-    whenToUse: String(bot?.whenToUse ?? ''), backend: String(bot?.backend ?? 'dsh'), preset: String(bot?.preset ?? ''),
+    whenToUse: String(bot?.whenToUse ?? ''), backend: String(bot?.backend ?? 'dsh'),
+    deliverable: String(bot?.deliverable ?? ''), preset: String(bot?.preset ?? ''),
     modelProvider: String(model.provider ?? ''), modelModel: String(model.model ?? ''),
     reasoningEffort: String(model.reasoningEffort ?? 'auto'),
     prefer: (Array.isArray(skills.prefer) ? skills.prefer : []).join(', '),
@@ -1155,6 +1160,7 @@ export function formToBot(form) {
     backend: String(form.backend ?? 'dsh') }
   if (form.description) bot.description = form.description
   if (form.whenToUse) bot.whenToUse = form.whenToUse
+  if (form.deliverable) bot.deliverable = form.deliverable
   if (form.preset) bot.preset = form.preset.trim()
   const model = {}
   if (form.modelProvider) model.provider = form.modelProvider.trim()
@@ -1401,6 +1407,11 @@ export function BotsCard() {
         <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldSkillsPolicy')}</span>
           <Select value={editor.form.skillsPolicy} onChange={value => editField('skillsPolicy', value)}
             options={[{ value: 'prompt', label: 'prompt' }, { value: 'preset', label: 'preset' }]} /></label>
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldDeliverable')}</span>
+          <Select value={editor.form.deliverable} onChange={value => editField('deliverable', value)}
+            options={[{ value: '', label: pt(t, 'st.botsDeliverableAuto') },
+              { value: 'change', label: pt(t, 'st.botsDeliverableChange') },
+              { value: 'report', label: pt(t, 'st.botsDeliverableReport') }]} /></label>
       </div> : null}
       {saveError ? <p className="sa-error" role="alert">{saveError.details?.code
         ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
@@ -1416,6 +1427,8 @@ export function BotsCard() {
   </Section> : null
   const detailRows = selected ? [
     [pt(t, 'st.botsFieldBackend'), selected.backend ?? 'dsh'],
+    [pt(t, 'st.botsFieldDeliverable'), selected.deliverable === 'report' ? pt(t, 'st.botsDeliverableReport')
+      : selected.deliverable === 'change' ? pt(t, 'st.botsDeliverableChange') : pt(t, 'st.botsDeliverableAuto')],
     [pt(t, 'st.botsFieldWhenToUse'), detailForm.whenToUse || pt(t, 'st.botsPreviewEmpty')],
     ...(detailForm.preset ? [[pt(t, 'st.botsFieldPreset'), detailForm.preset]] : []),
     ...(detailForm.modelModel
@@ -1545,7 +1558,7 @@ export function BotsCard() {
 
 /** Strip host-added keys before re-saving a listed bot: only the store's own fields may round-trip. */
 function stripBotForSave(bot) {
-  const keys = ['id', 'name', 'description', 'whenToUse', 'backend', 'model', 'preset', 'skills', 'prompt', 'budget']
+  const keys = ['id', 'name', 'description', 'whenToUse', 'backend', 'deliverable', 'model', 'preset', 'skills', 'prompt', 'budget']
   const out = {}
   for (const key of keys) if (bot?.[key] !== undefined) out[key] = bot[key]
   return out

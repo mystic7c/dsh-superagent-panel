@@ -87,6 +87,7 @@
 | `whenToUse` | string ≤300 | 什么样的活派给我、什么样的别派。挑选时读的就是它 |
 | `prompt.role` | string | 角色提示词，执行时注入 |
 | `backend` | `dsh` \| `claude` \| `codex` | 默认后端 |
+| `deliverable` | `change` \| `report` | 可选。声明这个 Bot 的 run 交付什么：`report` 走只读档、零改动以报告结单。工单手动选择（`routeSelection.deliverable`）与 per-run 覆盖优先于它，留空按正文判断 |
 | `model` | `{provider, model}` | 可选覆盖，缺省跟随执行器 |
 | `preset` | string | 可选，DSH 预设 |
 | `skills` | object | 可选偏好 |
