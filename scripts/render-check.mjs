@@ -2758,7 +2758,7 @@ console.log('STEP pure projections')
   // matrix — and one bot's recent performance. Saving sends the v3 fields only; the host's error code is shown in
   // place, next to the sentence, never swallowed.
   {
-    const BOT_KEYS = ['id', 'name', 'description', 'whenToUse', 'backend', 'model', 'preset', 'skills', 'prompt', 'budget']
+    const BOT_KEYS = ['id', 'name', 'description', 'whenToUse', 'backend', 'deliverable', 'model', 'preset', 'skills', 'prompt', 'budget']
     const BUILTIN_IDS = ['generalist', 'reviewer']
     const bot = (id, name, extra = {}) => ({ id, name, description: '', whenToUse: '通用改动', backend: 'dsh', ...extra })
     const stored = [
@@ -2976,8 +2976,8 @@ console.log('STEP pure projections')
     const presetSelect = () => [...host.querySelectorAll('.sa-bots-editor select')].find(select => select.disabled)
     const modelPicker = () => host.querySelector('.sa-bots-editor .sa-model-picker .sa-menu-picker')
     check('opening 高级设置 reveals the overrides without switching to a different editor',
-      host.querySelectorAll('.sa-bots-editor .sa-field-grid').length === 2 && editorControls().length === 7
-        && /偏好 Skill/.test(editorText()) && /Skill 策略/.test(editorText()),
+      host.querySelectorAll('.sa-bots-editor .sa-field-grid').length === 2 && editorControls().length === 8
+        && /偏好 Skill/.test(editorText()) && /Skill 策略/.test(editorText()) && /交付物/.test(editorText()),
       `${editorControls().length} controls`)
     check('a CLI bot greys out the preset and picks its model from the CLI catalogue (§5.4)',
       presetSelect()?.disabled === true && Boolean(modelPicker())
@@ -3069,10 +3069,10 @@ console.log('STEP pure projections')
         ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
       await sleep(140)
     }
-    // Selects, in DOM order: backend, preset, skill policy. The model is one picker, not a provider select followed by
-    // a model select, and both halves are chosen by picking a row in its grouped, searchable list.
+    // Selects, in DOM order: backend, preset, skill policy, deliverable. The model is one picker, not a provider select
+    // followed by a model select, and both halves are chosen by picking a row in its grouped, searchable list.
     check('a DSH bot picks its preset and model from the host catalogue (§5.4)',
-      advancedSelects().length === 3 && advancedSelects()[1].disabled === false
+      advancedSelects().length === 4 && advancedSelects()[1].disabled === false
         && Boolean(host.querySelector('.sa-bots-editor .sa-model-picker')) && skillBoxes().length === 2,
       `${advancedSelects().length} selects, ${skillBoxes().length} skills :: ${editorText().slice(-240)}`)
     await openModelPicker()
@@ -3125,6 +3125,10 @@ console.log('STEP pure projections')
     await sleep(120)
     setValue([...host.querySelectorAll('.sa-bots-editor input')].find(input => input.maxLength === 40), '探针 Bot')
     setValue(host.querySelector('.sa-bots-editor textarea[aria-label="什么时候派给它"]'), '只跑冒烟测试')
+    // The deliverable select is the sixth field: a tester bot pins "报告" so its runs never wait for a code change.
+    const deliverableSelect = () => [...host.querySelectorAll('.sa-bots-editor select')]
+      .find(select => /按工单内容判断/.test(select.textContent ?? ''))
+    setValue(deliverableSelect(), 'report')
     await sleep(120)
     await clickIn(editorEl(), '创建', 200)
     const created = lists.at(-1) ?? []
@@ -3133,6 +3137,7 @@ console.log('STEP pure projections')
       Boolean(minted) && /^[a-z0-9-]{2,32}$/.test(String(minted?.id ?? ''))
         && minted?.whenToUse === '只跑冒烟测试'
         && Object.keys(minted ?? {}).every(key => BOT_KEYS.includes(key))
+        && minted?.deliverable === 'report'
         && !created.some(item => BUILTIN_IDS.includes(item.id)),
       JSON.stringify(created.map(item => [item.id, item.name])).slice(0, 240))
     check('a catalogue pick reaches the save as a real provider/model pair plus the chosen skill (§5.4)',
