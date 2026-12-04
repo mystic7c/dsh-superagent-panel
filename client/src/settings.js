@@ -17,6 +17,7 @@ Object.assign(PAGE_TEXT, {
   'st.routeAuto': ['自动', 'Auto'],
   'st.routeChange': ['代码改动', 'Code change'],
   'st.routeReport': ['只读报告', 'Read-only report'],
+  'st.routeVerification': ['实测验收', 'Verified run'],
   'st.routeCapabilities': ['所需能力', 'Capabilities'],
   'st.routeCapEdit': ['改文件', 'Edit files'],
   'st.routeCapExec': ['跑命令', 'Run commands'],
@@ -1076,6 +1077,8 @@ Object.assign(PAGE_TEXT, {
   'st.botsDeliverableAuto': ['按工单内容判断（默认）', 'Decide per Ticket (default)'],
   'st.botsDeliverableChange': ['改动：写代码并提交', 'Change: writes code'],
   'st.botsDeliverableReport': ['报告：只读，不改代码', 'Report: read-only'],
+  'st.botsDeliverableVerification': ['验收：实测后出结论，不改代码',
+    'Verification: runs the thing, then reports'],
   'st.botsFieldRole': ['角色提示词', 'Role prompt'],
   'st.botsAdvanced': ['高级设置', 'Advanced'],
   'st.botsFieldPreset': ['预设', 'Preset'],
@@ -1411,7 +1414,8 @@ export function BotsCard() {
           <Select value={editor.form.deliverable} onChange={value => editField('deliverable', value)}
             options={[{ value: '', label: pt(t, 'st.botsDeliverableAuto') },
               { value: 'change', label: pt(t, 'st.botsDeliverableChange') },
-              { value: 'report', label: pt(t, 'st.botsDeliverableReport') }]} /></label>
+              { value: 'report', label: pt(t, 'st.botsDeliverableReport') },
+              { value: 'verification', label: pt(t, 'st.botsDeliverableVerification') }]} /></label>
       </div> : null}
       {saveError ? <p className="sa-error" role="alert">{saveError.details?.code
         ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
@@ -1427,8 +1431,9 @@ export function BotsCard() {
   </Section> : null
   const detailRows = selected ? [
     [pt(t, 'st.botsFieldBackend'), selected.backend ?? 'dsh'],
-    [pt(t, 'st.botsFieldDeliverable'), selected.deliverable === 'report' ? pt(t, 'st.botsDeliverableReport')
-      : selected.deliverable === 'change' ? pt(t, 'st.botsDeliverableChange') : pt(t, 'st.botsDeliverableAuto')],
+    [pt(t, 'st.botsFieldDeliverable'), { report: pt(t, 'st.botsDeliverableReport'),
+      verification: pt(t, 'st.botsDeliverableVerification'),
+      change: pt(t, 'st.botsDeliverableChange') }[selected.deliverable] ?? pt(t, 'st.botsDeliverableAuto')],
     [pt(t, 'st.botsFieldWhenToUse'), detailForm.whenToUse || pt(t, 'st.botsPreviewEmpty')],
     ...(detailForm.preset ? [[pt(t, 'st.botsFieldPreset'), detailForm.preset]] : []),
     ...(detailForm.modelModel

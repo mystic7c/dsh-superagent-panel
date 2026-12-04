@@ -1264,7 +1264,8 @@ export function ManualTicketForm({ onDone, onCancel, heading = true }) {
         <Select label={pt(t, 'st.routeDeliverable')} value={deliverable} disabled={busy}
           options={[{ value: '', label: pt(t, 'st.routeAuto') },
             { value: 'change', label: pt(t, 'st.routeChange') },
-            { value: 'report', label: pt(t, 'st.routeReport') }]}
+            { value: 'report', label: pt(t, 'st.routeReport') },
+            { value: 'verification', label: pt(t, 'st.routeVerification') }]}
           onChange={next => setDeliverable(next)} />
       </label>
       <label className="sa-route-field">
@@ -1278,7 +1279,8 @@ export function ManualTicketForm({ onDone, onCancel, heading = true }) {
         <span className="sa-field-head">{pt(t, 'st.routePreviewTitle')}</span>
         <p>
           {`${pt(t, `detail.workType.${route.workType}`)} · `}
-          {`${pt(t, 'st.routeDeliverable')}: ${pt(t, route.deliverable === 'report' ? 'st.routeReport' : 'st.routeChange')} · `}
+          {`${pt(t, 'st.routeDeliverable')}: ${pt(t, { report: 'st.routeReport',
+            verification: 'st.routeVerification' }[route.deliverable] ?? 'st.routeChange')} · `}
           {`${pt(t, 'st.routeCapabilities')}: ${capabilityText} · `}
           {`${pt(t, 'st.routeBackend')}: ${route.backend}`}
         </p>

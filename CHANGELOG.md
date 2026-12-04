@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.5.32] — 2026-12-04
+
+### 交付物契约：三种类型 + 机械判定，违约停车；worker 不再被 plan mode 锁住
+
+工单 `tkt_c773e26e903a4058`（UAT 登录 → 新建发票 → 保存草稿 → 提交审批）跑成了空转动。根因两层：
+
+1. **工具被交付类型绑死**：Bot `ml-ebs用户` 声明 `deliverable: 'report'`，路由把它翻成 `execProfile='read-only'`，
+   Claude 后端于是拿到 `--permission-mode plan --allowedTools Read,Glob,Grep,Bash`。plan mode 只是提示词约束、不是
+   工具网关（Bash 仍在白名单里），却把 `ExitPlanMode` 一起摘掉：模型自判「写 UAT 不是只读」停手，还没有出口，
+   最终交了一份「未执行验收」的计划文本，run 照样 `report_delivered`。
+2. **判定太薄**：唯一的出口条件是「零改动 + deliverable=report」，报告可以为空；report 一旦改了文件，则直接落进
+   gates → commit → push，静默变成一次 change 交付。
+
+改动（净删代码）：
+
+- `lib/live/worker-cli.js`：删掉 read-only 分支（claude 一律 `--permission-mode bypassPermissions`，codex 一律
+  `-s workspace-write`），`bot` 参数一并去掉——argv 不再随交付物变化。
+- `lib/live/worker.js`：删 `READ_ONLY_TOOLS` 与 `readOnly` 入参，工具守卫只留「别的界面才管」和 MCP 白名单。
+- `lib/live/executor.js`：删 `READ-ONLY RUN` 任务后缀与 `readOnly:` 传参；交付判定改为一次 `checkDeliverable`，
+  判定结果记在 `run.deliverable` / `run.deliverableCheck`，不合契约直接 `fail`（不提交、不推送）。
+- `lib/live/routing.js`：`DELIVERABLES` 扩为 `change` / `report` / `verification`，新增 `checkDeliverable` 与
+  `toolActs`。三条硬规则（全部只看 run 记录，无模型自述）：`change` 必须有改动；`report`/`verification` 工作树必须
+  干净且正文非空；`verification` 还必须有一次非只读工具调用（Bash / 浏览器 / MCP 操作都算，`read`/`grep`/`web_fetch`
+  不算）。`verification` 手动覆盖时 workType 记为 `test`。
+- `lib/live/worker-bot.js`：`BOT_DELIVERABLES = DELIVERABLES`（不再各写一份）；做 UAT 的 Bot 应声明
+  `verification`，声明 `report` 仍然允许（那是运营的选择）。
+- 客户端：Bot 编辑器、建单下拉、路由预览都多出「实测验收 / Verified run」一档；`st.routeVerification`、
+  `st.botsDeliverableVerification` 中英文齐备；`client/index.js` 已重建。
+- 标签口径：route 里的 `bot: 'read-only'` / `execProfile` 保留为台账标签（含义只剩「工作树只读」），不再决定
+  任何工具权限。
+
+验证：`node --test lib/live/*.test.js` 833 项全绿（新增 9 条：契约三分支、空报告、零改动、越界改动、
+`verification` 只读代码不算验收 / 真执行才算、`deliverable_unknown`、Bot 声明 `verification`）；
+`npm run types`、`npm run check:js`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs` 均通过。
+
 ## [1.5.31] — 2026-12-03
 
 ### worker 任务只给工单内容，不再给标题和标签
