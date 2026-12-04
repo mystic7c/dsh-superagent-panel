@@ -17,8 +17,6 @@ Object.assign(PAGE_TEXT, {
   'st.routeAuto': ['自动', 'Auto'],
   'st.routeChange': ['代码改动', 'Code change'],
   'st.routeReport': ['文档交付', 'Document'],
-  // 工单要求动手实测（登录/点击/提交审批）：文档不能只有推理，run 必须真的执行过。
-  'st.routeRequiresExecution': ['需实测', 'needs execution'],
   'st.routeCapabilities': ['所需能力', 'Capabilities'],
   'st.routeCapEdit': ['改文件', 'Edit files'],
   'st.routeCapExec': ['跑命令', 'Run commands'],

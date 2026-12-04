@@ -1693,7 +1693,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       `st.routeCap${capability.charAt(0).toUpperCase()}${capability.slice(1)}`)).join(' · ')
     authRows.push([pt(t, 'detail.routeLabel'),
       `${pt(t, { report: 'st.routeReport' }[routePreview.deliverable] ?? 'st.routeChange')}`
-      + `${routePreview.requiresExecution ? ` · ${pt(t, 'st.routeRequiresExecution')}` : ''}`
       + `${capabilities ? ` · ${capabilities}` : ''} · ${routePreview.backend}`])
   }
 

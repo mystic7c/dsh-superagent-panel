@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.34] — 2026-12-04
+
+### 交付判定只看产物：工具名不再作为证据
+
+1.5.33 给 `report` 加了一条"工单要求动手就必须有一次非只读工具调用"，想用工具名证明"真的去测了"。这个判据两头不
+靠：`Bash` 可能是 `git log`，所以它证明不了做对；而只读工具也能查出真问题，所以它会误杀。判定应该只回答一个
+问题——**交上来的东西是不是它声明的那一种**。至于"这单该不该交给会动手的 Bot"，那是派单的事。
+
+- `lib/live/routing.js`：删 `requiresExecutionOf`、`ACTIVITY_INTENT`、`SYMPTOM_AFTER`、`toolActs` 与其常量。
+  `checkDeliverable` 只剩两条违约：`change` 无改动（`no_changes`）、`report` 改了工作树（`deliverable_violation`）
+  或正文为空（`empty_report`）。
+- `lib/live/executor.js`：`checkDeliverable` 只传 `{deliverable, text, paths}`；`run.route` 与 `run.deliverableCheck`
+  不再记 `requiresExecution` / `toolCalls`。
+- 客户端：去掉路由预览的「需实测」标签与 `st.routeRequiresExecution`。
+- 文档：`docs/worker-bots-direction.md`、`docs/worker-bots-spec.md` 改为"判定只看产物，工具不参与"。
+
+验证：`node --test lib/live/*.test.js` 832 项全绿。新增一条断言：同一张 UAT 单据，worker 用 `[]`、`['read']`、
+`['bash']`、`['mcp__ego-browser__click']` 四种工具集时判定结果完全一致（都 `closed`，`deliverableCheck` 相同）；
+`routing.test.js` 补"判定只读产物"一条，删掉三条基于工具名的旧断言。
+
 ## [1.5.33] — 2026-12-04
 
 ### 交付物回到两类：`verification` 不是另一种交付物，"要动手"是工单属性
