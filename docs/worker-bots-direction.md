@@ -27,8 +27,9 @@
 | --- | --- | --- |
 | 仓库指定 | `repos[].bot` | 这个仓库的活永远交给它，跳过挑选 |
 | 工单指定 | `ticket.botOverride` | 只对这一单生效 |
+| 正文点名 | 工单标题/正文写了 Bot 的 `name` 或 `id` | 人写进工单的那句"让 X 去做"也算显式意图 |
 
-两种都是例外：写它们的理由永远是「我知道的比模型多」。归一化沿用 `lib/live/repos.js:119-122`。
+写它们的理由永远是「我知道的比模型多」。字段归一化沿用 `lib/live/repos.js:119-122`；正文匹配由 `namedBotOf` 做：两边去掉空白、转小写后做包含匹配，取最长命中（名字里带连字符/空格不影响），名字短于 4 字不参与、避免误伤正文。仓库配了 `bots` 范围时，正文也只能点名范围内的 Bot——**字段 > 正文 > 模型**，`because` 记「工单正文点名 X」。
 
 ### 2.2 候选（代码判定）
 
@@ -66,7 +67,7 @@
 
 ```jsonc
 "dispatch": {
-  "source": "explicit-repo" | "explicit-ticket" | "pick" | "default",
+  "source": "explicit-repo" | "explicit-ticket" | "explicit-text" | "pick" | "default",
   "candidates": ["generalist", "reviewer", "dsh-plugin-dev"],
   "picked": "generalist",
   "because": "这单改 web-app 前端；reviewer 的说明写明只评审",

@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.35] — 2026-12-04
+
+### 派单：工单正文点名 Bot 成为确定性命中
+
+1.5.34 之后交付判定只看产物，于是"这单交给对的 Bot"成了正确性的唯一守门人。原来只有字段（`repos[].bot`、
+`ticket.botOverride`）是显式命中，而人往往是**在标题里写**的——`tkt_c773e26e903a4058` 的标题就是"让 ml-ebs 用户 bot
+进行…测试"，这类意图之前只能靠决策模型碰运气理解。
+
+- `lib/live/dispatch.js`：新增 `namedBotOf(ticket, bots, allowedIds)` 与 `explicit-text` 来源。两边去空白、转小写后
+  取最长命中；名字短于 4 字不参与（避免"QA""通用"误伤正文）；仓库配了 `bots` 范围时正文只能点名范围内的 Bot。
+  命中后不调模型，`because` 记「工单正文点名 X」。
+- 优先级：`ticket.botOverride` → `repos[].bot` → 正文点名 → 单候选/模型挑选 → `executor.bot`。
+- 与字段层一致：点名的 Bot 后端不可用仍会跑（由执行器给出明确拒跑原因），不静默换人。
+- `DISPATCH_SOURCES` 增 `explicit-text`；客户端 `detail.botSource.explicit-text`「1 显式 · 工单正文点名」；
+  `docs/worker-bots-direction.md` §2.1 补该行与匹配规则。
+
+验证：`node --test lib/live/dispatch.test.js` 29 项全绿。新增 3 条：`namedBotOf` 大小写/空白归一化、最短长度与仓库范围；
+正文点名时 `fetchImpl` 从不被调用（`source === 'explicit-text'`、`picked === 'ml-ebs-user'`）；字段优先于正文，
+且被点名的离线 Bot 仍落 `explicit-text`。`dispatch.test.js` 的 frozen 词表断言同步到五项。
+
 ## [1.5.34] — 2026-12-04
 
 ### 交付判定只看产物：工具名不再作为证据
