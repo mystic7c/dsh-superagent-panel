@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.5.33] — 2026-12-04
+
+### 交付物回到两类：`verification` 不是另一种交付物，"要动手"是工单属性
+
+1.5.32 把交付物分成 `change` / `report` / `verification`，但后两者的输出是同一样东西 —— 一份文档。分析报告与 UAT
+测试报告对插件而言是同一类交付：都进 `ticket.links.report`、都零改动结单、都算 `closed`。区别只在于文档是怎么写
+出来的（读代码 vs 真去点），那是过程，不是交付物；而且 `verification` 这个名字还和 `ticket.links.verification`
+（UAT 可达性证据）撞车。
+
+- `lib/live/routing.js`：`DELIVERABLES` 回到 `['change', 'report']`；新增 `requiresExecutionOf(ticket)` —— 正文命中
+  "登录/点击/打开页面/填表/提交审批/实测/UAT 环境里操作" 时为真，命中"登录失败/点击没反应"这类故障描述时为假。
+  `resolveRoute` 把它放到 route 上（只对 `report` 生效：`change` 靠工作树 diff 自证）。`checkDeliverable` 的
+  `verification_not_run` 改名 `execution_missing`，入参从"类型"变成 `requiresExecution`。
+- `lib/live/executor.js`：把 `route.requiresExecution` 传进判定并记进 `run.route` / `run.deliverableCheck`。
+- `lib/live/worker-bot.js`：`BOT_DELIVERABLES` 随之回到两档（它本来就 `= DELIVERABLES`）。
+- 客户端：Bot 编辑器与建单下拉去掉 `verification` 档；`st.routeReport` 文案改为「文档交付 / Document」；
+  路由预览在有要求时追加「需实测 / needs execution」标签（`st.routeRequiresExecution`）。
+- 文档：`docs/worker-bots-direction.md` 的字段表与系统层约束段、`docs/worker-bots-spec.md` 的交付形态段落改为两态。
+
+验证：`node --test lib/live/*.test.js` 833 项全绿。新增/改写断言：交付物恰好两态；`report` 越界改文件 / 空正文 /
+需要实测却只读代码（`execution_missing`）分别停车；`requiresExecutionOf` 对"登录 UAT 新建发票"为真、对"修复网页
+登录失败"与"UAT 地址配错"为假；手工指定 report 仍保留正文推出的实测要求；`api.test.js` 的 `options.deliverables`
+与 `engine.test.js` 的预览断言同步。`types` / `check:js` / `check-keys` / `render-check` / `build-client --check` 通过。
+
 ## [1.5.32] — 2026-12-04
 
 ### 交付物契约：三种类型 + 机械判定，违约停车；worker 不再被 plan mode 锁住

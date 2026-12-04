@@ -87,7 +87,7 @@
 | `whenToUse` | string ≤300 | 什么样的活派给我、什么样的别派。挑选时读的就是它 |
 | `prompt.role` | string | 角色提示词，执行时注入 |
 | `backend` | `dsh` \| `claude` \| `codex` | 默认后端 |
-| `deliverable` | `change` \| `report` \| `verification` | 可选。声明这个 Bot 的 run 交付什么：`change` 改代码；`report` 只出正文、工作树零改动；`verification` 还要真的执行过（至少一次非只读工具调用）才算交付。工单手动选择（`routeSelection.deliverable`）与 per-run 覆盖优先于它，留空按正文判断 |
+| `deliverable` | `change` \| `report` | 可选。声明这个 Bot 的 run 交付什么：`change` 改代码；`report` 出文档（分析报告与 UAT 测试报告是同一类交付）。"要不要动手实测"不是交付类型，而是工单属性（正文命中登录/点击/提交审批/实测 → `requiresExecution`，报告必须有执行证据）。工单手动选择（`routeSelection.deliverable`）与 per-run 覆盖优先于它，留空按正文判断 |
 | `model` | `{provider, model}` | 可选覆盖，缺省跟随执行器 |
 | `preset` | string | 可选，DSH 预设 |
 | `skills` | object | 可选偏好 |
@@ -115,8 +115,9 @@
 
 Bot 拿全部工具，「只读」是执行器的事，不是 Bot 的属性：
 
-- **交付物契约**（1.5.32，`lib/live/routing.js` 的 `checkDeliverable`）：类型只约束"交付什么、能不能碰工作树"，不限制 worker 的工具——后端解绑，`report` / `verification` 也能用 Bash 和浏览器。
-- **判定在事后**：`report` / `verification` 改了工作树、正文为空、`verification` 一次都没执行 → 直接停车（不提交、不推送），不再"悄悄改判成 change 交付"。
+- **交付物契约**（`lib/live/routing.js` 的 `checkDeliverable`）：类型只约束"交付什么、能不能碰工作树"，不限制 worker 的工具——后端解绑，`report` 也能用 Bash 和浏览器。
+- **判定在事后**：`report` 改了工作树、正文为空，或工单要求实测却没有一次非只读工具调用 → 直接停车（不提交、不推送），不再"悄悄改判成 change 交付"。
+- **需实测是工单属性**（1.5.33，`requiresExecutionOf`）：正文说"登录 UAT / 点击 / 填表 / 提交审批 / 实测"才要求执行证据；"登录失败"这类故障描述、只提到 "UAT" 不算。route 上记 `requiresExecution`，面板路由预览显示"需实测"。
 - 历史包袱：route 里的 `bot: 'read-only'` / `execProfile` 现在只是台账标签（表示工作树只读），不再决定任何工具权限。
 - **闸门**（`standards` / `backend` / `frontend`）与沙箱边界是唯一的交付裁决权。
 - **拒绝规则**：危险命令、越界路径在这里拦，Bot 不参与、也不申请权限。

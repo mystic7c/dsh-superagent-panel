@@ -78,7 +78,7 @@ v2 重写了能力模型（§3）：能力必须带证据，不承认任何写�
 | `exec` | 能跑命令、跑闸门、跑测试 | 后端确有命令执行通道，且 smoke 证据里一条命令真的跑出回显 |
 | `web` | 能访问网络取外部信息 | 后端显式提供联网工具/开关，且 provider 就绪（不是「有 Bash 就能 curl」） |
 
-`report` **不是能力**：它是交付形态（`deliverable === 'report'`，`lib/live/routing.js` 的 `deliverableOf`），任何能输出文本的后端都满足。1.5.32 起交付形态是 `change` / `report` / `verification` 三态，由 `checkDeliverable` 在 run 结束时判定（工作树 diff + 最终正文 + 工具名），不合契约即停车。`CAPABILITIES` 常量里的 `report` 只保留给路由/交付判据，MUST NOT 参与后端能力校验；Bot `requires` 写 `report` 在保存期被拒（`BOT_REQUIRES_NOT_CAPABILITY`）。
+`report` **不是能力**：它是交付形态（`deliverable === 'report'`，`lib/live/routing.js` 的 `deliverableOf`），任何能输出文本的后端都满足。交付形态只有 `change` / `report` 两态（1.5.33 删掉了 `verification`：分析报告与测试报告是同一类文档），由 `checkDeliverable` 在 run 结束时判定（工作树 diff + 最终正文 + 工具名），不合契约即停车；"必须动手实测"由工单正文决定的 `requiresExecution` 作为附加判据挂在 `report` 上。`CAPABILITIES` 常量里的 `report` 只保留给路由/交付判据，MUST NOT 参与后端能力校验；Bot `requires` 写 `report` 在保存期被拒（`BOT_REQUIRES_NOT_CAPABILITY`）。
 
 能力 ≠ 权限：`edit` 为真不代表本次 run 是写模式（`route: read-only` 仍 deny 写工具）；`web` 为真不代表允许联网（预设或 CLI 开关可以关掉）。权限层见 §7.3、§14。
 

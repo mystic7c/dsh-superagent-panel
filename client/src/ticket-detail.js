@@ -1692,8 +1692,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     const capabilities = (routePreview.capabilities ?? []).map(capability => pt(t,
       `st.routeCap${capability.charAt(0).toUpperCase()}${capability.slice(1)}`)).join(' · ')
     authRows.push([pt(t, 'detail.routeLabel'),
-      `${pt(t, { report: 'st.routeReport', verification: 'st.routeVerification' }[routePreview.deliverable]
-        ?? 'st.routeChange')}${capabilities ? ` · ${capabilities}` : ''} · ${routePreview.backend}`])
+      `${pt(t, { report: 'st.routeReport' }[routePreview.deliverable] ?? 'st.routeChange')}`
+      + `${routePreview.requiresExecution ? ` · ${pt(t, 'st.routeRequiresExecution')}` : ''}`
+      + `${capabilities ? ` · ${capabilities}` : ''} · ${routePreview.backend}`])
   }
 
   // Acceptance is a human decision: it gets its own card, its own two sign-off buttons, and (unlike the action row)
