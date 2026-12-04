@@ -27,8 +27,9 @@
 | --- | --- | --- |
 | 仓库指定 | `repos[].bot` | 这个仓库的活永远交给它，跳过挑选 |
 | 工单指定 | `ticket.botOverride` | 只对这一单生效 |
+| 正文点名 | 工单标题/正文写了 Bot 的 `name` 或 `id` | 人写进工单的那句"让 X 去做"也算显式意图 |
 
-两种都是例外：写它们的理由永远是「我知道的比模型多」。归一化沿用 `lib/live/repos.js:119-122`。
+写它们的理由永远是「我知道的比模型多」。字段归一化沿用 `lib/live/repos.js:119-122`；正文匹配由 `namedBotOf` 做：两边去掉空白、转小写后做包含匹配，取最长命中（名字里带连字符/空格不影响），名字短于 4 字不参与、避免误伤正文。仓库配了 `bots` 范围时，正文也只能点名范围内的 Bot——**字段 > 正文 > 模型**，`because` 记「工单正文点名 X」。
 
 ### 2.2 候选（代码判定）
 
@@ -38,6 +39,9 @@
 - CLI 后端：`<stateDir>/backend-verify.json` 有冒烟证据，且 CLI 版本未变（变了即失效，等自动复核）
 
 没有别的过滤条件——预算很紧、只写报告的 Bot 都进候选。「它不该接这单」写在说明里。
+
+`whenToUse` 的质量由写的人负责，系统不替它评：写得模糊导致选错，是配置问题，不是系统问题。编辑器只用一个占位示例
+示范写法（边界 + 反例），不加说明段落（1.5.2 的编辑器规则）、不做规则检查、不进 `problems`。
 
 ### 2.3 挑选（一次模型调用）
 
@@ -66,7 +70,7 @@
 
 ```jsonc
 "dispatch": {
-  "source": "explicit-repo" | "explicit-ticket" | "pick" | "default",
+  "source": "explicit-repo" | "explicit-ticket" | "explicit-text" | "pick" | "default",
   "candidates": ["generalist", "reviewer", "dsh-plugin-dev"],
   "picked": "generalist",
   "because": "这单改 web-app 前端；reviewer 的说明写明只评审",
@@ -87,7 +91,7 @@
 | `whenToUse` | string ≤300 | 什么样的活派给我、什么样的别派。挑选时读的就是它 |
 | `prompt.role` | string | 角色提示词，执行时注入 |
 | `backend` | `dsh` \| `claude` \| `codex` | 默认后端 |
-| `deliverable` | `change` \| `report` | 可选。声明这个 Bot 的 run 交付什么：`report` 走只读档、零改动以报告结单。工单手动选择（`routeSelection.deliverable`）与 per-run 覆盖优先于它，留空按正文判断 |
+| `deliverable` | `change` \| `report` | 可选。声明这个 Bot 的 run 交付什么：`change` 改代码；`report` 出文档（分析报告与 UAT 测试报告是同一类交付）。工单手动选择（`routeSelection.deliverable`）与 per-run 覆盖优先于它，留空按正文判断 |
 | `model` | `{provider, model}` | 可选覆盖，缺省跟随执行器 |
 | `preset` | string | 可选，DSH 预设 |
 | `skills` | object | 可选偏好 |
@@ -115,7 +119,10 @@
 
 Bot 拿全部工具，「只读」是执行器的事，不是 Bot 的属性：
 
-- **报告类 run**（`deliverable === 'report'`）由执行器置 `readOnly`（`resolveBot` 的 `context.readOnly`）：改动不落盘、不提交、不推送。
+- **交付物契约**（`lib/live/routing.js` 的 `checkDeliverable`）：类型只约束"交付什么、能不能碰工作树"，不限制 worker 的工具——后端解绑，`report` 也能用 Bash 和浏览器。
+- **判定在事后**：`report` 改了工作树、正文为空 → 直接停车（不提交、不推送），不再"悄悄改判成 change 交付"。
+- **工具不参与判定**（1.5.34）：worker 中途用了哪些工具既不进判定也不进 stopping reason。交付物只对产物本身负责；"这单该不该交给会动手的 Bot"由派单解决，不由交付判定兜。
+- 历史包袱：route 里的 `bot: 'read-only'` / `execProfile` 现在只是台账标签（表示工作树只读），不再决定任何工具权限。
 - **闸门**（`standards` / `backend` / `frontend`）与沙箱边界是唯一的交付裁决权。
 - **拒绝规则**：危险命令、越界路径在这里拦，Bot 不参与、也不申请权限。
 - UI 口径：不承诺隔离，工具面是契约不是沙箱。

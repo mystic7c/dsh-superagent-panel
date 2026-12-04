@@ -16,7 +16,7 @@ Object.assign(PAGE_TEXT, {
   'st.routeBackend': ['执行后端', 'Backend'],
   'st.routeAuto': ['自动', 'Auto'],
   'st.routeChange': ['代码改动', 'Code change'],
-  'st.routeReport': ['只读报告', 'Read-only report'],
+  'st.routeReport': ['文档交付', 'Document'],
   'st.routeCapabilities': ['所需能力', 'Capabilities'],
   'st.routeCapEdit': ['改文件', 'Edit files'],
   'st.routeCapExec': ['跑命令', 'Run commands'],
@@ -1071,6 +1071,9 @@ Object.assign(PAGE_TEXT, {
   'st.botsFieldDescription': ['一句话说明', 'One line'],
   'st.botsFieldDescriptionHint': ['给人扫列表看的，不超过 120 字。', 'For a human scanning the list; up to 120 characters.'],
   'st.botsFieldWhenToUse': ['什么时候派给它', 'When to send it work'],
+  // 只做输入示范：既讲清写法（边界 + 反例），又不给编辑器加说明段落（1.5.2 的 design 规则）。
+  'st.botsWhenToUsePlaceholder': ['例如：要打开浏览器操作 UAT 界面的活派给我；改代码、写文档的活别派给我',
+    'e.g. browser work on the UAT UI is mine; code changes and documents are not'],
   'st.botsFieldBackend': ['后端', 'Backend'],
   'st.botsFieldDeliverable': ['交付物', 'Deliverable'],
   'st.botsDeliverableAuto': ['按工单内容判断（默认）', 'Decide per Ticket (default)'],
@@ -1372,6 +1375,7 @@ export function BotsCard() {
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldWhenToUse')}</span>
         <textarea className="sa-textarea" rows={3} maxLength={300} value={editor.form.whenToUse}
           aria-label={pt(t, 'st.botsFieldWhenToUse')}
+          placeholder={pt(t, 'st.botsWhenToUsePlaceholder')}
           onChange={event => editField('whenToUse', event.target.value)} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldRole')}</span>
         <textarea className="sa-textarea" rows={4} value={editor.form.role}
@@ -1427,8 +1431,8 @@ export function BotsCard() {
   </Section> : null
   const detailRows = selected ? [
     [pt(t, 'st.botsFieldBackend'), selected.backend ?? 'dsh'],
-    [pt(t, 'st.botsFieldDeliverable'), selected.deliverable === 'report' ? pt(t, 'st.botsDeliverableReport')
-      : selected.deliverable === 'change' ? pt(t, 'st.botsDeliverableChange') : pt(t, 'st.botsDeliverableAuto')],
+    [pt(t, 'st.botsFieldDeliverable'), { report: pt(t, 'st.botsDeliverableReport'),
+      change: pt(t, 'st.botsDeliverableChange') }[selected.deliverable] ?? pt(t, 'st.botsDeliverableAuto')],
     [pt(t, 'st.botsFieldWhenToUse'), detailForm.whenToUse || pt(t, 'st.botsPreviewEmpty')],
     ...(detailForm.preset ? [[pt(t, 'st.botsFieldPreset'), detailForm.preset]] : []),
     ...(detailForm.modelModel
