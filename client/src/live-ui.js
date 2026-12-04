@@ -1278,7 +1278,8 @@ export function ManualTicketForm({ onDone, onCancel, heading = true }) {
         <span className="sa-field-head">{pt(t, 'st.routePreviewTitle')}</span>
         <p>
           {`${pt(t, `detail.workType.${route.workType}`)} · `}
-          {`${pt(t, 'st.routeDeliverable')}: ${pt(t, route.deliverable === 'report' ? 'st.routeReport' : 'st.routeChange')} · `}
+          {`${pt(t, 'st.routeDeliverable')}: ${pt(t, { report: 'st.routeReport' }[route.deliverable]
+            ?? 'st.routeChange')} · `}
           {`${pt(t, 'st.routeCapabilities')}: ${capabilityText} · `}
           {`${pt(t, 'st.routeBackend')}: ${route.backend}`}
         </p>

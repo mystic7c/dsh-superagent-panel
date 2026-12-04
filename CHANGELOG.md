@@ -1,5 +1,118 @@
 # Changelog
 
+## [1.5.36] — 2026-12-04
+
+### Bot 编辑器：whenToUse 只给建议，不做检查
+
+`whenToUse` 写得好不好是配置质量，不是系统缺陷——写得模糊导致模型选错，责任在人。系统只把写法讲清楚，不加规则、
+不拦保存、不做静态检查（那样只会把误判包装成"系统问题"）。
+
+- Bot 编辑器 `什么时候派给它` 用占位示例示范写法（「要打开浏览器操作 UAT 界面的活派给我；改代码、写文档的活别派给我」）
+  —— 边界 + 反例，而不是再加一段说明文字：1.5.2 的编辑器规则要求 Bot 页没有 `.sa-hint` 说明段，`render-check` 会拦。
+- `docs/worker-bots-direction.md` §2.2 记下这条边界：质量由写的人负责，系统只给建议。
+
+验证：`check-keys`（1048 literal / 559 shared / 1529 page-local）、`build-client --check`、`render-check`（370 项，
+0 失败）通过；纯文案改动，无逻辑变化。
+
+## [1.5.35] — 2026-12-04
+
+### 派单：工单正文点名 Bot 成为确定性命中
+
+1.5.34 之后交付判定只看产物，于是"这单交给对的 Bot"成了正确性的唯一守门人。原来只有字段（`repos[].bot`、
+`ticket.botOverride`）是显式命中，而人往往是**在标题里写**的——`tkt_c773e26e903a4058` 的标题就是"让 ml-ebs 用户 bot
+进行…测试"，这类意图之前只能靠决策模型碰运气理解。
+
+- `lib/live/dispatch.js`：新增 `namedBotOf(ticket, bots, allowedIds)` 与 `explicit-text` 来源。两边去空白、转小写后
+  取最长命中；名字短于 4 字不参与（避免"QA""通用"误伤正文）；仓库配了 `bots` 范围时正文只能点名范围内的 Bot。
+  命中后不调模型，`because` 记「工单正文点名 X」。
+- 优先级：`ticket.botOverride` → `repos[].bot` → 正文点名 → 单候选/模型挑选 → `executor.bot`。
+- 与字段层一致：点名的 Bot 后端不可用仍会跑（由执行器给出明确拒跑原因），不静默换人。
+- `DISPATCH_SOURCES` 增 `explicit-text`；客户端 `detail.botSource.explicit-text`「1 显式 · 工单正文点名」；
+  `docs/worker-bots-direction.md` §2.1 补该行与匹配规则。
+
+验证：`node --test lib/live/dispatch.test.js` 29 项全绿。新增 3 条：`namedBotOf` 大小写/空白归一化、最短长度与仓库范围；
+正文点名时 `fetchImpl` 从不被调用（`source === 'explicit-text'`、`picked === 'ml-ebs-user'`）；字段优先于正文，
+且被点名的离线 Bot 仍落 `explicit-text`。`dispatch.test.js` 的 frozen 词表断言同步到五项。
+
+## [1.5.34] — 2026-12-04
+
+### 交付判定只看产物：工具名不再作为证据
+
+1.5.33 给 `report` 加了一条"工单要求动手就必须有一次非只读工具调用"，想用工具名证明"真的去测了"。这个判据两头不
+靠：`Bash` 可能是 `git log`，所以它证明不了做对；而只读工具也能查出真问题，所以它会误杀。判定应该只回答一个
+问题——**交上来的东西是不是它声明的那一种**。至于"这单该不该交给会动手的 Bot"，那是派单的事。
+
+- `lib/live/routing.js`：删 `requiresExecutionOf`、`ACTIVITY_INTENT`、`SYMPTOM_AFTER`、`toolActs` 与其常量。
+  `checkDeliverable` 只剩两条违约：`change` 无改动（`no_changes`）、`report` 改了工作树（`deliverable_violation`）
+  或正文为空（`empty_report`）。
+- `lib/live/executor.js`：`checkDeliverable` 只传 `{deliverable, text, paths}`；`run.route` 与 `run.deliverableCheck`
+  不再记 `requiresExecution` / `toolCalls`。
+- 客户端：去掉路由预览的「需实测」标签与 `st.routeRequiresExecution`。
+- 文档：`docs/worker-bots-direction.md`、`docs/worker-bots-spec.md` 改为"判定只看产物，工具不参与"。
+
+验证：`node --test lib/live/*.test.js` 832 项全绿。新增一条断言：同一张 UAT 单据，worker 用 `[]`、`['read']`、
+`['bash']`、`['mcp__ego-browser__click']` 四种工具集时判定结果完全一致（都 `closed`，`deliverableCheck` 相同）；
+`routing.test.js` 补"判定只读产物"一条，删掉三条基于工具名的旧断言。
+
+## [1.5.33] — 2026-12-04
+
+### 交付物回到两类：`verification` 不是另一种交付物，"要动手"是工单属性
+
+1.5.32 把交付物分成 `change` / `report` / `verification`，但后两者的输出是同一样东西 —— 一份文档。分析报告与 UAT
+测试报告对插件而言是同一类交付：都进 `ticket.links.report`、都零改动结单、都算 `closed`。区别只在于文档是怎么写
+出来的（读代码 vs 真去点），那是过程，不是交付物；而且 `verification` 这个名字还和 `ticket.links.verification`
+（UAT 可达性证据）撞车。
+
+- `lib/live/routing.js`：`DELIVERABLES` 回到 `['change', 'report']`；新增 `requiresExecutionOf(ticket)` —— 正文命中
+  "登录/点击/打开页面/填表/提交审批/实测/UAT 环境里操作" 时为真，命中"登录失败/点击没反应"这类故障描述时为假。
+  `resolveRoute` 把它放到 route 上（只对 `report` 生效：`change` 靠工作树 diff 自证）。`checkDeliverable` 的
+  `verification_not_run` 改名 `execution_missing`，入参从"类型"变成 `requiresExecution`。
+- `lib/live/executor.js`：把 `route.requiresExecution` 传进判定并记进 `run.route` / `run.deliverableCheck`。
+- `lib/live/worker-bot.js`：`BOT_DELIVERABLES` 随之回到两档（它本来就 `= DELIVERABLES`）。
+- 客户端：Bot 编辑器与建单下拉去掉 `verification` 档；`st.routeReport` 文案改为「文档交付 / Document」；
+  路由预览在有要求时追加「需实测 / needs execution」标签（`st.routeRequiresExecution`）。
+- 文档：`docs/worker-bots-direction.md` 的字段表与系统层约束段、`docs/worker-bots-spec.md` 的交付形态段落改为两态。
+
+验证：`node --test lib/live/*.test.js` 833 项全绿。新增/改写断言：交付物恰好两态；`report` 越界改文件 / 空正文 /
+需要实测却只读代码（`execution_missing`）分别停车；`requiresExecutionOf` 对"登录 UAT 新建发票"为真、对"修复网页
+登录失败"与"UAT 地址配错"为假；手工指定 report 仍保留正文推出的实测要求；`api.test.js` 的 `options.deliverables`
+与 `engine.test.js` 的预览断言同步。`types` / `check:js` / `check-keys` / `render-check` / `build-client --check` 通过。
+
+## [1.5.32] — 2026-12-04
+
+### 交付物契约：三种类型 + 机械判定，违约停车；worker 不再被 plan mode 锁住
+
+工单 `tkt_c773e26e903a4058`（UAT 登录 → 新建发票 → 保存草稿 → 提交审批）跑成了空转动。根因两层：
+
+1. **工具被交付类型绑死**：Bot `ml-ebs用户` 声明 `deliverable: 'report'`，路由把它翻成 `execProfile='read-only'`，
+   Claude 后端于是拿到 `--permission-mode plan --allowedTools Read,Glob,Grep,Bash`。plan mode 只是提示词约束、不是
+   工具网关（Bash 仍在白名单里），却把 `ExitPlanMode` 一起摘掉：模型自判「写 UAT 不是只读」停手，还没有出口，
+   最终交了一份「未执行验收」的计划文本，run 照样 `report_delivered`。
+2. **判定太薄**：唯一的出口条件是「零改动 + deliverable=report」，报告可以为空；report 一旦改了文件，则直接落进
+   gates → commit → push，静默变成一次 change 交付。
+
+改动（净删代码）：
+
+- `lib/live/worker-cli.js`：删掉 read-only 分支（claude 一律 `--permission-mode bypassPermissions`，codex 一律
+  `-s workspace-write`），`bot` 参数一并去掉——argv 不再随交付物变化。
+- `lib/live/worker.js`：删 `READ_ONLY_TOOLS` 与 `readOnly` 入参，工具守卫只留「别的界面才管」和 MCP 白名单。
+- `lib/live/executor.js`：删 `READ-ONLY RUN` 任务后缀与 `readOnly:` 传参；交付判定改为一次 `checkDeliverable`，
+  判定结果记在 `run.deliverable` / `run.deliverableCheck`，不合契约直接 `fail`（不提交、不推送）。
+- `lib/live/routing.js`：`DELIVERABLES` 扩为 `change` / `report` / `verification`，新增 `checkDeliverable` 与
+  `toolActs`。三条硬规则（全部只看 run 记录，无模型自述）：`change` 必须有改动；`report`/`verification` 工作树必须
+  干净且正文非空；`verification` 还必须有一次非只读工具调用（Bash / 浏览器 / MCP 操作都算，`read`/`grep`/`web_fetch`
+  不算）。`verification` 手动覆盖时 workType 记为 `test`。
+- `lib/live/worker-bot.js`：`BOT_DELIVERABLES = DELIVERABLES`（不再各写一份）；做 UAT 的 Bot 应声明
+  `verification`，声明 `report` 仍然允许（那是运营的选择）。
+- 客户端：Bot 编辑器、建单下拉、路由预览都多出「实测验收 / Verified run」一档；`st.routeVerification`、
+  `st.botsDeliverableVerification` 中英文齐备；`client/index.js` 已重建。
+- 标签口径：route 里的 `bot: 'read-only'` / `execProfile` 保留为台账标签（含义只剩「工作树只读」），不再决定
+  任何工具权限。
+
+验证：`node --test lib/live/*.test.js` 833 项全绿（新增 9 条：契约三分支、空报告、零改动、越界改动、
+`verification` 只读代码不算验收 / 真执行才算、`deliverable_unknown`、Bot 声明 `verification`）；
+`npm run types`、`npm run check:js`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs` 均通过。
+
 ## [1.5.31] — 2026-12-03
 
 ### worker 任务只给工单内容，不再给标题和标签

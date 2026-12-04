@@ -15,6 +15,7 @@ Object.assign(PAGE_TEXT, {
   'detail.botLabel': ['Bot', 'Bot'],
   'detail.botAdhoc': ['现拉（{id}）', 'Synthesised ({id})'],
   'detail.botSource.explicit-ticket': ['1 显式 · 工单手动指定', '1 explicit · picked on the Ticket'],
+  'detail.botSource.explicit-text': ['1 显式 · 工单正文点名', '1 explicit · named in the Ticket text'],
   'detail.botSource.explicit-repo': ['1 显式 · 仓库指定', '1 explicit · named by the repository'],
   'detail.botSource.pick': ['2 挑选 · 决策模型', '2 pick · judge model'],
   'detail.botSource.default': ['3 默认 · executor.bot', '3 default · executor.bot'],
@@ -1692,7 +1693,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     const capabilities = (routePreview.capabilities ?? []).map(capability => pt(t,
       `st.routeCap${capability.charAt(0).toUpperCase()}${capability.slice(1)}`)).join(' · ')
     authRows.push([pt(t, 'detail.routeLabel'),
-      `${pt(t, routePreview.deliverable === 'report' ? 'st.routeReport' : 'st.routeChange')}${capabilities ? ` · ${capabilities}` : ''} · ${routePreview.backend}`])
+      `${pt(t, { report: 'st.routeReport' }[routePreview.deliverable] ?? 'st.routeChange')}`
+      + `${capabilities ? ` · ${capabilities}` : ''} · ${routePreview.backend}`])
   }
 
   // Acceptance is a human decision: it gets its own card, its own two sign-off buttons, and (unlike the action row)

@@ -1967,7 +1967,8 @@ if (manualModal && deliverableSelect && backendSelect) {
   setControlled(deliverableSelect, 'report')
   await sleep(900)
   const overridden = manualModal.textContent ?? ''
-  check('a manual deliverable is previewed as a read-only report', /只读报告/.test(overridden) && /只读/.test(overridden),
+  // 1.5.33: analysis reports and UAT test reports are the same deliverable — a document.
+  check('a manual deliverable is previewed as a document', /文档交付/.test(overridden) && !/只读报告/.test(overridden),
     overridden.slice(-260))
   setControlled(backendSelect, 'codex')
   await sleep(900)
