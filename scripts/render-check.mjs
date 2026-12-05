@@ -849,6 +849,12 @@ check('cockpit opens on the goal that needs you',
     /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
       && headActions.includes('改范围') && headActions.includes('叫停')
       && !headActions.includes('去验收'), headActions.join('|'))
+  // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
+  const titleRow = main?.querySelector('.sa-ck-title-row')
+  check('the title row carries the goal title and its actions together',
+    Boolean(titleRow?.querySelector('.sa-ck-title')) && Boolean(titleRow?.querySelector('.sa-ck-head-actions'))
+      && /补充意见/.test(titleRow?.querySelector('.sa-ck-head-actions')?.textContent ?? ''),
+    titleRow?.textContent?.slice(0, 120) ?? 'no title row')
   const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
   const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
   check('the phase lanes mark exactly the current phase',

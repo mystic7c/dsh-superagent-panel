@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.51] — 2026-12-05
+
+### 目标页头：标题和动作回到同一行
+
+原型的目标头是 crumb → **title-row（标题左、动作右）** → meta-row → 下一步；面板把动作单独放了一行，标题下面先出现一排
+按钮，meta 行和「下一步」都被顶下去一格，和原型的高度节奏对不上。
+
+- `client/src/cockpit.js` 的 `GoalSheet`：新增 `.sa-ck-title-row` 包住 `<h2 class="sa-ck-title">` 与动作区，
+  动作仍在同一组按钮里（≤3 条常驻，§13.4），只是不再独占一行。
+- 样式 `.sa-ck-title-row`（两端对齐、可换行，窄屏动作落到第二行）。
+- `scripts/render-check.mjs` 新增断言：标题行同时包含标题与动作。
+
+验证：`node scripts/render-check.mjs` **409 项 0 失败 / 1 跳过**；`check-keys` 1230/562/1740；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 953443 bytes。
+
 ## [1.5.50] — 2026-12-05
 
 ### 目标栏的筛选写出条数，并补「已停止」一组

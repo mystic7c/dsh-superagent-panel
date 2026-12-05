@@ -946,8 +946,11 @@ function GoalSheet({ goal, route, queue, actions }) {
         <span className="sa-hint">{[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}</span>
         {goal?.projection?.lastActivityAt ? <span className="sa-ck-last">{pt(t, 'ck.lastActive')} <When at={goal.projection.lastActivityAt} /></span> : null}
       </div>
-      <h2 className="sa-ck-title">{titleOf(goal)}</h2>
-      <div className="sa-ck-head-actions">
+      {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
+          pushed the meta row and the next step a full row further down the page than the prototype. */}
+      <div className="sa-ck-title-row">
+        <h2 className="sa-ck-title">{titleOf(goal)}</h2>
+        <div className="sa-ck-head-actions">
         {show('augment') ? <Button variant="ghost" icon={<Icon name="message" size={14} />} onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
         {show('negate') ? <Button variant="ghost" icon={<Icon name="x" size={14} />} onClick={() => actions.focusComposer('negate')}>{pt(t, 'ck.action.negate')}</Button> : null}
         {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
@@ -955,6 +958,7 @@ function GoalSheet({ goal, route, queue, actions }) {
         {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
         {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
         {show('stop') ? <Button variant="danger" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
+        </div>
       </div>
       <div className="sa-ck-meta">
         {scopeIdsOf(goal).map(id => <Tag key={id} tone="outline">{id}</Tag>)}
