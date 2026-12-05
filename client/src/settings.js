@@ -2,6 +2,7 @@ import { API, Icon, hhmmss, hostName, hostOfUrl, panelScroller, scrollPanelTo } 
 import { errorText, translate, when } from "./i18n.js"
 import { Button, CopyButton, DisclosureRow, InfoTip, Input, Modal, ModelPicker, Select, StatusText, Switch, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
+import { useLiveResource } from "./live-model.js"
 import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, PageBar, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } from "./live-ui.js"
@@ -10,6 +11,12 @@ import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'st.botsWorkTitle': ['现在在干什么', 'Working on now'],
+  'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
+  'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
+  'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
+  'st.botsGoalsCount': ['{count} 个', '{count}'],
+  'st.botsGoalRound': ['{phase} · 第 {round} / {max} 轮', '{phase} · round {round} / {max}'],
   'st.pendingGroups': ['{count} 项待保存', '{count} unsaved'],
   'st.synced': ['配置已同步', 'Config in sync'],
   // ---- AC-01: routing preview and manual override on the create form ---------------------------------------------
@@ -1517,6 +1524,7 @@ export function BotsCard() {
                   <span className="sa-field-head">{pt(t, 'st.botsStats')}</span>
                   <BotStats t={t} stats={statsOf} />
                 </div>
+                <BotGoals botId={selected.id} />
                 <BotNotes botId={selected.id} />
               </div>
             </Section>
@@ -1565,6 +1573,47 @@ export function BotsCard() {
     </Section> : null}
     {saveError && !editor ? <p className="sa-error" role="alert">{saveError.details?.code
       ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
+  </>
+}
+
+/**
+ * §13.4/§13.9: the prototype's member detail answers 「现在在干什么 / 参与目标」, not just the Bot's config. Membership is
+ * read off the goals read model (`participants`), so this costs one poll the cockpit already makes and stays empty on a
+ * host without `GET engine/goals` — the member pane must not depend on the goal feature to render.
+ */
+function BotGoals({ botId }) {
+  const { t, navigate } = usePanel()
+  const list = useLiveResource('engine/goals', {}, 30000)
+  const goals = (Array.isArray(list.data?.goals) ? list.data.goals : [])
+    .filter(entry => entry && entry.id && Array.isArray(entry.projection?.participants)
+      && entry.projection.participants.some(item => item?.bot === botId))
+  if (!goals.length) return null
+  const open = goals.filter(entry => entry.projection.state === 'active' && !entry.projection.stopped)
+  const current = open[0]
+  return <>
+    <div className="sa-field sa-bot-goals">
+      <span className="sa-field-head">{pt(t, 'st.botsWorkTitle')}</span>
+      {current
+        ? <p className="sa-hint sa-bot-work"><b>{current.projection.title}</b>
+          <span>{pt(t, 'st.botsWorkFrom', { id: current.id })}</span></p>
+        : <p className="sa-hint">{pt(t, 'st.botsWorkIdle')}</p>}
+    </div>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsGoalsTitle')}
+        <span className="sa-hint"> {pt(t, 'st.botsGoalsCount', { count: goals.length })}</span></span>
+      <ul className="sa-list sa-bot-goal-list">
+        {goals.slice(0, 5).map(entry => <li key={entry.id}>
+          <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
+            <span className="sa-row-main">
+              <span className="sa-row-title"><span className="sa-mono">{entry.id}</span>{entry.projection.title}</span>
+              <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
+                phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
+                round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
+            </span>
+          </button>
+        </li>)}
+      </ul>
+    </div>
   </>
 }
 

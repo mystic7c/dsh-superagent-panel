@@ -853,6 +853,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-page-head-top > .sa-btn { margin-left: calc(-1 * var(--sa-sp-8)); }
 .sa-page-head-main { display: flex; align-items: center; gap: var(--sa-sp-8) var(--sa-sp-16); flex-wrap: wrap; width: 100%; }
 .sa-page-head-title:focus { outline: none; }
+.sa-bot-work { display: flex; flex-direction: column; gap: 2px; }
+.sa-bot-work b { color: var(--dsw-alias-text-primary); font-weight: 600; }
+.sa-bot-goal-list { margin: 0; }
+.sa-bot-goal-list .sa-row { width: 100%; text-align: left; }
 .sa-pagebar { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 12px; }
 .sa-pagebar-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .sa-pagebar-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--dsw-alias-text-primary); }

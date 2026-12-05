@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.43] — 2026-12-05
+
+### 成员详情按原型分区：现在在干什么、参与目标
+
+原型成员页的详情区第一屏回答的不是「这个 Bot 配了什么」，而是「它现在在干什么、参加过哪些目标」。之前详情只有配置
+与最近表现，成员归属关系（`participants`）在面板上无处可见。本轮把这两块补进详情，数据直接取 `GET engine/goals`
+的投影，不另建花名册。
+
+- `client/src/settings.js` 新增 `BotGoals({ botId })`：轮询 `engine/goals`，按 `projection.participants[].bot` 过滤；
+  「现在在干什么」取该 Bot 参与的第一个未结束目标（标题 + 来自 G-id · 协作链），没有则写「当前没有分到活」；
+  「参与目标」列前 5 个（G-id + 标题 + 阶段 · 第 r / m 轮），点一行回到驾驶舱那个目标。旧宿主没有该路由时整块不渲染。
+- 样式 `.sa-bot-work` / `.sa-bot-goal-list`；文案 `st.botsWorkTitle/botsWorkFrom/botsWorkIdle/botsGoalsTitle/botsGoalsCount/botsGoalRound`。
+- `scripts/render-check.mjs`：成员用例的 `Panel.Provider` 现在把 `GET engine/goals` 交给 goals fixture（原来一律 `{}`），
+  并新增一条断言——详情出现「现在在干什么」「把报表导出的金额列补上合计行」「来自 G-000001」，且参与目标行里有 G-000001。
+
+验证：`node scripts/render-check.mjs` **398 项 0 失败 / 1 跳过**；`check-keys` 1194/562/1701；`npm run types`、
+`npm run check:js`、`node --check index.js`、`build-client` 29 modules / 940791 bytes 均绿。
+
 ## [1.5.42] — 2026-12-05
 
 ### 静态页换原型的页栏：流水/成员/设置先说清「这页回答什么、现在几条」

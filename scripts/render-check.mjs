@@ -3112,7 +3112,10 @@ console.log('STEP pure projections')
     const root = ReactDOM.createRoot(host)
     const lists = []
     const patches = []
-    const panel = { t, call: async () => ({}), navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '' }
+    const panel = { t, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '',
+      // The member detail reads 参与目标 off the goals projection, so the harness answers that one read.
+      call: async request => (/^GET engine\/goals$/.test(String(request))
+        ? { goals: goalsState.items, queue: goalsState.queue } : {}) }
     const actions = {
       patchSettings: async patch => { patches.push(patch); return {} },
       bots: async () => store('available'),
@@ -3178,6 +3181,16 @@ console.log('STEP pure projections')
           .filter(node => !node.closest('.sa-bot-notes'))
           .every(node => (node.textContent ?? '').trim() !== '编辑'),
       detailPane()?.textContent?.slice(0, 200) ?? 'no detail pane')
+    // §13.4/§13.9: a member's detail answers 「现在在干什么 / 参与目标」 off the goals read model, as the prototype's
+    // member page does — membership is `participants`, not a second roster the panel keeps.
+    const memberPanel = detailPane()
+    check('a member\'s detail says what it is working on and which goals it joined (§13.4)',
+      /现在在干什么/.test(memberPanel?.textContent ?? '')
+        && /把报表导出的金额列补上合计行/.test(memberPanel?.textContent ?? '')
+        && /来自 G-000001/.test(memberPanel?.textContent ?? '')
+        && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
+          .some(node => /G-000001/.test(node.textContent ?? '')),
+      memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
     // The only hard fact about a backend is whether it can take work right now; three of the four states are "skip",
     // each with the reason the operator has to act on (AC-B1).
     check('only an available backend reads as ready, and the others say why they are skipped (AC-B1)',
