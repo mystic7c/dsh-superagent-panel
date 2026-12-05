@@ -43,6 +43,7 @@ Object.assign(PAGE_TEXT, {
   'shell.pausedDispatch': ['派发暂停', 'Dispatch paused'],
   'shell.pausedBoth': ['接单与派发暂停', 'Intake and dispatch paused'],
   // §13.4: the queue lives in the header now that the Execution tab is gone. The count is executor load, not goals.
+  'shell.deliveredToday': ['今日已交付 {count}', 'Delivered today: {count}'],
   'shell.queueCount': ['队列 {count}', 'Queue {count}'],
 })
 
@@ -313,6 +314,8 @@ export function Header({ onOpenSearch }) {
   }, { reload: model.reload })
   // `data.load` is the executor band (queued + running Tickets); an older host without it reads 0 rather than NaN.
   const queueCount = Math.max(0, Number(model.data?.load?.queued ?? 0)) + Math.max(0, Number(model.data?.load?.running ?? 0))
+  // 原型顶栏的「今日已交付」：窗口内走到 deployed 的工单数，Host 算好给（面板不重算，§13.2）。
+  const deliveredCount = Math.max(0, Number(model.data?.flow24h?.delivered ?? 0))
   const queueOpen = route?.page === 'cockpit' && route.queue === '1'
   const toggleQueue = () => navigate(queueOpen ? { page: 'cockpit' } : { page: 'cockpit', queue: '1' })
   return <>
@@ -331,6 +334,9 @@ export function Header({ onOpenSearch }) {
       </div>
       <div className="sa-head-tools" style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap' }}>
         <GlobalStatus />
+        <span className="sa-head-count" title={pt(t, 'shell.deliveredToday', { count: deliveredCount })}>
+          {pt(t, 'shell.deliveredToday', { count: deliveredCount })}
+        </span>
         <Button variant={queueOpen ? 'primary' : 'outline'} size="sm" aria-pressed={queueOpen ? 'true' : 'false'}
           onClick={toggleQueue} title={pt(t, 'shell.queueCount', { count: queueCount })}>
           <Icon name="queue" size={14} />{pt(t, 'shell.queueCount', { count: queueCount })}

@@ -117,7 +117,7 @@ const nowIso = new Date().toISOString()
     links: { branch: 'feature/tkt_demo_accept', commit: 'demo1234', worktree: join(stateDir, 'worktree-demo'),
       verification: { merged: true, changed: true, at: nowIso, uat: { ok: true, status: 200, checkedAt: nowIso } },
       mergeRequest: { iid: 1, webUrl: 'https://example.test/mr/1', state: 'merged' },
-      deployment: { status: 'success', deployJob: { name: 'deploy_dev', status: 'success' } } },
+      deployment: { status: 'success', at: nowIso, deployJob: { name: 'deploy_dev', status: 'success' } } },
   }
   engine.state.state.ticketOrder.push(demoId)
   const stepNames = ['prepare-worktree', 'worker', 'changed-paths', 'bootstrap:pnpm', 'gate:standards', 'gate:backend',
@@ -1067,6 +1067,10 @@ check('cockpit opens on the goal that needs you',
 // desk used to offer, so the Ticket-detail walkthrough below starts from the same place.
 const queueLoad = Math.max(0, Number(fixtures.status.load?.queued ?? 0)) + Math.max(0, Number(fixtures.status.load?.running ?? 0))
 const queueButton = rootElement.querySelector('.sa-head-tools button[aria-pressed]')
+// 原型顶栏的另一半「今日已交付」：Host 在 flow24h 里算好，面板只显示。
+check('the header counts today\'s deliveries from the host projection',
+  /今日已交付 1/.test(rootElement.querySelector('.sa-head-count')?.textContent ?? ''),
+  rootElement.querySelector('.sa-head-count')?.textContent ?? 'no counter')
 check('the header queue button counts queued plus running', (queueButton?.textContent ?? '').trim() === `队列 ${queueLoad}`,
   queueButton?.textContent?.trim() ?? 'no button')
 openQueue()

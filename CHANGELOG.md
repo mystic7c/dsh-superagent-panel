@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.56] — 2026-12-05
+
+### 顶栏补上「今日已交付」
+
+原型顶栏是「今日已交付 N · 队列 N」两件事：交付说明今天真有多少活落地，队列说明手上还压着多少。面板只显示队列。
+
+- `lib/live/engine.js` 的 `flowOf`：`flow24h` 新增 `delivered`——窗口内状态为 `deployed` 且 `links.deployment.at` 落在窗口内的工单数。
+  用部署记录自己的时间戳，不用 `updatedAt`（任何后续编辑都会把它挪走）。
+- `client/src/shell.js`：顶栏在队列按钮前显示「今日已交付 N」，数字直接读 `status.flow24h.delivered`（面板不重算，§13.2）。
+- `lib/live/engine.test.js` 增加计数用例（新 / 旧 / merged 三张工单 → delivered 1），`api.test.js` 的 fixture 工单只带
+  `links.verification` 没有部署记录，明确断言 delivered 0 并注释原因；`scripts/render-check.mjs` 的已部署 fixture 工单补
+  `links.deployment.at`，新增顶栏计数断言。
+
+验证：`node --test lib/live/*.test.js` **872 pass / 0 fail**；`node scripts/render-check.mjs` **415 项 0 失败 / 1 跳过**；
+`check-keys` 1238/562/1748；`npm run types`、`npm run check:js` 绿；`build-client` 29 modules / 956301 bytes。
+
 ## [1.5.55] — 2026-12-05
 
 ### 仓库卡改成原型的定义列表

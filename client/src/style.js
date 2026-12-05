@@ -147,7 +147,8 @@ export const PANEL_CSS = `
   gap: var(--sa-sp-8) var(--sa-sp-16); flex-wrap: wrap; }
 .sa-head-title { min-width: 0; display: flex; align-items: baseline; gap: var(--sa-sp-12); flex-wrap: wrap; }
 .sa-title { margin: 0; font-size: var(--sa-fs-page); line-height: 1.4; font-weight: 600; color: var(--dsw-alias-label-primary); }
-.sa-head-actions, .sa-header-actions, .sa-head-tools { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-head-actions, .sa-header-actions, .sa-head-count { font-size: var(--sa-fs-sm); color: var(--dsw-alias-text-secondary); white-space: nowrap; }
+.sa-head-tools { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
 .sa-mobile-tools { display: none; }
 .sa-global-status { display: inline-flex; align-items: center; gap: var(--sa-sp-4); font-size: var(--sa-fs-meta);
   line-height: 1.4; color: var(--sa-label-tertiary); font-variant-numeric: tabular-nums; }
