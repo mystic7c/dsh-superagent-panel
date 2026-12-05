@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.58] — 2026-12-05
+
+### 补提交上一轮漏掉的客户端构建产物
+
+1.5.57 加了 `scope` 图标（`client/src/util.js`），但那次 `build-client` 在图标之前跑的，`client/index.js` 落后一个源文件，
+`build-client --check` 会红。重新构建并提交产物（29 modules / 958282 bytes），行为无变化。
+
 ## [1.5.57] — 2026-12-05
 
 ### 空态换成原型那三步，并补 scope 图标
