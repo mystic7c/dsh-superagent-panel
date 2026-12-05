@@ -967,6 +967,23 @@ check('cockpit opens on the goal that needs you',
   check('the correction is acknowledged', text().includes('已记下，下一轮生效'), text().slice(0, 120))
 }
 {
+  // §8: 成果包 is the person-facing package — 要求 / 达成 / 证据, all read off the projection, no new endpoint.
+  const pkgButton = [...rootElement.querySelectorAll('.sa-main button')]
+    .find(node => (node.textContent ?? '').trim() === '成果包')
+  check('the composer offers the deliverable package', Boolean(pkgButton), '')
+  pkgButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const pkg = rootElement.querySelector('.sa-modal')
+  const pkgText = pkg?.textContent ?? ''
+  check('the deliverable package reads as three columns with the projection numbers',
+    ['要求', '达成', '证据'].every(label => pkgText.includes(label))
+      && /AC 24 \/ 29/.test(pkgText) && /第 2 \/ 5 轮/.test(pkgText)
+      && Boolean(pkg?.querySelector('a[href="https://uat.example.test/runs/7"]')), pkgText.slice(0, 240))
+  rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(200)
+  check('the deliverable package closes with Escape', !rootElement.querySelector('.sa-modal'), 'still open')
+}
+{
   const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
     .find(node => (node.textContent ?? '').trim() === '新建目标')
   newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))

@@ -127,6 +127,17 @@ Object.assign(PAGE_TEXT, {
   'ck.tickets.open': ['打开工单 {id}', 'Open Ticket {id}'],
   // Composer / activity
   'ck.composer.channel': ['群内通道', 'Group channel'],
+  'ck.package.open': ['成果包', 'Deliverable package'],
+  'ck.package.hint': ['要求、达成、证据三列，复制给人验收。', 'Requirements, what is met, and the evidence — for a person to accept.'],
+  'ck.package.title': ['成果包', 'Deliverable package'],
+  'ck.package.want': ['要求', 'Requirements'],
+  'ck.package.done': ['达成', 'Met'],
+  'ck.package.evidence': ['证据', 'Evidence'],
+  'ck.package.scope': ['范围：{scope}', 'Scope: {scope}'],
+  'ck.package.acs': ['AC {passed} / {total}', 'AC {passed} / {total}'],
+  'ck.package.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
+  'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
+  'ck.package.noEvidence': ['还没有证据链接。', 'No evidence links yet.'],
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
   'ck.composer.negate': ['否定', 'Negate'],
@@ -566,9 +577,51 @@ function CollabStrip({ goal }) {
   </div>
 }
 
+/**
+ * §8/§13.6: 成果包 is the three-column package a person reads when deciding whether to accept the round — 要求 (what the
+ * scope promises), 达成 (what the projection says is met, never recomputed here), 证据 (the links the conditions carry).
+ * No endpoint of its own: everything is already on the projection.
+ */
+function DeliverablePackage({ goal, open, onClose }) {
+  const { t } = usePanel()
+  if (!goal) return null
+  const progress = progressOf(goal)
+  const rows = (Array.isArray(goal.progress?.conditions) ? goal.progress.conditions : Array.isArray(goal.doneWhen) ? goal.doneWhen : [])
+  const met = rows.filter(row => row?.state === 'met')
+  const scope = (Array.isArray(goal.scope) ? goal.scope : []).map(item => typeof item === 'string' ? item
+    : [item?.uc, ...(Array.isArray(item?.acIds) ? item.acIds : [])].filter(Boolean).join(' · ')).filter(Boolean)
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.package.title')} closeLabel={t('cancel')}>
+    <div className="sa-ck-package">
+      <section>
+        <h4>{pt(t, 'ck.package.want')}</h4>
+        <ul>{rows.map(row => <li key={row?.id ?? row?.label}>{row?.label ?? row?.id}</li>)}
+          {scope.length ? <li>{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</li> : null}</ul>
+      </section>
+      <section>
+        <h4>{pt(t, 'ck.package.done')}</h4>
+        <ul><li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
+          <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
+          {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}</ul>
+      </section>
+      <section>
+        <h4>{pt(t, 'ck.package.evidence')}</h4>
+        {rows.some(row => Array.isArray(row?.evidence) && row.evidence.length)
+          ? <ul>{rows.flatMap(row => (Array.isArray(row?.evidence) ? row.evidence : []).map((item, index) => {
+            const href = safeHttpUrl(item?.href)
+            return <li key={`${row?.id ?? row?.label}-${index}`}>{href
+              ? <ExternalLink href={href}>{item?.type ?? href}</ExternalLink>
+              : <span>{item?.type ?? String(item)}</span>}</li>
+          }))}</ul>
+          : <p className="sa-hint">{pt(t, 'ck.package.noEvidence')}</p>}
+      </section>
+    </div>
+  </Modal>
+}
+
 function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
   const { t } = usePanel()
   const [text, setText] = useState('')
+  const [pkgOpen, setPkgOpen] = useState(false)
   const send = async () => {
     const value = text.trim()
     if (!value) return
@@ -578,6 +631,11 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
   return <Section title={pt(t, 'ck.composer.channel')} action={<SegmentedControl className="sa-segmented-chips"
     label={pt(t, 'ck.composer.title')} value={kind} onChange={setKind} disabled={disabled}
     options={[{ value: 'augment', label: pt(t, 'ck.composer.augment') }, { value: 'negate', label: pt(t, 'ck.composer.negate') }]} />}>
+    <div className="sa-ck-package-bar">
+      <Button size="sm" variant="outline" onClick={() => setPkgOpen(true)}>{pt(t, 'ck.package.open')}</Button>
+      <Hint>{pt(t, 'ck.package.hint')}</Hint>
+    </div>
+    <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)} />
     <div className="sa-ck-composer">
       <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
         placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}

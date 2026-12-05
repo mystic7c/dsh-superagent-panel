@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.46] — 2026-12-05
+
+### 驾驶舱补上成果包：要求 / 达成 / 证据三列，直接从投影读
+
+§8/§13.6 定的成果包（要求、达成、证据）之前只在文档里，面板上没有入口；原型把「成果包」放在群内通道面板上。
+本轮把它做成驾驶舱的只读弹窗，数据全部来自 `GET engine/goals` 的投影，不新增接口、不前端重算。
+
+- `client/src/cockpit.js` 新增 `DeliverablePackage`：三列——要求（`progress.conditions` 的 label + 范围）、
+  达成（`progress.passed/total`、第 r/m 轮、已达成条件数）、证据（条件上的 `evidence[].href`，走 `ExternalLink`
+  只放行 http(s)）；「群内通道」面板顶部加「成果包」按钮，Esc 关闭。
+- 样式 `.sa-ck-package/-bar`（三列网格，窄屏一列）；文案 `ck.package.*`。
+- `scripts/render-check.mjs` 新增三条断言：按钮在、弹窗含三列且数字来自投影（`AC 24 / 29`、`第 2 / 5 轮`）、
+  UAT 证据链接在、Esc 关闭。
+
+验证：`node scripts/render-check.mjs` **404 项 0 失败 / 1 跳过**；`check-keys` 1218/562/1725；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 946176 bytes。
+
 ## [1.5.45] — 2026-12-05
 
 ### 仓库卡带上规格与探测：用例规格在哪、探到几级，在设置里就能看
