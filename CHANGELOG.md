@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.44] — 2026-12-05
+
+### 人工 AC 确认带证据：点通过之前先写查了什么
+
+原型的判定流程是「人工 AC 行填证据 → 确认此项通过」，而之前面板上的「通过 / 未达成」一按就落台账，下一轮只有一行
+「AC-X 人工确认：通过」，谁查的、查了什么全丢了。§12 的硬规则本来就是「人工验收要有证据」，这轮把证据补进链路。
+
+- `lib/live/goals.js` `confirmAc` 接受可选 `evidence`（trim、截 1000 字），写 `goal.acEvidence[acId] = {text, at}`，
+  并把说明接进 activity 文案（`AC-ORD-005 人工确认：不通过 · 导出的合计行少了两分钱`）；不传时行为不变。
+- `client/src/cockpit.js` `ManualBlock`：「通过 / 未达成」先弹确认卡（标题「人工 AC 确认」，提示 `{ac} 判为{result}`），
+  填了说明再「记下并确认」，`ac.confirm` 的 payload 带 `evidence`。
+- `goals.test.js` 新增用例：证据原样回读、activity 带说明、超长截到 1000；`render-check` 的人工 AC 段改为走确认卡，
+  并断言 payload 里 `evidence === 'UAT 导出合计行与页面一致'`。
+- `docs/goals-direction.md` §13.10 第 5 条同步改成「落台账并带证据」。
+
+验证：`node --test lib/live/goals.test.js` 19 pass；`render-check` 399 项 0 失败 / 1 跳过（新增确认卡与证据两条）；
+`check-keys` 1200/562/1707；`types`、`check:js`、`build-client` 29 modules 942007 bytes 均绿。
+
 ## [1.5.43] — 2026-12-05
 
 ### 成员详情按原型分区：现在在干什么、参与目标

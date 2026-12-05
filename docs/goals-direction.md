@@ -466,7 +466,7 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 3. **单工单没有 pause**：执行器只有「停止」（`POST engine/ticket/:id/stop`）与引擎级暂停（设置 › 运行）。§13.5 的 `ticket.pause`
    因此复用 stop，不新造一个半暂停态。
 4. **`queue.build` 复用 `POST engine/ticket`**：手工建单与群 `开` 后的派单都走既有注入路径，队列抽屉只换入口。
-5. **人工 AC 确认只落台账**：`ac.confirm` 写 AC 证据引用，不改写执行器结论；群里的「收到」是同一事实的对话入口。
+5. **人工 AC 确认落台账并带证据**：`ac.confirm` 写 `acResults`（passed/failed/pending）与 `acEvidence[acId]`（人写的查证说明，≤1000 字，同时进 activity），不改写执行器结论；面板里点通过/未达成先弹确认卡，证据可留空但位置在那里。
 6. **同名 AC 跨规格文件不去重**：同一文件内重复编号是解析错误；跨文件重复留给 v1，v0 以用例规格（UC/AC 表）为单位。
 7. **送达/合并证据**：AC 终态只认用例规格记录的证据与 `links.acceptance`；部署终态读 `ticket.links.deployment`
    （`status==='success' && matchesHead===true` 或 `ticket.status==='deployed'`）。没有证据的 AC 记 `unknown`，不判失败。

@@ -73,6 +73,12 @@ Object.assign(PAGE_TEXT, {
   'ck.action.closed': ['已收口归档目标 {id}。', 'Closed goal {id}.'],
   'ck.action.rangeSaved': ['已按新范围重开确认卡。', 'Reopened the confirmation card with the new scope.'],
   'ck.action.confirmed': ['已记录 {ac}：{result}。', 'Recorded {ac}: {result}.'],
+  'ck.confirm.title': ['人工 AC 确认', 'Confirm a human AC'],
+  'ck.confirm.hint': ['{ac} 判为{result}。写下你查了什么，下一轮会读它。', '{ac} reads as {result}. Say what you checked — the next round reads it.'],
+  'ck.confirm.label': ['查了什么', 'What you checked'],
+  'ck.confirm.placeholder': ['例：UAT 导出文件里合计行金额与页面一致', 'e.g. the exported total matches the page'],
+  'ck.confirm.submit': ['记下并确认', 'Record and confirm'],
+  'ck.confirm.cancel': ['取消', 'Cancel'],
   'ck.action.passed': ['通过', 'passed'],
   'ck.action.failed': ['未达成', 'failed'],
   'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
@@ -397,8 +403,18 @@ function pairOf(byType, aliases) {
 function ManualBlock({ goal, confirm, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
+  // §13.3: a human verdict carries what was checked. Picking 通过/未达成 opens this small card first — an empty reason
+  // is allowed (the AC can be self-evident), but the box is there so the next round has something to read.
+  const [pending, setPending] = useState(undefined)
+  const [text, setText] = useState('')
   const manual = (Array.isArray(goal?.manualAcs) ? goal.manualAcs : Array.isArray(progress.manualPending) ? progress.manualPending : [])
     .filter(ac => ac && typeof ac === 'object' && (ac.id ?? ac.acId))
+  const open = (acId, result) => { setText(''); setPending({ acId, result }) }
+  const submit = () => {
+    if (!pending) return
+    void confirm(pending.acId, pending.result, text.trim())
+    setPending(undefined)
+  }
   return <div className="sa-ck-manual">
     <div className="sa-ck-manual-head">
       {pt(t, 'ck.progress.manualPending')}
@@ -407,10 +423,20 @@ function ManualBlock({ goal, confirm, busy, disabled }) {
     {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row">
       <span className="sa-mono">{ac.id ?? ac.acId}</span>
       <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
-      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
-      <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
+      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
+      <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => open(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
     </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
     {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
+    <Modal open={Boolean(pending)} onClose={() => { setPending(undefined) }} title={pt(t, 'ck.confirm.title')}
+      closeLabel={t('cancel')}
+      footer={<>
+        <Button variant="ghost" size="sm" onClick={() => { setPending(undefined) }}>{pt(t, 'ck.confirm.cancel')}</Button>
+        <Button variant="primary" size="sm" disabled={busy} onClick={submit}>{pt(t, 'ck.confirm.submit')}</Button>
+      </>}>
+      <p className="sa-hint">{pt(t, 'ck.confirm.hint', { ac: pending?.acId ?? '', result: pending ? pt(t, `ck.action.${pending.result}`) : '' })}</p>
+      <textarea className="sa-textarea" rows={4} value={text} aria-label={pt(t, 'ck.confirm.label')}
+        placeholder={pt(t, 'ck.confirm.placeholder')} onChange={event => setText(event.target.value)} />
+    </Modal>
   </div>
 }
 
@@ -939,8 +965,9 @@ export function CockpitPage({ route }) {
       return true
     } catch (error) { notifyError(error); return false }
   }, [act, notify, reload, notifyError, t])
-  const confirmAc = useCallback((acId, result) => {
-    void run.run('ac.confirm', { acId, result }, 'ck.action.confirmed', { ac: acId, result: pt(t, `ck.action.${result}`) })
+  const confirmAc = useCallback((acId, result, evidence) => {
+    void run.run('ac.confirm', { acId, result, ...(evidence ? { evidence } : {}) }, 'ck.action.confirmed',
+      { ac: acId, result: pt(t, `ck.action.${result}`) })
   }, [run, t])
   const focusComposer = useCallback(nextKind => {
     setKind(nextKind)

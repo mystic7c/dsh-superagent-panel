@@ -881,10 +881,25 @@ check('cockpit opens on the goal that needs you',
     manual?.textContent?.slice(0, 160) ?? 'no manual block')
   const manualPass = [...(manualRow?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '通过')
   manualPass?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  // §13.3: the verdict waits for what was checked — the card opens before anything is posted.
+  const verdictCard = rootElement.querySelector('.sa-modal')
+  check('a manual verdict opens a card that asks what was checked',
+    Boolean(verdictCard) && /人工 AC 确认/.test(verdictCard.textContent ?? '')
+      && /ac_manual_1/.test(verdictCard.textContent ?? '') && /通过/.test(verdictCard.textContent ?? ''),
+    (verdictCard?.textContent ?? '').slice(0, 160))
+  const note = verdictCard?.querySelector('textarea')
+  const noteKey = note ? Object.keys(note).find(name => name.startsWith('__reactProps')) : undefined
+  noteKey ? note[noteKey].onChange({ target: { value: 'UAT 导出合计行与页面一致' } }) : undefined
+  await sleep(150)
+  const recordVerdict = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '记下并确认')
+  recordVerdict?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(700)
-  check('a manual verdict posts ac.confirm for that AC',
+  check('a manual verdict posts ac.confirm for that AC with the evidence',
     lastGoalAction?.action === 'ac.confirm' && lastGoalAction?.payload?.acId === 'ac_manual_1'
-      && lastGoalAction?.payload?.result === 'passed', JSON.stringify(lastGoalAction))
+      && lastGoalAction?.payload?.result === 'passed'
+      && lastGoalAction?.payload?.evidence === 'UAT 导出合计行与页面一致', JSON.stringify(lastGoalAction))
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',
