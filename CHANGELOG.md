@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.50] — 2026-12-05
+
+### 目标栏的筛选写出条数，并补「已停止」一组
+
+原型的目标栏筛选是「需要你 2 · 待确认 1 · 已停止 1」——数字在字旁边，因为看的人要的是「这一组有几个」。面板之前
+把数字藏在 `title` 里，也没有「已停止」这组，叫停的目标只能去「全部」里翻。
+
+- `client/src/cockpit.js` 的 `Rail`：四个筛选项都带条数（`全部 2` / `进行中 1` / `需要你 1` / `已停止 1`），
+  新增 `stopped` 过滤（`stateOf === 'stopped'`）；文案 `ck.filter.stopped`。
+- `scripts/render-check.mjs`：目标栏断言改为四组带条数；两处按精确文字找筛选项改成前缀匹配（`/^需要你 /`）。
+
+验证：`node scripts/render-check.mjs` **408 项 0 失败 / 1 跳过**；`check-keys` 1230/562/1740；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 953214 bytes。
+
 ## [1.5.49] — 2026-12-05
 
 ### 成员详情补齐最近活动与会话记录：读同一本运行台账

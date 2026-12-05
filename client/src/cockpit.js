@@ -22,6 +22,7 @@ Object.assign(PAGE_TEXT, {
   'ck.newGoal': ['新建目标', 'New goal'],
   'ck.filter.all': ['全部', 'All'],
   'ck.filter.active': ['进行中', 'Active'],
+  'ck.filter.stopped': ['已停止', 'Stopped'],
   'ck.filter.needs': ['需要你', 'Needs you'],
   'ck.needsBadge': ['需要你', 'Needs you'],
   'ck.queuedBadge': ['排队', 'Queued'],
@@ -286,8 +287,12 @@ function StatePill({ goal }) {
 
 function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
   const { t } = usePanel()
-  const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length }
-  const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen) : goals
+  // §13.9: the prototype's rail filter states its count beside the word (需要你 2 · 待确认 1 · 已停止 1), because the
+  // point of the filter is "how many are in this group", not the word alone.
+  const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
+    stopped: goals.filter(goal => stateOf(goal) === 'stopped').length }
+  const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
+    : filter === 'stopped' ? goals.filter(goal => stateOf(goal) === 'stopped') : goals
   return <aside className="sa-ck-rail" aria-label={pt(t, 'ck.railTitle')}>
     <div className="sa-ck-rail-head">
       <span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span>
@@ -295,9 +300,10 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
     </div>
     <SegmentedTabs label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
       items={[
-        { value: 'all', label: pt(t, 'ck.filter.all'), title: String(counts.all) },
-        { value: 'active', label: pt(t, 'ck.filter.active'), title: String(counts.active) },
-        { value: 'needs', label: pt(t, 'ck.filter.needs'), title: String(counts.needs) },
+        { value: 'all', label: `${pt(t, 'ck.filter.all')} ${counts.all}`, title: String(counts.all) },
+        { value: 'active', label: `${pt(t, 'ck.filter.active')} ${counts.active}`, title: String(counts.active) },
+        { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: String(counts.needs) },
+        { value: 'stopped', label: `${pt(t, 'ck.filter.stopped')} ${counts.stopped}`, title: String(counts.stopped) },
       ]} />
     <div className="sa-ck-goals">
       {visible.map(goal => {

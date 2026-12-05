@@ -817,10 +817,11 @@ check('cockpit opens on the goal that needs you',
   check('the cockpit rail is the goal list with one filter per group',
     (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
       && rail?.querySelectorAll('.sa-ck-goal').length === 2
-      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '全部|进行中|需要你',
+      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '全部 2|进行中 1|需要你 1|已停止 1',
     `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')}`)
   check('each rail filter carries its count',
-    railTabs.map(node => node.getAttribute('title')).join('|') === '2|1|1',
+    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '全部 2|进行中 1|需要你 1|已停止 1'
+      && railTabs.map(node => node.getAttribute('title')).join('|') === '2|1|1|1',
     railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
@@ -940,13 +941,13 @@ check('cockpit opens on the goal that needs you',
       && /29 条 AC/.test(specChip?.textContent ?? ''),
     `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
   check('group activity says it is empty before anything lands', /还没有动态/.test(mainText), '')
-  railTabs.find(node => (node.textContent ?? '').trim() === '需要你')
+  railTabs.find(node => /^需要你 /.test((node.textContent ?? '').trim()))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
   check('the needs-you filter narrows the rail to the blocked goal',
     rail?.querySelectorAll('.sa-ck-goal').length === 1 && /G-000001/.test(rail?.textContent ?? ''),
     String(rail?.querySelectorAll('.sa-ck-goal').length))
-  railTabs.find(node => (node.textContent ?? '').trim() === '全部')
+  railTabs.find(node => /^全部 /.test((node.textContent ?? '').trim()))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
 }
