@@ -1625,8 +1625,16 @@ check('the flow page wears the prototype page bar with today\'s count',
     && /^今天 \d+ 条$/.test((flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').trim()),
   flowBar?.textContent?.slice(0, 160) ?? 'no page bar')
 const flowTabLabels = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')].map(node => (node.textContent ?? '').trim())
-check('the flow sub-tabs carry their record counts', flowTabLabels.length === 3
-  && flowTabLabels.every(label => /^(来源|触发|评估) \d+$/.test(label)), JSON.stringify(flowTabLabels))
+check('the flow sub-tabs carry their record counts', flowTabLabels.length === 4 && flowTabLabels[0] === '事实'
+  && flowTabLabels.slice(1).every(label => /^(来源|触发|评估) \d+$/.test(label)), JSON.stringify(flowTabLabels))
+// §13.9: the flow page opens on the prototype's chronological fact table, not on a sub-ledger.
+const flowFacts = rootElement.querySelector('.sa-flow-facts')
+check('the flow page opens on the fact table with 时间/事件/目标/状态 per row',
+  Boolean(flowFacts) && [...(flowFacts?.querySelectorAll('.sa-flow-fact') ?? [])].length > 0
+    && Boolean(flowFacts?.querySelector('.sa-flow-fact-time'))
+    && Boolean(flowFacts?.querySelector('.sa-flow-fact-main'))
+    && Boolean(flowFacts?.querySelector('.sa-flow-fact-goal')),
+  flowFacts?.textContent?.slice(0, 200) ?? 'no fact table')
 flowTab('来源')
 await sleep(1000)
 const sourceText = text()
