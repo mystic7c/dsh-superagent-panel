@@ -939,6 +939,13 @@ check('cockpit opens on the goal that needs you',
   const conditionsRow = main?.querySelector('.sa-ck-conditions')
   const evidence = main?.querySelector('.sa-ck-evidence')
   const specChip = main?.querySelector('.sa-ck-spec')
+  // §13.9: the prototype's chain says what each node is holding. The fixture's only participant is idle, which is a
+  // real answer — the strip must say so instead of showing a bare name.
+  const collab = rootElement.querySelector('.sa-ck-collab')
+  check('the collaboration chain names each participant and what it holds',
+    /协作链/.test(collab?.textContent ?? '') && /generalist/.test(collab?.textContent ?? '')
+      && /待命|持 \d+ 单|在跑/.test(collab?.textContent ?? ''),
+    collab?.textContent?.slice(0, 120) ?? 'no chain')
   check('the sheet stacks conditions over evidence, the way the prototype does',
     (conditionsRow?.querySelectorAll(':scope > .sa-ck-condition').length ?? 0) === 2
       && Boolean(evidence) && Boolean(conditionsRow) && Boolean(specChip)

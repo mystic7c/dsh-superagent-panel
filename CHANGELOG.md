@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.54] — 2026-12-05
+
+### 协作链写明每个成员手里有几单
+
+原型的协作链节点不是光一个名字：每个节点写着它此刻在干什么（`issues ×7`、`6 单 · 去重 1`、`MR !41`）。面板只有头像和
+Bot 名，看不出谁在跑、谁闲着。
+
+- `client/src/cockpit.js` 的 `CollabStrip` 接收 `queue`，用 `phaseLaneTickets(goal, queue)` 按 `bot` 统计：正在跑显示
+  「在跑 <工单>」，有单未跑显示「持 N 单」，没有单显示「待命」。计数与状态泳道同源，两处不会互相矛盾。
+- 文案 `ck.collab.working/held/idle`；样式 `.sa-ck-collab-work`。
+- `scripts/render-check.mjs` 新增断言：协作链含「协作链」、参与者名、以及「待命 / 持 N 单 / 在跑」之一（fixture 里这位
+  参与者确实闲着，就得说闲）。
+
+验证：`node scripts/render-check.mjs` **413 项 0 失败 / 1 跳过**；`check-keys` 1237/562/1747；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 955821 bytes。
+
 ## [1.5.53] — 2026-12-05
 
 ### 群内通道先给两句现成语：默认继续 / 不对，因为…

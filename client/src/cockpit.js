@@ -118,6 +118,9 @@ Object.assign(PAGE_TEXT, {
   'ck.spec.kind': ['规格', 'Spec'],
   'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
   'ck.collab.title': ['协作链', 'Collaboration'],
+  'ck.collab.working': ['在跑 {id}', 'running {id}'],
+  'ck.collab.held': ['持 {count} 单', 'holding {count}'],
+  'ck.collab.idle': ['待命', 'idle'],
   'ck.collab.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   // Conditions
   'ck.conditions.title': ['完成条件', 'Done when'],
@@ -582,20 +585,28 @@ function SpecBar({ goal }) {
 }
 
 /** Prototype's collaboration strip: the Bots this goal hands work to. */
-function CollabStrip({ goal }) {
+function CollabStrip({ goal, queue }) {
   const { t } = usePanel()
   const participants = Array.isArray(goal?.participants) ? goal.participants.filter(Boolean) : []
   if (!participants.length) return null
   const round = roundOf(goal), max = maxRoundsOf(goal)
+  // §13.9: the prototype's chain says what each node is holding right now, not just its name. Counts come from the
+  // tickets this goal already shows (queue + goal), so the strip and the lanes can never disagree.
+  const tickets = phaseLaneTickets(goal, queue)
   return <div className="sa-ck-collab">
     <span className="sa-ck-collab-title">{pt(t, 'ck.collab.title')}</span>
     <span className="sa-ck-collab-nodes">
       {participants.map((item, index) => {
         const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
         if (!bot) return null
+        const held = tickets.filter(ticket => ticket.bot === bot)
+        const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
         return <span key={`${bot}-${index}`} className="sa-ck-collab-node">
           <span className="sa-ck-collab-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
           <span className="sa-ck-collab-name">{bot}</span>
+          <span className="sa-ck-collab-work">{working
+            ? pt(t, 'ck.collab.working', { id: working.id })
+            : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
         </span>
       })}
     </span>
@@ -1011,7 +1022,7 @@ function GoalSheet({ goal, route, queue, actions }) {
     <ConditionsBlock goal={goal} />
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
-    <CollabStrip goal={goal} />
+    <CollabStrip goal={goal} queue={queue} />
     <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />
     {phase ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}

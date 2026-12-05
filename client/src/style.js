@@ -1344,6 +1344,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   border-radius: var(--sa-r-sm); }
 .sa-ck-collab { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-8) var(--sa-sp-12);
   border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
+.sa-ck-collab-work { color: var(--dsw-alias-text-tertiary); font-size: var(--sa-fs-sm); }
 .sa-ck-collab-title { color: var(--sa-label-tertiary); }
 .sa-ck-collab-nodes { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
 .sa-ck-collab-node { display: inline-flex; align-items: center; gap: var(--sa-sp-4); }
