@@ -338,6 +338,54 @@ if (Array.isArray(fixtures.decisions.items) && fixtures.decisions.items.length) 
   // AC-07: the Eval row must link the run it caused, not only the Ticket; pin one so the render assertion is stable.
   shadowed.runs = [{ ticketId: 'tkt_demo_accept', runId: 'run_demo_accept', status: 'done', at: nowIso }]
 }
+// §13.2/§13.10: `GET engine/goals` returns {goals:[{id, projection}], queue}. The first goal owns the running fixture
+// Ticket, so its card, the queue row the drawer lists and the Ticket drawer all name the same record. The second is
+// stopped, which is the only state that offers 沿用范围建新目标 / 收口归档. `actions` is the host's action id list.
+const goalNow = Math.floor(Date.now() / 1000)
+const goalsState = {
+  items: [{
+    id: 'G-000001',
+    projection: {
+      title: '把报表导出的金额列补上合计行', state: 'active', stopped: false, mode: 'loop', phase: 'fixing',
+      repo: primaryRepoId, env: 'uat', round: 2, maxRounds: 5, maxTickets: 8, scope: ['UC-100', 'UC-101'],
+      participants: [{ bot: 'generalist', role: 'worker' }],
+      doneWhen: [
+        { id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
+        { id: 'all_acs_verified', label: '全部 AC 已验证', state: 'unmet', detail: '24/29' },
+      ],
+      issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
+      corrections: [], lastActivityAt: goalNow - 120,
+      specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok',
+        byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
+      progress: {
+        passed: 24, total: 29, byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] },
+        // §13.2: manual ACs are queued separately and confirmed by a human; the row's 通过 must post ac.confirm.
+        manualPending: [{ id: 'ac_manual_1', title: '财务同事核对合计行' }],
+        conditions: [
+          { id: 'uat_deployed_ok', state: 'waiting', label: 'UAT 部署成功', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
+          { id: 'all_acs_verified', state: 'unmet', label: '全部 AC 已验证', detail: '24/29' },
+        ],
+      },
+      nextAction: '等待 #91 部署完成，再复验关联 AC',
+      needsHuman: true, needsHumanKind: 'ac-confirm', needsHumanReason: '人工 AC 待确认',
+      actions: ['goal.stop', 'goal.range', 'correction.create'],
+    },
+  }, {
+    id: 'G-000002',
+    projection: {
+      title: '把登录页的验证码换成一次性链接', state: 'stopped', stopped: true, mode: 'delivery', phase: 'verdict',
+      repo: primaryRepoId, env: 'dev', round: 3, maxRounds: 4, maxTickets: 6, scope: ['UC-200'],
+      doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'unknown' }],
+      issues: [], corrections: [{ at: goalNow - 600, text: '范围选错了，先停一下' }], lastActivityAt: goalNow - 600,
+      specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
+      progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
+      nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
+      actions: ['goal.close', 'correction.create'],
+    },
+  }],
+  queue: [{ ticket: 'tkt_demo_running', goal: 'G-000001', repo: primaryRepoId, state: 'working', bot: 'claude',
+    title: '演示：正在跑的工单流程' }],
+}
 const detailOf = id => engine.ticketView(id)
 const threadOf = key => engine.threadView(key)
 
@@ -360,6 +408,10 @@ let lastStopId = null
 let lastSettingsBody = null
 // C-13: the UAT check is per repository, so both the request body and the answer are asserted.
 let lastUatBody = null
+// §13.5: the cockpit turns every click into an action id; the walkthrough asserts the id and payload the host receives.
+let lastGoalDraftRequest = null
+let lastGoalStartRequest = null
+let lastGoalAction = null
 // AC-07 deep-link probe: set just before the source-page remount so earlier checks still see the real (empty) log.
 let signalFixture
 window.fetch = global.fetch = async (input, init = {}) => {
@@ -375,6 +427,26 @@ window.fetch = global.fetch = async (input, init = {}) => {
     })
   }
   if (method === 'GET' && p === 'engine/status') return json(fixtures.status)
+  // Cockpit data (§13.2) plus the four writes its UI can make: draft → start (new goal), one action id per control,
+  // the note/记忆 route and the repository probe behind 展开仓库体检.
+  if (method === 'GET' && p === 'engine/goals') return json({ goals: goalsState.items, queue: goalsState.queue })
+  if (method === 'POST' && p === 'engine/goals/draft') {
+    lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
+    return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
+      spec: { level: 'L2', specsPath: 'docs/specs/uc-300.md', acCount: 12 }, conflicts: [], gaps: [] } })
+  }
+  if (method === 'POST' && p === 'engine/goals') {
+    lastGoalStartRequest = JSON.parse(String(init.body ?? '{}'))
+    return json({ goal: { id: 'G-000009' } })
+  }
+  if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
+    lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    return json({ ok: true })
+  }
+  if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
+  if (method === 'POST' && /^engine\/repo\/[^/]+\/probe$/.test(p)) {
+    return json({ level: 'L2', gaps: [], specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC' })
+  }
   // Name → uid for the operator list. The stub is what the real `bot space-members --keyword` answers for this name.
   if (method === 'GET' && p === 'engine/octo/members') {
     const keyword = url.searchParams.get('keyword') ?? ''
@@ -542,7 +614,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   setupStateOf, globalHealth, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, prunePageQuery, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ConfirmButton, Modal, ticketVisibleJumps,
@@ -566,6 +638,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
   prunePageQuery: 'router.js',
+  parseRoute: 'router.js',
   RawSignalRows: 'source.js',
   Panel: 'api.js',
   usePanel: 'api.js',
@@ -691,84 +764,245 @@ const clickByText = (label, selector = 'button') => {
   return node
 }
 
+// §13.4 navigation. The four topbar tabs are the only pages; the old 来源/触发/评估 and Bot/会话 pages are sub-tabs of
+// 流水/成员, and the execution queue / Ticket detail are drawers the cockpit owns. These helpers keep the walkthrough
+// clicking the UI (not deep-linking) now that those labels are no longer top-level tabs.
+const clickByMatch = (pattern, selector = 'button') => {
+  const node = [...rootElement.querySelectorAll(selector)].find(el => pattern.test((el.textContent ?? '').trim()))
+  if (!node) return undefined
+  node.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  return node
+}
+const tab = label => clickByText(label, '.sa-topbar [role="tab"]')
+// 流水/成员 sub-tabs share `.sa-filters`; the cockpit rail also uses `.sa-tabs`, so the scope keeps them apart.
+const flowTab = label => clickByText(label, '.sa-main .sa-filters [role="tab"]')
+// Idempotent: the button toggles the drawer, so a walkthrough that opens it twice must not close it.
+const openQueue = () => {
+  if (rootElement.querySelector('.sa-queue-drawer')) return
+  clickByMatch(/^队列\s*\d+$/, '.sa-head-tools button')
+}
+const openTicketCard = () => clickByMatch(/演示：正在跑的工单流程/, '.sa-main .sa-ck-ticket')
+const queueRow = title => [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
+  .find(row => (row.textContent ?? '').includes(title))
+
 console.log('STEP checks')
-check('overview shows the desk', text().includes('需要你处理'), text().slice(0, 120))
+// §13.4: the cockpit replaced the desk. The rail lists the goals, the sheet is the selected goal's projection, and the
+// old Execution / 去工单 walkthrough now starts in the header queue drawer.
+check('cockpit opens on the goal that needs you',
+  text().includes('G-000001') && text().includes('把报表导出的金额列补上合计行'), text().slice(0, 160))
 {
-  // User data may quote any phrase: this Ticket's own title quotes 数据更新于 17:21, and it renders as an in-flight
-  // row. Assert the page chrome (everything outside list rows) so a Ticket body can never fake a second status line
-  // or a retired label.
+  // User data may quote any phrase: the fixture Ticket's title quotes 数据更新于 17:21, and the queue drawer can render
+  // it. Assert the page chrome (outside list rows) so a Ticket body can never fake a second status line or a retired label.
   const chrome = rootElement.cloneNode(true)
   chrome.querySelectorAll('.sa-list').forEach(node => node.remove())
   const chromeText = chrome.textContent ?? ''
-  check('overview shows one updated-at and no stale wording',
+  check('cockpit chrome shows one updated-at and no stale wording',
     (chromeText.match(/数据更新于/g) ?? []).length <= 1 && !/立即轮询|上次检查|待处理/.test(chromeText),
     chromeText.slice(0, 260))
-  check('overview no longer duplicates the executor load block',
-  ![...rootElement.querySelectorAll('.sa-main .sa-section-title')].some(node => (node.textContent ?? '').trim() === '执行器'),
-  [...rootElement.querySelectorAll('.sa-main .sa-section-title')].map(node => (node.textContent ?? '').trim()).join(','))
+  check('cockpit no longer duplicates the executor load block',
+    ![...rootElement.querySelectorAll('.sa-main .sa-section-title')].some(node => (node.textContent ?? '').trim() === '执行器'),
+    [...rootElement.querySelectorAll('.sa-main .sa-section-title')].map(node => (node.textContent ?? '').trim()).join(','))
+  // Page-independent chrome the desk block also pinned: on a phone the overflow menu belongs beside the page title.
+  check('the mobile overflow trigger sits beside the page title, not in the action group',
+    Boolean(rootElement.querySelector('.sa-head-title .sa-mobile-tools'))
+      && !rootElement.querySelector('.sa-head-tools .sa-mobile-tools'), '')
+  check('the mobile action group reserves the trigger width (U-01)',
+    /\.sa-head-tools \{[^}]*padding-right:\s*calc\(40px \+ var\(--sa-sp-4\)\)/.test(PANEL_CSS),
+    PANEL_CSS.match(/\.sa-head-tools \{[^}]*\}/)?.[0] ?? 'no rule')
+}
 {
-  const deskWithWork = text()
-  const runningSection = [...rootElement.querySelectorAll('.sa-main section')]
-    .find(section => (section.querySelector('.sa-section-title')?.textContent ?? '').includes('正在执行'))
-  check('overview lists the in-flight Ticket itself, not only a pulse rollup',
-    Boolean(runningSection) && Boolean(runningSection.querySelector('.sa-row-open'))
-      && (runningSection.textContent ?? '').includes('演示：正在执行的工单'),
-    runningSection?.textContent?.slice(0, 260) ?? 'no section')
-  check('overview surfaces in-progress work as one pulse sentence',
-    deskWithWork.includes('系统脉搏') && deskWithWork.includes('在飞')
-      && /(已运行 \d+ 分钟|不到 1 分钟)/.test(deskWithWork),
-    deskWithWork.slice(0, 500))
-  check('overview adds pulse, watchlist and a policy ledger instead of copying another page',
-    deskWithWork.includes('值得留意') && deskWithWork.includes('策略规则'), deskWithWork.slice(0, 900))
-  check('policy ledger leads with interceptions, not pass rates',
-    deskWithWork.includes('拦截') && deskWithWork.includes('通过'), deskWithWork.slice(0, 900))
-  const watchSection = [...rootElement.querySelectorAll('.sa-main section')]
-    .find(section => (section.querySelector('.sa-section-title')?.textContent ?? '').includes('值得留意'))
-  const watchRows = watchSection?.querySelectorAll('.sa-list .sa-row').length ?? 0
-  check('overview lists the injected failure under the worth-a-look block',
-    watchRows >= 1 && /过去 24 小时 \d+ 次执行失败/.test(watchSection?.textContent ?? ''),
-    `rows=${watchRows} · ${watchSection?.textContent?.slice(0, 200) ?? 'no section'}`)
-  // N2-03: a failure-class inbox item is non-blocking, so it renders in 系统问题; that row needs the cleanup entry too.
-  const problemRow = [...rootElement.querySelectorAll('.sa-row')]
-    .find(node => /演示：失败的工单/.test(node.textContent ?? ''))
-  check('a failed Ticket in 系统问题 offers 忽略并清理 (N2-03)',
-    Boolean(problemRow) && /忽略并清理/.test(problemRow.textContent ?? ''),
-    problemRow ? problemRow.textContent.slice(0, 160) : 'no failed row')
-  check('overview names the needs-you vs worth-a-look split when both are on screen',
-    watchRows >= 1 && deskWithWork.includes('需要你处理 = ') && deskWithWork.includes('无需你动作'),
-    deskWithWork.slice(0, 700))
-  check('overview funnel no longer treats 过滤 as a stage or says 丢弃',
-    !deskWithWork.includes('丢弃') && (/仅作上下文/.test(deskWithWork) || !deskWithWork.includes('1\n过滤')),
-    deskWithWork.slice(0, 500))
-  check('overview brief is a two-column block', Boolean(rootElement.querySelector('.sa-brief-grid .sa-brief-col')),
-    String(rootElement.querySelectorAll('.sa-brief-grid .sa-brief-col').length))
-  const headerText = rootElement.querySelector('.sa-global-status')?.textContent ?? ''
-  check('header shows the running count', /执行中\s*\d+/.test(headerText), headerText)
-  // Mobile header geometry: the overflow trigger must ride the title row (full-width there), never the status row —
-  // if it moved back into .sa-head-tools its 40px hit area would sit on the status line again (see style.js 600px).
-  const head = rootElement.querySelector('.sa-head')
-  const titleRow = head?.querySelector('.sa-head-title')
-  const toolsRow = head?.querySelector('.sa-head-tools')
-  const mobileTrigger = head?.querySelector('.sa-mobile-tools .sa-menu-trigger')
-  check('mobile overflow trigger rides the title row, not the status row',
-    Boolean(mobileTrigger) && Boolean(titleRow?.contains(mobileTrigger)) && !toolsRow?.contains(mobileTrigger),
-    `trigger=${Boolean(mobileTrigger)} inTitle=${Boolean(titleRow?.contains(mobileTrigger))}`)
-  const mobileHeadCss = PANEL_CSS.slice(PANEL_CSS.indexOf('.sa-head-title { flex: 1 0 100%; }'))
-  check('mobile header reserves the 44px trigger column beside the status line',
-    /\.sa-head-tools\s*\{\s*padding-right:\s*calc\(40px \+ var\(--sa-sp-4\)\);\s*\}/.test(mobileHeadCss),
-    mobileHeadCss.slice(0, 260))
+  const rail = rootElement.querySelector('.sa-main .sa-ck-rail')
+  const railTabs = [...(rail?.querySelectorAll('[role="tab"]') ?? [])]
+  check('the cockpit rail is the goal list with one filter per group',
+    (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
+      && rail?.querySelectorAll('.sa-ck-goal').length === 2
+      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '全部|进行中|需要你',
+    `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')}`)
+  check('each rail filter carries its count',
+    railTabs.map(node => node.getAttribute('title')).join('|') === '2|1|1',
+    railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
+  const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
+  check('the rail marks the selected goal and states its round, mode and repo',
+    Boolean(selectedRail) && /G-000001/.test(selectedRail.textContent ?? '')
+      && /收敛型/.test(selectedRail.textContent ?? '') && /第 2 \/ 5 轮/.test(selectedRail.textContent ?? '')
+      && (selectedRail.textContent ?? '').includes(primaryRepoId) && /24\/29 AC/.test(selectedRail.textContent ?? ''),
+    selectedRail?.textContent?.slice(0, 160) ?? 'no selected goal')
+  check('the rail progress bar tracks the AC ratio',
+    selectedRail?.querySelector('.sa-ck-bar span')?.style?.width === '83%',
+    selectedRail?.querySelector('.sa-ck-bar span')?.style?.width ?? 'no bar')
+  const main = rootElement.querySelector('.sa-ck-main')
+  const mainText = main?.textContent ?? ''
+  check('the sheet names the goal, its round and its scope',
+    /G-000001/.test(mainText) && /第 2 \/ 5 轮/.test(mainText) && /本轮 1 单/.test(mainText)
+      && mainText.includes('UC-100') && mainText.includes('UC-101'), mainText.slice(0, 240))
+  check('the needs-you reason and the next action travel with the sheet',
+    mainText.includes('需要你 · 人工 AC 待确认') && mainText.includes('等待 #91 部署完成，再复验关联 AC'),
+    mainText.slice(0, 320))
+  const banner = main?.querySelector('.sa-ck-banner[data-tone="warning"]')
+  const bannerButtons = [...(banner?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('the needs-you banner offers the goal-level actions, not a Ticket action',
+    /需要你处理/.test(banner?.textContent ?? '') && bannerButtons.includes('补充意见')
+      && bannerButtons.includes('改范围') && bannerButtons.includes('叫停')
+      && !bannerButtons.includes('去验收'), bannerButtons.join('|'))
+  const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
+  const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
+  check('the phase lanes mark exactly the current phase',
+    lanes.length === 7 && /^04\s*修复$/.test((currentLane?.textContent ?? '').trim().replace(/\s+/g, ' '))
+      && /当前阶段：修复/.test(main?.querySelector('.sa-ck-lane-hint')?.textContent ?? ''),
+    `${lanes.length} lanes · ${currentLane?.textContent?.trim() ?? 'none'}`)
+  const types = [...(main?.querySelectorAll('.sa-ck-type') ?? [])]
+  const typeText = types.map(node => (node.textContent ?? '').replace(/\s+/g, '')).join(' ')
+  check('acceptance evidence splits into the four contract types',
+    types.length === 4 && /单测10\/10/.test(typeText) && /契约5\/5/.test(typeText)
+      && /UAT9\/12/.test(typeText) && /人工0\/2/.test(typeText), typeText)
+  const uatBar = types.find(node => /UAT/.test(node.textContent ?? ''))?.querySelector('.sa-ck-bar span')
+  const unitBar = types.find(node => /单测/.test(node.textContent ?? ''))?.querySelector('.sa-ck-bar span')
+  check('a finished type marks its bar done; an unfinished one does not',
+    unitBar?.getAttribute('data-done') === 'true' && uatBar?.getAttribute('data-done') !== 'true',
+    `unit=${unitBar?.getAttribute('data-done')} uat=${uatBar?.getAttribute('data-done')}`)
+  const manual = main?.querySelector('.sa-ck-manual')
+  const manualRow = manual?.querySelector('.sa-ck-manual-row')
+  check('manual ACs are their own queue, not a fifth evidence type',
+    /待人工确认/.test(manual?.textContent ?? '') && manual?.querySelector('.sa-count')?.textContent === '1'
+      && Boolean(manualRow) && /ac_manual_1/.test(manualRow.textContent ?? '')
+      && /财务同事核对合计行/.test(manualRow.textContent ?? '')
+      && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成',
+    manual?.textContent?.slice(0, 160) ?? 'no manual block')
+  const manualPass = [...(manualRow?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '通过')
+  manualPass?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('a manual verdict posts ac.confirm for that AC',
+    lastGoalAction?.action === 'ac.confirm' && lastGoalAction?.payload?.acId === 'ac_manual_1'
+      && lastGoalAction?.payload?.result === 'passed', JSON.stringify(lastGoalAction))
+  const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
+  const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
+  check('done-when conditions state the backend verdict and its detail',
+    conditions.length === 2 && conditionStates === 'waiting|unmet'
+      && /UAT 部署成功/.test(conditions[0]?.textContent ?? '') && /24\/29/.test(conditions[1]?.textContent ?? ''),
+    conditionStates)
+  check('evidence rides the condition instead of a bare id',
+    Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
+    conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  const card = main?.querySelector('.sa-ck-ticket')
+  check('the goal lists its Ticket with the title the queue answers',
+    Boolean(card) && /tkt_demo_running/.test(card.textContent ?? '')
+      && /演示：正在跑的工单流程/.test(card.textContent ?? '') && /AC-1 · AC-2/.test(card.textContent ?? ''),
+    card?.textContent?.slice(0, 160) ?? 'no ticket card')
+  check('the sheet keeps progress and conditions side by side',
+    (main?.querySelectorAll('.sa-ck-columns > section').length ?? 0) === 2, '')
+  check('group activity says it is empty before anything lands', /还没有动态/.test(mainText), '')
+  railTabs.find(node => (node.textContent ?? '').trim() === '需要你')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('the needs-you filter narrows the rail to the blocked goal',
+    rail?.querySelectorAll('.sa-ck-goal').length === 1 && /G-000001/.test(rail?.textContent ?? ''),
+    String(rail?.querySelectorAll('.sa-ck-goal').length))
+  railTabs.find(node => (node.textContent ?? '').trim() === '全部')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
 }
+{
+  // A stopped goal is the only state that offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
+  const stoppedGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
+  stoppedGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const stoppedMain = rootElement.querySelector('.sa-ck-main')
+  const stoppedText = stoppedMain?.textContent ?? ''
+  const stoppedButtons = [...(stoppedMain?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('a stopped goal reads as stopped and offers reuse or archive',
+    /已叫停：范围选错了/.test(stoppedText) && stoppedButtons.includes('沿用范围建新目标')
+      && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
+  check('a stopped goal still shows its partial progress', /5 \/ 9/.test(stoppedText), stoppedText.slice(0, 200))
+  const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
 }
-// P0: the desk lists derived inbox items; an accept item's row action is 去工单. Pick the demo row explicitly so a
-// real state with parked gates cannot change which ticket this walkthrough opens.
-const inboxButtons = [...rootElement.querySelectorAll('button')].filter(node => (node.textContent ?? '').trim() === '去工单')
-const acceptButtons = inboxButtons.filter(node => (node.closest('li')?.textContent ?? '').includes('演示：验收按钮流程'))
-check('inbox desk offers 去工单 for a pending acceptance', acceptButtons.length >= 1, `buttons=${acceptButtons.length}`)
-acceptButtons[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+{
+  const composer = rootElement.querySelector('.sa-ck-composer textarea')
+  const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')][0]
+  check('the composer stays inert until a note is typed', recordButton()?.disabled === true, '')
+  const propsKey = Object.keys(composer ?? {}).find(key => key.startsWith('__reactProps'))
+  propsKey ? composer[propsKey].onChange({ target: { value: '先修金额列，再补合计行' } }) : undefined
+  await sleep(150)
+  check('a typed note enables 记一条', recordButton()?.disabled === false, String(recordButton()?.disabled))
+  recordButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('记一条 posts the goal correction action',
+    lastGoalAction?.action === 'correction.create' && lastGoalAction?.payload?.kind === 'augment'
+      && lastGoalAction?.payload?.text === '先修金额列，再补合计行', JSON.stringify(lastGoalAction))
+  check('the correction is acknowledged', text().includes('已记下，下一轮生效'), text().slice(0, 120))
+}
+{
+  const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  check('新建目标 opens a draft form with objective, repo, env and scope',
+    Boolean(modal) && ['仓库', '环境', '范围'].every(label => (modal.textContent ?? '').includes(label)),
+    (modal?.textContent ?? '').slice(0, 160))
+  const objective = modal?.querySelector('textarea')
+  const setControlled = (node, value) => {
+    const key = Object.keys(node).find(name => name.startsWith('__reactProps'))
+    node[key].onChange({ target: { value } })
+  }
+  if (objective) setControlled(objective, '把导出金额补上合计行')
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  check('查看确认卡 sends the objective and shows the parsed spec',
+    lastGoalDraftRequest?.objective === '把导出金额补上合计行'
+      && /docs\/specs\/uc-300\.md · 12 AC/.test(rootElement.querySelector('.sa-modal')?.textContent ?? ''),
+    JSON.stringify(lastGoalDraftRequest)?.slice(0, 200))
+  const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认启动')
+  startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('确认启动 posts the draft and announces the new goal',
+    Boolean(lastGoalStartRequest?.draft) && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
+  check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
+}
+// §13.4: the header queue button opens the old Execution page as a drawer. Its pending-acceptance row is the 去工单 the
+// desk used to offer, so the Ticket-detail walkthrough below starts from the same place.
+const queueLoad = Math.max(0, Number(fixtures.status.load?.queued ?? 0)) + Math.max(0, Number(fixtures.status.load?.running ?? 0))
+const queueButton = rootElement.querySelector('.sa-head-tools button[aria-pressed]')
+check('the header queue button counts queued plus running', (queueButton?.textContent ?? '').trim() === `队列 ${queueLoad}`,
+  queueButton?.textContent?.trim() ?? 'no button')
+openQueue()
+await sleep(1400)
+check('the queue drawer opens over the cockpit',
+  Boolean(rootElement.querySelector('.sa-ck-drawer-panel.sa-queue-drawer[role="dialog"]'))
+    && /执行队列/.test(rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? ''), 'no drawer')
+check('the drawer keeps the ledger, its seven stage chips and the executor band',
+  Boolean(rootElement.querySelector('.sa-exec-queue'))
+    && rootElement.querySelectorAll('.sa-list-bar .sa-segment').length === 7
+    && /最近一次执行/.test(rootElement.querySelector('.sa-ck-drawer-body')?.textContent ?? ''), 'drawer body missing')
+// N2-03: a failed Ticket is cleaned up from its detail, and the drawer is the way in from the queue.
+const failedRow = [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
+  .find(row => /演示：失败的工单/.test(row.textContent ?? ''))
+failedRow?.querySelector('.sa-row-open')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(1000)
+// N2-03: cleanup lives in the detail's overflow menu now that the desk's 系统问题 block is gone.
+rootElement.querySelector('.sa-page-head-actions [aria-haspopup="menu"]')
+  ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(400)
+check('a failed Ticket still offers 忽略并清理 from its queue drawer',
+  /忽略并清理/.test(rootElement.querySelector('.sa-menu-pop')?.textContent ?? ''),
+  rootElement.querySelector('.sa-menu-pop')?.textContent ?? 'no menu')
+rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+await sleep(400)
+openQueue()
+await sleep(1000)
+const acceptRow = queueRow('演示：验收按钮流程')
+check('the queue lists the pending acceptance under its group', Boolean(acceptRow),
+  [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')].map(row => (row.textContent ?? '').slice(0, 24)).join(' | '))
+acceptRow?.querySelector('.sa-row-open')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(1200)
 // The evidence card fetches the Host comparison after the rounds load; give that round-trip one more tick.
 await sleep(400)
-check('去验收 opens the ticket detail', text().includes('权限依据') && text().includes('验收'),
+check('the queue row opens the ticket detail', text().includes('权限依据') && text().includes('验收'),
   text().slice(0, 200))
 {
   const pageHead = rootElement.querySelector('.sa-page-head')
@@ -1313,7 +1547,12 @@ const deskText = text()
 // assuming an empty desk after one acceptance.
 // The accepted Ticket must disappear from the derived desk. The demo row is the deterministic signal; other real
 // items (parked gates, failures) may legitimately remain.
-check('accepted ticket leaves the human queue', !deskText.includes('演示：验收按钮流程'), deskText.slice(0, 300))
+// The desk is gone: the accepted Ticket leaves the needs group and its queue row states the verdict instead.
+openQueue()
+await sleep(1200)
+const acceptedRow = queueRow('演示：验收按钮流程')
+check('an accepted Ticket reads as accepted in the queue, not as work still owed',
+  Boolean(acceptedRow) && /已验收/.test(acceptedRow.textContent ?? ''), acceptedRow?.textContent?.slice(0, 200) ?? deskText.slice(0, 200))
 
 // Non-acceptance actions must confirm visibly: the page-level poll emits a toast.
 const pollButton = [...rootElement.querySelectorAll('button')]
@@ -1324,7 +1563,10 @@ check('header poll action reports a dry-run check', /检查完成/.test(text()) 
 
 // Multi-repository UI: the source page groups IM vs code; repository facts/tokens moved to their own Repositories tab,
 // while Settings keeps only the link and the manual-ticket repository picker.
-clickByText('来源')
+// 流水 › 来源: the three record feeds share one tab now (§13.4), so the old top-level click becomes tab + sub-tab.
+tab('流水')
+await sleep(700)
+flowTab('来源')
 await sleep(1000)
 const sourceText = text()
 if (sourcePageReady) {
@@ -1738,9 +1980,9 @@ cancelRepo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(80)
 
 // Eval page (O9): the row leads with the judged message, and no English reason code leaks.
-clickByText('概览')
+tab('流水')
 await sleep(700)
-clickByText('评估')
+flowTab('评估')
 await sleep(1000)
 const evalText = text()
 if (evalReady) {
@@ -1792,7 +2034,7 @@ if (evalReady) {
   }
 }
 // Execution ledger (round 4): evidence rail, stage filters, done summary, in-place manual Ticket.
-clickByText('执行')
+openQueue()
 await sleep(1200)
 const execText = text()
 check('execution list uses the ledger wrapper', Boolean(rootElement.querySelector('.sa-exec-queue')), execText.slice(0, 300))
@@ -1915,7 +2157,7 @@ check('the rerun stays available in the ··· menu', readyMenu.includes('干跑
   readyMenu.slice(0, 200))
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await sleep(300)
-clickByText('执行')
+openQueue()
 await sleep(1000)
 clickByText('手工建单')
 await sleep(800)
@@ -1993,7 +2235,7 @@ check('closing the last dialog releases the page scroll (U-01)', document.body.s
 // AC-03: while a run is active the stop entry sits in the header, states "正在停止" only after the request is recorded,
 // and never pretends the worker has already finished.
 console.log('STEP stop a running Ticket')
-clickByText('执行')
+openQueue()
 await sleep(1000)
 const runningRow = [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
   .find(row => (row.textContent ?? '').includes('演示：正在执行的工单'))
@@ -2048,7 +2290,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     links.length === 1 && links[0].getAttribute('href') === 'https://example.com/a', `${links.length} links`)
 }
 
-clickByText('触发')
+tab('流水')
+await sleep(700)
+flowTab('触发')
 await sleep(1000)
 const triggerText = text()
 if (threadReady) {
@@ -2094,10 +2338,20 @@ rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { ke
 await sleep(400)
 check('Escape closes the search palette', !rootElement.querySelector('.sa-modal'), 'modal still open')
 
-// Bots moved out of Settings into their own tab: the tab order is the promise that it sits just left of 执行.
+// §13.4: four topbar tabs in the contract order; the old pages are sub-tabs or drawers, never a fifth tab.
 const tabLabels = [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')].map(node => (node.textContent ?? '').trim())
-check('the Bot tab sits immediately left of the execution tab', tabLabels.indexOf('Bot') === tabLabels.indexOf('执行') - 1, tabLabels.join('|'))
-clickByText('Bot', '.sa-topbar [role="tab"]')
+check('the topbar carries the four pages in contract order', tabLabels.join('|') === '驾驶舱|流水|成员|设置', tabLabels.join('|'))
+// §13.4 compatibility: the router, not the tabs, is what keeps old links and in-page navigate() calls landing where they
+// named. A removed page name resolves onto its aggregate tab; execution without an id is the queue drawer.
+const legacyRoutes = ['overview', 'pilot', 'source', 'trigger', 'eval', 'bots', 'sessions'].map(page => parseRoute({ page }))
+check('legacy route names resolve onto the four pages',
+  legacyRoutes.map(route => `${route?.page}:${route?.flow ?? route?.member ?? ''}`).join('|')
+    === 'cockpit:|cockpit:|flow:source|flow:trigger|flow:eval|members:bots|members:sessions'
+    && parseRoute({ page: 'execution' })?.queue === '1'
+    && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.queue === undefined
+    && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.id === 'tkt_demo_accept',
+  JSON.stringify(legacyRoutes))
+tab('成员')
 await sleep(700)
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
@@ -2109,24 +2363,27 @@ check('the Bot tab carries the v3 bot surface: store line, built-ins, backend ca
     && !/Bot 列表|后端核验状态|运行后端能力/.test(botsTabText), botsTabText.slice(0, 240))
 check('Settings no longer carries a Bot group', ![...rootElement.querySelectorAll('.sa-settings-nav button')]
   .some(node => (node.textContent ?? '').trim() === 'Bot'))
-// Keyboard shortcut: Alt+4 jumps to Eval, Alt+1 returns to the desk.
+// Keyboard shortcut: Alt+4 jumps to 设置 (the last tab), Alt+1 returns to 驾驶舱. Scope the query to the topbar: the
+// cockpit rail's filters are role=tab too.
+const selectedTopTab = () => [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')]
+  .find(node => node.getAttribute('aria-selected') === 'true')?.textContent?.trim()
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '4', altKey: true, bubbles: true }))
 await sleep(700)
-const shortcutTab = [...rootElement.querySelectorAll('[role="tab"]')].find(node => node.getAttribute('aria-selected') === 'true')?.textContent?.trim()
-check('Alt+4 switches to the Eval tab', shortcutTab === '评估', String(shortcutTab))
+check('Alt+4 switches to the 设置 tab', selectedTopTab() === '设置', String(selectedTopTab()))
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '1', altKey: true, bubbles: true }))
 await sleep(700)
-const shortcutBack = [...rootElement.querySelectorAll('[role="tab"]')].find(node => node.getAttribute('aria-selected') === 'true')?.textContent?.trim()
-check('Alt+1 returns to the Overview tab', shortcutBack === '概览', String(shortcutBack))
+check('Alt+1 returns to the 驾驶舱 tab', selectedTopTab() === '驾驶舱', String(selectedTopTab()))
 
-// Sticky chrome: header + eight tabs are outside the body scroller, and a route change starts at the top.
-check('header and eight tabs live in the fixed topbar', rootElement.querySelectorAll('.sa-topbar [role="tab"]').length === 8
+// Sticky chrome: header + four tabs are outside the body scroller, and a route change starts at the top.
+check('header and four tabs live in the fixed topbar', rootElement.querySelectorAll('.sa-topbar [role="tab"]').length === 4
   && Boolean(rootElement.querySelector('.sa-topbar .sa-head')), String(rootElement.querySelectorAll('.sa-topbar [role="tab"]').length))
 check('page body is the only scrolling container', Boolean(rootElement.querySelector('.sa-scroll > .sa-main')),
   'missing .sa-scroll > .sa-main')
 const scroller = rootElement.querySelector('.sa-scroll')
 scroller.scrollTop = 240
-clickByText('来源')
+tab('流水')
+await sleep(700)
+flowTab('来源')
 await sleep(900)
 check('route change resets the body scroll', scroller.scrollTop === 0, String(scroller.scrollTop))
 const sourceFilterInputs = [...rootElement.querySelectorAll('.sa-main .sa-filters input')]
@@ -2140,14 +2397,14 @@ check('source offers repository, reason and date-range filters',
     : sourceFilterInputs.length >= 4 && sourceFilterInputs.filter(input => input.getAttribute('type') === 'date').length === 2,
   JSON.stringify({ emptyLedger: emptySourceLedger,
     inputs: sourceFilterInputs.map(input => input.getAttribute('aria-label') ?? input.getAttribute('type')) }))
-const selectedTab = rootElement.querySelector('[role="tab"][aria-selected="true"]')
+const selectedTab = rootElement.querySelector('.sa-topbar [role="tab"][aria-selected="true"]')
 selectedTab?.focus()
 selectedTab?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
 await sleep(500)
 const focusedTab = rootElement.ownerDocument.activeElement
 check('arrow keys move focus with the selected tab', focusedTab?.getAttribute('role') === 'tab'
   && focusedTab.getAttribute('aria-selected') === 'true', `${focusedTab?.textContent?.trim()} / ${focusedTab?.getAttribute('aria-selected')}`)
-clickByText('概览')
+tab('驾驶舱')
 await sleep(600)
 
 // Push mode: the executor can only push a branch and GitHub's auto-pr workflow opens the PR, so links.mergeRequest
@@ -2215,10 +2472,11 @@ check('a reply states how many steps it took, and a failed turn states why',
     && chatSummary({ toolCalls: 3 }, (key, values) => localText(t, key, values)) === '3 步'
     && chatSummary({ toolCalls: 0 }, (key, values) => localText(t, key, values)) === '',
   chatSummary({ toolCalls: 2, ms: 13000 }, (key, values) => localText(t, key, values)))
-check('the sessions tab sits between execution and settings',
-  [...rootElement.querySelectorAll('[role="tab"]')].map(node => node.textContent).join(',')
-    === '概览,来源,触发,评估,Bot,执行,会话,设置',
-  [...rootElement.querySelectorAll('[role="tab"]')].map(node => node.textContent).join(','))
+// §13.4: sessions live under 成员, so the topbar itself must stay the four contract tabs (no legacy label leaks in).
+check('sessions live under 成员 without adding a fifth topbar tab',
+  [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')].map(node => node.textContent).join(',')
+    === '驾驶舱,流水,成员,设置',
+  [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')].map(node => node.textContent).join(','))
 check('the sessions page no longer floats a terminal over the ticket',
   rootElement.querySelectorAll('.sa-terminal').length === 0)
 // 1.5.20: the composer's bottom and right border were drawn on the page box's clipping edge and vanished (a half-pixel
@@ -3265,9 +3523,11 @@ console.log('STEP pure projections')
   check('the brand colour only marks the current tab (U-05)',
     Boolean(switchRule) && Boolean(railRule) && !/brand-primary/.test(switchRule) && !/brand-primary/.test(railRule),
     JSON.stringify({ switchRule, railRule }))
+  const disabledRules = PANEL_CSS.match(/[^{}]+:disabled[^{]*\{[^}]*opacity:\s*[^;}]+/g) ?? []
   check('disabled controls share one opacity (U-06)',
-    !/opacity:\s*0\.(55|72)/.test(PANEL_CSS) && /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS),
-    'more than one disabled opacity still shipped')
+    /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS)
+      && disabledRules.length > 0 && disabledRules.every(rule => /opacity:\s*0\.4/.test(rule)),
+    disabledRules.join(' '))
   check('the signal disclosure trigger reads as a control (U-06)',
     /\.sa-signal-toggle \{[^}]*cursor: pointer/.test(PANEL_CSS) && /\.sa-signal-toggle:focus-visible/.test(PANEL_CSS),
     'no cursor/focus ring for .sa-signal-toggle')

@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.5.39] — 2026-12-05
+
+### 目标驾驶舱 v0：落地 §13 实现契约
+
+中心对象从工单变成目标之后，面板仍按八个页签摆工单台账，人看不出「这个目标推进到哪、需要我做什么」；§13 契约冻结后也没有实现。
+本轮按 `docs/goals-direction.md` §13 落地 v0：目标对象、投影、动作与四页签驾驶舱。
+
+- **Host 目标模型**：新增 `lib/live/goals.js`（`goals.json` 与 `live.json` 同级；编号 `G-000001` 不复用；`queued → bootstrap/loop → done|blocked`；
+  `stopped` 是标志不是状态）与 `lib/live/specs.js`（用例规格六列 AC 表解析、证据类型、探测 `level/gaps/next`，纯函数）。
+- **投影只由 Host 算**：`GET engine/goals` 返回每个未关闭目标的 `projection`（`nextAction`、`needsHuman` 布尔 + `needsHumanKind`、
+  进度按 单测/契约/UAT/人工 拆、完成条件与证据链接、可用动作）和全局一次一单的 `queue`；面板不自己算。
+- **路由**：`GET engine/goals`、`POST engine/goals/draft`（只出确认卡，不占号）、`POST engine/goals`、
+  `POST engine/goal/:id/action`（`goal.open|cancel|stop|close|range`、`correction.create`、`ac.confirm`、`spec.ask|nudge`）、
+  `POST engine/notes`（bot-notes）、`POST engine/repo/:id/probe`；`live.json` 增加 `repo.specs` 白名单（`null` 或 `{kind:'ac-table',path,idPattern}`）。
+- **自举同一目标**：缺用例规格的仓库由 `mode=delivery, phase=bootstrap` 起草，规格合入后同一目标转 `loop` 第 1 轮，规格解析失败给 `file:line`。
+- **群指令**：`目标：…` / `开` / `停` / `不对，因为…` / `收到`，经 `handleOperatorCommand` 先于接单处理；坏命令只回一句提示，不再炸掉整轮轮询。
+- **四页签**：**驾驶舱 / 流水 / 成员 / 设置**。删除执行页——执行器状态与暂停进设置 › 运行，队列/手工建单进顶栏「队列 N」抽屉，
+  工单详情进右侧抽屉；流水=来源/触发/评估，成员=Bot/会话；旧路由（`overview`/`execution`/`source`/`bots`…）解析到新页签。
+- **驾驶舱**：目标栏 + 目标头 + 七段泳道 + 四类证据进度 + 完成条件与证据 + 工单卡 + 群内动态/补充意见；§13.7 的
+  `empty/loading/host offline/queued/bootstrap/blocked/stopped/spec-missing/spec-parse-error/ac-unknown` 都有画面。
+- 契约偏差记入 `docs/goals-direction.md` §13.10：单工单无 pause（复用停止）、`spec.nudge` 不直接发群、跨文件同名 AC 不去重、
+  部署终态只认 `status==='success' && matchesHead===true` 或 `ticket.status==='deployed'`。
+
+验证：Host `node --test lib/live/*.test.js` **865 项通过**（基线 835，新增 goals/specs/engine-goals 30 项）；渲染回归
+`node scripts/render-check.mjs` **393 项、0 失败、1 项固定夹具跳过**（改写前的基线是 361 项、136 失败）；`node --check index.js`、
+`build-client --check`（29 modules / 929412 bytes）、`check-keys`（1161 literal / 562 shared / 1670 page-local）、
+`npm run types`、`npm run check:js` 均通过。
+
 ## [1.5.38] — 2026-12-05
 
 ### 统一目标驾驶舱原型的布局

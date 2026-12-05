@@ -1,0 +1,929 @@
+/* 驾驶舱 (§13.4/§13.7): one goal at a time. The rail is the queue of goals, the main column is the selected goal's
+   projection, and the two drawers (execution queue, Ticket detail) are the Execution tab's old screens folded here.
+
+   The projection is read-only by contract: `GET engine/goals` returns `{goals:[{id, projection}], queue}`, and every
+   change is an action id from §13.5 sent to `POST engine/goals`. Nothing on this page computes progress, `needsHuman`
+   or `nextAction` itself. */
+
+import { Icon, safeHttpUrl } from "./util.js"
+import { Button, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
+import { useAction, usePanel, usePanelData } from "./api.js"
+import { EmptyState, ErrorState, ExternalLink, Hint, Section, Skeleton, When } from "./widgets.js"
+import { PAGE_TEXT, pt } from "./localtext.js"
+import { useLiveResource } from "./live-model.js"
+import { panelDefaultRepo, panelRepos } from "./live-ui.js"
+import { TicketDetail } from "./ticket-detail.js"
+import { ExecutionQueuePage } from "./execution.js"
+import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
+
+Object.assign(PAGE_TEXT, {
+  // Rail
+  'ck.railTitle': ['目标', 'Goals'],
+  'ck.newGoal': ['新建目标', 'New goal'],
+  'ck.filter.all': ['全部', 'All'],
+  'ck.filter.active': ['进行中', 'Active'],
+  'ck.filter.needs': ['需要你', 'Needs you'],
+  'ck.needsBadge': ['需要你', 'Needs you'],
+  'ck.queuedBadge': ['排队', 'Queued'],
+  'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
+  // States
+  'ck.state.queued': ['排队', 'Queued'],
+  'ck.state.bootstrap': ['自举', 'Bootstrap'],
+  'ck.state.active': ['进行中', 'Active'],
+  'ck.state.needs': ['需要你', 'Needs you'],
+  'ck.state.stopped': ['已停止', 'Stopped'],
+  'ck.state.done': ['已完成', 'Done'],
+  'ck.state.blocked': ['卡住', 'Blocked'],
+  'ck.mode.loop': ['收敛型', 'Convergent'],
+  'ck.mode.delivery': ['交付型', 'Delivery'],
+  'ck.lastActive': ['最后活动', 'Last activity'],
+  'ck.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
+  'ck.roundOnly': ['第 {round} 轮', 'Round {round}'],
+  'ck.ticketsThisRound': ['本轮 {count} 单', '{count} this round'],
+  'ck.next': ['下一步', 'Next'],
+  // Phases
+  'ck.phase.bootstrap': ['自举', 'Bootstrap'],
+  'ck.phase.testing': ['测试', 'Testing'],
+  'ck.phase.triage': ['拆单', 'Triage'],
+  'ck.phase.fixing': ['修复', 'Fixing'],
+  'ck.phase.waiting-deploy': ['部署', 'Deploy'],
+  'ck.phase.verifying': ['复验', 'Verify'],
+  'ck.phase.verdict': ['判定', 'Verdict'],
+  'ck.phases': ['阶段', 'Phases'],
+  'ck.currentPhase': ['当前阶段：{phase}', 'Current phase: {phase}'],
+  // Actions
+  'ck.action.augment': ['补充意见', 'Add a note'],
+  'ck.action.negate': ['否定，因为…', 'No, because…'],
+  'ck.action.stop': ['叫停', 'Stop'],
+  'ck.action.range': ['改范围', 'Change scope'],
+  'ck.action.cancel': ['取消目标', 'Cancel goal'],
+  'ck.action.close': ['收口归档', 'Close and archive'],
+  'ck.action.reuse': ['沿用范围建新目标', 'Reuse scope in a new goal'],
+  'ck.action.stopTitle': ['叫停这个目标', 'Stop this goal'],
+  'ck.action.stopHint': ['叫停后不再派单，在跑的子工单会被请求停止；工单、worktree、证据和 PR 都保留。',
+    'Stopping stops new dispatches and asks running sub-Tickets to stop; Tickets, worktrees, evidence and MRs are kept.'],
+  'ck.action.stopReason': ['叫停理由', 'Reason'],
+  'ck.action.stopPlaceholder': ['例如：范围选错了，先停一下', 'e.g. wrong scope, pause for now'],
+  'ck.action.stopped': ['已叫停目标 {id}。', 'Stopped goal {id}.'],
+  'ck.action.cancelled': ['已取消目标 {id}。', 'Cancelled goal {id}.'],
+  'ck.action.closed': ['已收口归档目标 {id}。', 'Closed goal {id}.'],
+  'ck.action.rangeSaved': ['已按新范围重开确认卡。', 'Reopened the confirmation card with the new scope.'],
+  'ck.action.confirmed': ['已记录 {ac}：{result}。', 'Recorded {ac}: {result}.'],
+  'ck.action.passed': ['通过', 'passed'],
+  'ck.action.failed': ['未达成', 'failed'],
+  'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
+  'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
+  'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
+  'ck.action.specNudged': ['已催规格 MR。', 'Nudged the spec MR.'],
+  'ck.action.probeDone': ['仓库体检完成：{level}。', 'Repository probe done: {level}.'],
+  'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
+  // Range form
+  'ck.range.title': ['改范围', 'Change scope'],
+  'ck.range.scope': ['范围（UC id，逗号分隔）', 'Scope (UC ids, comma separated)'],
+  'ck.range.env': ['环境', 'Environment'],
+  'ck.range.mode': ['模式', 'Mode'],
+  'ck.range.maxRounds': ['轮次上限', 'Round cap'],
+  'ck.range.maxTickets': ['工单上限', 'Ticket cap'],
+  'ck.range.submit': ['保存并重开确认卡', 'Save and reopen card'],
+  // Progress
+  'ck.progress.title': ['验收证据', 'Acceptance evidence'],
+  'ck.progress.total': ['{passed} / {total} AC', '{passed} / {total} AC'],
+  'ck.progress.type.unit': ['单测', 'Unit'],
+  'ck.progress.type.contract': ['契约', 'Contract'],
+  'ck.progress.type.uat': ['UAT', 'UAT'],
+  'ck.progress.type.manual': ['人工', 'Manual'],
+  'ck.progress.manualPending': ['待人工确认', 'Awaiting a human'],
+  'ck.progress.manualEmpty': ['没有待确认的人工 AC。', 'No manual AC is waiting.'],
+  'ck.progress.acUnknown': ['证据不足，等待验收', 'No evidence yet; waiting for acceptance'],
+  // Conditions
+  'ck.conditions.title': ['完成条件', 'Done when'],
+  'ck.conditions.empty': ['后端还没有给出完成条件。', 'The backend has not proposed done-when conditions yet.'],
+  'ck.condition.met': ['已达成', 'Met'],
+  'ck.condition.waiting': ['进行中', 'In progress'],
+  'ck.condition.unmet': ['未达成', 'Not met'],
+  'ck.condition.unknown': ['证据不足', 'No evidence'],
+  // Tickets
+  'ck.tickets.title': ['工单', 'Tickets'],
+  'ck.tickets.empty': ['这个目标还没有工单。', 'This goal has no Tickets yet.'],
+  'ck.tickets.open': ['打开工单 {id}', 'Open Ticket {id}'],
+  // Composer / activity
+  'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
+  'ck.composer.augment': ['补充', 'Add'],
+  'ck.composer.negate': ['否定', 'Negate'],
+  'ck.composer.placeholder': ['不对，因为…（写清理由，下一轮生效）', 'No, because… (say why; it applies next round)'],
+  'ck.composer.send': ['记一条', 'Record'],
+  'ck.composer.disabled': ['目标已停止或完成，不能再补充。', 'The goal is stopped or done; notes are closed.'],
+  'ck.composer.saved': ['已记下，下一轮生效。', 'Recorded; it applies next round.'],
+  'ck.activity.title': ['群内动态', 'Group activity'],
+  'ck.activity.empty': ['还没有动态。', 'No activity yet.'],
+  'ck.activity.augment': ['补充', 'Note'],
+  'ck.activity.negate': ['否定', 'Rejected'],
+  // Banners
+  'ck.banner.queued': ['等待当前收敛目标', 'Waiting for the current converging goal'],
+  'ck.banner.queuedHint': ['全局一次只派发一张目标工单。轮到这个目标时才进入自举或第 1 轮。',
+    'One goal Ticket is dispatched at a time; this goal starts bootstrapping or round 1 when its turn comes.'],
+  'ck.banner.bootstrap': ['缺规格说明：先在群里确认 AC，再进入收敛', 'Missing spec: confirm the AC list in the group before converging'],
+  'ck.banner.bootstrapHint': ['仓库里没有这份 UC 的 AC 表时，系统不会跳过，也不会凭空验收。',
+    'When the repository has no AC table for this UC, nothing is skipped and nothing is accepted on faith.'],
+  'ck.banner.blocked': ['需要你处理', 'You are needed'],
+  'ck.banner.stopped': ['已叫停：{reason}', 'Stopped: {reason}'],
+  'ck.banner.stoppedAt': ['叫停于 {at}', 'Stopped {at}'],
+  'ck.banner.stoppedNoReason': ['已停止，未记录理由。', 'Stopped without a recorded reason.'],
+  'ck.banner.specMissing': ['规格文件不存在：{path}', 'Spec file is missing: {path}'],
+  'ck.banner.specParse': ['规格解析失败：{where}', 'Spec could not be parsed: {where}'],
+  'ck.banner.retryDetect': ['重新检测', 'Detect again'],
+  'ck.banner.offline': ['宿主断开，目标数据停在最后一次读取。动作在恢复前会失败。',
+    'The host is unreachable; goal data is the last good read. Actions fail until it is back.'],
+  'ck.unsupported.title': ['目标接口未就绪', 'Goal API not available yet'],
+  'ck.unsupported.hint': ['当前宿主还没有 `GET engine/goals`。升级或重新启用插件后再试；其余页面不受影响。',
+    'This host has no `GET engine/goals` yet. Upgrade or re-enable the plugin; the other pages still work.'],
+  'ck.empty.title': ['还没有目标', 'No goals yet'],
+  'ck.empty.hint': ['新建一个目标，或在群里发送「目标：…」。系统会先回一张确认卡，人回「开」才落盘。',
+    'Create one here, or send 「目标：…」 in the group. The system answers with a confirmation card; it is only created after 「开」.'],
+  // Repo probe
+  'ck.probe.title': ['展开仓库体检', 'Repository probe'],
+  'ck.probe.run': ['体检仓库', 'Probe repository'],
+  'ck.probe.level': ['规格级别：{level}', 'Spec level: {level}'],
+  'ck.probe.gaps': ['缺口', 'Gaps'],
+  'ck.probe.next': ['下一步：{next}', 'Next: {next}'],
+  // Queue drawer
+  'ck.queue.title': ['执行队列', 'Execution queue'],
+  'ck.queue.close': ['关闭队列', 'Close queue'],
+  // Ticket drawer
+  'ck.ticket.close': ['关闭工单详情', 'Close Ticket detail'],
+  // New goal
+  'ck.new.title': ['新建目标', 'New goal'],
+  'ck.new.kicker': ['群内确认卡', 'Group confirmation card'],
+  'ck.new.objective': ['目标', 'Objective'],
+  'ck.new.objectivePlaceholder': ['一句话说清要达成的结果', 'One sentence on the outcome'],
+  'ck.new.repo': ['仓库', 'Repository'],
+  'ck.new.env': ['环境', 'Environment'],
+  'ck.new.scope': ['范围（UC id，逗号分隔）', 'Scope (UC ids, comma separated)'],
+  'ck.new.mode': ['模式', 'Mode'],
+  'ck.new.maxRounds': ['轮次上限', 'Round cap'],
+  'ck.new.maxTickets': ['工单上限', 'Ticket cap'],
+  'ck.new.draft': ['查看确认卡', 'Review card'],
+  'ck.new.drafting': ['正在起草规格…', 'Drafting the spec…'],
+  'ck.new.drafted': ['规格草稿', 'Drafted spec'],
+  'ck.new.level': ['级别：{level}', 'Level: {level}'],
+  'ck.new.conflicts': ['冲突', 'Conflicts'],
+  'ck.new.gaps': ['缺口', 'Gaps'],
+  'ck.new.none': ['无', 'none'],
+  'ck.new.start': ['确认启动', 'Start'],
+  'ck.new.back': ['返回修改', 'Edit again'],
+  'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
+  'ck.new.scopeHint': ['逗号分隔的 UC id；也可以留空，先交给规格自举。', 'Comma-separated UC ids; leave empty to bootstrap the spec.'],
+  'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
+  'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
+})
+
+const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
+const PHASE_ALIASES = { deploy: 'waiting-deploy', deploying: 'waiting-deploy', deployment: 'waiting-deploy', fix: 'fixing', verify: 'verifying', triageing: 'triage' }
+const DONE_STATES = new Set(['done', 'completed', 'archived'])
+const OPEN_STATES = new Set(['active', 'bootstrap', 'blocked', 'queued'])
+
+// §13.2: `needsHuman` is the boolean, `needsHumanKind` the stable reason code (`none` when there is nothing to do).
+// An older host sent the code in `needsHuman` itself, so both shapes are read and the code wins.
+const needKindOf = item => {
+  const kind = item?.projection?.needsHumanKind ?? item?.needsHumanKind
+  if (typeof kind === 'string') return kind.toLowerCase()
+  const legacy = item?.projection?.needsHuman ?? item?.needsHuman
+  return typeof legacy === 'string' ? legacy.toLowerCase() : ''
+}
+const NEED_STATES = { 'ac-confirm': 'needs', 'spec-missing': 'needs', 'spec-parse-error': 'needs', 'ac-unknown': 'needs', 'round-limit': 'blocked' }
+const stateOf = goal => {
+  if (goal?.stopped === true || goal?.projection?.stopped === true) return 'stopped'
+  const state = String(goal?.projection?.state ?? goal?.state ?? '').toLowerCase()
+  const phase = String(goal?.phase ?? goal?.projection?.phase ?? '').toLowerCase()
+  const need = needKindOf(goal)
+  if (DONE_STATES.has(state)) return 'done'
+  if (state === 'queued' || phase === 'queued') return 'queued'
+  if (NEED_STATES[need]) return NEED_STATES[need]
+  if (state === 'blocked') return 'blocked'
+  if (phase === 'bootstrap') return 'bootstrap'
+  return 'active'
+}
+/** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
+const viewOf = item => item?.projection ? { id: item.id, ...item.projection } : item
+/** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
+    with a 需要你 badge instead of printing 需要你 twice. */
+const pillOf = goal => {
+  const state = stateOf(goal)
+  const need = needKindOf(goal)
+  if (state === 'needs' && !['spec-missing', 'spec-parse-error'].includes(need)) return 'active'
+  return state
+}
+const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
+const isOpen = goal => !['stopped', 'done', 'queued'].includes(stateOf(goal))
+const needsReason = goal => goal?.projection?.needsHumanReason ?? goal?.needsHumanReason ?? needKindOf(goal)
+const titleOf = goal => goal?.projection?.title ?? goal?.title ?? goal?.objective ?? goal?.id
+const phaseOf = goal => {
+  const raw = String(goal?.phase ?? goal?.projection?.phase ?? '').toLowerCase()
+  return PHASES.includes(raw) ? raw : (PHASE_ALIASES[raw] ?? (stateOf(goal) === 'bootstrap' ? 'bootstrap' : ''))
+}
+const roundOf = goal => Number(goal?.round ?? goal?.projection?.round ?? 0)
+const maxRoundsOf = goal => Number(goal?.policy?.maxRounds ?? goal?.maxRounds ?? goal?.projection?.maxRounds ?? 0)
+const maxTicketsOf = goal => Number(goal?.policy?.maxTickets ?? goal?.maxTickets ?? goal?.projection?.maxTickets ?? 0)
+const progressOf = goal => goal?.projection?.progress ?? goal?.progress ?? {}
+const scopeIdsOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
+  .map(entry => (typeof entry === 'string' ? entry : entry?.uc))
+  .filter(Boolean)
+
+const stateMeta = {
+  queued: { tone: 'outline', icon: 'clock' },
+  bootstrap: { tone: 'info', icon: 'shield' },
+  active: { tone: 'success', icon: 'play' },
+  needs: { tone: 'warning', icon: 'user' },
+  stopped: { tone: 'danger', icon: 'stop' },
+  done: { tone: 'success', icon: 'check' },
+  blocked: { tone: 'warning', icon: 'blocked' },
+}
+
+function StatePill({ goal }) {
+  const { t } = usePanel()
+  const state = pillOf(goal)
+  const meta = stateMeta[state] ?? stateMeta.active
+  return <Tag tone={meta.tone} title={pt(t, `ck.state.${state}`)}><StatusIcon state={state === 'done' ? 'done' : state === 'blocked' || state === 'needs' ? 'warning' : state === 'stopped' ? 'error' : state === 'queued' ? 'queued' : 'ongoing'} size={10} />{pt(t, `ck.state.${state}`)}</Tag>
+}
+
+function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
+  const { t } = usePanel()
+  const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length }
+  const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen) : goals
+  return <aside className="sa-ck-rail" aria-label={pt(t, 'ck.railTitle')}>
+    <div className="sa-ck-rail-head">
+      <span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span>
+      <span className="sa-count">{counts.all}</span>
+    </div>
+    <SegmentedTabs label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
+      items={[
+        { value: 'all', label: pt(t, 'ck.filter.all'), title: String(counts.all) },
+        { value: 'active', label: pt(t, 'ck.filter.active'), title: String(counts.active) },
+        { value: 'needs', label: pt(t, 'ck.filter.needs'), title: String(counts.needs) },
+      ]} />
+    <div className="sa-ck-goals">
+      {visible.map(goal => {
+        const state = stateOf(goal)
+        const progress = progressOf(goal)
+        const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
+        const pct = total > 0 ? Math.min(100, Math.round(passed / total * 100)) : 0
+        const round = roundOf(goal), max = maxRoundsOf(goal)
+        return <button key={goal.id} type="button" className="sa-ck-goal"
+          aria-current={goal.id === selectedId ? 'true' : undefined}
+          onClick={() => onSelect(goal.id)}>
+          <div className="sa-ck-goal-top">
+            <StatusIcon state={state === 'done' ? 'done' : state === 'stopped' ? 'idle' : state === 'queued' ? 'queued' : state === 'blocked' || state === 'needs' ? 'warning' : 'ongoing'} size={8} />
+            <span className="sa-mono">{goal.id}</span>
+            <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
+          </div>
+          <div className="sa-ck-goal-title">{titleOf(goal)}</div>
+          <div className="sa-ck-goal-meta">
+            {[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}
+            {stateOf(goal) === 'queued' ? <Tag tone="outline">{pt(t, 'ck.queuedBadge')}</Tag> : null}
+            {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
+          </div>
+          {state !== 'queued' && state !== 'done'
+            ? <div className="sa-ck-goal-state">{pt(t, `ck.state.${state}`)}{round > 0 ? <span aria-hidden="true"> · </span> : null}
+              {round > 0 ? (max > 0 ? pt(t, 'ck.round', { round, max }) : pt(t, 'ck.roundOnly', { round })) : null}</div>
+            : null}
+          {total > 0 ? <div className="sa-ck-goal-foot">
+            <div className="sa-ck-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
+            <span className="sa-ck-goal-ac">{passed}/{total} AC</span>
+          </div> : null}
+        </button>
+      })}
+      {!visible.length ? <p className="sa-hint">{pt(t, 'ck.railEmpty')}</p> : null}
+    </div>
+    <Button variant="outline" icon={<Icon name="plus" size={14} />} onClick={onNew}>{pt(t, 'ck.newGoal')}</Button>
+  </aside>
+}
+
+function PhaseLanes({ goal }) {
+  const { t } = usePanel()
+  const current = phaseOf(goal)
+  return <section className="sa-ck-lanes-wrap" aria-label={pt(t, 'ck.phases')}>
+    <div className="sa-ck-lanes">
+      {PHASES.map((phase, index) => <div key={phase} className="sa-ck-lane" data-current={phase === current ? 'true' : undefined}
+        aria-current={phase === current ? 'step' : undefined}>
+        <span className="sa-ck-lane-no">{String(index + 1).padStart(2, '0')}</span>
+        <span className="sa-ck-lane-label">{pt(t, `ck.phase.${phase}`)}</span>
+      </div>)}
+    </div>
+    {current ? <span className="sa-hint sa-ck-lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span> : null}
+  </section>
+}
+
+const TYPE_ROWS = [
+  { key: 'unit', aliases: ['单测', '单元', 'unit', 'unit-test', 'unitTest'] },
+  { key: 'contract', aliases: ['契约', 'contract'] },
+  { key: 'uat', aliases: ['UAT', 'uat', 'e2e'] },
+  { key: 'manual', aliases: ['人工', 'manual', 'human'] },
+]
+
+function pairOf(byType, aliases) {
+  if (Array.isArray(byType)) {
+    const hit = byType.find(row => row && aliases.includes(String(row.type ?? row.key ?? row.label)))
+    return hit ? [Number(hit.passed ?? 0), Number(hit.total ?? 0)] : undefined
+  }
+  if (!byType || typeof byType !== 'object') return undefined
+  for (const alias of aliases) {
+    const value = byType[alias]
+    if (Array.isArray(value)) return [Number(value[0] ?? 0), Number(value[1] ?? 0)]
+    if (value && typeof value === 'object') return [Number(value.passed ?? 0), Number(value.total ?? 0)]
+  }
+  return undefined
+}
+
+function ProgressBlock({ goal, confirm, busy, disabled }) {
+  const { t } = usePanel()
+  const progress = progressOf(goal)
+  const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
+  const manual = (Array.isArray(goal?.manualAcs) ? goal.manualAcs : Array.isArray(progress.manualPending) ? progress.manualPending : [])
+    .filter(ac => ac && typeof ac === 'object' && (ac.id ?? ac.acId))
+  return <Section title={pt(t, 'ck.progress.title')} count={total ? `${passed}/${total}` : undefined}>
+    <div className="sa-ck-total"><strong>{passed} / {total}</strong>
+      {scopeIdsOf(goal).length ? <span className="sa-mono">{scopeIdsOf(goal).join(' · ')}</span> : null}</div>
+    <div className="sa-ck-types">
+      {TYPE_ROWS.map(row => {
+        const pair = pairOf(progress.byType, row.aliases)
+        if (!pair) return null
+        const [p, all] = pair
+        const pct = all > 0 ? Math.min(100, Math.round(p / all * 100)) : 0
+        return <div key={row.key} className="sa-ck-type">
+          <span className="sa-ck-type-label">{pt(t, `ck.progress.type.${row.key}`)}</span>
+          <div className="sa-ck-bar" aria-hidden="true"><span data-done={all > 0 && p >= all ? 'true' : undefined} style={{ width: `${pct}%` }} /></div>
+          <span className="sa-ck-type-count">{p}/{all}</span>
+        </div>
+      })}
+    </div>
+    <div className="sa-ck-manual">
+      <div className="sa-ck-manual-head">
+        {pt(t, 'ck.progress.manualPending')}
+        <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
+      </div>
+      {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row">
+        <span className="sa-mono">{ac.id ?? ac.acId}</span>
+        <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
+        <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
+        <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
+      </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
+      {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
+    </div>
+  </Section>
+}
+
+const CONDITION_STATES = { met: 'done', waiting: 'ongoing', unmet: 'warning', unknown: 'idle' }
+
+function ConditionsBlock({ goal }) {
+  const { t } = usePanel()
+  const conditions = goal?.progress?.conditions ?? goal?.doneWhen ?? goal?.conditions ?? []
+  const byId = new Map((Array.isArray(conditions) ? conditions : []).map(condition => [String(condition?.id ?? condition?.label ?? ''), condition]))
+  const raw = Array.isArray(goal?.doneWhen) ? goal.doneWhen : Array.isArray(goal?.conditions) ? goal.conditions : []
+  const rows = raw.length ? raw : [...byId.values()]
+  return <Section title={pt(t, 'ck.conditions.title')} count={rows.length || undefined}>
+    {rows.length ? <div className="sa-ck-conditions">{rows.map(condition => {
+      const id = String(condition?.id ?? condition?.label ?? '')
+      const extra = byId.get(id) ?? {}
+      const state = String(extra.state ?? condition?.state ?? 'waiting')
+      const detail = extra.detail ?? condition?.detail
+      const evidence = Array.isArray(extra.evidence) ? extra.evidence : Array.isArray(condition?.evidence) ? condition.evidence : []
+      return <div key={id} className="sa-ck-condition" data-state={state}>
+        <StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} />
+        <div className="sa-ck-condition-main">
+          <span className="sa-ck-condition-label">{condition?.label ?? id}</span>
+          <span className="sa-hint">{detail ?? (state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`))}</span>
+        </div>
+        <div className="sa-ck-condition-evidence">
+          {evidence.map((item, index) => safeHttpUrl(item?.href)
+            ? <ExternalLink key={`${item.href}-${index}`} href={item.href}>{item.type ?? item.label ?? item.href}</ExternalLink>
+            : <span key={`${item?.type ?? index}`} className="sa-hint">{item?.type ?? item?.label ?? ''}</span>)}
+        </div>
+      </div>
+    })}</div> : <p className="sa-hint">{pt(t, 'ck.conditions.empty')}</p>}
+  </Section>
+}
+
+function ticketsOf(goal) {
+  const raw = Array.isArray(goal?.issues) ? goal.issues
+    : Array.isArray(goal?.tickets) ? goal.tickets
+      : Array.isArray(goal?.roundTickets) ? goal.roundTickets : []
+  return raw.flatMap(item => {
+    if (!item) return []
+    const ticket = item.ticket && typeof item.ticket === 'object' ? item.ticket : item
+    const id = typeof item.ticket === 'string' ? item.ticket : ticket.id ?? item.id ?? item.fingerprint
+    if (!id) return []
+    return [{ id, state: ticket.state ?? item.state ?? '', title: ticket.title ?? item.title ?? item.fingerprint ?? id,
+      bot: ticket.bot ?? item.bot, updatedAt: ticket.updatedAt ?? item.updatedAt ?? item.at, acIds: item.acIds ?? ticket.acIds }]
+  })
+}
+
+function TicketsBlock({ goal, queue, onOpen }) {
+  const { t } = usePanel()
+  const tickets = ticketsOf(goal).map(ticket => {
+    const row = queue?.get(ticket.id)
+    return { ...ticket, title: row?.title ?? ticket.title, bot: ticket.bot ?? row?.bot, updatedAt: row?.updatedAt ?? ticket.updatedAt }
+  })
+  return <Section title={pt(t, 'ck.tickets.title')} count={tickets.length || undefined}>
+    {tickets.length ? <div className="sa-ck-tickets">{tickets.map(ticket => <button key={ticket.id} type="button"
+      className="sa-ck-ticket" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
+      <div className="sa-ck-ticket-top">
+        <span className="sa-mono">{ticket.id}</span>
+        {ticket.state ? <Tag tone="outline">{String(ticket.state)}</Tag> : null}
+      </div>
+      <div className="sa-ck-ticket-title">{ticket.title}</div>
+      <div className="sa-ck-ticket-meta">
+        {ticket.bot ? <span>{ticket.bot}</span> : null}
+        {Array.isArray(ticket.acIds) && ticket.acIds.length ? <span className="sa-mono">{ticket.acIds.join(' · ')}</span> : null}
+        {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
+      </div>
+    </button>)}</div> : <p className="sa-hint">{pt(t, 'ck.tickets.empty')}</p>}
+  </Section>
+}
+
+function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
+  const { t } = usePanel()
+  const [text, setText] = useState('')
+  const send = async () => {
+    const value = text.trim()
+    if (!value) return
+    const ok = await onSubmit(kind, value)
+    if (ok) setText('')
+  }
+  return <Section title={pt(t, 'ck.composer.title')} action={<SegmentedControl className="sa-segmented-chips"
+    label={pt(t, 'ck.composer.title')} value={kind} onChange={setKind} disabled={disabled}
+    options={[{ value: 'augment', label: pt(t, 'ck.composer.augment') }, { value: 'negate', label: pt(t, 'ck.composer.negate') }]} />}>
+    <div className="sa-ck-composer">
+      <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
+        placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}
+        onChange={event => setText(event.target.value)} onKeyDown={event => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
+        }} />
+      <Button variant="primary" disabled={disabled || busy || !text.trim()} onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
+    </div>
+    {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
+  </Section>
+}
+
+function ActivityBlock({ goal }) {
+  const { t } = usePanel()
+  const rows = (Array.isArray(goal?.activity) ? goal.activity : Array.isArray(goal?.events) ? goal.events
+    : Array.isArray(goal?.corrections) ? goal.corrections.filter(row => row && row.text).map(row => ({ at: row.at,
+      text: `${row.kind === 'negate' ? pt(t, 'ck.activity.negate') : pt(t, 'ck.activity.augment')}：${row.text}` })) : []).slice(-8)
+  return <Section title={pt(t, 'ck.activity.title')}>
+    {rows.length ? <div className="sa-ck-activity">{rows.map((row, index) => {
+      const at = row?.at ?? row?.updatedAt ?? row?.time
+      return <div key={row?.id ?? `${index}-${at ?? ''}`} className="sa-ck-activity-row">
+        <When at={at} />
+        <span className="sa-ck-activity-text">{row?.text ?? row?.message ?? row?.label ?? String(row)}</span>
+      </div>
+    })}</div> : <p className="sa-hint">{pt(t, 'ck.activity.empty')}</p>}
+  </Section>
+}
+
+function RepoProbe({ goal, onDone }) {
+  const { t, call, notify } = usePanel()
+  const [probe, setProbe] = useState(undefined)
+  const run = useAction(async () => {
+    const result = await call('POST engine/repo/:id/probe', { id: goal.repo })
+    setProbe(result)
+    notify(pt(t, 'ck.action.probeDone', { level: result?.level ?? '—' }))
+    onDone?.()
+  })
+  return <details className="sa-ck-probe">
+    <summary>{pt(t, 'ck.probe.title')}</summary>
+    <div className="sa-ck-probe-body">
+      <Button size="sm" variant="outline" disabled={run.busy || !goal.repo} onClick={() => { void run.run() }}>{pt(t, 'ck.probe.run')}</Button>
+      {probe ? <>
+        <div className="sa-hint">{pt(t, 'ck.probe.level', { level: probe.level ?? '—' })}</div>
+        {Array.isArray(probe.gaps) && probe.gaps.length
+          ? <div className="sa-hint">{pt(t, 'ck.probe.gaps')}：{probe.gaps.join(' · ')}</div> : null}
+        {probe.specsPath ? <div className="sa-hint sa-mono">{probe.specsPath}{probe.acCount !== undefined ? ` · ${probe.acCount} AC` : ''}</div> : null}
+        {probe.error ? <div className="sa-hint">{probe.error.file}:{probe.error.line} {probe.error.message}</div> : null}
+        {probe.nextAction ? <div className="sa-hint">{pt(t, 'ck.probe.next', { next: probe.nextAction })}</div> : null}
+      </> : null}
+    </div>
+  </details>
+}
+
+function StopModal({ goal, open, onClose, onStopped }) {
+  const { t, call, notify } = usePanel()
+  const [reason, setReason] = useState('')
+  useEffect(() => { if (open) setReason('') }, [open])
+  const stop = useAction(async () => {
+    await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.stop', payload: { note: reason.trim() } } })
+    notify(pt(t, 'ck.action.stopped', { id: goal.id }))
+    onStopped?.()
+    onClose()
+  })
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.action.stopTitle')}
+    description={pt(t, 'ck.action.stopHint')}
+    footer={<>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="danger" disabled={stop.busy} onClick={() => { void stop.run() }}>{pt(t, 'ck.action.stop')}</Button>
+    </>}>
+    <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.action.stopReason')}</span>
+      <textarea className="sa-textarea" rows={3} maxLength={500} value={reason}
+        placeholder={pt(t, 'ck.action.stopPlaceholder')} onChange={event => setReason(event.target.value)} /></label>
+  </Modal>
+}
+
+function RangeModal({ goal, open, onClose, onSaved }) {
+  const { t, call, notify } = usePanel()
+  const [form, setForm] = useState({ scope: '', env: '', mode: 'loop', maxRounds: '', maxTickets: '' })
+  useEffect(() => {
+    if (!open || !goal) return
+    setForm({
+      scope: scopeIdsOf(goal).join(', '),
+      env: goal.env ?? '',
+      mode: goal.mode === 'delivery' ? 'delivery' : 'loop',
+      maxRounds: maxRoundsOf(goal) || '',
+      maxTickets: maxTicketsOf(goal) || '',
+    })
+  }, [open, goal])
+  const save = useAction(async () => {
+    const scope = form.scope.split(',').map(item => item.trim()).filter(Boolean)
+    await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.range', payload: {
+      scope: scope.map(uc => ({ uc, acIds: [] })), env: form.env.trim(), mode: form.mode,
+      maxRounds: Number(form.maxRounds) || undefined, maxTickets: Number(form.maxTickets) || undefined,
+    } } })
+    notify(pt(t, 'ck.action.rangeSaved'))
+    onSaved?.()
+    onClose()
+  })
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.range.title')}
+    footer={<>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="primary" disabled={save.busy} onClick={() => { void save.run() }}>{pt(t, 'ck.range.submit')}</Button>
+    </>}>
+    <div className="sa-field-grid">
+      <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.range.scope')}</span>
+        <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.env')}</span>
+        <Input value={form.env} onChange={event => setForm({ ...form, env: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.mode')}</span>
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value })}
+          options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.maxRounds')}</span>
+        <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.maxTickets')}</span>
+        <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+    </div>
+  </Modal>
+}
+
+function NewGoalModal({ open, onClose, onStarted, goal }) {
+  const { t, call, notify } = usePanel()
+  const panel = usePanelData()
+  const repos = panelRepos(panel.data)
+  const defaultRepo = panelDefaultRepo(panel.data) ?? repos[0]?.id ?? ''
+  const envs = [...new Set([...repos.map(repo => repo.env).filter(Boolean), 'UAT', 'PRE', 'PROD'])]
+  const blank = useCallback(() => ({
+    title: goal ? titleOf(goal) ?? '' : '',
+    repo: goal?.repo ?? defaultRepo,
+    env: goal?.env ?? 'UAT',
+    scope: goal ? scopeIdsOf(goal).join(', ') : '',
+    mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
+    maxRounds: maxRoundsOf(goal) || 5,
+    maxTickets: maxTicketsOf(goal) || 8,
+  }), [goal, defaultRepo])
+  const [form, setForm] = useState(blank)
+  const [draft, setDraft] = useState(undefined)
+  const [failure, setFailure] = useState(undefined)
+  useEffect(() => { if (open) { setForm(blank()); setDraft(undefined); setFailure(undefined) } }, [open, blank])
+  const payload = () => ({
+    objective: form.title.trim(),
+    repo: form.repo,
+    env: form.env.trim(),
+    scope: form.scope.split(',').map(item => item.trim()).filter(Boolean),
+    mode: form.mode,
+    maxRounds: Number(form.maxRounds) || undefined,
+    maxTickets: Number(form.maxTickets) || undefined,
+  })
+  const makeDraft = useAction(async () => {
+    const body = payload()
+    if (body.objective.length < 2 || !body.repo) { setFailure(new Error(pt(t, 'ck.new.required'))); return false }
+    try {
+      const result = await call('POST engine/goals/draft', { body })
+      setDraft(result?.draft ?? result)
+      setFailure(undefined)
+    } catch (error) { setFailure(error); return false }
+    return true
+  })
+  const start = useAction(async () => {
+    try {
+      const result = await call('POST engine/goals', { body: { draft } })
+      const id = result?.goal?.id ?? result?.id ?? ''
+      notify(pt(t, 'ck.new.started', { id: id || '—' }))
+      onStarted?.(id)
+      onClose()
+    } catch (error) { setFailure(error); return false }
+    return true
+  })
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.new.title')}
+    description={pt(t, 'ck.new.kicker')}
+    footer={draft ? <>
+      <Button variant="ghost" onClick={() => setDraft(undefined)}>{pt(t, 'ck.new.back')}</Button>
+      <Button variant="primary" disabled={start.busy} onClick={() => { void start.run() }}>{pt(t, 'ck.new.start')}</Button>
+    </> : <>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="primary" disabled={makeDraft.busy} onClick={() => { void makeDraft.run() }}>
+        {makeDraft.busy ? pt(t, 'ck.new.drafting') : pt(t, 'ck.new.draft')}</Button>
+    </>}>
+    {draft ? <div className="sa-ck-draft">
+      <div className="sa-ck-draft-head">{pt(t, 'ck.new.drafted')}</div>
+      <div className="sa-hint">{draft.objective}</div>
+      <div className="sa-hint">{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</div>
+      {draft.spec?.specsPath ? <div className="sa-hint sa-mono">{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</div> : null}
+      {draft.spec?.error ? <div className="sa-hint">{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</div> : null}
+      {Array.isArray(draft.conflicts) && draft.conflicts.length
+        ? <div><span className="sa-field-head">{pt(t, 'ck.new.conflicts')}</span><ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul></div>
+        : null}
+      {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
+        ? <div><span className="sa-field-head">{pt(t, 'ck.new.gaps')}</span><ul className="sa-ck-list">{draft.spec.gaps.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</li>)}</ul></div>
+        : null}
+    </div> : <div className="sa-field-grid">
+      <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.objective')}</span>
+        <textarea className="sa-textarea" rows={2} maxLength={500} value={form.title}
+          placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
+        <Select value={form.repo} onChange={value => setForm({ ...form, repo: value })}
+          options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.env')}</span>
+        <Select value={form.env} onChange={value => setForm({ ...form, env: value })}
+          options={envs.map(env => ({ value: env, label: env }))} /></label>
+      <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
+        <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
+        <small>{pt(t, 'ck.new.scopeHint')}</small></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value })}
+          options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxRounds')}</span>
+        <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
+        <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
+    </div>}
+  </Modal>
+}
+
+/** ApiError already carries a translated message; a locally built validation Error does not. */
+const errorTextOf = error => String(error?.message ?? error ?? '')
+
+function QueueDrawer({ route, onClose }) {
+  const { t } = usePanel()
+  // fixed overlay, but rendered inside `.sa-main`: the execution queue keeps its contract markup where it has always been.
+  return <div className="sa-ck-drawer" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div className="sa-ck-drawer-panel sa-queue-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.queue.title')}>
+      <div className="sa-ck-drawer-head">
+        <h2 className="sa-section-title">{pt(t, 'ck.queue.title')}</h2>
+        <IconButton icon={<Icon name="close" size={16} />} label={pt(t, 'ck.queue.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body"><ExecutionQueuePage route={route} /></div>
+    </div>
+  </div>
+}
+
+function TicketDrawer({ id, goal, run, onClose }) {
+  const { t } = usePanel()
+  return <div className="sa-ck-drawer" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div className="sa-ck-drawer-panel sa-ticket-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.tickets.title')}>
+      <div className="sa-ck-drawer-head">
+        <span className="sa-mono">{id}</span>
+        <IconButton icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body"><TicketDetail id={id} page="cockpit" focusRun={run} /></div>
+    </div>
+  </div>
+}
+
+function Banner({ tone = 'info', title, hint, action }) {
+  return <div className="sa-ck-banner" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
+    <div className="sa-ck-banner-main">
+      <strong>{title}</strong>
+      {hint ? <span className="sa-hint">{hint}</span> : null}
+    </div>
+    {action ? <div className="sa-ck-banner-actions">{action}</div> : null}
+  </div>
+}
+
+/** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
+function GoalSheet({ goal, route, queue, actions }) {
+  const { t, navigate } = usePanel()
+  const state = stateOf(goal)
+  const phase = phaseOf(goal)
+  const round = roundOf(goal), max = maxRoundsOf(goal)
+  const nextAction = goal?.projection?.nextAction ?? goal?.nextAction
+  const reason = needsReason(goal)
+  const allowed = Array.isArray(goal?.actions)
+    ? new Set(goal.actions.flatMap(item => {
+      const name = String(typeof item === 'string' ? item : item?.id ?? item?.action ?? item?.key ?? '')
+      const bare = name.replace(/^(goal|correction|ac)\./, '')
+      return bare === 'create' ? ['augment', 'negate'] : [bare]
+    }))
+    : undefined
+  const show = key => key === 'reuse' ? state === 'stopped' : allowed ? allowed.has(key) : actions.defaults.includes(key)
+  const openTicket = id => navigate({ page: 'cockpit', id, goal: goal.id })
+  const spec = goal?.specs ?? {}
+  const specMissing = spec.state === 'missing'
+  const specParse = spec.state === 'parse-error'
+  const specError = spec
+  const needsBanner = ['blocked', 'needs'].includes(state) && Boolean(reason)
+  return <div className="sa-ck-main">
+    <div className="sa-ck-head">
+      <div className="sa-ck-idline">
+        <span className="sa-mono">{goal.id}</span>
+        <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
+        <span className="sa-hint">{[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}</span>
+        {goal?.projection?.lastActivityAt ? <span className="sa-ck-last">{pt(t, 'ck.lastActive')} <When at={goal.projection.lastActivityAt} /></span> : null}
+      </div>
+      <h2 className="sa-ck-title">{titleOf(goal)}</h2>
+      <div className="sa-ck-head-actions">
+        {show('augment') ? <Button variant="ghost" icon={<Icon name="message" size={14} />} onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
+        {show('negate') ? <Button variant="ghost" icon={<Icon name="x" size={14} />} onClick={() => actions.focusComposer('negate')}>{pt(t, 'ck.action.negate')}</Button> : null}
+        {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
+        {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
+        {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
+        {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
+        {show('stop') ? <Button variant="danger" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
+      </div>
+      <div className="sa-ck-meta">
+        {scopeIdsOf(goal).map(id => <Tag key={id} tone="outline">{id}</Tag>)}
+        {state !== 'done' ? <span className="sa-hint">{max > 0 ? pt(t, 'ck.round', { round, max }) : pt(t, 'ck.roundOnly', { round })}</span> : null}
+        {ticketsOf(goal).length ? <span className="sa-hint">{pt(t, 'ck.ticketsThisRound', { count: ticketsOf(goal).length })}</span> : null}
+        <StatePill goal={goal} />
+        {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}{reason ? <span aria-hidden="true"> · </span> : null}{reason}</Tag> : null}
+      </div>
+      {nextAction ? <div className="sa-ck-next"><span className="sa-ck-next-label">{pt(t, 'ck.next')}</span><span>{nextAction}</span></div> : null}
+    </div>
+
+    {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')} hint={pt(t, 'ck.banner.queuedHint')}
+      action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
+    {state === 'bootstrap' ? <Banner title={pt(t, 'ck.banner.bootstrap')} hint={pt(t, 'ck.banner.bootstrapHint')}
+      action={<div className="sa-actions">
+        <Button variant="outline" disabled={actions.busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
+        <Button variant="ghost" disabled={actions.busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
+      </div>} /> : null}
+    {needsBanner ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason}
+      action={<div className="sa-actions">
+        {show('augment') ? <Button variant="ghost" onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
+        {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
+        {show('stop') ? <Button variant="danger" onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
+      </div>} /> : null}
+    {state === 'stopped' ? <Banner tone="danger"
+      title={pt(t, 'ck.banner.stopped', { reason: reason || pt(t, 'ck.banner.stoppedNoReason') })}
+      hint={goal.lastActivityAt ? pt(t, 'ck.banner.stoppedAt', { at: goal.lastActivityAt }) : undefined}
+      action={<div className="sa-actions">
+        {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
+        {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
+      </div>} /> : null}
+    {specMissing || specParse ? <Banner tone="danger"
+      title={specMissing
+        ? pt(t, 'ck.banner.specMissing', { path: specError?.path ?? spec.path ?? '—' })
+        : pt(t, 'ck.banner.specParse', { where: `${spec?.error?.file ?? spec.path ?? '—'}${spec?.error?.line ? `:${spec.error.line}` : ''}` })}
+      hint={spec?.error?.message ?? undefined}
+      action={<Button size="sm" variant="outline" disabled={actions.busy} onClick={() => { void actions.reload() }}>{pt(t, 'ck.banner.retryDetect')}</Button>} /> : null}
+    {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
+
+    <PhaseLanes goal={goal} />
+    <div className="sa-ck-columns">
+      <ProgressBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+      <ConditionsBlock goal={goal} />
+    </div>
+    <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />
+    <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}
+      busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind} />
+    <ActivityBlock goal={goal} />
+  </div>
+}
+
+export function CockpitPage({ route }) {
+  const { t, navigate, call, notify } = usePanel()
+  const panel = usePanelData()
+  const list = useLiveResource('engine/goals', {}, 30000)
+  const [filter, setFilter] = useState('all')
+  const [newOpen, setNewOpen] = useState(false)
+  const [reuseGoal, setReuseGoal] = useState(undefined)
+  const [stopOpen, setStopOpen] = useState(false)
+  const [rangeOpen, setRangeOpen] = useState(false)
+  const [kind, setKind] = useState('augment')
+  const composerRef = useRef(null)
+
+  const goals = Array.isArray(list.data?.goals) ? list.data.goals.filter(goal => goal && goal.id).map(viewOf) : []
+  const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
+  const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
+  const selected = goals.find(goal => goal.id === route.goal) ?? preferred
+  const select = useCallback(id => navigate({ page: 'cockpit', goal: id, ...(route.queue === '1' ? { queue: '1' } : {}) }), [navigate, route.queue])
+  const reload = list.reload
+
+  const busy = useRef(false)
+  const act = useCallback(async (action, body = {}) => {
+    if (!selected) return undefined
+    busy.current = true
+    try { return await call('POST engine/goal/:id/action', { id: selected.id, body: { action, payload: body } }) }
+    finally { busy.current = false }
+  }, [call, selected])
+
+  const notifyError = useCallback(error => notify(pt(t, 'ck.action.error', { error: errorTextOf(error) })), [notify, t])
+  const run = useAction(async (action, body, successKey, values) => {
+    try {
+      await act(action, body)
+      if (successKey) notify(pt(t, successKey, values))
+      await reload()
+      return true
+    } catch (error) { notifyError(error); return false }
+  })
+  const correction = useCallback(async (correctionKind, text) => {
+    try {
+      await act('correction.create', { kind: correctionKind, text })
+      notify(pt(t, 'ck.composer.saved'))
+      await reload()
+      return true
+    } catch (error) { notifyError(error); return false }
+  }, [act, notify, reload, notifyError, t])
+  const confirmAc = useCallback((acId, result) => {
+    void run.run('ac.confirm', { acId, result }, 'ck.action.confirmed', { ac: acId, result: pt(t, `ck.action.${result}`) })
+  }, [run, t])
+  const focusComposer = useCallback(nextKind => {
+    setKind(nextKind)
+    if (composerRef.current) {
+      composerRef.current.scrollIntoView?.({ block: 'center' })
+      composerRef.current.focus?.()
+    }
+  }, [])
+  const openReuse = useCallback(() => { setReuseGoal(selected); setNewOpen(true) }, [selected])
+
+  const actions = {
+    defaults: stateOf(selected ?? {}) === 'stopped'
+      ? ['reuse', 'close']
+      : stateOf(selected ?? {}) === 'queued'
+        ? ['range', 'cancel']
+        : stateOf(selected ?? {}) === 'done'
+          ? []
+          : stateOf(selected ?? {}) === 'bootstrap'
+            ? ['stop']
+            : isNeeds(selected ?? {})
+              ? ['augment', 'negate', 'range', 'stop']
+              : ['augment', 'negate', 'stop'],
+    busy: run.busy,
+    kind, setKind, composerRef,
+    focusComposer,
+    openRange: () => setRangeOpen(true),
+    openStop: () => setStopOpen(true),
+    openReuse,
+    cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
+    close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
+    confirmAc,
+    correction,
+    specAsk: () => run.run('spec.ask', {}, 'ck.action.specAsked'),
+    specNudge: () => run.run('spec.nudge', {}, 'ck.action.specNudged'),
+    reload,
+  }
+
+  // Ticket detail replaces the goal sheet's focus but keeps the rail; it is a drawer, not a page.
+  const openTicket = route.id
+  const closeTicket = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}), ...(route.queue === '1' ? { queue: '1' } : {}) })
+  const closeQueue = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}) })
+
+  useEffect(() => {
+    if (!(openTicket || route.queue === '1')) return undefined
+    const onKeyDown = event => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      if (openTicket) closeTicket(); else closeQueue()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  // 404 without an unreachable marker: the host has no goal API yet. Say so calmly; every other page still works.
+  const unsupported = list.error?.missing === true
+  const offline = list.error && list.error.details?.unreachable === true
+
+  let body
+  if (!list.data && list.error) {
+    body = unsupported
+      ? <EmptyState icon="decision" title={pt(t, 'ck.unsupported.title')} hint={pt(t, 'ck.unsupported.hint')} />
+      : <ErrorState error={list.error} onRetry={() => { void reload() }} />
+  } else if (!list.data) body = <Skeleton rows={5} />
+  else if (!goals.length) body = <EmptyState icon="inbox" title={pt(t, 'ck.empty.title')} hint={pt(t, 'ck.empty.hint')}
+    action={<Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>} />
+  else body = <GoalSheet goal={selected} route={route} queue={queue} actions={actions} />
+
+  return <div className="sa-cockpit-page">
+    {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
+      action={<Button size="sm" variant="outline" onClick={() => { void reload() }}>{t('retry')}</Button>} /> : null}
+    <div className="sa-cockpit">
+      <Rail goals={goals} selectedId={selected?.id} filter={filter} onFilter={setFilter}
+        onSelect={select} onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />
+      <div className="sa-ck-body">{body}</div>
+    </div>
+    {route.queue === '1' && !openTicket ? <QueueDrawer route={route} onClose={closeQueue} /> : null}
+    {openTicket ? <TicketDrawer id={route.id} goal={route.goal} run={route.run} onClose={closeTicket} /> : null}
+    <NewGoalModal open={newOpen} goal={reuseGoal} onClose={() => { setNewOpen(false); setReuseGoal(undefined) }}
+      onStarted={id => { void reload(); if (id) navigate({ page: 'cockpit', goal: id }) }} />
+    <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
+    <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />
+  </div>
+}

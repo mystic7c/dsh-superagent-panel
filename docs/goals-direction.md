@@ -454,3 +454,19 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 2. 冲突以 md 为准；改原型的数据形状或动作名，必须同步本节。
 3. 原型 fixture 数据不得进实现；`?state=` / `?drawer=` / `?modal=` 只用于演示复现。
 4. 每次改动两边同提交（本仓规则：`CHANGELOG.md` + patch 版本）。
+
+### 13.10 v0 实现注记（2026-12-05，随 1.5.39 落地）
+
+实现时对上面几处做了取舍，行为以此节为准；§13.1–13.9 仍是契约本身。
+
+1. **`needsHuman` 是布尔，原因码在 `needsHumanKind`**：`none | stopped | spec-missing | spec-parse-error | round-limit | ac-confirm | ac-unknown`，
+   另带一句 `needsHumanReason`。布尔回答「要不要人」，原因码回答「为什么」——两者分开，面板与群回包都不再猜。
+2. **`spec.nudge` 不直接发群**：该路由没有群上下文，动作只记 activity 并返回文案；真正发群走 `spec.ask`（返回同一段文案，由群卡片或操作人转发）
+   与群指令 `目标：…`。v0 宁可少一条自动消息，也不猜频道。
+3. **单工单没有 pause**：执行器只有「停止」（`POST engine/ticket/:id/stop`）与引擎级暂停（设置 › 运行）。§13.5 的 `ticket.pause`
+   因此复用 stop，不新造一个半暂停态。
+4. **`queue.build` 复用 `POST engine/ticket`**：手工建单与群 `开` 后的派单都走既有注入路径，队列抽屉只换入口。
+5. **人工 AC 确认只落台账**：`ac.confirm` 写 AC 证据引用，不改写执行器结论；群里的「收到」是同一事实的对话入口。
+6. **同名 AC 跨规格文件不去重**：同一文件内重复编号是解析错误；跨文件重复留给 v1，v0 以用例规格（UC/AC 表）为单位。
+7. **送达/合并证据**：AC 终态只认用例规格记录的证据与 `links.acceptance`；部署终态读 `ticket.links.deployment`
+   （`status==='success' && matchesHead===true` 或 `ticket.status==='deployed'`）。没有证据的 AC 记 `unknown`，不判失败。
