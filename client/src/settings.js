@@ -969,11 +969,12 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
       {repo.name && repo.id && repo.name !== repo.id
         ? <span className="sa-mono sa-hint" translate="no">{String(repo.id)}</span> : null}
     </div>
-    <div className="sa-repo-facts">{rows.map(([label, value], index) =>
-      <span className="sa-repo-fact" key={index}>
-        <span className="sa-repo-fact-label">{label}</span>
-        <span className="sa-repo-fact-value">{value}</span>
-      </span>)}</div>
+    {/* §13.9: the prototype's repository card is a definition list (label / value rows), not a run-on line. */}
+    <dl className="sa-repo-facts">{rows.map(([label, value], index) =>
+      <div className="sa-repo-fact" key={index}>
+        <dt className="sa-repo-fact-label">{label}</dt>
+        <dd className="sa-repo-fact-value">{value}</dd>
+      </div>)}</dl>
     <div className="sa-actions">
       <Button variant="outline" size="sm" icon={<Icon name="settings" size={14} />}
         onClick={() => onEdit?.(repo)}>{pt(t, 'repos.edit')}</Button>

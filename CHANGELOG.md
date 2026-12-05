@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.55] — 2026-12-05
+
+### 仓库卡改成原型的定义列表
+
+原型的仓库卡是「名称 + 环境 → 一行行 label / 值 → 重新探测」的卡片；面板把事实挤成一行 inline 串，长值（目录、规格路径、
+AC 对照表）一换行就分不清哪个值属于哪个标签。
+
+- `client/src/settings.js`：`.sa-repo-facts` 从 `div>span` 改为语义化的 `<dl>` + `<div><dt/><dd/></div>`（标签 / 值成对，
+  读屏也能念出对应关系）。
+- 样式：`.sa-repo-row` 变成带边框圆角的卡片（内边距 16、下间距 12）；`.sa-repo-facts` 两列网格（`max-content` + `minmax(0,1fr)`），
+  `.sa-repo-fact { display: contents }` 让 dt/dd 直接落进网格两列，长值在第二列换行。
+- `scripts/render-check.mjs` 新增断言：仓库卡里存在 `dl.sa-repo-facts`，`dt` 与 `dd` 数量相等且不少于 3 对。
+
+验证：`node scripts/render-check.mjs` **414 项 0 失败 / 1 跳过**；`check-keys` 1237/562/1747；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 955943 bytes。
+
 ## [1.5.54] — 2026-12-05
 
 ### 协作链写明每个成员手里有几单

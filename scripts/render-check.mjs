@@ -2052,6 +2052,13 @@ check('repository card offers the read-only configuration test',
 // §5.3/§13.5: the repository's spec source is a fact on the card, and `repo.probe` is one read-only click from it.
 const repoRowText = () => [...rootElement.querySelectorAll('.sa-main .sa-repo-row')]
   .map(node => node.textContent ?? '').join(' | ')
+// §13.9: 仓库卡是按 label/value 排的定义列表，不是一行挤在一起的事实串。
+check('the repository card lays its facts out as a definition list',
+  [...rootElement.querySelectorAll('.sa-main .sa-repo-row dl.sa-repo-facts')].length > 0
+    && [...rootElement.querySelectorAll('.sa-main .sa-repo-facts dt')].length
+      === [...rootElement.querySelectorAll('.sa-main .sa-repo-facts dd')].length
+    && [...rootElement.querySelectorAll('.sa-main .sa-repo-facts dt')].length >= 3,
+  `dl ${rootElement.querySelectorAll('.sa-main .sa-repo-facts').length} · dt ${rootElement.querySelectorAll('.sa-main .sa-repo-facts dt').length}`)
 check('repository card states where its AC table lives',
   repoRowText().includes('规格') && /规格\s*(docs\/specs\/|未声明)/.test(repoRowText()), repoRowText().slice(0, 400))
 const probeButton = [...rootElement.querySelectorAll('.sa-main button')]
