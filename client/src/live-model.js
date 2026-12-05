@@ -82,6 +82,9 @@ export function useEngineActions(call) {
     botCatalog: () => call('GET engine/bots/catalog'),
     config: () => call('GET engine/config'),
     saveBots: bots => call('POST engine/bots', { body: { bots } }),
+    // Standing notes for one Bot (§12): the members page edits them, the next round's brief starts from them.
+    botNotes: (botId) => call('GET engine/notes/:botId', { botId }),
+    saveBotNotes: (botId, text) => call('POST engine/notes', { body: { botId, text } }),
     verifyBotBackend: backend => call('POST engine/bots/verify', { body: { backend } }),
     publishTicket: (id, commitMessage) => call('POST engine/ticket/:id/publish', { id, body: commitMessage ? { commitMessage } : {} }),
     refreshCi: (id) => call('POST engine/ticket/:id/ci', { id }),

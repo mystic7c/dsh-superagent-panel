@@ -1102,6 +1102,11 @@ Object.assign(PAGE_TEXT, {
     'Picked on a Ticket: "run once with this bot" affects that run only.'],
   'st.botsClaimsNone': ['没有仓库选它；工单上可以手动指定。', 'No repository selects it; a Ticket can still name it for one run.'],
   'st.botsStats': ['最近表现', 'Recent performance'],
+  'st.botsNotes': ['工作记忆', 'Standing notes'],
+  'st.botsNotesPlaceholder': ['下一轮开始时注入这个 Bot 的说明；仓库规则优先。', 'Injected into this Bot at the start of its next round; repository rules still win.'],
+  'st.botsNotesHint': ['存到状态目录 bot-notes/<id>.md，只用于目标工单的下一轮。', 'Stored as bot-notes/<id>.md and injected into the next round of a goal ticket.'],
+  'st.botsNotesSave': ['保存工作记忆', 'Save notes'],
+  'st.botsNotesEmpty': ['还没有工作记忆。', 'No standing notes yet.'],
   'st.botsStatsPass': ['通过率', 'Pass rate'],
   'st.botsStatsRepairs': ['平均返工', 'Avg repairs'],
   'st.botsStatsGate': ['闸门通过率', 'Gate pass rate'],
@@ -1510,6 +1515,7 @@ export function BotsCard() {
                   <span className="sa-field-head">{pt(t, 'st.botsStats')}</span>
                   <BotStats t={t} stats={statsOf} />
                 </div>
+                <BotNotes botId={selected.id} />
               </div>
             </Section>
             : <EmptyState title={pt(t, 'st.botsPick')} />)}
@@ -1558,6 +1564,50 @@ export function BotsCard() {
     {saveError && !editor ? <p className="sa-error" role="alert">{saveError.details?.code
       ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
   </>
+}
+
+/** One Bot's standing notes (§12): bot-notes/<id>.md, injected into the next round of a goal ticket. */
+function BotNotes({ botId }) {
+  const { t } = usePanel()
+  const { actions } = usePanelData()
+  // Read-only by default: the detail pane never duplicates a setting with its own home, and an Edit toggle keeps the
+  // pane free of stray inputs until a person asks to write.
+  const [editing, setEditing] = useState(false)
+  const [state, setState] = useState({ text: '', busy: true, error: undefined })
+  useEffect(() => {
+    let live = true
+    setState({ text: '', busy: true, error: undefined })
+    Promise.resolve()
+      .then(() => actions.botNotes?.(botId))
+      .then(data => { if (live) setState({ text: String(data?.text ?? ''), busy: false, error: undefined }) })
+      .catch(error => { if (live) setState({ text: '', busy: false, error }) })
+    return () => { live = false }
+  }, [botId])
+  const save = () => {
+    setState(current => ({ ...current, busy: true, error: undefined }))
+    Promise.resolve()
+      .then(() => actions.saveBotNotes?.(botId, state.text))
+      .then(() => { setState(current => ({ ...current, busy: false })); setEditing(false) })
+      .catch(error => setState(current => ({ ...current, busy: false, error })))
+  }
+  return <div className="sa-field sa-bot-notes">
+    <span className="sa-field-head">{pt(t, 'st.botsNotes')}</span>
+    {editing
+      ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
+        aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
+        onChange={event => setState(current => ({ ...current, text: event.target.value }))} />
+      : <p className="sa-hint sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</p>}
+    <span className="sa-hint">{pt(t, 'st.botsNotesHint')}</span>
+    {state.error ? <p className="sa-error" role="alert">{errorText(state.error)}</p> : null}
+    <div className="sa-actions">
+      {editing
+        ? <>
+          <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => setEditing(false)}>{t('cancel')}</Button>
+          <Button size="sm" variant="primary" disabled={state.busy} onClick={save}>{pt(t, 'st.botsNotesSave')}</Button>
+        </>
+        : <Button size="sm" variant="outline" disabled={state.busy} onClick={() => setEditing(true)}>{t('edit')}</Button>}
+    </div>
+  </div>
 }
 
 /** Strip host-added keys before re-saving a listed bot: only the store's own fields may round-trip. */

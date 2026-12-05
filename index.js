@@ -202,6 +202,10 @@ export function apply(ctx, config = {}) {
           return
         }
         // Standing notes for one bot, injected into the next round (the store writes bot-notes/<botId>.md).
+        if (method === 'GET' && second === 'notes' && third) {
+          send(res, 200, { botId: third, text: await engine.notesFor(third) })
+          return
+        }
         if (method === 'POST' && second === 'notes' && third === undefined) {
           const path = await engine.saveNotes({ botId: body?.botId, text: body?.text })
           send(res, 200, { ok: true, path })

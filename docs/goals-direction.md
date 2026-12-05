@@ -470,3 +470,9 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 6. **同名 AC 跨规格文件不去重**：同一文件内重复编号是解析错误；跨文件重复留给 v1，v0 以用例规格（UC/AC 表）为单位。
 7. **送达/合并证据**：AC 终态只认用例规格记录的证据与 `links.acceptance`；部署终态读 `ticket.links.deployment`
    （`status==='success' && matchesHead===true` 或 `ticket.status==='deployed'`）。没有证据的 AC 记 `unknown`，不判失败。
+8. **自举不是一轮**：`mode=delivery, phase=bootstrap` 期间 `round` 保持 0（面板读「第 0 轮 · 规格自举」），
+   规格 MR 合入转收敛后才从 1 开始；轮次只统计已派出的工单轮。
+9. **工作记忆真的会进下一轮**（1.5.40）：`bot-notes/<id>.md` 由成员页编辑，执行器在目标工单的主轮与发布返工轮把它拼进
+   `workerBrief`（在仓库规则之后，冲突仍以仓库规则为准）；读取走 `GET engine/notes/:botId`，写入走 `POST engine/notes`。
+10. **规格路径对外是仓库相对路径**：投影、`repo.probe` 与 `spec.ask` 文案里的 `specsPath` / 解析错误 `file` 都去掉本机
+   checkout 前缀——这些串会被贴进群或渲染在浏览器里。

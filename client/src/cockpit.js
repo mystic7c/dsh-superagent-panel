@@ -6,7 +6,7 @@
    or `nextAction` itself. */
 
 import { Icon, safeHttpUrl } from "./util.js"
-import { Button, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
+import { Button, CopyButton, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, ErrorState, ExternalLink, Hint, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
@@ -28,7 +28,7 @@ Object.assign(PAGE_TEXT, {
   'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
-  'ck.state.bootstrap': ['自举', 'Bootstrap'],
+  'ck.state.bootstrap': ['自举中', 'Bootstrapping'],
   'ck.state.active': ['进行中', 'Active'],
   'ck.state.needs': ['需要你', 'Needs you'],
   'ck.state.stopped': ['已停止', 'Stopped'],
@@ -74,6 +74,11 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
   'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
+  'ck.ask.title': ['在群里发一次', 'Post to the group'],
+  'ck.ask.hint': ['面板还没有群发送权限：把这句复制到群里即可。', 'The panel cannot post to the group yet: copy this into the group.'],
+  'ck.ask.copy': ['复制这句', 'Copy this'],
+  'ck.roundBootstrap': ['第 0 轮 · 规格自举', 'Round 0 · bootstrapping'],
+  'ck.banner.needs': ['需要你处理', 'Needs you'],
   'ck.action.specNudged': ['已催规格 MR。', 'Nudged the spec MR.'],
   'ck.action.probeDone': ['仓库体检完成：{level}。', 'Repository probe done: {level}.'],
   'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
@@ -198,22 +203,25 @@ const stateOf = goal => {
   const need = needKindOf(goal)
   if (DONE_STATES.has(state)) return 'done'
   if (state === 'queued' || phase === 'queued') return 'queued'
+  // Bootstrap is the phase, not a need (§13.3): a self-bootstrapping delivery goal reads 自举中 with a 需要你 badge —
+  // the missing spec is why someone is needed, it does not replace where the goal stands.
+  if (phase === 'bootstrap' && state !== 'blocked') return 'bootstrap'
   if (NEED_STATES[need]) return NEED_STATES[need]
   if (state === 'blocked') return 'blocked'
-  if (phase === 'bootstrap') return 'bootstrap'
   return 'active'
 }
 /** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
 const viewOf = item => item?.projection ? { id: item.id, ...item.projection } : item
 /** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
     with a 需要你 badge instead of printing 需要你 twice. */
-const pillOf = goal => {
-  const state = stateOf(goal)
-  const need = needKindOf(goal)
-  if (state === 'needs' && !['spec-missing', 'spec-parse-error'].includes(need)) return 'active'
-  return state
-}
+const pillOf = goal => (stateOf(goal) === 'needs' ? 'active' : stateOf(goal))
+/** One round sentence: bootstrap has no round yet (§13.3), so it says 第 0 轮 · 规格自举 instead of inventing one. */
+const roundTextOf = (t, goal) => stateOf(goal) === 'bootstrap'
+  ? pt(t, 'ck.roundBootstrap')
+  : (maxRoundsOf(goal) > 0 ? pt(t, 'ck.round', { round: roundOf(goal), max: maxRoundsOf(goal) }) : pt(t, 'ck.roundOnly', { round: roundOf(goal) }))
+// A bootstrap goal still needs a person (the spec is missing); its lifecycle stays 自举中, so the badge is separate.
 const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
+  || (!['done', 'stopped', 'queued'].includes(stateOf(goal)) && Boolean(needKindOf(goal)) && needKindOf(goal) !== 'none')
 const isOpen = goal => !['stopped', 'done', 'queued'].includes(stateOf(goal))
 const needsReason = goal => goal?.projection?.needsHumanReason ?? goal?.needsHumanReason ?? needKindOf(goal)
 const titleOf = goal => goal?.projection?.title ?? goal?.title ?? goal?.objective ?? goal?.id
@@ -283,8 +291,10 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
             {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
           </div>
           {state !== 'queued' && state !== 'done'
-            ? <div className="sa-ck-goal-state">{pt(t, `ck.state.${state}`)}{round > 0 ? <span aria-hidden="true"> · </span> : null}
-              {round > 0 ? (max > 0 ? pt(t, 'ck.round', { round, max }) : pt(t, 'ck.roundOnly', { round })) : null}</div>
+            ? <div className="sa-ck-goal-state">{state === 'bootstrap' ? roundTextOf(t, goal) : <>
+              {(state === 'active' || state === 'needs') && phaseOf(goal)
+                ? pt(t, `ck.phase.${phaseOf(goal)}`)
+                : pt(t, `ck.state.${state}`)}<span aria-hidden="true"> · </span>{roundTextOf(t, goal)}</>}</div>
             : null}
           {total > 0 ? <div className="sa-ck-goal-foot">
             <div className="sa-ck-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
@@ -698,6 +708,7 @@ function TicketDrawer({ id, goal, run, onClose }) {
   </div>
 }
 
+/** @param {{ tone?: string, title: any, hint: any, action?: any }} props */
 function Banner({ tone = 'info', title, hint, action }) {
   return <div className="sa-ck-banner" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
     <div className="sa-ck-banner-main">
@@ -729,7 +740,6 @@ function GoalSheet({ goal, route, queue, actions }) {
   const specMissing = spec.state === 'missing'
   const specParse = spec.state === 'parse-error'
   const specError = spec
-  const needsBanner = ['blocked', 'needs'].includes(state) && Boolean(reason)
   return <div className="sa-ck-main">
     <div className="sa-ck-head">
       <div className="sa-ck-idline">
@@ -750,10 +760,10 @@ function GoalSheet({ goal, route, queue, actions }) {
       </div>
       <div className="sa-ck-meta">
         {scopeIdsOf(goal).map(id => <Tag key={id} tone="outline">{id}</Tag>)}
-        {state !== 'done' ? <span className="sa-hint">{max > 0 ? pt(t, 'ck.round', { round, max }) : pt(t, 'ck.roundOnly', { round })}</span> : null}
+        {state !== 'done' ? <span className="sa-hint">{roundTextOf(t, goal)}</span> : null}
         {ticketsOf(goal).length ? <span className="sa-hint">{pt(t, 'ck.ticketsThisRound', { count: ticketsOf(goal).length })}</span> : null}
         <StatePill goal={goal} />
-        {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}{reason ? <span aria-hidden="true"> · </span> : null}{reason}</Tag> : null}
+        {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
       </div>
       {nextAction ? <div className="sa-ck-next"><span className="sa-ck-next-label">{pt(t, 'ck.next')}</span><span>{nextAction}</span></div> : null}
     </div>
@@ -765,12 +775,9 @@ function GoalSheet({ goal, route, queue, actions }) {
         <Button variant="outline" disabled={actions.busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
         <Button variant="ghost" disabled={actions.busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
       </div>} /> : null}
-    {needsBanner ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason}
-      action={<div className="sa-actions">
-        {show('augment') ? <Button variant="ghost" onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
-        {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
-        {show('stop') ? <Button variant="danger" onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
-      </div>} /> : null}
+    {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
+    {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
+      title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
     {state === 'stopped' ? <Banner tone="danger"
       title={pt(t, 'ck.banner.stopped', { reason: reason || pt(t, 'ck.banner.stoppedNoReason') })}
       hint={goal.lastActivityAt ? pt(t, 'ck.banner.stoppedAt', { at: goal.lastActivityAt }) : undefined}
@@ -808,6 +815,7 @@ export function CockpitPage({ route }) {
   const [stopOpen, setStopOpen] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   const [kind, setKind] = useState('augment')
+  const [askReply, setAskReply] = useState('')
   const composerRef = useRef(null)
 
   const goals = Array.isArray(list.data?.goals) ? list.data.goals.filter(goal => goal && goal.id).map(viewOf) : []
@@ -876,7 +884,15 @@ export function CockpitPage({ route }) {
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
     correction,
-    specAsk: () => run.run('spec.ask', {}, 'ck.action.specAsked'),
+    // §13.5 spec.ask: the host drafts the group message; the panel has no group-send right, so show it to be pasted.
+    specAsk: async () => {
+      try {
+        const data = await act('spec.ask')
+        if (data?.reply) setAskReply(String(data.reply))
+        else notify(pt(t, 'ck.action.specAsked'))
+        await reload()
+      } catch (error) { notifyError(error) }
+    },
     specNudge: () => run.run('spec.nudge', {}, 'ck.action.specNudged'),
     reload,
   }
@@ -923,6 +939,14 @@ export function CockpitPage({ route }) {
     {openTicket ? <TicketDrawer id={route.id} goal={route.goal} run={route.run} onClose={closeTicket} /> : null}
     <NewGoalModal open={newOpen} goal={reuseGoal} onClose={() => { setNewOpen(false); setReuseGoal(undefined) }}
       onStarted={id => { void reload(); if (id) navigate({ page: 'cockpit', goal: id }) }} />
+    <Modal open={Boolean(askReply)} onClose={() => setAskReply('')} title={pt(t, 'ck.ask.title')}
+      description={pt(t, 'ck.ask.hint')}
+      footer={<div className="sa-actions">
+        <Button variant="ghost" onClick={() => setAskReply('')}>{t('close')}</Button>
+        <CopyButton value={askReply} label={pt(t, 'ck.ask.copy')} />
+      </div>}>
+      <pre className="sa-ck-ask-text">{askReply}</pre>
+    </Modal>
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
     <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />
   </div>

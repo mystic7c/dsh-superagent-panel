@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.5.40] — 2026-12-05
+
+### 走查修复：自举第 0 轮、工作记忆真正注入、目标栏与头部不再重复「需要你」
+
+真机 dev 实例走查（独立端口 + 独立状态目录，`G-000001` 自举目标）暴露的是「做出来了但没做到位」：自举被算成第 1 轮、
+驾驶舱同一句话印两遍、§13.5 的工作记忆入口只写不读（`bot-notes` 没有读取方，也没进 worker brief），
+规格路径还把本机 checkout 绝对路径渲染进页面、贴进群。本轮按 §13.3/§13.5/§12 补齐并修正。
+
+- **自举不是一轮**：`tick()` 在 `mode=delivery, phase=bootstrap` 期间不再抬 `round`（保持 0），面板读「第 0 轮 · 规格自举」；
+  仓库 AC 表解析成 `complete` 时同一目标转 `loop/testing`、`round=1` 并记 `spec-merged` 活动（§13.3 转收敛）。
+- **工作记忆闭环**：`GET engine/notes/:botId` 读回 `bot-notes/<id>.md`；成员页 Bot 详情新增「工作记忆」（只读展示 + 编辑）；
+  执行器在目标工单主轮与发布返工轮把注记拼进 `workerBrief`（在仓库规则之后，冲突仍以仓库规则为准）——原先的写入不再落空。
+- **驾驶舱去重**：`stateOf` 先认自举阶段，状态徽章只表达生命周期（自举中/进行中/被挡住…），「需要你」只出现一次；
+  目标栏状态行改为阶段 + 轮次（`修复中 · 第 2/5 轮`）；需要你横幅只讲原因，动作只留在头部一行（≤3 个 goal 级动作），
+  不再重复渲染补充意见/叫停。
+- **`spec.ask` 有出口**：没有群发送权限时把 Host 起草的文案放进弹窗并可一键复制（此前只弹「已发一次」的假成功）。
+- **规格路径对外相对化**：投影、`repo.probe`、`spec.ask` 文案里的 `specsPath` 与解析错误 `file` 去掉本机 checkout 前缀。
+
+验证：`node --test lib/live/*.test.js` **869 pass / 0 fail**（新增 4 条：工作记忆读回、自举第 0 轮、规格落定转收敛、worker brief 注入注记）；
+`node scripts/render-check.mjs` **393 项 0 失败 / 1 跳过**；`check-keys` 1172/562/1680；`check:js` 无诊断；`build-client --check` 绿。
+走查：`DSH_SUPERAGENT_STATE_DIR=/tmp/superagent-goals-walk node scripts/dev.mjs --port 5199` 起 dev 实例，用 API 开
+`G-000002`（delivery/bootstrap）确认 `round:0`、`specs.state:'missing'`、`specs.path:'docs/specs/use-cases'`。
+
 ## [1.5.39] — 2026-12-05
 
 ### 目标驾驶舱 v0：落地 §13 实现契约

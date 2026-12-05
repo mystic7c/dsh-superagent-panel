@@ -836,14 +836,17 @@ check('cockpit opens on the goal that needs you',
     /G-000001/.test(mainText) && /第 2 \/ 5 轮/.test(mainText) && /本轮 1 单/.test(mainText)
       && mainText.includes('UC-100') && mainText.includes('UC-101'), mainText.slice(0, 240))
   check('the needs-you reason and the next action travel with the sheet',
-    mainText.includes('需要你 · 人工 AC 待确认') && mainText.includes('等待 #91 部署完成，再复验关联 AC'),
+    /需要你/.test(mainText) && mainText.includes('人工 AC 待确认') && mainText.includes('等待 #91 部署完成，再复验关联 AC'),
     mainText.slice(0, 320))
   const banner = main?.querySelector('.sa-ck-banner[data-tone="warning"]')
-  const bannerButtons = [...(banner?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
-  check('the needs-you banner offers the goal-level actions, not a Ticket action',
-    /需要你处理/.test(banner?.textContent ?? '') && bannerButtons.includes('补充意见')
-      && bannerButtons.includes('改范围') && bannerButtons.includes('叫停')
-      && !bannerButtons.includes('去验收'), bannerButtons.join('|'))
+  // The head row is the one place the actions live (the prototype has no action row in the banner): the banner states
+  // why a person is needed, and the sheet offers exactly the goal-level verbs — never a Ticket verb like 去验收.
+  const headActions = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .map(node => (node.textContent ?? '').trim())
+  check('the needs-you banner states the reason and the sheet offers only goal-level actions',
+    /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
+      && headActions.includes('改范围') && headActions.includes('叫停')
+      && !headActions.includes('去验收'), headActions.join('|'))
   const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
   const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
   check('the phase lanes mark exactly the current phase',
@@ -3138,7 +3141,10 @@ console.log('STEP pure projections')
       /内置/.test(detailPane()?.querySelector('.sa-tag')?.textContent ?? '')
         && /复制为 JSON/.test(detailPane()?.textContent ?? '') && /另存为副本/.test(detailPane()?.textContent ?? '')
         && !/删除/.test(detailPane()?.textContent ?? '')
-        && [...(detailPane()?.querySelectorAll('button') ?? [])].every(node => (node.textContent ?? '').trim() !== '编辑'),
+        // Standing notes are their own store (bot-notes/<id>.md), not part of the read-only Bot config.
+        && [...(detailPane()?.querySelectorAll('button') ?? [])]
+          .filter(node => !node.closest('.sa-bot-notes'))
+          .every(node => (node.textContent ?? '').trim() !== '编辑'),
       detailPane()?.textContent?.slice(0, 200) ?? 'no detail pane')
     // The only hard fact about a backend is whether it can take work right now; three of the four states are "skip",
     // each with the reason the operator has to act on (AC-B1).
