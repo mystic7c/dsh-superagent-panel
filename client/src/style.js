@@ -853,6 +853,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-page-head-top > .sa-btn { margin-left: calc(-1 * var(--sa-sp-8)); }
 .sa-page-head-main { display: flex; align-items: center; gap: var(--sa-sp-8) var(--sa-sp-16); flex-wrap: wrap; width: 100%; }
 .sa-page-head-title:focus { outline: none; }
+.sa-pagebar { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 12px; }
+.sa-pagebar-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sa-pagebar-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--dsw-alias-text-primary); }
+.sa-pagebar-note { flex: none; color: var(--dsw-alias-text-tertiary); font-size: 12px; }
+.sa-pagebar-hint { margin: 0; color: var(--dsw-alias-text-secondary); font-size: 13px; line-height: 1.5; }
 .sa-page-head-title { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--sa-fs-page); line-height: 1.4; font-weight: 600;
   overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sa-page-head-actions { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; flex: none; }

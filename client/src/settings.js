@@ -2,7 +2,7 @@ import { API, Icon, hhmmss, hostName, hostOfUrl, panelScroller, scrollPanelTo } 
 import { errorText, translate, when } from "./i18n.js"
 import { Button, CopyButton, DisclosureRow, InfoTip, Input, Modal, ModelPicker, Select, StatusText, Switch, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
-import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
+import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, PageBar, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } from "./live-ui.js"
 import { gateOnFail } from "./ticket-detail.js"
@@ -10,6 +10,8 @@ import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'st.pendingGroups': ['{count} 项待保存', '{count} unsaved'],
+  'st.synced': ['配置已同步', 'Config in sync'],
   // ---- AC-01: routing preview and manual override on the create form ---------------------------------------------
   'st.routePreviewTitle': ['自动判断', 'Automatic routing'],
   'st.routeDeliverable': ['交付目标', 'Deliverable'],
@@ -3239,9 +3241,11 @@ export function LiveSettingsPage({ route }) {
     </label>
   )
 
+  const pendingGroups = SETTINGS_SAVEABLE.filter(dirtyOf).length
   return <>
+    <PageBar title={t('tab.settings')} hint={pt(t, 'st.pageIntro')}
+      note={pendingGroups ? pt(t, 'st.pendingGroups', { count: pendingGroups }) : pt(t, 'st.synced')} />
     <div className="sa-settings-intro" ref={introRef}>
-      <Hint>{pt(t, 'st.pageIntro')}</Hint>
       <div className="sa-actions">
         {reloadButton()}
         <Button variant="ghost" size="sm" icon={<Icon name="history" size={14} />}

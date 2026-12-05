@@ -775,7 +775,8 @@ const clickByMatch = (pattern, selector = 'button') => {
 }
 const tab = label => clickByText(label, '.sa-topbar [role="tab"]')
 // 流水/成员 sub-tabs share `.sa-filters`; the cockpit rail also uses `.sa-tabs`, so the scope keeps them apart.
-const flowTab = label => clickByText(label, '.sa-main .sa-filters [role="tab"]')
+// The flow tabs carry the prototype's counts (`来源 7`), so the label matches as a prefix, not exactly.
+const flowTab = label => clickByMatch(new RegExp(`^${label}(\\s+\\d+)?$`), '.sa-main .sa-filters [role="tab"]')
 // Idempotent: the button toggles the drawer, so a walkthrough that opens it twice must not close it.
 const openQueue = () => {
   if (rootElement.querySelector('.sa-queue-drawer')) return
@@ -1584,6 +1585,16 @@ check('header poll action reports a dry-run check', /检查完成/.test(text()) 
 // 流水 › 来源: the three record feeds share one tab now (§13.4), so the old top-level click becomes tab + sub-tab.
 tab('流水')
 await sleep(700)
+// §13.9: the static pages wear the prototype's page bar — name, one sentence, and a count on the title row.
+const flowBar = rootElement.querySelector('.sa-pagebar')
+check('the flow page wears the prototype page bar with today\'s count',
+  (flowBar?.querySelector('.sa-pagebar-title')?.textContent ?? '').trim() === '流水'
+    && /进入目标的事实都在这里/.test(flowBar?.querySelector('.sa-pagebar-hint')?.textContent ?? '')
+    && /^今天 \d+ 条$/.test((flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').trim()),
+  flowBar?.textContent?.slice(0, 160) ?? 'no page bar')
+const flowTabLabels = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')].map(node => (node.textContent ?? '').trim())
+check('the flow sub-tabs carry their record counts', flowTabLabels.length === 3
+  && flowTabLabels.every(label => /^(来源|触发|评估) \d+$/.test(label)), JSON.stringify(flowTabLabels))
 flowTab('来源')
 await sleep(1000)
 const sourceText = text()
@@ -2371,6 +2382,12 @@ check('legacy route names resolve onto the four pages',
   JSON.stringify(legacyRoutes))
 tab('成员')
 await sleep(700)
+const membersBar = rootElement.querySelector('.sa-pagebar')
+check('the members page wears the prototype page bar with the roster count',
+  (membersBar?.querySelector('.sa-pagebar-title')?.textContent ?? '').trim() === '成员'
+    && /谁在干/.test(membersBar?.querySelector('.sa-pagebar-hint')?.textContent ?? '')
+    && /\d+ 名成员/.test((membersBar?.querySelector('.sa-pagebar-note')?.textContent ?? '')),
+  membersBar?.textContent?.slice(0, 160) ?? 'no page bar')
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
 // backend card per CLI and the pending section — this walkthrough only proves the surface is mounted, since the fetch
