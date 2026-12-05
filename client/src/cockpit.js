@@ -146,6 +146,8 @@ Object.assign(PAGE_TEXT, {
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
   'ck.composer.negate': ['否定', 'Negate'],
+  'ck.composer.presetContinue': ['默认继续，有异议再说', 'Keep going unless you object'],
+  'ck.composer.presetNegate': ['不对，因为…', 'No — because…'],
   'ck.composer.placeholder': ['不对，因为…（写清理由，下一轮生效）', 'No, because… (say why; it applies next round)'],
   'ck.composer.send': ['记一条', 'Record'],
   'ck.composer.disabled': ['目标已停止或完成，不能再补充。', 'The goal is stopped or done; notes are closed.'],
@@ -660,6 +662,18 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
       <Hint>{pt(t, 'ck.package.hint')}</Hint>
     </div>
     <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)} />
+    {/* §13.9: the prototype's composer offers the two sentences people actually send — 默认继续 / 不对，因为… — as
+        presets that set the kind and seed the text, instead of making everyone pick a kind first. */}
+    <div className="sa-ck-presets">
+      <Button size="sm" variant={kind === 'augment' ? 'outline' : 'ghost'} disabled={disabled}
+        onClick={() => { setKind('augment'); setText(prev => prev.trim() ? prev : pt(t, 'ck.composer.presetContinue')) }}>
+        {pt(t, 'ck.composer.presetContinue')}
+      </Button>
+      <Button size="sm" variant={kind === 'negate' ? 'outline' : 'ghost'} disabled={disabled}
+        onClick={() => { setKind('negate'); setText('') }}>
+        {pt(t, 'ck.composer.presetNegate')}
+      </Button>
+    </div>
     <div className="sa-ck-composer">
       <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
         placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}

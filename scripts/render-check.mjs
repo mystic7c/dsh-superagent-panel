@@ -974,10 +974,29 @@ check('cockpit opens on the goal that needs you',
   await sleep(300)
 }
 {
+  // §13.9: the prototype seeds the composer with its two preset sentences instead of asking for a kind first.
+  const presetContinue = [...rootElement.querySelectorAll('.sa-ck-presets button')]
+    .find(node => /默认继续/.test(node.textContent ?? ''))
+  presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const seeded = rootElement.querySelector('.sa-ck-composer textarea')
+  check('the default-continue preset seeds the composer', (seeded?.value ?? '') === '默认继续，有异议再说', seeded?.value ?? '')
+  const presetNegate = [...rootElement.querySelectorAll('.sa-ck-presets button')]
+    .find(node => /不对，因为/.test(node.textContent ?? ''))
+  presetNegate?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  check('the no-because preset clears the box for the reason', (rootElement.querySelector('.sa-ck-composer textarea')?.value ?? '') === '', '')
+  // Back to the augment kind before the typed-note check: that assertion is about posting, not about the last preset.
+  presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
   const composer = rootElement.querySelector('.sa-ck-composer textarea')
   const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')][0]
+  // The preset seeded the box; clear it so the inert check below is about an empty composer again.
+  const resetKey = Object.keys(composer ?? {}).find(key => key.startsWith('__reactProps'))
+  resetKey ? composer[resetKey].onChange({ target: { value: '' } }) : undefined
+  await sleep(150)
   check('the composer stays inert until a note is typed', recordButton()?.disabled === true, '')
-  const propsKey = Object.keys(composer ?? {}).find(key => key.startsWith('__reactProps'))
+  const propsKey = resetKey
   propsKey ? composer[propsKey].onChange({ target: { value: '先修金额列，再补合计行' } }) : undefined
   await sleep(150)
   check('a typed note enables 记一条', recordButton()?.disabled === false, String(recordButton()?.disabled))

@@ -1379,6 +1379,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-package ul { margin: 0; padding-left: 1.1em; }
 .sa-ck-package li { font-size: var(--sa-fs-sm); line-height: 1.6; }
 @media (max-width: 900px) { .sa-ck-package { grid-template-columns: minmax(0, 1fr); } }
+.sa-ck-presets { display: flex; gap: var(--sa-sp-6); flex-wrap: wrap; margin-bottom: var(--sa-sp-6); }
 .sa-ck-composer { display: flex; align-items: flex-start; gap: var(--sa-sp-8); }
 .sa-ck-composer .sa-textarea { flex: 1 1 auto; min-height: 56px; }
 .sa-ck-activity { display: flex; flex-direction: column; gap: var(--sa-sp-4); }

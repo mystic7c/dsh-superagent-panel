@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.53] — 2026-12-05
+
+### 群内通道先给两句现成语：默认继续 / 不对，因为…
+
+原型的 composer 不先问你「要补充还是要否定」，而是给两句人真的会发的话；面板要先在分段控件里选类型，再自己组织措辞。
+
+- `client/src/cockpit.js` 的 `Composer`：新增两颗预置按钮——「默认继续，有异议再说」会把类型设为 augment 并把这句话填进输入框；
+  「不对，因为…」把类型设为 negate 并清空输入框，等的就是理由。原来的分段控件保留（键盘/无障碍切换仍在）。
+- 文案 `ck.composer.presetContinue/presetNegate`；样式 `.sa-ck-presets`。
+- `scripts/render-check.mjs` 新增断言：点「默认继续」输入框被预填，点「不对，因为」被清空；随后把类型切回 augment、
+  清空输入框再走原来的「记一条」流程（否则那条断言会被最后一次预置的类型带偏——这是这轮真实踩到的次序问题）。
+
+验证：`node scripts/render-check.mjs` **412 项 0 失败 / 1 跳过**；`check-keys` 1234/562/1744；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 955319 bytes。
+
 ## [1.5.52] — 2026-12-05
 
 ### 成员列表带头像与在线/待命：presence 读后端闸门，不另造状态
