@@ -54,6 +54,10 @@ Object.assign(PAGE_TEXT, {
   'ck.currentPhase': ['当前阶段：{phase}', 'Current phase: {phase}'],
   'ck.board.title': ['状态泳道', 'Board'],
   'ck.board.byPhase': ['按阶段 · {count} 条', 'By phase · {count}'],
+  'ck.board.group': ['分组方式', 'Group by'],
+  'ck.board.phase': ['按阶段', 'By phase'],
+  'ck.board.member': ['按成员', 'By member'],
+  'ck.board.byMember': ['按成员 · {count} 人', 'By member · {count} people'],
   'ck.board.activity': ['动态 {count}', '{count} events'],
   // Actions
   'ck.action.augment': ['补充意见', 'Add a note'],
@@ -361,32 +365,46 @@ function TicketCard({ ticket, onOpen }) {
 
 function PhaseLanes({ goal, queue, onOpen }) {
   const { t } = usePanel()
+  // §13.4: the prototype's board can be read by phase or by member. Phase answers "where is it stuck"; member answers
+  // "who is holding what" — the same ticket set, grouped once, no second request.
+  const [group, setGroup] = useState('phase')
   const current = phaseOf(goal)
   const tickets = phaseLaneTickets(goal, queue)
   const activity = Array.isArray(goal?.activity) ? goal.activity.length : Array.isArray(goal?.corrections) ? goal.corrections.length : 0
+  const bots = [...new Set([...(Array.isArray(goal?.participants) ? goal.participants.map(item => item?.bot) : []),
+    ...tickets.map(ticket => ticket.bot)].filter(Boolean))]
+  const lanes = group === 'phase'
+    ? PHASES.map((phase, index) => ({ key: phase, no: String(index + 1).padStart(2, '0'),
+      label: pt(t, `ck.phase.${phase}`), tickets: phase === current ? tickets : [], current: phase === current }))
+    : bots.map((bot, index) => ({ key: bot, no: String(index + 1).padStart(2, '0'), label: bot,
+      tickets: tickets.filter(ticket => ticket.bot === bot), current: false }))
+  const headNote = group === 'phase'
+    ? pt(t, 'ck.board.byPhase', { count: tickets.length }) : pt(t, 'ck.board.byMember', { count: lanes.length })
   return <section className="sa-ck-board" aria-label={pt(t, 'ck.board.title')}>
     <div className="sa-ck-board-head">
       <span className="sa-ck-board-title">{pt(t, 'ck.board.title')}</span>
-      <span className="sa-hint">{pt(t, 'ck.board.byPhase', { count: tickets.length })}</span>
+      <SegmentedControl className="sa-segmented-chips" label={pt(t, 'ck.board.group')} value={group}
+        onChange={setGroup} options={[{ value: 'phase', label: pt(t, 'ck.board.phase') },
+          { value: 'member', label: pt(t, 'ck.board.member') }]} />
+      <span className="sa-hint">{headNote}</span>
       <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
     </div>
-    <div className="sa-ck-lanes">
-      {PHASES.map((phase, index) => {
-        const laneTickets = phase === current ? tickets : []
-        return <div key={phase} className="sa-ck-lane" data-current={phase === current ? 'true' : undefined}
-          aria-current={phase === current ? 'step' : undefined}>
-          <div className="sa-ck-lane-head">
-            <span className="sa-ck-lane-no">{String(index + 1).padStart(2, '0')}</span>
-            <span className="sa-ck-lane-label">{pt(t, `ck.phase.${phase}`)}</span>
-            {laneTickets.length ? <span className="sa-count sa-ck-lane-count">{laneTickets.length}</span> : null}
-          </div>
-          <div className="sa-ck-lane-tickets">
-            {laneTickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
-          </div>
+    <div className="sa-ck-lanes" data-group={group}>
+      {lanes.map(lane => <div key={lane.key} className="sa-ck-lane" data-current={lane.current ? 'true' : undefined}
+        aria-current={lane.current ? 'step' : undefined}>
+        <div className="sa-ck-lane-head">
+          <span className="sa-ck-lane-no">{lane.no}</span>
+          <span className="sa-ck-lane-label">{lane.label}</span>
+          {lane.tickets.length ? <span className="sa-count sa-ck-lane-count">{lane.tickets.length}</span> : null}
         </div>
-      })}
+        <div className="sa-ck-lane-tickets">
+          {lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
+        </div>
+      </div>)}
     </div>
-    {current ? <span className="sa-hint sa-ck-lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span> : null}
+    {group === 'phase' && current
+      ? <span className="sa-hint sa-ck-lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span>
+      : null}
   </section>
 }
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.48] — 2026-12-05
+
+### 状态泳道能按成员看：同一个工单集，换一种分组
+
+原型的状态泳道有「按阶段 / 按成员」两个读法：按阶段看卡在哪个阶段，按成员看谁手里有活。面板之前只有按阶段。
+
+- `client/src/cockpit.js` 的 `PhaseLanes` 加 `group` 状态（`phase` / `member`）：成员视图把同一个 `phaseLaneTickets`
+  集合按 `ticket.bot` 分组，成员清单来自目标参与者与工单 owner；表头改读「按成员 · N 人」，当前阶段提示只在阶段视图出现。
+- 文案 `ck.board.group/phase/member/byMember`；`.sa-ck-lanes` 带 `data-group` 便于断言与样式。
+- `scripts/render-check.mjs` 新增断言：切到按成员后出现两条泳道（`generalist` 闲置 + `claude` 持有一单），表头变「按成员 · 2 人」，
+  再切回按阶段。
+
+验证：`node scripts/render-check.mjs` **407 项 0 失败 / 1 跳过**；`check-keys` 1225/562/1735；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 950834 bytes。
+
 ## [1.5.47] — 2026-12-05
 
 ### 流水页开在原型那张事实表上：时间 / 事件 / 关联目标 / 状态

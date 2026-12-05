@@ -858,6 +858,21 @@ check('cockpit opens on the goal that needs you',
   check('the board reads as the prototype: title, phase count, activity count',
     /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 1 条/.test(boardHead?.textContent ?? '')
       && /动态 0/.test(boardHead?.textContent ?? ''), boardHead?.textContent?.trim() ?? 'no board head')
+  // §13.4: the prototype board switches between 按阶段 and 按成员; member mode groups the same tickets by owner.
+  const memberToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按成员')
+  check('the board offers the member grouping', Boolean(memberToggle), boardHead?.textContent?.trim() ?? '')
+  memberToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const memberLanes = [...(main?.querySelectorAll('.sa-ck-lanes[data-group="member"] .sa-ck-lane') ?? [])]
+  const memberHead = memberLanes[0]?.querySelector('.sa-ck-lane-head')?.textContent?.trim().replace(/\s+/g, ' ') ?? ''
+  const claudeLane = memberLanes.find(lane => /claude/.test(lane.querySelector('.sa-ck-lane-head')?.textContent ?? ''))
+  check('member grouping lists who is holding what',
+    memberLanes.length === 2 && Boolean(claudeLane?.querySelector('.sa-ck-ticket'))
+      && /claude/.test(claudeLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '')
+      && /按成员 · 2 人/.test(boardHead?.textContent ?? ''), `${memberLanes.length} lanes · ${memberHead}`)
+  const phaseToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按阶段')
+  phaseToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
   const types = [...(main?.querySelectorAll('.sa-ck-type') ?? [])]
   const typeText = types.map(node => (node.textContent ?? '').replace(/\s+/g, '')).join(' ')
   check('acceptance evidence splits into the four contract types',
