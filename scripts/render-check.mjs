@@ -850,19 +850,26 @@ check('cockpit opens on the goal that needs you',
   const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
   const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
   check('the phase lanes mark exactly the current phase',
-    lanes.length === 7 && /^04\s*修复$/.test((currentLane?.textContent ?? '').trim().replace(/\s+/g, ' '))
+    lanes.length === 7 && /^04\s*修复\s*1$/.test((currentLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
       && /当前阶段：修复/.test(main?.querySelector('.sa-ck-lane-hint')?.textContent ?? ''),
-    `${lanes.length} lanes · ${currentLane?.textContent?.trim() ?? 'none'}`)
+    `${lanes.length} lanes · ${currentLane?.querySelector('.sa-ck-lane-head')?.textContent?.trim() ?? 'none'}`)
+  const boardHead = main?.querySelector('.sa-ck-board-head')
+  check('the board reads as the prototype: title, phase count, activity count',
+    /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 1 条/.test(boardHead?.textContent ?? '')
+      && /动态 0/.test(boardHead?.textContent ?? ''), boardHead?.textContent?.trim() ?? 'no board head')
   const types = [...(main?.querySelectorAll('.sa-ck-type') ?? [])]
   const typeText = types.map(node => (node.textContent ?? '').replace(/\s+/g, '')).join(' ')
   check('acceptance evidence splits into the four contract types',
     types.length === 4 && /单测10\/10/.test(typeText) && /契约5\/5/.test(typeText)
       && /UAT9\/12/.test(typeText) && /人工0\/2/.test(typeText), typeText)
-  const uatBar = types.find(node => /UAT/.test(node.textContent ?? ''))?.querySelector('.sa-ck-bar span')
-  const unitBar = types.find(node => /单测/.test(node.textContent ?? ''))?.querySelector('.sa-ck-bar span')
-  check('a finished type marks its bar done; an unfinished one does not',
-    unitBar?.getAttribute('data-done') === 'true' && uatBar?.getAttribute('data-done') !== 'true',
-    `unit=${unitBar?.getAttribute('data-done')} uat=${uatBar?.getAttribute('data-done')}`)
+  const uatSeg = main?.querySelector('.sa-ck-evidence-bar .sa-ck-seg[data-type="uat"]')
+  const unitSeg = main?.querySelector('.sa-ck-evidence-bar .sa-ck-seg[data-type="unit"]')
+  check('the evidence bar fills each type to its own ratio and marks a finished type done',
+    unitSeg?.querySelector('.sa-ck-seg-fill')?.style?.width === '100%'
+      && unitSeg?.querySelector('.sa-ck-seg-fill')?.getAttribute('data-done') === 'true'
+      && uatSeg?.querySelector('.sa-ck-seg-fill')?.style?.width === '75%'
+      && uatSeg?.querySelector('.sa-ck-seg-fill')?.getAttribute('data-done') !== 'true',
+    `unit=${unitSeg?.querySelector('.sa-ck-seg-fill')?.style?.width} uat=${uatSeg?.querySelector('.sa-ck-seg-fill')?.style?.width}`)
   const manual = main?.querySelector('.sa-ck-manual')
   const manualRow = manual?.querySelector('.sa-ck-manual-row')
   check('manual ACs are their own queue, not a fifth evidence type',
@@ -891,8 +898,16 @@ check('cockpit opens on the goal that needs you',
     Boolean(card) && /tkt_demo_running/.test(card.textContent ?? '')
       && /演示：正在跑的工单流程/.test(card.textContent ?? '') && /AC-1 · AC-2/.test(card.textContent ?? ''),
     card?.textContent?.slice(0, 160) ?? 'no ticket card')
-  check('the sheet keeps progress and conditions side by side',
-    (main?.querySelectorAll('.sa-ck-columns > section').length ?? 0) === 2, '')
+  const conditionsRow = main?.querySelector('.sa-ck-conditions')
+  const evidence = main?.querySelector('.sa-ck-evidence')
+  const specChip = main?.querySelector('.sa-ck-spec')
+  check('the sheet stacks conditions over evidence, the way the prototype does',
+    (conditionsRow?.querySelectorAll(':scope > .sa-ck-condition').length ?? 0) === 2
+      && Boolean(evidence) && Boolean(conditionsRow) && Boolean(specChip)
+      && conditionsRow.compareDocumentPosition(evidence) === window.Node.DOCUMENT_POSITION_FOLLOWING
+      && /规格/.test(specChip?.textContent ?? '') && /docs\/specs\/uc-100\.md/.test(specChip?.textContent ?? '')
+      && /29 条 AC/.test(specChip?.textContent ?? ''),
+    `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
   check('group activity says it is empty before anything lands', /还没有动态/.test(mainText), '')
   railTabs.find(node => (node.textContent ?? '').trim() === '需要你')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))

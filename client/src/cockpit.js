@@ -25,6 +25,7 @@ Object.assign(PAGE_TEXT, {
   'ck.filter.needs': ['需要你', 'Needs you'],
   'ck.needsBadge': ['需要你', 'Needs you'],
   'ck.queuedBadge': ['排队', 'Queued'],
+  'ck.issues': ['{count} 现象', '{count} issues'],
   'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
@@ -51,6 +52,9 @@ Object.assign(PAGE_TEXT, {
   'ck.phase.verdict': ['判定', 'Verdict'],
   'ck.phases': ['阶段', 'Phases'],
   'ck.currentPhase': ['当前阶段：{phase}', 'Current phase: {phase}'],
+  'ck.board.title': ['状态泳道', 'Board'],
+  'ck.board.byPhase': ['按阶段 · {count} 条', 'By phase · {count}'],
+  'ck.board.activity': ['动态 {count}', '{count} events'],
   // Actions
   'ck.action.augment': ['补充意见', 'Add a note'],
   'ck.action.negate': ['否定，因为…', 'No, because…'],
@@ -100,6 +104,10 @@ Object.assign(PAGE_TEXT, {
   'ck.progress.manualPending': ['待人工确认', 'Awaiting a human'],
   'ck.progress.manualEmpty': ['没有待确认的人工 AC。', 'No manual AC is waiting.'],
   'ck.progress.acUnknown': ['证据不足，等待验收', 'No evidence yet; waiting for acceptance'],
+  'ck.spec.kind': ['规格', 'Spec'],
+  'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
+  'ck.collab.title': ['协作链', 'Collaboration'],
+  'ck.collab.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   // Conditions
   'ck.conditions.title': ['完成条件', 'Done when'],
   'ck.conditions.empty': ['后端还没有给出完成条件。', 'The backend has not proposed done-when conditions yet.'],
@@ -112,6 +120,7 @@ Object.assign(PAGE_TEXT, {
   'ck.tickets.empty': ['这个目标还没有工单。', 'This goal has no Tickets yet.'],
   'ck.tickets.open': ['打开工单 {id}', 'Open Ticket {id}'],
   // Composer / activity
+  'ck.composer.channel': ['群内通道', 'Group channel'],
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
   'ck.composer.negate': ['否定', 'Negate'],
@@ -296,9 +305,11 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
                 ? pt(t, `ck.phase.${phaseOf(goal)}`)
                 : pt(t, `ck.state.${state}`)}<span aria-hidden="true"> · </span>{roundTextOf(t, goal)}</>}</div>
             : null}
-          {total > 0 ? <div className="sa-ck-goal-foot">
+          {(total > 0 || (Array.isArray(goal.issues) && goal.issues.length)) ? <div className="sa-ck-goal-foot">
             <div className="sa-ck-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
-            <span className="sa-ck-goal-ac">{passed}/{total} AC</span>
+            {total > 0 ? <span className="sa-ck-goal-ac">{passed}/{total} AC</span> : null}
+            {Array.isArray(goal.issues) && goal.issues.length
+              ? <span className="sa-ck-goal-issues">{pt(t, 'ck.issues', { count: goal.issues.length })}</span> : null}
           </div> : null}
         </button>
       })}
@@ -308,16 +319,55 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
   </aside>
 }
 
-function PhaseLanes({ goal }) {
+function phaseLaneTickets(goal, queue) {
+  return ticketsOf(goal).map(ticket => {
+    const row = queue?.get(ticket.id)
+    return { ...ticket, title: row?.title ?? ticket.title, bot: ticket.bot ?? row?.bot, updatedAt: row?.updatedAt ?? ticket.updatedAt }
+  })
+}
+
+function TicketCard({ ticket, onOpen }) {
+  const { t } = usePanel()
+  return <button type="button" className="sa-ck-ticket" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
+    <div className="sa-ck-ticket-top">
+      <span className="sa-mono">{ticket.id}</span>
+      {ticket.state ? <Tag tone="outline">{String(ticket.state)}</Tag> : null}
+    </div>
+    <div className="sa-ck-ticket-title">{ticket.title}</div>
+    <div className="sa-ck-ticket-meta">
+      {ticket.bot ? <span>{ticket.bot}</span> : null}
+      {Array.isArray(ticket.acIds) && ticket.acIds.length ? <span className="sa-mono">{ticket.acIds.join(' · ')}</span> : null}
+      {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
+    </div>
+  </button>
+}
+
+function PhaseLanes({ goal, queue, onOpen }) {
   const { t } = usePanel()
   const current = phaseOf(goal)
-  return <section className="sa-ck-lanes-wrap" aria-label={pt(t, 'ck.phases')}>
+  const tickets = phaseLaneTickets(goal, queue)
+  const activity = Array.isArray(goal?.activity) ? goal.activity.length : Array.isArray(goal?.corrections) ? goal.corrections.length : 0
+  return <section className="sa-ck-board" aria-label={pt(t, 'ck.board.title')}>
+    <div className="sa-ck-board-head">
+      <span className="sa-ck-board-title">{pt(t, 'ck.board.title')}</span>
+      <span className="sa-hint">{pt(t, 'ck.board.byPhase', { count: tickets.length })}</span>
+      <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
+    </div>
     <div className="sa-ck-lanes">
-      {PHASES.map((phase, index) => <div key={phase} className="sa-ck-lane" data-current={phase === current ? 'true' : undefined}
-        aria-current={phase === current ? 'step' : undefined}>
-        <span className="sa-ck-lane-no">{String(index + 1).padStart(2, '0')}</span>
-        <span className="sa-ck-lane-label">{pt(t, `ck.phase.${phase}`)}</span>
-      </div>)}
+      {PHASES.map((phase, index) => {
+        const laneTickets = phase === current ? tickets : []
+        return <div key={phase} className="sa-ck-lane" data-current={phase === current ? 'true' : undefined}
+          aria-current={phase === current ? 'step' : undefined}>
+          <div className="sa-ck-lane-head">
+            <span className="sa-ck-lane-no">{String(index + 1).padStart(2, '0')}</span>
+            <span className="sa-ck-lane-label">{pt(t, `ck.phase.${phase}`)}</span>
+            {laneTickets.length ? <span className="sa-count sa-ck-lane-count">{laneTickets.length}</span> : null}
+          </div>
+          <div className="sa-ck-lane-tickets">
+            {laneTickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
+          </div>
+        </div>
+      })}
     </div>
     {current ? <span className="sa-hint sa-ck-lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span> : null}
   </section>
@@ -344,63 +394,83 @@ function pairOf(byType, aliases) {
   return undefined
 }
 
-function ProgressBlock({ goal, confirm, busy, disabled }) {
+function ManualBlock({ goal, confirm, busy, disabled }) {
+  const { t } = usePanel()
+  const progress = progressOf(goal)
+  const manual = (Array.isArray(goal?.manualAcs) ? goal.manualAcs : Array.isArray(progress.manualPending) ? progress.manualPending : [])
+    .filter(ac => ac && typeof ac === 'object' && (ac.id ?? ac.acId))
+  return <div className="sa-ck-manual">
+    <div className="sa-ck-manual-head">
+      {pt(t, 'ck.progress.manualPending')}
+      <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
+    </div>
+    {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row">
+      <span className="sa-mono">{ac.id ?? ac.acId}</span>
+      <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
+      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
+      <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
+    </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
+    {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
+  </div>
+}
+
+/** Prototype's evidence bar: one segment per evidence type, a legend on the same line, the human queue underneath. */
+function EvidenceBlock({ goal, confirm, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
   const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
-  const manual = (Array.isArray(goal?.manualAcs) ? goal.manualAcs : Array.isArray(progress.manualPending) ? progress.manualPending : [])
-    .filter(ac => ac && typeof ac === 'object' && (ac.id ?? ac.acId))
-  return <Section title={pt(t, 'ck.progress.title')} count={total ? `${passed}/${total}` : undefined}>
-    <div className="sa-ck-total"><strong>{passed} / {total}</strong>
-      {scopeIdsOf(goal).length ? <span className="sa-mono">{scopeIdsOf(goal).join(' · ')}</span> : null}</div>
-    <div className="sa-ck-types">
-      {TYPE_ROWS.map(row => {
-        const pair = pairOf(progress.byType, row.aliases)
-        if (!pair) return null
+  const rows = TYPE_ROWS.map(row => ({ row, pair: pairOf(progress.byType, row.aliases) })).filter(item => item.pair)
+  return <section className="sa-ck-evidence" aria-label={pt(t, 'ck.progress.title')}>
+    <div className="sa-ck-evidence-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.progress.title')}</span>
+      <strong className="sa-ck-evidence-total">{passed} / {total}</strong>
+      <span className="sa-ck-evidence-legend">
+        {rows.map(({ row, pair }) => {
+          const [p, all] = pair
+          return <span key={row.key} className="sa-ck-type" data-done={all > 0 && p >= all ? 'true' : undefined}>
+            <span className="sa-ck-type-label">{pt(t, `ck.progress.type.${row.key}`)}</span>
+            <span className="sa-ck-type-count">{p}/{all}</span>
+          </span>
+        })}
+      </span>
+    </div>
+    <div className="sa-ck-evidence-bar" aria-hidden="true">
+      {rows.map(({ row, pair }) => {
         const [p, all] = pair
         const pct = all > 0 ? Math.min(100, Math.round(p / all * 100)) : 0
-        return <div key={row.key} className="sa-ck-type">
-          <span className="sa-ck-type-label">{pt(t, `ck.progress.type.${row.key}`)}</span>
-          <div className="sa-ck-bar" aria-hidden="true"><span data-done={all > 0 && p >= all ? 'true' : undefined} style={{ width: `${pct}%` }} /></div>
-          <span className="sa-ck-type-count">{p}/{all}</span>
-        </div>
+        return <span key={row.key} className="sa-ck-seg" data-type={row.key} style={{ flexGrow: Math.max(all, 1) }}>
+          <span className="sa-ck-seg-fill" data-done={all > 0 && p >= all ? 'true' : undefined} data-empty={all === 0 ? 'true' : undefined}
+            style={{ width: `${pct}%` }} />
+        </span>
       })}
     </div>
-    <div className="sa-ck-manual">
-      <div className="sa-ck-manual-head">
-        {pt(t, 'ck.progress.manualPending')}
-        <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
-      </div>
-      {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row">
-        <span className="sa-mono">{ac.id ?? ac.acId}</span>
-        <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
-        <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
-        <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => confirm(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
-      </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
-      {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
-    </div>
-  </Section>
+    <ManualBlock goal={goal} confirm={confirm} busy={busy} disabled={disabled} />
+  </section>
 }
 
 const CONDITION_STATES = { met: 'done', waiting: 'ongoing', unmet: 'warning', unknown: 'idle' }
 
 function ConditionsBlock({ goal }) {
   const { t } = usePanel()
-  const conditions = goal?.progress?.conditions ?? goal?.doneWhen ?? goal?.conditions ?? []
-  const byId = new Map((Array.isArray(conditions) ? conditions : []).map(condition => [String(condition?.id ?? condition?.label ?? ''), condition]))
+  // §13.2: `progress.conditions` is the backend's verdict (labels included); `doneWhen` is the goal's own contract.
+  // The projection is authoritative when it speaks, otherwise the sheet still shows the contract it will be judged by.
+  const projected = Array.isArray(goal?.progress?.conditions) ? goal.progress.conditions.filter(Boolean) : []
   const raw = Array.isArray(goal?.doneWhen) ? goal.doneWhen : Array.isArray(goal?.conditions) ? goal.conditions : []
-  const rows = raw.length ? raw : [...byId.values()]
-  return <Section title={pt(t, 'ck.conditions.title')} count={rows.length || undefined}>
-    {rows.length ? <div className="sa-ck-conditions">{rows.map(condition => {
+  const byId = new Map(raw.map(condition => [String(condition?.id ?? condition?.label ?? ''), condition]))
+  const rows = projected.length ? projected : raw
+  return <section className="sa-ck-conditions" aria-label={pt(t, 'ck.conditions.title')}>
+    {rows.length ? rows.map(condition => {
       const id = String(condition?.id ?? condition?.label ?? '')
-      const extra = byId.get(id) ?? {}
-      const state = String(extra.state ?? condition?.state ?? 'waiting')
-      const detail = extra.detail ?? condition?.detail
-      const evidence = Array.isArray(extra.evidence) ? extra.evidence : Array.isArray(condition?.evidence) ? condition.evidence : []
+      const contract = byId.get(id) ?? {}
+      // The projection decides the verdict; the goal's own contract only fills a label or detail it did not repeat.
+      const state = String(condition?.state ?? contract.state ?? 'waiting')
+      const detail = condition?.detail ?? contract.detail
+      const label = condition?.label ?? contract.label ?? id
+      const evidence = Array.isArray(condition?.evidence) ? condition.evidence : Array.isArray(contract.evidence) ? contract.evidence : []
       return <div key={id} className="sa-ck-condition" data-state={state}>
         <StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} />
         <div className="sa-ck-condition-main">
-          <span className="sa-ck-condition-label">{condition?.label ?? id}</span>
+          <span className="sa-ck-condition-label">{label}</span>
           <span className="sa-hint">{detail ?? (state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`))}</span>
         </div>
         <div className="sa-ck-condition-evidence">
@@ -409,8 +479,8 @@ function ConditionsBlock({ goal }) {
             : <span key={`${item?.type ?? index}`} className="sa-hint">{item?.type ?? item?.label ?? ''}</span>)}
         </div>
       </div>
-    })}</div> : <p className="sa-hint">{pt(t, 'ck.conditions.empty')}</p>}
-  </Section>
+    }) : <p className="sa-hint">{pt(t, 'ck.conditions.empty')}</p>}
+  </section>
 }
 
 function ticketsOf(goal) {
@@ -429,25 +499,45 @@ function ticketsOf(goal) {
 
 function TicketsBlock({ goal, queue, onOpen }) {
   const { t } = usePanel()
-  const tickets = ticketsOf(goal).map(ticket => {
-    const row = queue?.get(ticket.id)
-    return { ...ticket, title: row?.title ?? ticket.title, bot: ticket.bot ?? row?.bot, updatedAt: row?.updatedAt ?? ticket.updatedAt }
-  })
+  const tickets = phaseLaneTickets(goal, queue)
   return <Section title={pt(t, 'ck.tickets.title')} count={tickets.length || undefined}>
-    {tickets.length ? <div className="sa-ck-tickets">{tickets.map(ticket => <button key={ticket.id} type="button"
-      className="sa-ck-ticket" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
-      <div className="sa-ck-ticket-top">
-        <span className="sa-mono">{ticket.id}</span>
-        {ticket.state ? <Tag tone="outline">{String(ticket.state)}</Tag> : null}
-      </div>
-      <div className="sa-ck-ticket-title">{ticket.title}</div>
-      <div className="sa-ck-ticket-meta">
-        {ticket.bot ? <span>{ticket.bot}</span> : null}
-        {Array.isArray(ticket.acIds) && ticket.acIds.length ? <span className="sa-mono">{ticket.acIds.join(' · ')}</span> : null}
-        {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
-      </div>
-    </button>)}</div> : <p className="sa-hint">{pt(t, 'ck.tickets.empty')}</p>}
+    {tickets.length ? <div className="sa-ck-tickets">{tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}</div>
+      : <p className="sa-hint">{pt(t, 'ck.tickets.empty')}</p>}
   </Section>
+}
+
+/** Prototype's scope bar: which spec the goal is judged by, and how many ACs it holds. */
+function SpecBar({ goal }) {
+  const { t } = usePanel()
+  const spec = goal?.specs ?? {}
+  if (spec.state !== 'ok' || !spec.path) return null
+  return <div className="sa-ck-spec">
+    <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
+    <span className="sa-mono">{spec.path}</span>
+    {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+  </div>
+}
+
+/** Prototype's collaboration strip: the Bots this goal hands work to. */
+function CollabStrip({ goal }) {
+  const { t } = usePanel()
+  const participants = Array.isArray(goal?.participants) ? goal.participants.filter(Boolean) : []
+  if (!participants.length) return null
+  const round = roundOf(goal), max = maxRoundsOf(goal)
+  return <div className="sa-ck-collab">
+    <span className="sa-ck-collab-title">{pt(t, 'ck.collab.title')}</span>
+    <span className="sa-ck-collab-nodes">
+      {participants.map((item, index) => {
+        const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
+        if (!bot) return null
+        return <span key={`${bot}-${index}`} className="sa-ck-collab-node">
+          <span className="sa-ck-collab-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
+          <span className="sa-ck-collab-name">{bot}</span>
+        </span>
+      })}
+    </span>
+    {max ? <span className="sa-hint">{pt(t, 'ck.collab.round', { round, max })}</span> : null}
+  </div>
 }
 
 function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
@@ -459,7 +549,7 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
     const ok = await onSubmit(kind, value)
     if (ok) setText('')
   }
-  return <Section title={pt(t, 'ck.composer.title')} action={<SegmentedControl className="sa-segmented-chips"
+  return <Section title={pt(t, 'ck.composer.channel')} action={<SegmentedControl className="sa-segmented-chips"
     label={pt(t, 'ck.composer.title')} value={kind} onChange={setKind} disabled={disabled}
     options={[{ value: 'augment', label: pt(t, 'ck.composer.augment') }, { value: 'negate', label: pt(t, 'ck.composer.negate') }]} />}>
     <div className="sa-ck-composer">
@@ -765,9 +855,8 @@ function GoalSheet({ goal, route, queue, actions }) {
         <StatePill goal={goal} />
         {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
       </div>
-      {nextAction ? <div className="sa-ck-next"><span className="sa-ck-next-label">{pt(t, 'ck.next')}</span><span>{nextAction}</span></div> : null}
     </div>
-
+    {nextAction ? <div className="sa-ck-next"><span className="sa-ck-next-label">{pt(t, 'ck.next')}</span><span>{nextAction}</span></div> : null}
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')} hint={pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
     {state === 'bootstrap' ? <Banner title={pt(t, 'ck.banner.bootstrap')} hint={pt(t, 'ck.banner.bootstrapHint')}
@@ -793,12 +882,12 @@ function GoalSheet({ goal, route, queue, actions }) {
       action={<Button size="sm" variant="outline" disabled={actions.busy} onClick={() => { void actions.reload() }}>{pt(t, 'ck.banner.retryDetect')}</Button>} /> : null}
     {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
 
-    <PhaseLanes goal={goal} />
-    <div className="sa-ck-columns">
-      <ProgressBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
-      <ConditionsBlock goal={goal} />
-    </div>
-    <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />
+    <ConditionsBlock goal={goal} />
+    <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+    <SpecBar goal={goal} />
+    <CollabStrip goal={goal} />
+    <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />
+    {phase ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}
       busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind} />
     <ActivityBlock goal={goal} />
