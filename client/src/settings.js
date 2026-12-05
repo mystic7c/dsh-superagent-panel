@@ -15,6 +15,10 @@ Object.assign(PAGE_TEXT, {
   'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
   'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
   'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
+  'st.botsRunsTitle': ['最近活动', 'Recent activity'],
+  'st.botsSessionsTitle': ['会话记录', 'Sessions'],
+  'st.botsSessionsCount': ['最近 {count} 次', '{count} recent'],
+  'st.botsRunMinutes': ['{count} 分钟', '{count} min'],
   'st.botsGoalsCount': ['{count} 个', '{count}'],
   'st.botsGoalRound': ['{phase} · 第 {round} / {max} 轮', '{phase} · round {round} / {max}'],
   'st.pendingGroups': ['{count} 项待保存', '{count} unsaved'],
@@ -1561,6 +1565,7 @@ export function BotsCard() {
                   <BotStats t={t} stats={statsOf} />
                 </div>
                 <BotGoals botId={selected.id} />
+        <BotRuns botId={selected.id} />
                 <BotNotes botId={selected.id} />
               </div>
             </Section>
@@ -1647,6 +1652,50 @@ function BotGoals({ botId }) {
                 round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
             </span>
           </button>
+        </li>)}
+      </ul>
+    </div>
+  </>
+}
+
+/** What a member has been doing (§13.4): its recent runs, plus the session log the prototype puts under 会话记录.
+    Both read the same operation ledger the status poll already keeps an index of — one request, two shapes. */
+function BotRuns({ botId }) {
+  const { t } = usePanel()
+  const runs = useLiveResource('engine/operations', { limit: 40 }, 30000)
+  const mine = (Array.isArray(runs.data?.items) ? runs.data.items : [])
+    .filter(run => (run?.botId ?? run?.bot?.id) === botId)
+    .sort((left, right) => String(right.startedAt ?? '').localeCompare(String(left.startedAt ?? '')))
+  if (!mine.length) return null
+  const minutesOf = run => {
+    const start = Date.parse(run.startedAt ?? '')
+    const end = Date.parse(run.completedAt ?? run.endedAt ?? '')
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return ''
+    return pt(t, 'st.botsRunMinutes', { count: Math.max(1, Math.round((end - start) / 60000)) })
+  }
+  return <>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsRunsTitle')}</span>
+      <ul className="sa-list sa-bot-run-list">
+        {mine.slice(0, 4).map(run => <li key={run.id} className="sa-bot-run">
+          <span className="sa-bot-run-time"><When at={run.startedAt} /></span>
+          <span className="sa-row-main">
+            <span className="sa-row-title">{run.title ?? run.ticketId ?? run.id}</span>
+            <span className="sa-row-meta">{[run.ticketId, run.status].filter(Boolean).join(' · ')}</span>
+          </span>
+        </li>)}
+      </ul>
+    </div>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsSessionsTitle')}
+        <span className="sa-hint"> {pt(t, 'st.botsSessionsCount', { count: mine.length })}</span></span>
+      <ul className="sa-list sa-bot-session-list">
+        {mine.slice(0, 5).map(run => <li key={run.id} className="sa-row sa-bot-session">
+          <span className="sa-row-main">
+            <span className="sa-row-title">{run.ticketId ?? run.id}{run.title ? ` · ${run.title}` : ''}</span>
+            <span className="sa-row-meta">{[run.status, minutesOf(run)].filter(Boolean).join(' · ')}</span>
+          </span>
+          <span className="sa-bot-session-time"><When at={run.startedAt} /></span>
         </li>)}
       </ul>
     </div>

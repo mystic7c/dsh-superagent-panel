@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.49] — 2026-12-05
+
+### 成员详情补齐最近活动与会话记录：读同一本运行台账
+
+原型的成员详情在「参与目标」下面还有两段：**最近活动**与**会话记录**（时间 / 事务 / 结果 / 时长）。面板的 Bot 详情只有
+「最近表现」聚合数，看不到具体是哪几次、跑了多久。
+
+- `client/src/settings.js` 新增 `BotRuns({ botId })`：读 `GET engine/operations?limit=40`，按 `botId` / `bot.id` 过滤，
+  最近活动取 4 条（时间 + 标题/工单 + 状态），会话记录取 5 条（工单 · 标题、状态 · 时长、开始时间）；
+  时长从 `startedAt`/`completedAt` 算，缺失就不显示。没有记录时不渲染这两段。
+- 文案 `st.botsRunsTitle/botsSessionsTitle/botsSessionsCount/botsRunMinutes`；样式 `.sa-bot-run*`、`.sa-bot-session*`。
+- `scripts/render-check.mjs`：成员用例的 harness 补 `engine/operations` 两条运行记录桩，新增断言「最近活动 / 会话记录 /
+  6 分钟 / 最近 2 次」。
+
+验证：`node scripts/render-check.mjs` **408 项 0 失败 / 1 跳过**；`check-keys` 1229/562/1739；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 952941 bytes。
+
 ## [1.5.48] — 2026-12-05
 
 ### 状态泳道能按成员看：同一个工单集，换一种分组

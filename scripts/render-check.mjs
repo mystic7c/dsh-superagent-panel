@@ -3180,10 +3180,18 @@ console.log('STEP pure projections')
     const root = ReactDOM.createRoot(host)
     const lists = []
     const patches = []
+    // §13.4: the member detail reads 参与目标 off the goals projection and 最近活动/会话记录 off the run ledger, so the
+    // harness answers those two reads and nothing else.
+    const runLedger = { items: [
+      { id: 'run_a1', botId: 'generalist', ticketId: 'tkt_demo_running', status: 'done', startedAt: '2026-12-05T10:00:00.000Z',
+        completedAt: '2026-12-05T10:06:00.000Z' },
+      { id: 'run_a2', botId: 'generalist', ticketId: 'tkt_demo_ready', status: 'failed', startedAt: '2026-12-05T09:00:00.000Z',
+        completedAt: '2026-12-05T09:15:00.000Z' },
+    ] }
     const panel = { t, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '',
-      // The member detail reads 参与目标 off the goals projection, so the harness answers that one read.
       call: async request => (/^GET engine\/goals$/.test(String(request))
-        ? { goals: goalsState.items, queue: goalsState.queue } : {}) }
+        ? { goals: goalsState.items, queue: goalsState.queue }
+        : /^GET engine\/operations/.test(String(request)) ? runLedger : {}) }
     const actions = {
       patchSettings: async patch => { patches.push(patch); return {} },
       bots: async () => store('available'),
@@ -3259,6 +3267,13 @@ console.log('STEP pure projections')
         && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
           .some(node => /G-000001/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
+    {
+      const memberText = memberPanel?.textContent ?? ''
+      check('a member shows its recent activity and session log from the run ledger (§13.4)',
+        memberText.includes('最近活动') && memberText.includes('会话记录')
+          && memberText.includes('tkt_demo_running') && memberText.includes('6 分钟')
+          && /最近 2 次/.test(memberText), memberText.slice(-400))
+    }
     // The only hard fact about a backend is whether it can take work right now; three of the four states are "skip",
     // each with the reason the operator has to act on (AC-B1).
     check('only an available backend reads as ready, and the others say why they are skipped (AC-B1)',
