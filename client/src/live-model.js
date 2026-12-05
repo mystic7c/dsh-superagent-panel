@@ -135,6 +135,8 @@ export function useEngineActions(call) {
     saveRepoToken: (repoId, token) => call('POST engine/repo/:id/token', { id: repoId, body: { token } }),
     // AC-11: read-only probe; the server runs no configured gate and writes nothing.
     testConfig: repoId => call('POST engine/config/test', { body: { repoId } }),
+    // §5.4/§13.5: the panel's repo.probe — read-only detection of the AC table, answered by lib/live/specs.js.
+    probeRepo: repoId => call('POST engine/repo/:repoId/probe', { repoId }),
     // Store the decision-model token in eval.decision.tokenFile; same no-echo contract as the repo token.
     saveDecisionToken: (token) => call('POST engine/eval/token', { body: { token } }),
     // One real request through the decision model; overrides let the settings page test a value before saving it.

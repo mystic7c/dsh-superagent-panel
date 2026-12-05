@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.45] — 2026-12-05
+
+### 仓库卡带上规格与探测：用例规格在哪、探到几级，在设置里就能看
+
+§13.5 的 `repo.probe` 之前只有新建目标时的草稿卡在用；设置 › 仓库卡上既看不到这个仓库声明了哪份规格，也没有一键探测。
+原型的仓库面板正是「规格 + AC 对照表 + 重新探测」。
+
+- `client/src/settings.js`：`repoFactRows` 增加「规格」行（`repo.specs.path`，未声明时写「未声明」）；`ReposCard` 增加
+  「探测规格」按钮与结果行，展示 `level` / `acCount` / `specsPath` / `nextAction` 或错误。
+- `client/src/live-model.js`：新增 `probeRepo(repoId)` → `POST engine/repo/:repoId/probe`。
+- 文案 `repos.specs/specsNone/probe/probing/probeResult/probeLevel/probeAcs`。
+- `scripts/render-check.mjs`：仓库用例的 probe 桩补 `acCount`，新增两条断言——卡上有规格行；点「探测规格」发出
+  `POST engine/repo/:id/probe` 并显示「级别 L2 / 5 条 AC」。
+
+验证：`node scripts/render-check.mjs` **401 项 0 失败 / 1 跳过**；`check-keys` 1207/562/1714；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 943356 bytes。
+
 ## [1.5.44] — 2026-12-05
 
 ### 人工 AC 确认带证据：点通过之前先写查了什么

@@ -445,7 +445,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
   if (method === 'POST' && /^engine\/repo\/[^/]+\/probe$/.test(p)) {
-    return json({ level: 'L2', gaps: [], specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC' })
+    return json({ level: 'L2', gaps: [], acCount: 5, specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC' })
   }
   // Name → uid for the operator list. The stub is what the real `bot space-members --keyword` answers for this name.
   if (method === 'GET' && p === 'engine/octo/members') {
@@ -1976,6 +1976,19 @@ check('token editor has a save button', [...rootElement.querySelectorAll('.sa-ma
   .some(button => (button.textContent ?? '').trim() === '保存令牌'))
 check('repository card offers the read-only configuration test',
   [...rootElement.querySelectorAll('.sa-main button')].some(button => (button.textContent ?? '').trim() === '测试配置'))
+// §5.3/§13.5: the repository's spec source is a fact on the card, and `repo.probe` is one read-only click from it.
+const repoRowText = () => [...rootElement.querySelectorAll('.sa-main .sa-repo-row')]
+  .map(node => node.textContent ?? '').join(' | ')
+check('repository card states where its AC table lives',
+  repoRowText().includes('规格') && /规格\s*(docs\/specs\/|未声明)/.test(repoRowText()), repoRowText().slice(0, 400))
+const probeButton = [...rootElement.querySelectorAll('.sa-main button')]
+  .find(button => (button.textContent ?? '').trim() === '探测规格')
+probeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(600)
+check('探测规格 posts repo.probe and reports the level and AC count',
+  calls.some(call => /POST \/superagent\/api\/engine\/repo\/[^/]+\/probe$/.test(call))
+    && /规格探测/.test(repoRowText()) && /级别 L2/.test(repoRowText()) && /5 条 AC/.test(repoRowText()),
+  repoRowText().slice(0, 500))
 const editRepoButton = [...rootElement.querySelectorAll('.sa-main button')]
   .find(button => (button.textContent ?? '').trim() === '编辑')
 editRepoButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))

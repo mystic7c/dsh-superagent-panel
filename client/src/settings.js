@@ -146,6 +146,13 @@ Object.assign(PAGE_TEXT, {
   'repos.field.targetBranch': ['目标分支', 'Target branch'],
   'repos.field.baseUrl': ['远端地址', 'Remote base URL'],
   'repos.field.project': ['远端项目', 'Remote project'],
+  'repos.specs': ['规格', 'Spec'],
+  'repos.specsNone': ['未声明', 'not declared'],
+  'repos.probe': ['探测规格', 'Probe spec'],
+  'repos.probing': ['探测中…', 'Probing…'],
+  'repos.probeResult': ['规格探测', 'Spec probe'],
+  'repos.probeLevel': ['级别 {level}', 'level {level}'],
+  'repos.probeAcs': ['{count} 条 AC', '{count} ACs'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
   'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
@@ -906,6 +913,10 @@ export function repoFactRows(t, repo) {
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
+    // §5.3/§13.5: the panel's job for specs is to say where the AC table lives and what a probe found — not to edit it.
+    [pt(t, 'repos.specs'), repo.specs?.path
+      ? <span className="sa-mono" translate="no">{String(repo.specs.path)}</span>
+      : pt(t, 'repos.specsNone')],
   ]
 }
 
@@ -927,6 +938,15 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
     }
   }
   const testLabel = key => pt(t, TEST_LABELS[key] ?? 'repos.check.connection')
+  const [probe, setProbe] = useState({ busy: false })
+  const runProbe = async () => {
+    setProbe({ busy: true })
+    try {
+      setProbe({ busy: false, result: await actions.probeRepo(repo.id) })
+    } catch (error) {
+      setProbe({ busy: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
   const rows = repoFactRows(t, repo)
   // A repository is a configured thing, not a card to browse: one list row per repository (2026-11-24 review). The facts
   // stay on the row as label/value pairs so the list still answers "which project, which branch, which gates" in place.
@@ -961,7 +981,23 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
         disabled={test.busy} aria-busy={test.busy ? 'true' : undefined} onClick={() => { void runTest() }}>
         {pt(t, test.busy ? 'repos.testing' : 'repos.test')}
       </Button>
+      <Button variant="outline" size="sm" icon={<Icon name="search" size={14} />}
+        disabled={probe.busy} aria-busy={probe.busy ? 'true' : undefined} onClick={() => { void runProbe() }}>
+        {pt(t, probe.busy ? 'repos.probing' : 'repos.probe')}
+      </Button>
     </div>
+    {probe.result || probe.error
+      ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
+        style={{ marginTop: 'var(--sa-sp-8)' }}>
+        <span className="sa-field-head">{pt(t, 'repos.probeResult')}</span>
+        <Hint>{probe.error ?? [
+          pt(t, 'repos.probeLevel', { level: String(probe.result?.level ?? 'none') }),
+          probe.result?.acCount ? pt(t, 'repos.probeAcs', { count: probe.result.acCount }) : null,
+          probe.result?.specsPath ? String(probe.result.specsPath) : null,
+          probe.result?.nextAction ? String(probe.result.nextAction) : null,
+        ].filter(Boolean).join(' · ')}</Hint>
+      </div>
+      : null}
     {test.result || test.error
       ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
         style={{ marginTop: 'var(--sa-sp-8)' }}>
