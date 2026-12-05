@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.52] — 2026-12-05
+
+### 成员列表带头像与在线/待命：presence 读后端闸门，不另造状态
+
+原型成员栏每条都有头像和「在线 / 待命」，面板只有名字和一句说明，看不出这个 Bot 此刻能不能接活。
+
+- `client/src/settings.js` 的 `BotsCard`：`presenceOf(bot)` 读 `GET engine/bots` 已返回的 `view.backends[bot.backend].state`
+  ——`available` 才是「在线」，其余（unverified / checking / missing）一律「待命」；`avatarOf` 取名字首字。列表行与详情标题都带
+  头像/状态点。文案 `st.botsOnline/botsStandby`；样式 `.sa-bot-avatar`、`.sa-bot-presence`、`.sa-bot-dot`。
+- `scripts/render-check.mjs` 新增断言：`generalist`（dsh 可用）行「在线」、`mine`（claude 无冒烟证据）行「待命」，详情标题也有。
+
+验证：`node scripts/render-check.mjs` **410 项 0 失败 / 1 跳过**；`check-keys` 1232/562/1742；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 954703 bytes。
+
 ## [1.5.51] — 2026-12-05
 
 ### 目标页头：标题和动作回到同一行

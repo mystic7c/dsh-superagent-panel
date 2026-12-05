@@ -11,6 +11,8 @@ import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'st.botsOnline': ['在线', 'Online'],
+  'st.botsStandby': ['待命', 'Standby'],
   'st.botsWorkTitle': ['现在在干什么', 'Working on now'],
   'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
   'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
@@ -1308,6 +1310,10 @@ export function BotsCard() {
   const { view, stats, config, catalog } = state.data
   const bots = Array.isArray(view.bots) ? view.bots : []
   const presetIds = Array.isArray(view.presets) ? view.presets : []
+  // §13.9: the prototype's member list shows presence (在线 / 待命) and an avatar. Presence is a real fact — the backend
+  // this Bot runs on answered the availability gate — not an invented "online" counter.
+  const presenceOf = bot => view.backends?.[bot?.backend]?.state === 'available' ? 'online' : 'standby'
+  const avatarOf = bot => String(bot?.name ?? bot?.id ?? '?').trim().slice(0, 1).toUpperCase()
   const dshCatalog = catalog && typeof catalog.dsh === 'object' && catalog.dsh ? catalog.dsh : {}
   const catalogPresets = Array.isArray(dshCatalog.presets) ? dshCatalog.presets : []
   const catalogProviders = Array.isArray(dshCatalog.providers) ? dshCatalog.providers : []
@@ -1510,10 +1516,15 @@ export function BotsCard() {
             {bots.map(bot => <li key={bot.id}>
               <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
                 onClick={() => pick(bot.id)}>
+                <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
                 <div className="sa-row-main">
                   <div className="sa-row-title">
                     <span>{bot.name ?? bot.id}</span>
                     <span className="sa-mono sa-hint">{bot.id}</span>
+                    <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
+                      <span className="sa-bot-dot" aria-hidden="true" />
+                      {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                    </span>
                   </div>
                   {bot.description ? <div className="sa-row-meta">{bot.description}</div> : null}
                 </div>
@@ -1527,7 +1538,13 @@ export function BotsCard() {
         <div className="sa-pane sa-bots-detail">
           {editorPane ?? (selected
             ? <Section title={selected.name ?? selected.id}
-              badge={builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
+              badge={<>
+                {builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
+                <span className="sa-bot-presence" data-presence={presenceOf(selected)}>
+                  <span className="sa-bot-dot" aria-hidden="true" />
+                  {pt(t, presenceOf(selected) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                </span>
+              </>}
               action={<span className="sa-actions">
                 {builtinOf(selected)
                   ? null

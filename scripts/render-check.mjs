@@ -3275,6 +3275,19 @@ console.log('STEP pure projections')
           .some(node => /G-000001/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
     {
+      // §13.9: the prototype's member list carries an avatar and a presence word derived from the backend gate, not a
+      // made-up "online" count.
+      const rows = [...(botsText() ? document.querySelectorAll('.sa-bot-row') : [])]
+      const generalistRow = rows.find(node => /generalist/.test(node.textContent ?? ''))
+      const mineRow = rows.find(node => /我的 Bot|mine/.test(node.textContent ?? ''))
+      check('a member row shows an avatar and the backend-gated presence',
+        Boolean(generalistRow?.querySelector('.sa-bot-avatar'))
+          && /在线/.test(generalistRow?.querySelector('.sa-bot-presence')?.textContent ?? '')
+          && /待命/.test(mineRow?.querySelector('.sa-bot-presence')?.textContent ?? '')
+          && /在线/.test(memberPanel?.querySelector('.sa-bot-presence')?.textContent ?? ''),
+        `${generalistRow?.querySelector('.sa-bot-presence')?.textContent ?? 'none'} · ${mineRow?.querySelector('.sa-bot-presence')?.textContent ?? 'none'}`)
+    }
+    {
       const memberText = memberPanel?.textContent ?? ''
       check('a member shows its recent activity and session log from the run ledger (§13.4)',
         memberText.includes('最近活动') && memberText.includes('会话记录')
