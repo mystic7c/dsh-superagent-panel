@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.57] — 2026-12-05
+
+### 空态换成原型那三步，并补 scope 图标
+
+原型没有目标时不是一句「新建一个目标」：它先说目标从群里开始，再列三步——说清范围 → 确认完成条件 → 只在需要时介入。
+面板只有标题、一行提示和一个按钮，第一次打开的人不知道「确认完成条件」是什么意思。
+
+- `client/src/cockpit.js`：空态改 `sa-ck-empty`（准星 + 标题 + 原型那句引导 + 三步卡片 + 新建目标按钮）；文案键
+  `ck.empty.hint`（改成原型文案）与 `ck.empty.step.{scope,done,intervene}.{title,hint}`。
+- `client/src/util.js`：补 `scope` 图标（原型空态用的准星）。
+- `client/src/style.js`：`.sa-ck-empty*`（步骤按 `auto-fit minmax(160px,1fr)` 落列，窄屏一列）。
+- `scripts/render-check.mjs` 新增断言：把目标列表临时清空、离开再回到驾驶舱，断言三步标题顺序与「新建目标」按钮都在，
+  之后把列表换回去（同一个挂载就能覆盖空态）。
+
+验证：`node scripts/render-check.mjs` **416 项 0 失败 / 1 跳过**；`check-keys` 1238/562/1754；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 958208 bytes。
+
 ## [1.5.56] — 2026-12-05
 
 ### 顶栏补上「今日已交付」

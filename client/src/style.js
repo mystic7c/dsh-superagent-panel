@@ -1257,6 +1257,15 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    Rail + goal sheet. Built on the existing type/space tokens; no new fonts, no new colours beyond the state aliases. */
 .sa-cockpit-page { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
 .sa-cockpit { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sa-sp-24); align-items: start; min-width: 0; }
+.sa-ck-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sa-sp-12);
+  max-width: 640px; padding: var(--sa-sp-24) 0; }
+.sa-ck-empty-mark { display: inline-flex; color: var(--dsw-alias-text-tertiary); }
+.sa-ck-empty-title { margin: 0; font-size: var(--sa-fs-title); font-weight: 600; }
+.sa-ck-empty-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sa-sp-8);
+  margin: 0; padding: 0; list-style: none; width: 100%; }
+.sa-ck-empty-step { display: flex; flex-direction: column; gap: 2px; padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 1px solid var(--sa-line); border-radius: 8px; font-size: var(--sa-fs-sm); }
+.sa-ck-empty-step small { color: var(--dsw-alias-text-tertiary); line-height: 1.5; }
 .sa-ck-rail { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--sa-sp-12); min-width: 0;
   padding-right: var(--sa-sp-8); border-right: 0.5px solid var(--sa-line); align-self: start; }
 .sa-ck-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }

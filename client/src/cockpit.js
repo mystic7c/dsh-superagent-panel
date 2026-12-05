@@ -179,8 +179,14 @@ Object.assign(PAGE_TEXT, {
   'ck.unsupported.hint': ['当前宿主还没有 `GET engine/goals`。升级或重新启用插件后再试；其余页面不受影响。',
     'This host has no `GET engine/goals` yet. Upgrade or re-enable the plugin; the other pages still work.'],
   'ck.empty.title': ['还没有目标', 'No goals yet'],
-  'ck.empty.hint': ['新建一个目标，或在群里发送「目标：…」。系统会先回一张确认卡，人回「开」才落盘。',
-    'Create one here, or send 「目标：…」 in the group. The system answers with a confirmation card; it is only created after 「开」.'],
+  'ck.empty.hint': ['目标从群里开始：发一条以「目标：」开头的消息，面板回一张确认卡，回「开」才真正执行。也可以先在这里起草。',
+    'Goals start in the group: a message beginning with 目标： gets a confirmation card, and only 开 really starts it. You can draft one here too.'],
+  'ck.empty.step.scope.title': ['说清范围', 'State the scope'],
+  'ck.empty.step.scope.hint': ['用例编号或交付范围，加上仓库与环境。', 'Use-case ids or the delivery scope, plus repository and environment.'],
+  'ck.empty.step.done.title': ['确认完成条件', 'Agree on done'],
+  'ck.empty.step.done.hint': ['修复已部署且 AC 都有证据，或 PR 检查全绿。', 'The fix is deployed with every AC evidenced, or the PR checks are green.'],
+  'ck.empty.step.intervene.title': ['只在需要时介入', 'Step in only when needed'],
+  'ck.empty.step.intervene.hint': ['叫停、否决定向、补人工 AC 才需要你。', 'Stopping, redirecting and confirming manual ACs are the only times it needs you.'],
   // Repo probe
   'ck.probe.title': ['展开仓库体检', 'Repository probe'],
   'ck.probe.run': ['体检仓库', 'Probe repository'],
@@ -1150,8 +1156,19 @@ export function CockpitPage({ route }) {
       ? <EmptyState icon="decision" title={pt(t, 'ck.unsupported.title')} hint={pt(t, 'ck.unsupported.hint')} />
       : <ErrorState error={list.error} onRetry={() => { void reload() }} />
   } else if (!list.data) body = <Skeleton rows={5} />
-  else if (!goals.length) body = <EmptyState icon="inbox" title={pt(t, 'ck.empty.title')} hint={pt(t, 'ck.empty.hint')}
-    action={<Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>} />
+  // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
+  else if (!goals.length) body = <div className="sa-ck-empty">
+    <span className="sa-ck-empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
+    <h3 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h3>
+    <p className="sa-hint">{pt(t, 'ck.empty.hint')}</p>
+    <ol className="sa-ck-empty-steps">
+      {['scope', 'done', 'intervene'].map((key, index) => <li key={key} className="sa-ck-empty-step">
+        <b>{index + 1} · {pt(t, `ck.empty.step.${key}.title`)}</b>
+        <small>{pt(t, `ck.empty.step.${key}.hint`)}</small>
+      </li>)}
+    </ol>
+    <Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>
+  </div>
   else body = <GoalSheet goal={selected} route={route} queue={queue} actions={actions} />
 
   return <div className="sa-cockpit-page">

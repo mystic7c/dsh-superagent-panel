@@ -2431,6 +2431,28 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     links.length === 1 && links[0].getAttribute('href') === 'https://example.com/a', `${links.length} links`)
 }
 
+// §13.9: 空态是原型那三步（说清范围 → 确认完成条件 → 只在需要时介入），不是一句提示。换一次目标列表再回来，
+// 让驾驶舱重新取一次 GET engine/goals——同一个挂载里也能覆盖空态，测完把数据换回去。
+{
+  const savedItems = goalsState.items
+  goalsState.items = []
+  tab('流水')
+  await sleep(500)
+  tab('驾驶舱')
+  await sleep(900)
+  const empty = rootElement.querySelector('.sa-ck-empty')
+  const steps = [...(empty?.querySelectorAll('.sa-ck-empty-step b') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('an empty cockpit teaches the three steps the prototype shows (§13.9)',
+    /还没有目标/.test(empty?.textContent ?? '') && steps.length === 3
+      && /说清范围/.test(steps[0] ?? '') && /确认完成条件/.test(steps[1] ?? '') && /只在需要时介入/.test(steps[2] ?? '')
+      && [...(empty?.querySelectorAll('button') ?? [])].some(node => /新建目标/.test(node.textContent ?? '')),
+    steps.join(' | '))
+  goalsState.items = savedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
 tab('流水')
 await sleep(700)
 flowTab('触发')
