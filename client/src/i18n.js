@@ -74,6 +74,9 @@ export const TEXT = {
   loadFailed: ['读取失败：{error}', 'Could not load: {error}'],
   pageLabel: ['超级智能体页面', 'Superagent pages'],
   tab: {
+    cockpit: ['驾驶舱', 'Cockpit'],
+    flow: ['流水', 'Flow'],
+    members: ['成员', 'Members'],
     overview: ['概览', 'Overview'],
     source: ['来源', 'Source'],
     trigger: ['触发', 'Trigger'],

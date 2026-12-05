@@ -2,7 +2,8 @@ import { API, Icon, hhmmss, hostName, hostOfUrl, panelScroller, scrollPanelTo } 
 import { errorText, translate, when } from "./i18n.js"
 import { Button, CopyButton, DisclosureRow, InfoTip, Input, Modal, ModelPicker, Select, StatusText, Switch, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
-import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
+import { useLiveResource } from "./live-model.js"
+import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, PageBar, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } from "./live-ui.js"
 import { gateOnFail } from "./ticket-detail.js"
@@ -10,6 +11,20 @@ import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'st.botsOnline': ['在线', 'Online'],
+  'st.botsStandby': ['待命', 'Standby'],
+  'st.botsWorkTitle': ['现在在干什么', 'Working on now'],
+  'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
+  'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
+  'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
+  'st.botsRunsTitle': ['最近活动', 'Recent activity'],
+  'st.botsSessionsTitle': ['会话记录', 'Sessions'],
+  'st.botsSessionsCount': ['最近 {count} 次', '{count} recent'],
+  'st.botsRunMinutes': ['{count} 分钟', '{count} min'],
+  'st.botsGoalsCount': ['{count} 个', '{count}'],
+  'st.botsGoalRound': ['{phase} · 第 {round} / {max} 轮', '{phase} · round {round} / {max}'],
+  'st.pendingGroups': ['{count} 项待保存', '{count} unsaved'],
+  'st.synced': ['配置已同步', 'Config in sync'],
   // ---- AC-01: routing preview and manual override on the create form ---------------------------------------------
   'st.routePreviewTitle': ['自动判断', 'Automatic routing'],
   'st.routeDeliverable': ['交付目标', 'Deliverable'],
@@ -137,6 +152,13 @@ Object.assign(PAGE_TEXT, {
   'repos.field.targetBranch': ['目标分支', 'Target branch'],
   'repos.field.baseUrl': ['远端地址', 'Remote base URL'],
   'repos.field.project': ['远端项目', 'Remote project'],
+  'repos.specs': ['规格', 'Spec'],
+  'repos.specsNone': ['未声明', 'not declared'],
+  'repos.probe': ['探测规格', 'Probe spec'],
+  'repos.probing': ['探测中…', 'Probing…'],
+  'repos.probeResult': ['规格探测', 'Spec probe'],
+  'repos.probeLevel': ['级别 {level}', 'level {level}'],
+  'repos.probeAcs': ['{count} 条 AC', '{count} ACs'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
   'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
@@ -897,6 +919,10 @@ export function repoFactRows(t, repo) {
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
+    // §5.3/§13.5: the panel's job for specs is to say where the AC table lives and what a probe found — not to edit it.
+    [pt(t, 'repos.specs'), repo.specs?.path
+      ? <span className="sa-mono" translate="no">{String(repo.specs.path)}</span>
+      : pt(t, 'repos.specsNone')],
   ]
 }
 
@@ -918,6 +944,15 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
     }
   }
   const testLabel = key => pt(t, TEST_LABELS[key] ?? 'repos.check.connection')
+  const [probe, setProbe] = useState({ busy: false })
+  const runProbe = async () => {
+    setProbe({ busy: true })
+    try {
+      setProbe({ busy: false, result: await actions.probeRepo(repo.id) })
+    } catch (error) {
+      setProbe({ busy: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
   const rows = repoFactRows(t, repo)
   // A repository is a configured thing, not a card to browse: one list row per repository (2026-11-24 review). The facts
   // stay on the row as label/value pairs so the list still answers "which project, which branch, which gates" in place.
@@ -952,7 +987,23 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
         disabled={test.busy} aria-busy={test.busy ? 'true' : undefined} onClick={() => { void runTest() }}>
         {pt(t, test.busy ? 'repos.testing' : 'repos.test')}
       </Button>
+      <Button variant="outline" size="sm" icon={<Icon name="search" size={14} />}
+        disabled={probe.busy} aria-busy={probe.busy ? 'true' : undefined} onClick={() => { void runProbe() }}>
+        {pt(t, probe.busy ? 'repos.probing' : 'repos.probe')}
+      </Button>
     </div>
+    {probe.result || probe.error
+      ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
+        style={{ marginTop: 'var(--sa-sp-8)' }}>
+        <span className="sa-field-head">{pt(t, 'repos.probeResult')}</span>
+        <Hint>{probe.error ?? [
+          pt(t, 'repos.probeLevel', { level: String(probe.result?.level ?? 'none') }),
+          probe.result?.acCount ? pt(t, 'repos.probeAcs', { count: probe.result.acCount }) : null,
+          probe.result?.specsPath ? String(probe.result.specsPath) : null,
+          probe.result?.nextAction ? String(probe.result.nextAction) : null,
+        ].filter(Boolean).join(' · ')}</Hint>
+      </div>
+      : null}
     {test.result || test.error
       ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
         style={{ marginTop: 'var(--sa-sp-8)' }}>
@@ -1102,6 +1153,11 @@ Object.assign(PAGE_TEXT, {
     'Picked on a Ticket: "run once with this bot" affects that run only.'],
   'st.botsClaimsNone': ['没有仓库选它；工单上可以手动指定。', 'No repository selects it; a Ticket can still name it for one run.'],
   'st.botsStats': ['最近表现', 'Recent performance'],
+  'st.botsNotes': ['工作记忆', 'Standing notes'],
+  'st.botsNotesPlaceholder': ['下一轮开始时注入这个 Bot 的说明；仓库规则优先。', 'Injected into this Bot at the start of its next round; repository rules still win.'],
+  'st.botsNotesHint': ['存到状态目录 bot-notes/<id>.md，只用于目标工单的下一轮。', 'Stored as bot-notes/<id>.md and injected into the next round of a goal ticket.'],
+  'st.botsNotesSave': ['保存工作记忆', 'Save notes'],
+  'st.botsNotesEmpty': ['还没有工作记忆。', 'No standing notes yet.'],
   'st.botsStatsPass': ['通过率', 'Pass rate'],
   'st.botsStatsRepairs': ['平均返工', 'Avg repairs'],
   'st.botsStatsGate': ['闸门通过率', 'Gate pass rate'],
@@ -1254,6 +1310,10 @@ export function BotsCard() {
   const { view, stats, config, catalog } = state.data
   const bots = Array.isArray(view.bots) ? view.bots : []
   const presetIds = Array.isArray(view.presets) ? view.presets : []
+  // §13.9: the prototype's member list shows presence (在线 / 待命) and an avatar. Presence is a real fact — the backend
+  // this Bot runs on answered the availability gate — not an invented "online" counter.
+  const presenceOf = bot => view.backends?.[bot?.backend]?.state === 'available' ? 'online' : 'standby'
+  const avatarOf = bot => String(bot?.name ?? bot?.id ?? '?').trim().slice(0, 1).toUpperCase()
   const dshCatalog = catalog && typeof catalog.dsh === 'object' && catalog.dsh ? catalog.dsh : {}
   const catalogPresets = Array.isArray(dshCatalog.presets) ? dshCatalog.presets : []
   const catalogProviders = Array.isArray(dshCatalog.providers) ? dshCatalog.providers : []
@@ -1456,10 +1516,15 @@ export function BotsCard() {
             {bots.map(bot => <li key={bot.id}>
               <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
                 onClick={() => pick(bot.id)}>
+                <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
                 <div className="sa-row-main">
                   <div className="sa-row-title">
                     <span>{bot.name ?? bot.id}</span>
                     <span className="sa-mono sa-hint">{bot.id}</span>
+                    <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
+                      <span className="sa-bot-dot" aria-hidden="true" />
+                      {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                    </span>
                   </div>
                   {bot.description ? <div className="sa-row-meta">{bot.description}</div> : null}
                 </div>
@@ -1473,7 +1538,13 @@ export function BotsCard() {
         <div className="sa-pane sa-bots-detail">
           {editorPane ?? (selected
             ? <Section title={selected.name ?? selected.id}
-              badge={builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
+              badge={<>
+                {builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
+                <span className="sa-bot-presence" data-presence={presenceOf(selected)}>
+                  <span className="sa-bot-dot" aria-hidden="true" />
+                  {pt(t, presenceOf(selected) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                </span>
+              </>}
               action={<span className="sa-actions">
                 {builtinOf(selected)
                   ? null
@@ -1510,6 +1581,9 @@ export function BotsCard() {
                   <span className="sa-field-head">{pt(t, 'st.botsStats')}</span>
                   <BotStats t={t} stats={statsOf} />
                 </div>
+                <BotGoals botId={selected.id} />
+        <BotRuns botId={selected.id} />
+                <BotNotes botId={selected.id} />
               </div>
             </Section>
             : <EmptyState title={pt(t, 'st.botsPick')} />)}
@@ -1558,6 +1632,135 @@ export function BotsCard() {
     {saveError && !editor ? <p className="sa-error" role="alert">{saveError.details?.code
       ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
   </>
+}
+
+/**
+ * §13.4/§13.9: the prototype's member detail answers 「现在在干什么 / 参与目标」, not just the Bot's config. Membership is
+ * read off the goals read model (`participants`), so this costs one poll the cockpit already makes and stays empty on a
+ * host without `GET engine/goals` — the member pane must not depend on the goal feature to render.
+ */
+function BotGoals({ botId }) {
+  const { t, navigate } = usePanel()
+  const list = useLiveResource('engine/goals', {}, 30000)
+  const goals = (Array.isArray(list.data?.goals) ? list.data.goals : [])
+    .filter(entry => entry && entry.id && Array.isArray(entry.projection?.participants)
+      && entry.projection.participants.some(item => item?.bot === botId))
+  if (!goals.length) return null
+  const open = goals.filter(entry => entry.projection.state === 'active' && !entry.projection.stopped)
+  const current = open[0]
+  return <>
+    <div className="sa-field sa-bot-goals">
+      <span className="sa-field-head">{pt(t, 'st.botsWorkTitle')}</span>
+      {current
+        ? <p className="sa-hint sa-bot-work"><b>{current.projection.title}</b>
+          <span>{pt(t, 'st.botsWorkFrom', { id: current.id })}</span></p>
+        : <p className="sa-hint">{pt(t, 'st.botsWorkIdle')}</p>}
+    </div>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsGoalsTitle')}
+        <span className="sa-hint"> {pt(t, 'st.botsGoalsCount', { count: goals.length })}</span></span>
+      <ul className="sa-list sa-bot-goal-list">
+        {goals.slice(0, 5).map(entry => <li key={entry.id}>
+          <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
+            <span className="sa-row-main">
+              <span className="sa-row-title"><span className="sa-mono">{entry.id}</span>{entry.projection.title}</span>
+              <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
+                phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
+                round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
+            </span>
+          </button>
+        </li>)}
+      </ul>
+    </div>
+  </>
+}
+
+/** What a member has been doing (§13.4): its recent runs, plus the session log the prototype puts under 会话记录.
+    Both read the same operation ledger the status poll already keeps an index of — one request, two shapes. */
+function BotRuns({ botId }) {
+  const { t } = usePanel()
+  const runs = useLiveResource('engine/operations', { limit: 40 }, 30000)
+  const mine = (Array.isArray(runs.data?.items) ? runs.data.items : [])
+    .filter(run => (run?.botId ?? run?.bot?.id) === botId)
+    .sort((left, right) => String(right.startedAt ?? '').localeCompare(String(left.startedAt ?? '')))
+  if (!mine.length) return null
+  const minutesOf = run => {
+    const start = Date.parse(run.startedAt ?? '')
+    const end = Date.parse(run.completedAt ?? run.endedAt ?? '')
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return ''
+    return pt(t, 'st.botsRunMinutes', { count: Math.max(1, Math.round((end - start) / 60000)) })
+  }
+  return <>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsRunsTitle')}</span>
+      <ul className="sa-list sa-bot-run-list">
+        {mine.slice(0, 4).map(run => <li key={run.id} className="sa-bot-run">
+          <span className="sa-bot-run-time"><When at={run.startedAt} /></span>
+          <span className="sa-row-main">
+            <span className="sa-row-title">{run.title ?? run.ticketId ?? run.id}</span>
+            <span className="sa-row-meta">{[run.ticketId, run.status].filter(Boolean).join(' · ')}</span>
+          </span>
+        </li>)}
+      </ul>
+    </div>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsSessionsTitle')}
+        <span className="sa-hint"> {pt(t, 'st.botsSessionsCount', { count: mine.length })}</span></span>
+      <ul className="sa-list sa-bot-session-list">
+        {mine.slice(0, 5).map(run => <li key={run.id} className="sa-row sa-bot-session">
+          <span className="sa-row-main">
+            <span className="sa-row-title">{run.ticketId ?? run.id}{run.title ? ` · ${run.title}` : ''}</span>
+            <span className="sa-row-meta">{[run.status, minutesOf(run)].filter(Boolean).join(' · ')}</span>
+          </span>
+          <span className="sa-bot-session-time"><When at={run.startedAt} /></span>
+        </li>)}
+      </ul>
+    </div>
+  </>
+}
+
+/** One Bot's standing notes (§12): bot-notes/<id>.md, injected into the next round of a goal ticket. */
+function BotNotes({ botId }) {
+  const { t } = usePanel()
+  const { actions } = usePanelData()
+  // Read-only by default: the detail pane never duplicates a setting with its own home, and an Edit toggle keeps the
+  // pane free of stray inputs until a person asks to write.
+  const [editing, setEditing] = useState(false)
+  const [state, setState] = useState({ text: '', busy: true, error: undefined })
+  useEffect(() => {
+    let live = true
+    setState({ text: '', busy: true, error: undefined })
+    Promise.resolve()
+      .then(() => actions.botNotes?.(botId))
+      .then(data => { if (live) setState({ text: String(data?.text ?? ''), busy: false, error: undefined }) })
+      .catch(error => { if (live) setState({ text: '', busy: false, error }) })
+    return () => { live = false }
+  }, [botId])
+  const save = () => {
+    setState(current => ({ ...current, busy: true, error: undefined }))
+    Promise.resolve()
+      .then(() => actions.saveBotNotes?.(botId, state.text))
+      .then(() => { setState(current => ({ ...current, busy: false })); setEditing(false) })
+      .catch(error => setState(current => ({ ...current, busy: false, error })))
+  }
+  return <div className="sa-field sa-bot-notes">
+    <span className="sa-field-head">{pt(t, 'st.botsNotes')}</span>
+    {editing
+      ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
+        aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
+        onChange={event => setState(current => ({ ...current, text: event.target.value }))} />
+      : <p className="sa-hint sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</p>}
+    <span className="sa-hint">{pt(t, 'st.botsNotesHint')}</span>
+    {state.error ? <p className="sa-error" role="alert">{errorText(state.error)}</p> : null}
+    <div className="sa-actions">
+      {editing
+        ? <>
+          <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => setEditing(false)}>{t('cancel')}</Button>
+          <Button size="sm" variant="primary" disabled={state.busy} onClick={save}>{pt(t, 'st.botsNotesSave')}</Button>
+        </>
+        : <Button size="sm" variant="outline" disabled={state.busy} onClick={() => setEditing(true)}>{t('edit')}</Button>}
+    </div>
+  </div>
 }
 
 /** Strip host-added keys before re-saving a listed bot: only the store's own fields may round-trip. */
@@ -3189,9 +3392,11 @@ export function LiveSettingsPage({ route }) {
     </label>
   )
 
+  const pendingGroups = SETTINGS_SAVEABLE.filter(dirtyOf).length
   return <>
+    <PageBar title={t('tab.settings')} hint={pt(t, 'st.pageIntro')}
+      note={pendingGroups ? pt(t, 'st.pendingGroups', { count: pendingGroups }) : pt(t, 'st.synced')} />
     <div className="sa-settings-intro" ref={introRef}>
-      <Hint>{pt(t, 'st.pageIntro')}</Hint>
       <div className="sa-actions">
         {reloadButton()}
         <Button variant="ghost" size="sm" icon={<Icon name="history" size={14} />}

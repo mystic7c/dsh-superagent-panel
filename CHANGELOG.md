@@ -1,5 +1,309 @@
 # Changelog
 
+## [1.5.54] — 2026-12-05
+
+### 协作链写明每个成员手里有几单
+
+原型的协作链节点不是光一个名字：每个节点写着它此刻在干什么（`issues ×7`、`6 单 · 去重 1`、`MR !41`）。面板只有头像和
+Bot 名，看不出谁在跑、谁闲着。
+
+- `client/src/cockpit.js` 的 `CollabStrip` 接收 `queue`，用 `phaseLaneTickets(goal, queue)` 按 `bot` 统计：正在跑显示
+  「在跑 <工单>」，有单未跑显示「持 N 单」，没有单显示「待命」。计数与状态泳道同源，两处不会互相矛盾。
+- 文案 `ck.collab.working/held/idle`；样式 `.sa-ck-collab-work`。
+- `scripts/render-check.mjs` 新增断言：协作链含「协作链」、参与者名、以及「待命 / 持 N 单 / 在跑」之一（fixture 里这位
+  参与者确实闲着，就得说闲）。
+
+验证：`node scripts/render-check.mjs` **413 项 0 失败 / 1 跳过**；`check-keys` 1237/562/1747；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 955821 bytes。
+
+## [1.5.53] — 2026-12-05
+
+### 群内通道先给两句现成语：默认继续 / 不对，因为…
+
+原型的 composer 不先问你「要补充还是要否定」，而是给两句人真的会发的话；面板要先在分段控件里选类型，再自己组织措辞。
+
+- `client/src/cockpit.js` 的 `Composer`：新增两颗预置按钮——「默认继续，有异议再说」会把类型设为 augment 并把这句话填进输入框；
+  「不对，因为…」把类型设为 negate 并清空输入框，等的就是理由。原来的分段控件保留（键盘/无障碍切换仍在）。
+- 文案 `ck.composer.presetContinue/presetNegate`；样式 `.sa-ck-presets`。
+- `scripts/render-check.mjs` 新增断言：点「默认继续」输入框被预填，点「不对，因为」被清空；随后把类型切回 augment、
+  清空输入框再走原来的「记一条」流程（否则那条断言会被最后一次预置的类型带偏——这是这轮真实踩到的次序问题）。
+
+验证：`node scripts/render-check.mjs` **412 项 0 失败 / 1 跳过**；`check-keys` 1234/562/1744；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 955319 bytes。
+
+## [1.5.52] — 2026-12-05
+
+### 成员列表带头像与在线/待命：presence 读后端闸门，不另造状态
+
+原型成员栏每条都有头像和「在线 / 待命」，面板只有名字和一句说明，看不出这个 Bot 此刻能不能接活。
+
+- `client/src/settings.js` 的 `BotsCard`：`presenceOf(bot)` 读 `GET engine/bots` 已返回的 `view.backends[bot.backend].state`
+  ——`available` 才是「在线」，其余（unverified / checking / missing）一律「待命」；`avatarOf` 取名字首字。列表行与详情标题都带
+  头像/状态点。文案 `st.botsOnline/botsStandby`；样式 `.sa-bot-avatar`、`.sa-bot-presence`、`.sa-bot-dot`。
+- `scripts/render-check.mjs` 新增断言：`generalist`（dsh 可用）行「在线」、`mine`（claude 无冒烟证据）行「待命」，详情标题也有。
+
+验证：`node scripts/render-check.mjs` **410 项 0 失败 / 1 跳过**；`check-keys` 1232/562/1742；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 954703 bytes。
+
+## [1.5.51] — 2026-12-05
+
+### 目标页头：标题和动作回到同一行
+
+原型的目标头是 crumb → **title-row（标题左、动作右）** → meta-row → 下一步；面板把动作单独放了一行，标题下面先出现一排
+按钮，meta 行和「下一步」都被顶下去一格，和原型的高度节奏对不上。
+
+- `client/src/cockpit.js` 的 `GoalSheet`：新增 `.sa-ck-title-row` 包住 `<h2 class="sa-ck-title">` 与动作区，
+  动作仍在同一组按钮里（≤3 条常驻，§13.4），只是不再独占一行。
+- 样式 `.sa-ck-title-row`（两端对齐、可换行，窄屏动作落到第二行）。
+- `scripts/render-check.mjs` 新增断言：标题行同时包含标题与动作。
+
+验证：`node scripts/render-check.mjs` **409 项 0 失败 / 1 跳过**；`check-keys` 1230/562/1740；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 953443 bytes。
+
+## [1.5.50] — 2026-12-05
+
+### 目标栏的筛选写出条数，并补「已停止」一组
+
+原型的目标栏筛选是「需要你 2 · 待确认 1 · 已停止 1」——数字在字旁边，因为看的人要的是「这一组有几个」。面板之前
+把数字藏在 `title` 里，也没有「已停止」这组，叫停的目标只能去「全部」里翻。
+
+- `client/src/cockpit.js` 的 `Rail`：四个筛选项都带条数（`全部 2` / `进行中 1` / `需要你 1` / `已停止 1`），
+  新增 `stopped` 过滤（`stateOf === 'stopped'`）；文案 `ck.filter.stopped`。
+- `scripts/render-check.mjs`：目标栏断言改为四组带条数；两处按精确文字找筛选项改成前缀匹配（`/^需要你 /`）。
+
+验证：`node scripts/render-check.mjs` **408 项 0 失败 / 1 跳过**；`check-keys` 1230/562/1740；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 953214 bytes。
+
+## [1.5.49] — 2026-12-05
+
+### 成员详情补齐最近活动与会话记录：读同一本运行台账
+
+原型的成员详情在「参与目标」下面还有两段：**最近活动**与**会话记录**（时间 / 事务 / 结果 / 时长）。面板的 Bot 详情只有
+「最近表现」聚合数，看不到具体是哪几次、跑了多久。
+
+- `client/src/settings.js` 新增 `BotRuns({ botId })`：读 `GET engine/operations?limit=40`，按 `botId` / `bot.id` 过滤，
+  最近活动取 4 条（时间 + 标题/工单 + 状态），会话记录取 5 条（工单 · 标题、状态 · 时长、开始时间）；
+  时长从 `startedAt`/`completedAt` 算，缺失就不显示。没有记录时不渲染这两段。
+- 文案 `st.botsRunsTitle/botsSessionsTitle/botsSessionsCount/botsRunMinutes`；样式 `.sa-bot-run*`、`.sa-bot-session*`。
+- `scripts/render-check.mjs`：成员用例的 harness 补 `engine/operations` 两条运行记录桩，新增断言「最近活动 / 会话记录 /
+  6 分钟 / 最近 2 次」。
+
+验证：`node scripts/render-check.mjs` **408 项 0 失败 / 1 跳过**；`check-keys` 1229/562/1739；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 952941 bytes。
+
+## [1.5.48] — 2026-12-05
+
+### 状态泳道能按成员看：同一个工单集，换一种分组
+
+原型的状态泳道有「按阶段 / 按成员」两个读法：按阶段看卡在哪个阶段，按成员看谁手里有活。面板之前只有按阶段。
+
+- `client/src/cockpit.js` 的 `PhaseLanes` 加 `group` 状态（`phase` / `member`）：成员视图把同一个 `phaseLaneTickets`
+  集合按 `ticket.bot` 分组，成员清单来自目标参与者与工单 owner；表头改读「按成员 · N 人」，当前阶段提示只在阶段视图出现。
+- 文案 `ck.board.group/phase/member/byMember`；`.sa-ck-lanes` 带 `data-group` 便于断言与样式。
+- `scripts/render-check.mjs` 新增断言：切到按成员后出现两条泳道（`generalist` 闲置 + `claude` 持有一单），表头变「按成员 · 2 人」，
+  再切回按阶段。
+
+验证：`node scripts/render-check.mjs` **407 项 0 失败 / 1 跳过**；`check-keys` 1225/562/1735；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 950834 bytes。
+
+## [1.5.47] — 2026-12-05
+
+### 流水页开在原型那张事实表上：时间 / 事件 / 关联目标 / 状态
+
+原型的流水页不是三张台账，而是一条按时间倒排的事实表；面板之前只有来源 / 触发 / 评估三个子台账，进来先看某一种
+记录。本轮把事实表做成流水页的默认视图并排在第一个子页签，点一行跳到它所属的台账（`来源` / `触发` / `评估`），
+台账本身一行没改——事实表是读法，台账是干活的地方。
+
+- `client/src/flow.js` 新增 `FlowFacts`：并行取 `engine/signals | engine/threads | engine/decisions` 各 8 条，
+  归一成 `{kind, at, title, detail, goal, state}`，按时间倒排取前 12 行；列=时间（`When`）/ 事件（标题 + 一行说明）/
+  关联目标（`goalId`，没有就是「—」）/ 状态（事实类型标签 + 记录状态）。子页签参数 `flow` 缺省即事实表。
+- 空态「还没有进入目标的事实」；样式 `.sa-flow-facts*`（窄屏收成两列）。
+- `scripts/render-check.mjs`：子页签断言改为 4 个（`事实` + 三个带计数），新增「流水页开在事实表上」断言；
+  子页签切换仍是前缀匹配。
+
+验证：`node scripts/render-check.mjs` **405 项 0 失败 / 1 跳过**；`check-keys` 1221/562/1731；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 950011 bytes。
+
+## [1.5.46] — 2026-12-05
+
+### 驾驶舱补上成果包：要求 / 达成 / 证据三列，直接从投影读
+
+§8/§13.6 定的成果包（要求、达成、证据）之前只在文档里，面板上没有入口；原型把「成果包」放在群内通道面板上。
+本轮把它做成驾驶舱的只读弹窗，数据全部来自 `GET engine/goals` 的投影，不新增接口、不前端重算。
+
+- `client/src/cockpit.js` 新增 `DeliverablePackage`：三列——要求（`progress.conditions` 的 label + 范围）、
+  达成（`progress.passed/total`、第 r/m 轮、已达成条件数）、证据（条件上的 `evidence[].href`，走 `ExternalLink`
+  只放行 http(s)）；「群内通道」面板顶部加「成果包」按钮，Esc 关闭。
+- 样式 `.sa-ck-package/-bar`（三列网格，窄屏一列）；文案 `ck.package.*`。
+- `scripts/render-check.mjs` 新增三条断言：按钮在、弹窗含三列且数字来自投影（`AC 24 / 29`、`第 2 / 5 轮`）、
+  UAT 证据链接在、Esc 关闭。
+
+验证：`node scripts/render-check.mjs` **404 项 0 失败 / 1 跳过**；`check-keys` 1218/562/1725；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 946176 bytes。
+
+## [1.5.45] — 2026-12-05
+
+### 仓库卡带上规格与探测：用例规格在哪、探到几级，在设置里就能看
+
+§13.5 的 `repo.probe` 之前只有新建目标时的草稿卡在用；设置 › 仓库卡上既看不到这个仓库声明了哪份规格，也没有一键探测。
+原型的仓库面板正是「规格 + AC 对照表 + 重新探测」。
+
+- `client/src/settings.js`：`repoFactRows` 增加「规格」行（`repo.specs.path`，未声明时写「未声明」）；`ReposCard` 增加
+  「探测规格」按钮与结果行，展示 `level` / `acCount` / `specsPath` / `nextAction` 或错误。
+- `client/src/live-model.js`：新增 `probeRepo(repoId)` → `POST engine/repo/:repoId/probe`。
+- 文案 `repos.specs/specsNone/probe/probing/probeResult/probeLevel/probeAcs`。
+- `scripts/render-check.mjs`：仓库用例的 probe 桩补 `acCount`，新增两条断言——卡上有规格行；点「探测规格」发出
+  `POST engine/repo/:id/probe` 并显示「级别 L2 / 5 条 AC」。
+
+验证：`node scripts/render-check.mjs` **401 项 0 失败 / 1 跳过**；`check-keys` 1207/562/1714；`npm run types`、
+`npm run check:js` 绿；`build-client` 29 modules / 943356 bytes。
+
+## [1.5.44] — 2026-12-05
+
+### 人工 AC 确认带证据：点通过之前先写查了什么
+
+原型的判定流程是「人工 AC 行填证据 → 确认此项通过」，而之前面板上的「通过 / 未达成」一按就落台账，下一轮只有一行
+「AC-X 人工确认：通过」，谁查的、查了什么全丢了。§12 的硬规则本来就是「人工验收要有证据」，这轮把证据补进链路。
+
+- `lib/live/goals.js` `confirmAc` 接受可选 `evidence`（trim、截 1000 字），写 `goal.acEvidence[acId] = {text, at}`，
+  并把说明接进 activity 文案（`AC-ORD-005 人工确认：不通过 · 导出的合计行少了两分钱`）；不传时行为不变。
+- `client/src/cockpit.js` `ManualBlock`：「通过 / 未达成」先弹确认卡（标题「人工 AC 确认」，提示 `{ac} 判为{result}`），
+  填了说明再「记下并确认」，`ac.confirm` 的 payload 带 `evidence`。
+- `goals.test.js` 新增用例：证据原样回读、activity 带说明、超长截到 1000；`render-check` 的人工 AC 段改为走确认卡，
+  并断言 payload 里 `evidence === 'UAT 导出合计行与页面一致'`。
+- `docs/goals-direction.md` §13.10 第 5 条同步改成「落台账并带证据」。
+
+验证：`node --test lib/live/goals.test.js` 19 pass；`render-check` 399 项 0 失败 / 1 跳过（新增确认卡与证据两条）；
+`check-keys` 1200/562/1707；`types`、`check:js`、`build-client` 29 modules 942007 bytes 均绿。
+
+## [1.5.43] — 2026-12-05
+
+### 成员详情按原型分区：现在在干什么、参与目标
+
+原型成员页的详情区第一屏回答的不是「这个 Bot 配了什么」，而是「它现在在干什么、参加过哪些目标」。之前详情只有配置
+与最近表现，成员归属关系（`participants`）在面板上无处可见。本轮把这两块补进详情，数据直接取 `GET engine/goals`
+的投影，不另建花名册。
+
+- `client/src/settings.js` 新增 `BotGoals({ botId })`：轮询 `engine/goals`，按 `projection.participants[].bot` 过滤；
+  「现在在干什么」取该 Bot 参与的第一个未结束目标（标题 + 来自 G-id · 协作链），没有则写「当前没有分到活」；
+  「参与目标」列前 5 个（G-id + 标题 + 阶段 · 第 r / m 轮），点一行回到驾驶舱那个目标。旧宿主没有该路由时整块不渲染。
+- 样式 `.sa-bot-work` / `.sa-bot-goal-list`；文案 `st.botsWorkTitle/botsWorkFrom/botsWorkIdle/botsGoalsTitle/botsGoalsCount/botsGoalRound`。
+- `scripts/render-check.mjs`：成员用例的 `Panel.Provider` 现在把 `GET engine/goals` 交给 goals fixture（原来一律 `{}`），
+  并新增一条断言——详情出现「现在在干什么」「把报表导出的金额列补上合计行」「来自 G-000001」，且参与目标行里有 G-000001。
+
+验证：`node scripts/render-check.mjs` **398 项 0 失败 / 1 跳过**；`check-keys` 1194/562/1701；`npm run types`、
+`npm run check:js`、`node --check index.js`、`build-client` 29 modules / 940791 bytes 均绿。
+
+## [1.5.42] — 2026-12-05
+
+### 静态页换原型的页栏：流水/成员/设置先说清「这页回答什么、现在几条」
+
+驾驶舱对齐原型之后，另外三页还留着旧页签的壳：没有页头，看不出这页在回答什么，也看不出记录有多少条。本轮把原型
+`pageBar` 的形态做成共享 `PageBar`，三页统一，并把本来就在 `engine/status` 里的数字放到标题行（不新增请求）。
+
+- **共享 `PageBar`**：`client/src/widgets.js` 新增 `PageBar({title, hint, note})`，样式落 `.sa-pagebar/-main/-title/-note/-hint`。
+- **流水**：页栏「流水 + 一句话 + 今天 N 条」（N 取 `flow24h.received`）；三个子页签带条数（来源 = 24h 到达、触发 = 线程、
+  评估 = 判定），`flowTab` 断言改成前缀匹配以容纳计数。
+- **成员**：页栏「成员 + 一句话 + N 名成员」；计数来自成员页自己那次 `GET engine/bots`（`BotsCard` 同一份数据）。
+- **设置**：原 `sa-settings-intro` 的说明文字升为页栏 hint，右侧写「配置已同步 / N 项待保存」（按有草稿的分组计）；
+  重载、变更历史、复制配置路径仍在页栏下方的动作行。
+
+验证：`node scripts/render-check.mjs` **397 项 0 失败 / 1 跳过**（新增 3 条：流水页栏与「今天 N 条」、子页签计数、
+成员页栏与「N 名成员」）；`check-keys` 1188/562/1695；`build-client` 29 modules / 938837 bytes。
+
+## [1.5.41] — 2026-12-05
+
+### 驾驶舱向原型靠拢：条件成排、证据成条、规格与协作链上墙
+
+§13.9 的双基线里 `goal-cockpit.html` 管布局与组件形态，v0 实现只对了信息、没对形态：完成条件挤在右栏、四类证据是四条竖条、
+规格与参与者根本没上页面、泳道只是七个词。本轮按原型重排主区的阅读顺序，并把「原型有、后端没给」的缺口补在投影里。
+
+- **条件成排**：`.sa-ck-conditions` 改成一行卡片（icon + 标签 + 状态 + 详情 + 证据链接），顺序为
+  下一步 → 完成条件 → 验收证据 → 规格 → 协作链 → 状态泳道 → 群内通道，与原型一致。
+- **证据成条**：`EvidenceBlock` 用一条分段条 + 同行图例（`单测 10/10 · 契约 5/5 · UAT 9/12 · 人工 0/2`）替代四条竖条；
+  每段按自己的通过率填充、完成态单独标记；人工确认队列留在条下（§13.5 `ac.confirm` 入口不变）。
+- **规格与协作链上墙**：`SpecBar` 显示 `规格 <file> · N 条 AC`；`CollabStrip` 显示目标拉起的 Bot。
+- **泳道是列不是词**：`sa-ck-board` 有标题（状态泳道 / 按阶段 · N 条 / 动态 N），七列带序号、名称、当前阶段计数，
+  当前阶段的工单卡直接放进该列；无当前阶段时退回工单列表。
+- **投影补两处缺口**：`progress.manualPending` 列出范围内还没结论的「人工」AC（原来只有 `needsHumanKind: ac-confirm`
+  的理由句，页面没有可点的行）；`specs.path` 在只有一个规格文件时给出文件而非目录（原型写的是文件名）。
+- **轮次与范围**：`open()` 里 loop 目标从第 1 轮开始（delivery 自举仍是第 0 轮）；`scope` 接受 `["UC-…"]` / `["AC-…"]`
+  这样的裸字符串（此前被静默丢成 `[]`，`UC` 也能绑到整组 AC）。
+- **条件以投影为准**：`ConditionsBlock` 用 `progress.conditions`（含后端算出的 UC 组条件与 label），`doneWhen` 只补空位；
+  修掉「已达成」被旧契约值盖回「进行中」的可能。
+
+验证：`node --test lib/live/*.test.js` **871 pass / 0 fail**（新增 2 条：loop 第 1 轮、裸字符串 scope；投影用例扩展
+`manualPending` 与单文件 `specs.path`）；`node scripts/render-check.mjs` **394 项 0 失败 / 1 跳过**（新增泳道标题与
+「条件在证据之上」两条断言，证据条改断 `sa-ck-seg-fill` 的宽度与完成标记）；`check-keys` 1180/562/1689；
+`check:js`、`types`、`build-client --check` 绿。真机：dev 实例上 `G-000003`（loop/testing，5 条 AC）渲染出三张条件卡、
+分段证据条、`规格 docs/specs/use-cases/UC-EXPORT-001.md`、`待人工确认 AC-EXPORT-005` 行。
+
+## [1.5.40] — 2026-12-05
+
+### 走查修复：自举第 0 轮、工作记忆真正注入、目标栏与头部不再重复「需要你」
+
+真机 dev 实例走查（独立端口 + 独立状态目录，`G-000001` 自举目标）暴露的是「做出来了但没做到位」：自举被算成第 1 轮、
+驾驶舱同一句话印两遍、§13.5 的工作记忆入口只写不读（`bot-notes` 没有读取方，也没进 worker brief），
+规格路径还把本机 checkout 绝对路径渲染进页面、贴进群。本轮按 §13.3/§13.5/§12 补齐并修正。
+
+- **自举不是一轮**：`tick()` 在 `mode=delivery, phase=bootstrap` 期间不再抬 `round`（保持 0），面板读「第 0 轮 · 规格自举」；
+  仓库 AC 表解析成 `complete` 时同一目标转 `loop/testing`、`round=1` 并记 `spec-merged` 活动（§13.3 转收敛）。
+- **工作记忆闭环**：`GET engine/notes/:botId` 读回 `bot-notes/<id>.md`；成员页 Bot 详情新增「工作记忆」（只读展示 + 编辑）；
+  执行器在目标工单主轮与发布返工轮把注记拼进 `workerBrief`（在仓库规则之后，冲突仍以仓库规则为准）——原先的写入不再落空。
+- **驾驶舱去重**：`stateOf` 先认自举阶段，状态徽章只表达生命周期（自举中/进行中/被挡住…），「需要你」只出现一次；
+  目标栏状态行改为阶段 + 轮次（`修复中 · 第 2/5 轮`）；需要你横幅只讲原因，动作只留在头部一行（≤3 个 goal 级动作），
+  不再重复渲染补充意见/叫停。
+- **`spec.ask` 有出口**：没有群发送权限时把 Host 起草的文案放进弹窗并可一键复制（此前只弹「已发一次」的假成功）。
+- **规格路径对外相对化**：投影、`repo.probe`、`spec.ask` 文案里的 `specsPath` 与解析错误 `file` 去掉本机 checkout 前缀。
+
+验证：`node --test lib/live/*.test.js` **869 pass / 0 fail**（新增 4 条：工作记忆读回、自举第 0 轮、规格落定转收敛、worker brief 注入注记）；
+`node scripts/render-check.mjs` **393 项 0 失败 / 1 跳过**；`check-keys` 1172/562/1680；`check:js` 无诊断；`build-client --check` 绿。
+走查：`DSH_SUPERAGENT_STATE_DIR=/tmp/superagent-goals-walk node scripts/dev.mjs --port 5199` 起 dev 实例，用 API 开
+`G-000002`（delivery/bootstrap）确认 `round:0`、`specs.state:'missing'`、`specs.path:'docs/specs/use-cases'`。
+
+## [1.5.39] — 2026-12-05
+
+### 目标驾驶舱 v0：落地 §13 实现契约
+
+中心对象从工单变成目标之后，面板仍按八个页签摆工单台账，人看不出「这个目标推进到哪、需要我做什么」；§13 契约冻结后也没有实现。
+本轮按 `docs/goals-direction.md` §13 落地 v0：目标对象、投影、动作与四页签驾驶舱。
+
+- **Host 目标模型**：新增 `lib/live/goals.js`（`goals.json` 与 `live.json` 同级；编号 `G-000001` 不复用；`queued → bootstrap/loop → done|blocked`；
+  `stopped` 是标志不是状态）与 `lib/live/specs.js`（用例规格六列 AC 表解析、证据类型、探测 `level/gaps/next`，纯函数）。
+- **投影只由 Host 算**：`GET engine/goals` 返回每个未关闭目标的 `projection`（`nextAction`、`needsHuman` 布尔 + `needsHumanKind`、
+  进度按 单测/契约/UAT/人工 拆、完成条件与证据链接、可用动作）和全局一次一单的 `queue`；面板不自己算。
+- **路由**：`GET engine/goals`、`POST engine/goals/draft`（只出确认卡，不占号）、`POST engine/goals`、
+  `POST engine/goal/:id/action`（`goal.open|cancel|stop|close|range`、`correction.create`、`ac.confirm`、`spec.ask|nudge`）、
+  `POST engine/notes`（bot-notes）、`POST engine/repo/:id/probe`；`live.json` 增加 `repo.specs` 白名单（`null` 或 `{kind:'ac-table',path,idPattern}`）。
+- **自举同一目标**：缺用例规格的仓库由 `mode=delivery, phase=bootstrap` 起草，规格合入后同一目标转 `loop` 第 1 轮，规格解析失败给 `file:line`。
+- **群指令**：`目标：…` / `开` / `停` / `不对，因为…` / `收到`，经 `handleOperatorCommand` 先于接单处理；坏命令只回一句提示，不再炸掉整轮轮询。
+- **四页签**：**驾驶舱 / 流水 / 成员 / 设置**。删除执行页——执行器状态与暂停进设置 › 运行，队列/手工建单进顶栏「队列 N」抽屉，
+  工单详情进右侧抽屉；流水=来源/触发/评估，成员=Bot/会话；旧路由（`overview`/`execution`/`source`/`bots`…）解析到新页签。
+- **驾驶舱**：目标栏 + 目标头 + 七段泳道 + 四类证据进度 + 完成条件与证据 + 工单卡 + 群内动态/补充意见；§13.7 的
+  `empty/loading/host offline/queued/bootstrap/blocked/stopped/spec-missing/spec-parse-error/ac-unknown` 都有画面。
+- 契约偏差记入 `docs/goals-direction.md` §13.10：单工单无 pause（复用停止）、`spec.nudge` 不直接发群、跨文件同名 AC 不去重、
+  部署终态只认 `status==='success' && matchesHead===true` 或 `ticket.status==='deployed'`。
+
+验证：Host `node --test lib/live/*.test.js` **865 项通过**（基线 835，新增 goals/specs/engine-goals 30 项）；渲染回归
+`node scripts/render-check.mjs` **393 项、0 失败、1 项固定夹具跳过**（改写前的基线是 361 项、136 失败）；`node --check index.js`、
+`build-client --check`（29 modules / 929412 bytes）、`check-keys`（1161 literal / 562 shared / 1670 page-local）、
+`npm run types`、`npm run check:js` 均通过。
+
+## [1.5.38] — 2026-12-05
+
+### 统一目标驾驶舱原型的布局
+
+- 原型中的控件尺寸、间距和圆角原先存在相近但不同的取值。用设计变量统一尺寸档位和 4px 间距，并由外圆角和内边距计算嵌套控件的内圆角。
+- 对齐列表与泳道的文字起点，以及图标与首行文字的中心。窄屏在泳道内部横向滚动，交接标签固定在各泳道的卡片滚动区下方。连线和加载占位使用纯色。
+
+Chrome 在 320、390、768、1024、1440px 五档宽度下通过布局及原型交互检查。Host 835 项、渲染回归 370 项通过，固定夹具跳过 1 项。Host 语法、构建产物检查、语言键、类型与 checkJs 通过。
+
+### 目标驾驶舱原型与实现契约 v0
+
+- `docs/goals-direction.md` 新增 §13 实现契约：`state`/`phase` 分离、投影与队列、自举在同一目标转收敛、执行页删除后的入口归属、动作表、确认卡与必做状态。
+- 原型按契约补齐六列规格 AC 表、确认卡 AC 摘要、自举同目标文案、执行队列与工单详情、启用目标模式与 Token 预算；画面重出并更新 README。
+- 原型 `node --check` 通过；headless 走查覆盖驾驶舱、自举、成员、设置、流水与七类抽屉。
+
 ## [1.5.37] — 2026-12-04
 
 ### 明确目标模式的运行决策

@@ -40,6 +40,8 @@
     "lib/live/octo.js",
     "lib/live/gitlab.js",
     "lib/live/repos.js",
+    "lib/live/specs.js",
+    "lib/live/goals.js",
     "lib/live/config.js",
     "lib/live/signals.js",
     "lib/live/inbox.js",
