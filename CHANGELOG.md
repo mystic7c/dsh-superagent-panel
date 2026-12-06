@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.153] — 2026-12-06
+
+### §13.8 最后一项：自建 Bot 的确认与上限
+
+跑过 ⇢3 次的 `adhoc:<hash>` 一直躺在「待沉淀」里，点开编辑器就是确认卡，但列表没有上限——一次可以收任意多个，
+§13.8 要求的「≤2」没有落地。而且 `lib/live/live-json.js:331` 的 `const BOT_ID = /^[a-z0-9-]{2,32}$/` 决定了
+`adhoc:` 前缀不可能原样存成 Bot，落盘必须另铸 id（编辑器里改名即可），这一点页面不写就只能靠人猜。
+
+- 待沉淀区标题下加一句规则：一张卡最多收 2 个、点开预填编辑器、**确认后才成为正式 Bot（历史 run 仍归旧 id）**；
+- 列表 `pending.slice(0, 2)`，超出时末尾写「还有 N 个排在后面，收完这两个再看」——上限既在渲染处，也在措辞里；
+- 断言「the pending ad-hoc Bots are capped at two per visit (§13.8)」：含规则句、含前两个名字、**不含**第三个名字、
+  含余量提示。fixture 的 `botStats.pending` 从 1 条扩到 3 条。
+
+写断言时踩了两下：先是拿 `botsText()`（Bot 详情面板的文本）去找待沉淀那句，永远找不到——section 在更下面；
+改成 `rootElement.textContent` 又拿到空串（那一刻 root 不是这个子树）。最后直接找包含「待沉淀」的那个 `<section>`
+再读它的 textContent，才是测这块钱的正确做法。
+
+验证：host 904 pass；render-check 457 项 0 失败 1 跳过；check:keys 1308/562/1839；check:js 0；check:docs OK；
+构建产物一致（1063029 bytes）。
 ## [1.5.152] — 2026-12-06
 
 ### 文档里写的界面，得能对上代码

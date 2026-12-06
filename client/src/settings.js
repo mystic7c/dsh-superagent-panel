@@ -1178,6 +1178,9 @@ Object.assign(PAGE_TEXT, {
   'st.botsPendingHint': ['这些是 1.4 时代现拉的临时 Bot，同一个名字跑过至少三次。点一下预填编辑器，保存后才成为正式 Bot。',
     'These are ad-hoc bots from 1.4 that ran at least three times. Click one to prefill the editor; it becomes a real Bot only when saved.'],
   'st.botsPendingCount': ['跑过 {count} 次', '{count} runs'],
+  'st.botsPendingCap': ['一张卡最多收 {shown} 个：点开预填编辑器，确认后才成为正式 Bot（历史 run 仍归旧 id）。',
+    'At most {shown} per visit: the prefilled editor is the confirmation, and past runs keep their old id.'],
+  'st.botsPendingMore': ['还有 {count} 个排在后面，收完这两个再看。', '{count} more wait behind these two.'],
   'st.botsPreviewEmpty': ['—', '—'],
 })
 /* ---------------------------------------------------------------------------------------------------------------
@@ -1637,7 +1640,10 @@ export function BotsCard() {
     </Section>
     {pending.length ? <Section title={pt(t, 'st.botsPending')}>
       <div className="sa-settings-stack">
-        {pending.map(item => <div key={item.id} className="sa-row">
+        {/* §13.8: an ad-hoc Bot only becomes real when a person looks at it and saves it — the editor that opens here is
+            the confirm card. The cap is two per visit so the list cannot turn into a bulk import in one click. */}
+        <p className="sa-hint">{pt(t, 'st.botsPendingCap', { shown: Math.min(2, pending.length) })}</p>
+        {pending.slice(0, 2).map(item => <div key={item.id} className="sa-row">
           <div className="sa-row-main">
             <div className="sa-row-title">
               <span>{item.name}</span>
@@ -1650,6 +1656,8 @@ export function BotsCard() {
             name: item.name, description: item.description, whenToUse: item.whenToUse,
             backend: item.backend, prompt: { role: item.role } })}>{t('edit')}</Button>
         </div>)}
+        {pending.length > 2
+          ? <p className="sa-hint">{pt(t, 'st.botsPendingMore', { count: pending.length - 2 })}</p> : null}
       </div>
     </Section> : null}
     {saveError && !editor ? <p className="sa-error" role="alert">{saveError.details?.code

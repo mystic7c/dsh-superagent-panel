@@ -3537,8 +3537,14 @@ console.log('STEP pure projections')
     const stats = {
       bots: { mine: { runs: 4, passed: 3, passRate: 0.75, avgRepairs: 0.5, gatePassRate: 1, medianMs: 65000,
         lastAt: nowIso } },
-      pending: [{ id: 'adhoc:9f2c', count: 3, name: '临时冒烟', description: '1.4 时代现拉的冒烟 Bot',
-        whenToUse: '跑冒烟测试', backend: 'dsh', role: '只跑冒烟，不改代码' }],
+      pending: [
+        { id: 'adhoc:9f2c', count: 3, name: '临时冒烟', description: '1.4 时代现拉的冒烟 Bot',
+          whenToUse: '跑冒烟测试', backend: 'dsh', role: '只跑冒烟，不改代码' },
+        { id: 'adhoc:1a2b', count: 4, name: '临时对账', description: '对账脚本 Bot',
+          whenToUse: '对账', backend: 'dsh', role: '只对账' },
+        { id: 'adhoc:7c7c', count: 5, name: '临时补数', description: '补数 Bot',
+          whenToUse: '补数', backend: 'dsh', role: '只补数' },
+      ],
       generatedAt: nowIso,
     }
     // 谁会把活派给它 reads live.json (repos[].bot and executor.bot), not the bot itself: a Bot never declares its own
@@ -3777,6 +3783,13 @@ console.log('STEP pure projections')
       detailPane()?.textContent?.slice(0, 400) ?? 'no detail pane')
     // An ad-hoc id that ran three times is worth turning into a real Bot; clicking it prefills the editor instead of
     // saving a hidden `adhoc:` id that the next run would still not find.
+    // §13.8: at most two ad-hoc Bots per visit, and the rest must be named rather than silently hidden.
+    // 待沉淀 sits below the backend list, past where the bots pane text ends: read that section itself.
+    const pendingText = [...host.querySelectorAll('section h3, .sa-section-title, h3')]
+      .map(node => node.closest('section')).find(section => /待沉淀/.test(section?.textContent ?? ''))?.textContent ?? ''
+    check('the pending ad-hoc Bots are capped at two per visit (§13.8)',
+      /一张卡最多收 2 个/.test(pendingText) && /临时冒烟/.test(pendingText) && /临时对账/.test(pendingText)
+        && !/临时补数/.test(pendingText) && /还有 1 个排在后面/.test(pendingText), pendingText.slice(0, 240))
     check('an ad-hoc bot that ran three times is listed under 待沉淀 (§5.6)',
       /待沉淀/.test(botsText()) && /adhoc:9f2c/.test(botsText()) && /临时冒烟/.test(botsText())
         && /跑过 3 次/.test(botsText()), botsText().slice(-500))
