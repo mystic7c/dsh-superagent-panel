@@ -1026,6 +1026,9 @@ check('cockpit opens on the goal that needs you',
       && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成',
     manual?.textContent?.slice(0, 160) ?? 'no manual block')
   const manualPass = [...(manualRow?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '通过')
+  // The top bar's「需要你处理 N 件」reads engine/status, which has its own 30s poll: a goal action must refresh it too,
+  // or the panel argues with itself for half a minute after a verdict lands.
+  const statusCallsBefore = calls.filter(entry => entry.includes('/engine/status')).length
   manualPass?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(500)
   // §13.3: the verdict waits for what was checked — the card opens before anything is posted.
@@ -1050,6 +1053,9 @@ check('cockpit opens on the goal that needs you',
     lastGoalAction?.action === 'ac.confirm' && lastGoalAction?.payload?.acId === 'ac_manual_1'
       && lastGoalAction?.payload?.result === 'passed'
       && lastGoalAction?.payload?.evidence === 'UAT 导出合计行与页面一致', JSON.stringify(lastGoalAction))
+  check('a goal action refetches the status the top bar counts from',
+    calls.filter(entry => entry.includes('/engine/status')).length > statusCallsBefore,
+    `${statusCallsBefore} status reads before the verdict`)
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',

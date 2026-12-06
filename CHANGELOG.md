@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.259] — 2026-12-07
+
+### 顶栏计数和驾驶舱各说各的
+
+「需要你处理 N 件」来自 `engine/status`（`usePanelModel(30000)`），驾驶舱目标动作只刷新 `engine/goals`。确认掉最后
+一条人工 AC 后，页面主体立刻变，顶栏还要再数 30 秒——两处数字互相矛盾，读的人无法判断哪个是真的。
+
+`CockpitPage` 的 7 处 `reload()` 统一成 `reloadAll()`：先刷目标，再刷 `panel.reload()`（顶栏状态）。
+
+断言：render-check 新检查「a goal action refetches the status the top bar counts from」——点「通过」记下人工 AC
+判定后，`/engine/status` 的请求次数必须增加。
+
+验证：`render-check` 471 项 0 失败 1 跳过；host 967 pass；gates 13 步全绿。
 ## [1.5.258] — 2026-12-07
 
 ### 「接受」的那条评估也指不回目标

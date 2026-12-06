@@ -1588,6 +1588,10 @@ export function CockpitPage({ route }) {
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
   const select = useCallback(id => navigate({ page: 'cockpit', goal: id, ...(route.queue === '1' ? { queue: '1' } : {}) }), [navigate, route.queue])
   const reload = list.reload
+  // The top bar's「需要你处理 N 件」comes from its own `engine/status` poll (30s). A goal action just changed that
+  // number, so refresh both or the panel argues with itself for half a minute.
+  const panelReload = panel.reload
+  const reloadAll = useCallback(async () => { await reload(); await panelReload?.() }, [reload, panelReload])
 
   const busy = useRef(false)
   const act = useCallback(async (action, body = {}) => {
@@ -1602,7 +1606,7 @@ export function CockpitPage({ route }) {
     try {
       await act(action, body)
       if (successKey) notify(pt(t, successKey, values))
-      await reload()
+      await reloadAll()
       return true
     } catch (error) { notifyError(error); return false }
   })
@@ -1610,7 +1614,7 @@ export function CockpitPage({ route }) {
     try {
       const saved = await act('correction.create', { kind: correctionKind, text })
       notify(pt(t, saved?.duplicate ? 'ck.composer.duplicate' : 'ck.composer.saved'))
-      await reload()
+      await reloadAll()
       return true
     } catch (error) { notifyError(error); return false }
   }, [act, notify, reload, notifyError, t])
@@ -1654,12 +1658,12 @@ export function CockpitPage({ route }) {
     specAsk: async () => {
       try {
         const data = await act('spec.ask')
-        if (data?.throttled) { notify(pt(t, 'ck.action.specAskThrottled')); await reload(); return }
+        if (data?.throttled) { notify(pt(t, 'ck.action.specAskThrottled')); await reloadAll(); return }
         // §13.6: the host posts it when the goal knows its group; the copy dialog is the fallback, not the default.
-        if (data?.sent === true) { notify(pt(t, 'ck.action.specAsked')); await reload(); return }
+        if (data?.sent === true) { notify(pt(t, 'ck.action.specAsked')); await reloadAll(); return }
         if (data?.reply) setAskReply(String(data.reply))
         else notify(pt(t, 'ck.action.specAsked'))
-        await reload()
+        await reloadAll()
       } catch (error) { notifyError(error) }
     },
     // When the goal knows its group and a client is at hand the host posts the nudge; show what went out. Otherwise the
@@ -1669,7 +1673,7 @@ export function CockpitPage({ route }) {
         const data = await act('spec.nudge')
         // The host refuses to repeat a nudge for the same spec table within a day; say that instead of showing the text
         // it did not post.
-        if (data?.throttled) { notify(pt(t, 'ck.action.specNudgeThrottled')); await reload(); return }
+        if (data?.throttled) { notify(pt(t, 'ck.action.specNudgeThrottled')); await reloadAll(); return }
         if (data?.reply) { setAskReply(data.reply); return }
         notify(pt(t, 'ck.action.specNudgeDraft'))
       } catch (error) { notify(pt(t, 'ck.action.error', { error: error?.message ?? String(error) })) }
@@ -1682,7 +1686,7 @@ export function CockpitPage({ route }) {
         // The server hands back the drafting ticket already in the queue instead of opening a second one.
         notify(pt(t, data?.revised ? 'ck.action.specDraftedRevised'
           : data?.reused ? 'ck.action.specDraftedReused' : 'ck.action.specDrafted'))
-        await reload()
+        await reloadAll()
         await panel.reload?.()
       } catch (error) { notifyError(error) }
     },
