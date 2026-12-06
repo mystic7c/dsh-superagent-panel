@@ -96,6 +96,7 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
   'ck.action.specDrafted': ['已建起草工单，等它合入', 'Drafting ticket opened; waiting for the merge'],
   'ck.action.specDraftedReused': ['起草工单已经在队列里了', 'The drafting ticket is already in the queue'],
+  'ck.action.specDraftedRevised': ['起草工单已在队列里：范围变更已追加给它', 'Drafting ticket already queued; the new range went to it as a revision'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
   'ck.ask.title': ['在群里发一次', 'Post to the group'],
   'ck.ask.hint': ['需要的话，把这段复制到群里。', 'Copy this into the group if you need to.'],
@@ -1615,7 +1616,8 @@ export function CockpitPage({ route }) {
       try {
         const data = await act('spec.draft')
         // The server hands back the drafting ticket already in the queue instead of opening a second one.
-        notify(pt(t, data?.reused ? 'ck.action.specDraftedReused' : 'ck.action.specDrafted'))
+        notify(pt(t, data?.revised ? 'ck.action.specDraftedRevised'
+          : data?.reused ? 'ck.action.specDraftedReused' : 'ck.action.specDrafted'))
         await reload()
         await panel.reload?.()
       } catch (error) { notifyError(error) }

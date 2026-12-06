@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.206] — 2026-12-07
+
+### 改过范围再点「建起草工单」，队列里那张还在按旧范围起草
+
+`spec.draft` 的复用分支只把已存在的起草单原样交回来。但那张单的正文是建单当天写的范围——`goal.range` 之后它仍在
+描述旧范围，而群与执行器看到的就是它，于是「按新范围重写规格」变成「按旧范围重写」。
+
+复用分支现在先比对：正文里有当前范围吗？没有就把新范围作为**追加要求**写给那张排队中的工单
+（`addRevision`，执行器跑之前会读），返回 `revised: true`，面板据此换一句提示
+「起草工单已在队列里：范围变更已追加给它」。
+
+用例「a drafting ticket catches up with a range change instead of silently drafting the old one」：建单 → `goal.range` 加一条 AC
+→ 再点建单，`reused` 与 `revised` 都为真，且那张单的 `revisions` 里带着新范围。
+
+验证：`engine-goals.test.js` 24 pass；`check-keys` 1308/562/1843；`npm run gates` 13 步全绿。
 ## [1.5.205] — 2026-12-07
 
 ### 已取消的目标，队列里还挂着一颗点进去是空的 chip
