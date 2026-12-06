@@ -122,6 +122,7 @@ Object.assign(PAGE_TEXT, {
   'ck.progress.manualEmpty': ['没有待确认的人工 AC。', 'No manual AC is waiting.'],
   'ck.progress.acUnknown': ['证据不足，等待验收', 'No evidence yet; waiting for acceptance'],
   'ck.spec.kind': ['规格', 'Spec'],
+  'ck.spec.gaps': ['{count} 条告警', '{count} warnings'],
   'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
   'ck.collab.title': ['协作链', 'Collaboration'],
   'ck.collab.working': ['在跑 {id}', 'running {id}'],
@@ -718,13 +719,21 @@ function SpecBar({ goal }) {
   const { t } = usePanel()
   const spec = goal?.specs ?? {}
   if (spec.state !== 'ok' || !spec.path) return null
-  return <div className="sa-ck-spec scope-bar">
-    <span className="scope-item">
-    <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
-    <span className="sa-mono">{spec.path}</span>
-    {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
-    </span>
-  </div>
+  const gaps = Array.isArray(spec.gaps) ? spec.gaps.filter(Boolean) : []
+  return <React.Fragment>
+    <div className="sa-ck-spec scope-bar">
+      <span className="scope-item">
+      <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
+      <span className="sa-mono">{spec.path}</span>
+      {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+      {gaps.length ? <span className="chip warn">{pt(t, 'ck.spec.gaps', { count: gaps.length })}</span> : null}
+      </span>
+    </div>
+    {/* §5.2: a range that resolved to nothing has to say so — otherwise the sheet shows 0/0 as if there were no work. */}
+    {gaps.length ? <div className="warn-box sa-ck-spec-gaps">{gaps.map((item, index) => <div key={index} className="warn-item">
+      <Icon name="alert" size={14} /><span>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</span>
+    </div>)}</div> : null}
+  </React.Fragment>
 }
 
 /** Prototype's collaboration strip: the Bots this goal hands work to. */

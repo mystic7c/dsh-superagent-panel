@@ -357,7 +357,7 @@ const goalsState = {
       issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
       corrections: [], lastActivityAt: goalNow - 120,
       acEvidence: [{ acId: 'ac_manual_0', text: '导出合计行与页面一致', at: goalNow - 3600 }],
-      specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok',
+      specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok', gaps: ['范围里的 UC-999 在规格里找不到'],
         byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
       progress: {
         passed: 24, total: 29, byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] },
@@ -965,6 +965,10 @@ check('cockpit opens on the goal that needs you',
   check('evidence rides the condition instead of a bare id',
     Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
     conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  // §5.2: a scope that resolved to nothing must say why — a bare 0/0 reads like "nothing to do".
+  const specGaps = main?.querySelector('.sa-ck-spec-gaps .warn-item')
+  check('a spec gap (e.g. a range naming an unknown UC) is spelled out',
+    Boolean(specGaps) && /UC-999 在规格里找不到/.test(specGaps.textContent ?? ''), specGaps?.textContent ?? 'no gap row')
   // §13.5: a human verdict's note is evidence — the page reads it back instead of letting it vanish into the ledger.
   const evRow = main?.querySelector('.sa-ck-ac-evidence .report-ev')
   check('a confirmed manual AC shows what the person wrote',

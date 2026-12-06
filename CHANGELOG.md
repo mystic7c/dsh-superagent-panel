@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.102] — 2026-12-06
+
+### 范围里的 UC 对不上规格时不再静默显示 0/0：确认卡先告警，页面写清原因
+
+冒烟时遇到的真问题：规格文件没有 `## UC-` 标题时，`uses` 为空，范围填 `UC-EXP-001` 会让投影算成 0 条 AC，
+页面只剩 `0/0`——看起来像「没活可干」，其实是名字没对上。
+
+现在两处都会说：`goalDraft` 在确认卡把「范围里的 UC-xxx 在规格里找不到」放进 `spec.gaps`（先于开单），
+`project()` 的 `specs.gaps` 同时合并探测缺口与范围缺口，页面在规格条上显示「N 条告警」，下面用原型 `warn-box`
+逐条写出来。
+
+验证：`goals.test.js` 20 pass（新增「范围点名规格里没有的 UC」用例）；host **873 pass**；`render-check` **436 项** /
+0 失败 / 1 跳过（fixture 带一条范围缺口并断言页面写出来）；`proto-coverage` 665 / live 530；`proto-parity` 177 / 0；
+`proto:values` 0；`check-keys` 1292/562/1823；types、check:js 绿；`build-client` 30 modules / 1056060 bytes。
 ## [1.5.101] — 2026-12-06
 
 ### 人工确认时写的那句依据，现在回到页面上
