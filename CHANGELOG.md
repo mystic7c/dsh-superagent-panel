@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.171] — 2026-12-06
+
+### 原型有两个驾驶舱，只比其中一个等于漏一半
+
+原型页能复现多个状态（`?state=bootstrap` 等）。它自己的驾驶舱截图是**自举中**的目标，而面板连的实例里有正在收敛的目标——
+所以只有「条件卡、泳道、工单卡」，或者只有「规格自举卡」，取决于比的哪一边。
+
+`proto:pixel` 现在两个状态都读：先比默认驾驶舱（条件/证据/泳道/卡），再把原型切到 `?state=bootstrap` 比一次规格自举卡，
+两次的原型元素按签名合并后再与面板比。驾驶舱的可比对数从 **91/130** 提到 **139**，规格自举卡（`spec-sheet`/`spec-head`/
+`spec-steps`/`spec-ac`/`spec-foot`）第一次进了比较范围——结果仍是 0 处未放行差异。
+
+面板侧也会先点一颗「自举/规格」的目标（有的话），否则规格块在面板侧根本不存在，只会被记成 prototype-only。
+
+验证：`npm run gates` 全绿；`proto:pixel` 对 5211 `compared 139 class/page pairs · 0 unexpected differences`、
+`per page: cockpit 0 · flow 0 · members 0 · settings 0`。
 ## [1.5.170] — 2026-12-06
 
 ### 比第一份而不是比对的每一份，等于没比

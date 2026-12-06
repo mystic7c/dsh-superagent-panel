@@ -253,6 +253,8 @@ async function main() {
   const url = urlArg >= 0 ? argv[urlArg + 1] : process.env.PANEL_URL
   if (!url) { console.error('usage: node scripts/proto-pixel.mjs --url "http://127.0.0.1:5211/?token=…"'); process.exit(2) }
   const protoPath = path.join(repoRoot, 'docs/prototypes/goal-cockpit.html')
+  // The prototype reproduces each screen through ?state=; its cockpit screenshot is the bootstrapping goal.
+  const PROTO_STATE = { cockpit: '?state=bootstrap' }
   if (!existsSync(protoPath)) { console.error(`prototype missing: ${protoPath}`); process.exit(2) }
 
   const chromePort = await freePort()
@@ -310,6 +312,17 @@ async function main() {
       await sleep(500)
       protoByPage[page.name] = await client.evaluate(readStyles(false))
     }
+    // The first cockpit screenshot is the bootstrapping goal; keep both states so the spec sheet has a counterpart too.
+    await client.send('Page.navigate', { url: 'file://' + protoPath + PROTO_STATE.cockpit })
+    await waitFor(client, `Boolean(document.querySelector('.rail'))`)
+    await sleep(800)
+    const bootStyles = await client.evaluate(readStyles(false))
+    for (const [name, list] of Object.entries(bootStyles)) {
+      if (!list?.length) continue
+      const merged = protoByPage.cockpit[name] ?? []
+      for (const item of list) if (!merged.some(existing => existing.sig === item.sig)) merged.push(item)
+      protoByPage.cockpit[name] = merged
+    }
 
     // Then the panel: one navigation, the sidebar entry, four tab clicks.
     await client.send('Page.navigate', { url })
@@ -321,6 +334,15 @@ async function main() {
     if (!openedPanel) { console.error('panel never rendered: no .sa-proto element appeared'); process.exit(2) }
     // Wait for the first poll: the sheet shows a skeleton until GET engine/goals lands, and a skeleton has no rail.
     await waitFor(client, `Boolean(document.querySelector('.sa-ck-rail .sa-ck-goal') || document.querySelector('.sa-ck-empty'))`)
+    // The prototype's cockpit shows a bootstrapping goal (spec sheet, warn list); pick that one when it exists, otherwise
+    // the comparison silently reports the spec blocks as prototype-only.
+    await client.evaluate(`(() => {
+      const items = [...document.querySelectorAll('.sa-ck-rail .sa-ck-goal')]
+      const pick = items.find(node => /自举|bootstrapping|规格/.test(node.textContent || ''))
+      if (pick) { pick.click(); return true }
+      return false
+    })()`)
+    await sleep(1200)
     for (const page of PAGES) {
       const proto = protoByPage[page.name]
       const panel = await styleSnapshot(client, page.panelTab)
