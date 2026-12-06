@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.201] — 2026-12-07
+
+### 协作链只记得开单那一刻的成员
+
+`participants` 在开目标时按仓库的 Bot 列表快照一次（`repo.bots`），之后仓库换 Bot 不会回灌。
+于是协作链和成员页「参与目标」读的是一份旧名单：真正跑过这单的 Bot 可能不在里面，从没跑过的人却在。
+
+`project()` 改为记录名单 ∪ 跑过这张目标的工单的 Bot（按 id 去重，记录里已有的角色保留、新增的按 `worker`）。
+记录本身不动——它是开单时的决定，属于台账；投影只是把实际发生过的事补上。
+
+用例「the collab chain lists the Bot that ran a Ticket even when it was configured later」：开单后在没参与者的目标上跑一张
+`bot: 'claude'` 的工单，投影里出现 claude；再把 claude 写进记录（role reviewer），投影仍只有一条且角色是 reviewer。
+
+验证：`goals.test.js` 50 pass；`npm run gates` 13 步全绿。
 ## [1.5.200] — 2026-12-07
 
 ### 仓库被删了，页面却让人去补规格表
