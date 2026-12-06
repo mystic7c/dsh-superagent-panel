@@ -352,7 +352,7 @@ const goalsState = {
     projection: {
       title: '把报表导出的金额列补上合计行', state: 'active', stopped: false, mode: 'loop', phase: 'fixing',
       repo: primaryRepoId, env: 'uat', round: 2, maxRounds: 5, maxTickets: 8, scope: ['UC-100', 'UC-101'],
-      participants: [{ bot: 'generalist', role: 'worker' }],
+      participants: [{ bot: 'generalist', role: 'worker' }], progress: { passed: 24, total: 29 },
       doneWhen: [
         { id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
         { id: 'all_acs_verified', label: '全部 AC 已验证', state: 'unmet', detail: '24/29' },
@@ -3858,7 +3858,7 @@ console.log('STEP pure projections')
         && /把报表导出的金额列补上合计行/.test(memberPanel?.textContent ?? '')
         && /来自 G-000001/.test(memberPanel?.textContent ?? '')
         && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
-          .some(node => /G-000001/.test(node.textContent ?? '')),
+          .some(node => /G-000001/.test(node.textContent ?? '') && /24 \/ 29 AC/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
     {
       // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a

@@ -17,6 +17,8 @@ Object.assign(PAGE_TEXT, {
   'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
   'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
   'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
+  // The prototype shows how far each joined goal is with an AC ratio pill; without it a row says nothing about progress.
+  'st.botsGoalAc': ['{passed} / {total} AC', '{passed} / {total} AC'],
   'st.botsRunsTitle': ['最近活动', 'Recent activity'],
   'st.botsSessionsTitle': ['会话记录', 'Sessions'],
   'st.botsRunsFrom': ['来自目标动态', 'From goal activity'],
@@ -1689,16 +1691,21 @@ function BotGoals({ botId }) {
     <MemberSection title={pt(t, 'st.botsGoalsTitle')}
       note={<span className="sa-hint">{pt(t, 'st.botsGoalsCount', { count: goals.length })}</span>}>
       <ul className="sa-list sa-bot-goal-list">
-        {goals.slice(0, 5).map(entry => <li key={entry.id}>
-          <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
-            <span className="sa-row-main">
-              <span className="sa-row-title"><span className="sa-mono">{entry.id}</span>{entry.projection.title}</span>
-              <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
-                phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
-                round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
-            </span>
-          </button>
-        </li>)}
+        {goals.slice(0, 5).map(entry => {
+          const progress = entry.projection?.progress ?? {}
+          const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
+          return <li key={entry.id}>
+            <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
+              <span className="sa-row-main">
+                <span className="sa-row-title"><span className="sa-mono">{entry.id}</span>{entry.projection.title}</span>
+                <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
+                  phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
+                  round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
+              </span>
+              {total > 0 ? <Tag tone="outline">{pt(t, 'st.botsGoalAc', { passed, total })}</Tag> : null}
+            </button>
+          </li>
+        })}
       </ul>
     </MemberSection>
   </>
