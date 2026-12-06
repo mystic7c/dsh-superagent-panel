@@ -224,9 +224,10 @@ Object.assign(PAGE_TEXT, {
   'ck.boot.stepDraftHint': ['还没建，点下面的「建起草工单」', 'Not created yet'],
   'ck.boot.stepGroupHint': ['把拟定的 AC 发到群里，等人回「收到」或提修改', 'Send the drafted AC to the group'],
   'ck.boot.stepMergeHint': ['按仓库规则合入后记录路径、版本与 digest', 'Merge per the repo rules'],
-  'ck.boot.stepLoopHint': ['规格合入后同一目标转 loop，范围锁定并开始测试与拆单', 'Same goal turns into loop'],
+  'ck.boot.stepLoopHint': ['规格合入后同一目标转收敛，范围锁定并开始测试与拆单', 'Same goal turns into convergence'],
   'ck.boot.psTitle': ['群里要确认的 {count} 条 AC', 'AC the group must confirm: {count}'],
   'ck.boot.psHint': ['只列范围里的编号；内容以起草工单为准', 'Ids from the scope only'],
+  'ck.boot.psMore': ['另有 {count} 条不在卡上', '{count} more not on this card'],
   'ck.boot.psItem': ['待起草工单写出标题', 'title comes with the draft'],
   'ck.boot.foot': ['标「人工」的 AC 由人在群里确认；其余按证据类型自动验。确认的是内容，不是文件。',
     'Human ACs are confirmed in the group; the rest verify by evidence type.'],
@@ -1371,7 +1372,9 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
     </div>
     {acs.length ? <div className="spec-ac">
       <div className="spec-ac-head"><b>{pt(t, 'ck.boot.psTitle', { count: acs.length })}</b>
-        <span>{pt(t, 'ck.boot.psHint')}</span></div>
+        {/* §13.6 asks the card for the AC the group is about to confirm; the prototype caps the table at twelve. Saying
+            how many are left off keeps the count honest instead of letting the list look complete. */}
+        <span>{pt(t, 'ck.boot.psHint')}{acs.length > 12 ? ` · ${pt(t, 'ck.boot.psMore', { count: acs.length - 12 })}` : ''}</span></div>
       <div className="spec-ac-list">{acs.slice(0, 12).map(ac => <div key={ac.id} className="spec-ac-row">
         <span className="sa-mono mono">{ac.id}</span>
         <span className="spec-ac-title">{ac.title || pt(t, 'ck.boot.psItem')}</span>

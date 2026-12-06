@@ -1239,6 +1239,25 @@ check('cockpit opens on the goal that needs you',
     acRows.length === 3 && /AC-ORD-001/.test(acRows[0]?.textContent ?? '')
       && acRows.some(row => /人工/.test(row.textContent ?? '')),
     acRows.map(row => (row.textContent ?? '').trim()).join(' | '))
+  // §13.6's wording: the sheet must say the SAME goal turns into convergence, and a table longer than the twelve rows the
+  // card shows must admit how many are missing instead of reading as the whole list.
+  const sheetText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('the bootstrap sheet says the same goal turns into convergence, not into "loop" (§13.6)',
+    /同一目标转收敛/.test(sheetText) && !/转 loop/.test(sheetText), sheetText.slice(0, 200))
+  Object.assign(bootstrapSpecs, { state: 'ok', acCount: 14, byType: { 单测: [0, 14] },
+    acs: Array.from({ length: 14 }, (_, index) => ({ id: `AC-ORD-${String(index + 1).padStart(3, '0')}`,
+      title: `范围里的第 ${index + 1} 条`, type: '单测' })) })
+  await clickByText('流水')
+  await sleep(300)
+  await clickByText('驾驶舱')
+  await sleep(300)
+  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const longHead = rootElement.querySelector('.sa-ck-main .spec-ac-head')?.textContent ?? ''
+  check('a long bootstrap AC list says how many it left off (§13.6)',
+    /另有 2 条不在卡上/.test(longHead) && (rootElement.querySelectorAll('.sa-ck-main .spec-ac-row') ?? []).length === 12,
+    longHead)
   Object.assign(bootstrapSpecs, savedSpecs)
   // The package assertions that follow run on the closed goal, so leave the sheet where it started.
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))

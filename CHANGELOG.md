@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.228] — 2026-12-07
+
+### 自举卡：转收敛写成了「转 loop」，超长 AC 列表看起来像全量
+
+§13.6 要求自举卡额外写「规格合入后同一目标转收敛」。第 4 步的提示词写的是「同一目标转 loop」，中英混排，
+与页面其它地方的「转收敛」不一致；`spec-ac` 列表按原型截断前 12 条，但表头仍只写「群里要确认的 N 条 AC」，
+14 条时看起来像 12 条就是全部。
+
+改动：`ck.boot.stepLoopHint` 改为「规格合入后同一目标转收敛，范围锁定并开始测试与拆单」（英文 `convergence`）；
+`spec-ac-head` 在超过 12 条时追加「另有 N 条不在卡上」（新 key `ck.boot.psMore`）。
+
+断言两条：`render-check`「the bootstrap sheet says the same goal turns into convergence, not into "loop" (§13.6)」与
+「a long bootstrap AC list says how many it left off (§13.6)」（把 fixture 改成 14 条 AC，断言 12 行 + 「另有 2 条不在卡上」）。
+
+验证：`render-check` 466 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.227] — 2026-12-07
 
 ### 确认卡没有「完成条件」，而契约要求它必含
