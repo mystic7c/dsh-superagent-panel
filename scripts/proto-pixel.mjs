@@ -1,0 +1,362 @@
+#!/usr/bin/env node
+// Compares the *computed* numbers of the panel against the prototype, in a real browser, class by class.
+//
+// `proto-parity` proves the class name is rendered, `proto:coverage` proves the prototype rule exists, `proto:values`
+// proves the panel does not out-rank the prototype declaration. None of them computes a style: a rule can exist, the
+// class can be rendered, and the prototype's ancestor still not match. This drives headless Chrome over CDP, loads the
+// prototype and the panel side by side, and compares `getComputedStyle` for the same class on both pages.
+//
+// Usage: node scripts/proto-pixel.mjs --url "http://127.0.0.1:5211/?token=…" [--allow a,b] [--json]
+// Exit: 0 no differences (or only allowed ones); 1 differences found; 2 the panel never rendered.
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { PROTOTYPE_CSS } from '../client/src/prototype-css.js'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const argv = process.argv.slice(2)
+const urlArg = argv.indexOf('--url')
+const ALLOW = (() => {
+  const at = argv.indexOf('--allow')
+  return at >= 0 && argv[at + 1] ? argv[at + 1].split(',').map(s => s.trim()).filter(Boolean) : []
+})()
+const jsonOut = argv.includes('--json')
+
+// The classes the cockpit and the shared widgets put on screen. Each is looked up on both pages; a class missing on
+// either side is reported once (and means the comparison cannot speak for it).
+const CLASSES = [
+  'rail', 'rail-head', 'rail-count', 'rail-note', 'goal-list', 'goal-item', 'goal-top', 'goal-id', 'goal-kind',
+  'goal-title', 'goal-meta', 'goal-bar', 'goal-foot', 'rail-new',
+  'main', 'page-head', 'crumb', 'title-row', 'page-title', 'actions', 'btn', 'meta-row', 'chip', 'meta-item',
+  'next-action', 'conditions', 'cond', 'cond-icon', 'cond-body', 'cond-label', 'cond-value', 'cond-detail',
+  'evidence', 'evidence-head', 'evidence-title', 'ev-legend', 'ev-bar', 'ev-seg', 'board', 'board-head',
+  'board-title', 'board-hint', 'seg', 'lanes', 'lane', 'lane-head', 'lane-no', 'lane-name', 'lane-count', 'card',
+  'card-top', 'card-id', 'card-title', 'card-meta', 'tag', 'card-foot', 'state',
+  'groupbar', 'group-left', 'group-right', 'correction-field', 'group-avatar', 'group-body', 'group-title', 'group-hint',
+  'collab', 'collab-head', 'collab-title', 'collab-flow', 'node', 'node-avatar', 'node-name',
+  'scope-bar', 'scope-item', 'spec-sheet', 'spec-head', 'spec-title', 'spec-lede', 'spec-steps', 'spec-step', 'spec-ac',
+  'stop-sheet', 'stop-list', 'warn-box', 'warn-item', 'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step',
+  'page-bar', 'page-title', 'page-sub', 'page-tabs', 'count-note', 'table', 'table-head', 'table-row', 't-time',
+  't-main', 't-title', 't-detail', 't-goal', 't-status', 'drawer-head', 'drawer-title', 'drawer-body',
+  'member', 'member-nav', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'member-top', 'member-meta',
+  'settings', 'settings-nav', 'settings-body', 'nav-item', 'field', 'field-label', 'field-control', 'repo-card',
+  'history-row', 'kv-row', 'pane-head', 'section-head', 'activity-item', 'sessions-table', 'report', 'report-top',
+  'report-ev', 'timeline', 'timeline-item', 'timeline-time', 'timeline-text', 'modal', 'modal-head', 'modal-actions',
+  'toast', 'icon-btn', 'link-btn', 'switch', 'text-input', 'select-input', 'skeleton', 'detail-section',
+]
+
+const PROPS = [
+  'display', 'fontSize', 'lineHeight', 'fontWeight', 'letterSpacing', 'color', 'backgroundColor',
+  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'marginTop', 'marginBottom', 'rowGap', 'columnGap',
+  // Width/height are content-dependent (the panel runs on real goals, the prototype on a fixture), so they are not
+  // part of the comparison; spacing, typography and colour are what a reader would notice as "different design".
+  'borderRadius', 'borderTopWidth', 'borderTopColor', 'boxShadow',
+]
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+/**
+ * The properties the prototype *declares* for a class. Comparing every property of the first matching element would
+ * report inherited text colours (a warn icon vs an info icon) as mismatches; only what the prototype wrote counts.
+ */
+function subjectOf(selector) {
+  // The declarations apply to the *last* compound of a selector: in `.rail-head h2 { color }` the colour belongs to
+  // h2, not to .rail-head. Splitting on combinators (outside parentheses) keeps `.lane.is-hot .lane-head` honest.
+  let depth = 0
+  let cut = 0
+  for (let index = 0; index < selector.length; index += 1) {
+    const ch = selector[index]
+    if (ch === '(') depth += 1
+    else if (ch === ')') depth -= 1
+    else if (depth === 0 && (ch === '>' || ch === '+' || ch === '~' || ch === ' ')) cut = index + 1
+  }
+  return selector.slice(cut).replace(/:{1,2}[\w-]+(\([^)]*\))?/g, '')
+}
+
+function declaredByClass() {
+  const declared = new Map()
+  const source = PROTOTYPE_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+  const ruleRe = /([^{}]+)\{([^{}]*)\}/g
+  let match
+  while ((match = ruleRe.exec(source))) {
+    const [, selectorText, body] = match
+    // Rules for a pseudo-class (`.btn:hover`) do not describe the resting state; strip-then-attribute would blame the
+    // resting element for a hover colour.
+    const subjects = selectorText.split(',').filter(part => !part.includes(':')).map(subjectOf)
+    const names = subjects.flatMap(subject => [...subject.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(item => item[1]))
+    const own = new Set(names.filter(name => !name.startsWith('sa-')))
+    const props = new Map()
+    for (const line of body.split(';')) {
+      const [rawProp, ...rest] = line.split(':')
+      if (!rest.length) continue
+      const prop = rawProp.replace(/!important/, '').trim()
+      if (!PROPS.includes(prop)) continue
+      props.set(prop, rest.join(':').replace(/!important/, '').trim())
+    }
+    for (const name of own) {
+      const bucket = declared.get(name) ?? new Map()
+      for (const [prop, value] of props) bucket.set(prop, value)
+      declared.set(name, bucket)
+    }
+  }
+  return declared
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+    server.on('error', reject)
+  })
+}
+
+function chromeBinary() {
+  const candidates = [process.env.CHROME_PATH,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
+  const found = candidates.find(candidate => candidate && existsSync(candidate))
+  if (!found) { console.error('no Chrome/Chromium binary found (set CHROME_PATH)'); process.exit(2) }
+  return found
+}
+
+function cdp(webSocketUrl) {
+  const ws = new WebSocket(webSocketUrl)
+  const pending = new Map()
+  let nextId = 0
+  const ready = new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true })
+    ws.addEventListener('error', reject, { once: true })
+  })
+  ws.addEventListener('message', event => {
+    const message = JSON.parse(event.data)
+    if (message.id === undefined) return
+    const entry = pending.get(message.id)
+    if (!entry) return
+    pending.delete(message.id)
+    if (message.error) entry.reject(new Error(`${message.error.message} (${message.error.code})`))
+    else entry.resolve(message.result)
+  })
+  const send = (method, params = {}) => {
+    const id = ++nextId
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject })
+      ws.send(JSON.stringify({ id, method, params }))
+      setTimeout(() => { if (pending.delete(id)) reject(new Error(`${method} timed out`)) }, 30_000).unref?.()
+    })
+  }
+  const evaluate = async expression => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
+    return result.result.value
+  }
+  return { ws, ready, send, evaluate }
+}
+
+/** Reads one element per class on the current page: its computed properties plus a coarse location line. */
+const readStyles = scoped => `(() => {
+  const props = ${JSON.stringify(PROPS)}
+  const out = {}
+  for (const name of ${JSON.stringify(CLASSES)}) {
+    // Only elements the panel paints *inside* its own prototype scope count: the shell's buttons share the .sa-btn
+    // classes but are host chrome, and the prototype has no opinion about them.
+    const all = [...document.querySelectorAll('.' + name)]
+    const el = ${scoped} ? (all.find(node => node.closest('.sa-proto')) ?? null) : (all[0] ?? null)
+    if (!el) { out[name] = null; continue }
+    const cs = getComputedStyle(el)
+    const values = {}
+    for (const prop of props) values[prop] = cs[prop]
+    // The variant lives on the element AND on its ancestors (a warn condition colours its value): both sides have to be
+    // in the same state before their numbers can be compared.
+    // Only *modifier* classes from the ancestors matter: the wrapping structure differs (the panel adds its own
+    // containers), but a warn condition must still be compared against a warn condition.
+    const MODIFIER = /^(is-|warn|info|success|error|muted|outline|mono|active|done|doing|todo|unknown|met|unmet|waiting|hot|draft|negative|primary|ghost|danger)/
+    const chain = [[...el.classList].filter(item => !item.startsWith('sa-')).sort().join('.')]
+    let node = el.parentElement
+    for (let depth = 0; depth < 4 && node; depth += 1) {
+      const modifiers = [...node.classList].filter(item => !item.startsWith('sa-') && MODIFIER.test(item)).sort()
+      if (modifiers.length) chain.push(modifiers.join('.'))
+      node = node.parentElement
+    }
+    out[name] = { values, classes: [...el.classList].sort().join(' '), chain: chain.join(' > '), text: (el.textContent || '').trim().slice(0, 40) }
+  }
+  return out
+})()`
+
+/** Panel first has to be opened: the sidebar entry starts a session page that renders the panel. */
+const OPEN_PANEL = `(() => {
+  const nodes = [...document.querySelectorAll('a, button, [role="tab"], [role="button"], [role="treeitem"]')]
+  const pick = nodes.find(node => (node.innerText || '').trim() === '超级智能体')
+    || nodes.find(node => (node.innerText || '').includes('超级智能体'))
+  if (!pick) return false
+  pick.click()
+  return true
+})()`
+
+const DIFF_TOLERANCE = {
+  // Layout rounds to whole pixels in different containers; 1px is noise, not a mismatch.
+  width: 1, height: 1, rowGap: 1, columnGap: 1, paddingTop: 1, paddingRight: 1, paddingBottom: 1, paddingLeft: 1,
+  marginTop: 1, marginBottom: 1, borderRadius: 1, borderTopWidth: 0.6, minHeight: 1,
+}
+
+function near(prop, left, right) {
+  const a = Number.parseFloat(left)
+  const b = Number.parseFloat(right)
+  if (Number.isFinite(a) && Number.isFinite(b) && a === 0 && b === 0) return true
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return left === right
+  const tolerance = DIFF_TOLERANCE[prop] ?? 0
+  return Math.abs(a - b) <= tolerance && String(left).replace(/[\d.]+/g, '') === String(right).replace(/[\d.]+/g, '')
+}
+
+const clickText = label => `(() => {
+  const nodes = [...document.querySelectorAll('.sa-proto [role="tab"], .sa-proto nav button, .sa-proto button')]
+  const pick = nodes.find(node => (node.textContent || '').trim() === ${JSON.stringify(label)})
+  if (!pick) return false
+  pick.click()
+  return true
+})()`
+
+/** The four pages the prototype draws. The prototype shows one at a time behind its nav; so does the panel. */
+const PAGES = [
+  { name: 'cockpit', protoNav: '驾驶舱', panelTab: '驾驶舱' },
+  { name: 'flow', protoNav: '流水', panelTab: '流水' },
+  { name: 'members', protoNav: '成员', panelTab: '成员' },
+  { name: 'settings', protoNav: '设置', panelTab: '设置' },
+]
+
+async function waitFor(client, expression, tries = 30) {
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    try { if (await client.evaluate(expression)) return true } catch {}
+    await sleep(300)
+  }
+  return false
+}
+
+async function styleSnapshot(client, label) {
+  if (label) {
+    // Click by the tab's own label: the panel restores the last route, so an index guess lands on the wrong page.
+    await client.evaluate(`(() => { const tab = [...document.querySelectorAll('.sa-topbar [role="tab"]')].find(node => (node.textContent || '').trim() === ${JSON.stringify('LABEL')}); if (tab) tab.click(); return Boolean(tab) })()`.replace('LABEL', label))
+    await sleep(1500)
+  }
+  return client.evaluate(readStyles(true))
+}
+
+async function main() {
+  const url = urlArg >= 0 ? argv[urlArg + 1] : process.env.PANEL_URL
+  if (!url) { console.error('usage: node scripts/proto-pixel.mjs --url "http://127.0.0.1:5211/?token=…"'); process.exit(2) }
+  const protoPath = path.join(repoRoot, 'docs/prototypes/goal-cockpit.html')
+  if (!existsSync(protoPath)) { console.error(`prototype missing: ${protoPath}`); process.exit(2) }
+
+  const chromePort = await freePort()
+  const userDataDir = path.join(process.env.TMPDIR ?? '/tmp', `proto-pixel-${Date.now()}`)
+  const chrome = spawn(chromeBinary(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    `--user-data-dir=${userDataDir}`, `--remote-debugging-port=${chromePort}`, '--window-size=1440,900', 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'ignore'] })
+
+  let client
+  try {
+    let ready = false
+    for (let attempt = 0; attempt < 60 && !ready; attempt += 1) {
+      try { await fetch(`http://127.0.0.1:${chromePort}/json/version`); ready = true } catch { await sleep(500) }
+    }
+    if (!ready) { console.error('Chrome did not expose a CDP port'); process.exit(2) }
+    const target = await (await fetch(`http://127.0.0.1:${chromePort}/json/new?about:blank`, { method: 'PUT' })).json()
+    client = cdp(target.webSocketDebuggerUrl)
+    await client.ready
+    await client.send('Runtime.enable')
+    await client.send('Page.enable')
+    // 1440 wide: the prototype was reviewed at 1440, and both pages then lay out on the same grid.
+    await client.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    // Chrome inherits the OS colour scheme; the prototype is a light design, so emulate light or the panel's dark
+    // token mapping reports itself as a dozen "mismatches".
+    await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+
+    await client.send('Page.navigate', { url: 'file://' + protoPath })
+    await sleep(1500)
+
+    await client.send('Page.navigate', { url })
+    await sleep(4000)
+    let opened = false
+    for (let attempt = 0; attempt < 20 && !opened; attempt += 1) {
+      const hasPanel = await client.evaluate(`Boolean(document.querySelector('.sa-proto'))`)
+      if (hasPanel) { opened = true; break }
+      await client.evaluate(OPEN_PANEL)
+      await sleep(1000)
+    }
+    if (!opened) { console.error('panel never rendered: no .sa-proto element appeared'); process.exit(2) }
+
+    const DECLARED = declaredByClass()
+    const diffs = []
+    const missing = []
+    const variants = []
+    let compared = 0
+    const perPage = []
+
+    // Read every prototype page first: one navigation, four nav clicks. Navigating back and forth mid-loop made the
+    // panel snapshot land on the prototype page (the earlier "0 compared" runs).
+    await client.send('Page.navigate', { url: 'file://' + protoPath })
+    await waitFor(client, `Boolean(document.querySelector('.rail'))`)
+    const protoByPage = {}
+    for (const page of PAGES) {
+      await client.evaluate(clickText(page.protoNav))
+      await sleep(500)
+      protoByPage[page.name] = await client.evaluate(readStyles(false))
+    }
+
+    // Then the panel: one navigation, the sidebar entry, four tab clicks.
+    await client.send('Page.navigate', { url })
+    let openedPanel = false
+    for (let attempt = 0; attempt < 30 && !openedPanel; attempt += 1) {
+      openedPanel = await client.evaluate(`Boolean(document.querySelector('.sa-proto'))`) || await client.evaluate(OPEN_PANEL)
+      await sleep(800)
+    }
+    if (!openedPanel) { console.error('panel never rendered: no .sa-proto element appeared'); process.exit(2) }
+    // Wait for the first poll: the sheet shows a skeleton until GET engine/goals lands, and a skeleton has no rail.
+    await waitFor(client, `Boolean(document.querySelector('.sa-ck-rail .sa-ck-goal') || document.querySelector('.sa-ck-empty'))`)
+    for (const page of PAGES) {
+      const proto = protoByPage[page.name]
+      const panel = await styleSnapshot(client, page.panelTab)
+      let pageDiffs = 0
+      for (const name of CLASSES) {
+        if (!proto?.[name] || !panel?.[name]) { if (proto?.[name] || panel?.[name]) missing.push({ page: page.name, name, side: proto?.[name] ? 'panel' : 'prototype' }); continue }
+        // A warn chip is not an info chip: when the two pages show a different variant of the same block, the numbers
+        // are not comparable, so skip it and say so rather than reporting its colour as a defect.
+        // The panel hangs its own sa-* classes on every element; only the prototype's own classes decide whether the
+        // two elements are the same block in the same variant.
+        const protoClasses = proto[name].classes.split(' ').filter(Boolean).sort().join(' ')
+        const panelClasses = panel[name].classes.split(' ').filter(item => item && !item.startsWith('sa-')).sort().join(' ')
+        if (protoClasses !== panelClasses || proto[name].chain !== panel[name].chain) { variants.push({ page: page.name, name }); continue }
+        const wanted = DECLARED.get(name) ?? new Map()
+        compared += 1
+        for (const prop of wanted.keys()) {
+          const a = proto[name].values[prop]
+          const b = panel[name].values[prop]
+          if (!near(prop, a, b)) { diffs.push({ page: page.name, name, prop, proto: a, panel: b }); pageDiffs += 1 }
+        }
+      }
+      perPage.push({ page: page.name, diffs: pageDiffs })
+    }
+    const allowed = item => ALLOW.includes(`${item.name}.${item.prop}`) || ALLOW.includes(item.name)
+    const unexpected = diffs.filter(item => !allowed(item))
+    if (jsonOut) {
+      console.log(JSON.stringify({ diffs, missing, unexpected, variants, perPage, allowed: diffs.length - unexpected.length }, null, 2))
+    } else {
+      for (const item of unexpected) console.log(`diff ${item.page} ${item.name}.${item.prop}: prototype ${item.proto} · panel ${item.panel}`)
+      for (const item of missing.slice(0, 40)) console.log(`only in ${item.side} (${item.page}): .${item.name}`)
+      if (variants.length) console.log(`different variant on the page: ${variants.map(item => `${item.page}:.${item.name}`).join(', ')}`)
+      console.log(`per page: ${perPage.map(item => `${item.page} ${item.diffs}`).join(' · ')}`)
+      console.log(`compared ${compared} class/page pairs · ${unexpected.length} unexpected differences · ${diffs.length - unexpected.length} allowed · ${missing.length} one-sided · ${variants.length} variant-skipped`)
+    }
+    process.exitCode = unexpected.length ? 1 : 0
+  } finally {
+    try { client?.ws.close() } catch {}
+    chrome.kill('SIGKILL')
+  }
+}
+
+main().catch(error => { console.error(String(error?.stack ?? error)); process.exit(2) })

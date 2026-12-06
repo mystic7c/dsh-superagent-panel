@@ -86,3 +86,20 @@ node scripts/proto-parity.mjs
 这两条静态线守的是「类名/结构/优先级」；像素级还需要在 1440 宽下用 `getComputedStyle` 逐块比对（`docs/goals-direction.md`
 §13.9 的双基线：类名/结构靠清单，具体数值靠量）。
 
+## 像素级：`npm run proto:pixel`
+
+类名对齐证明「元素上有那个类」，覆盖率证明「原型有那条规则」，`proto:values` 证明「面板没有把自己的值盖在原型上」。
+三者都算不出一个像素：规则存在、类名也在，原型的选择器仍可能因为祖先不匹配而不生效。
+
+`scripts/proto-pixel.mjs` 补这一段：用 headless Chrome 打开原型与面板各一页，对每个原型类名读出
+**getComputedStyle**，只比原型自己声明过的属性（字号/行高/颜色/内边距/圆角/边框/间距/阴影），在四个页面
+（驾驶舱 / 流水 / 成员 / 设置）各比一遍。
+
+```bash
+npm run proto:pixel -- --url "http://127.0.0.1:5211/?token=…"   # 独立 dev 实例的地址
+```
+
+- 宽度与高度不参与比较（面板跑真实目标，原型跑 fixture，内容长度本来就不同）。
+- 同一块在两边处于**不同变体**（warn 条件 vs info 条件、不同工单状态）时跳过，并在输出里列出来，不当缺陷报。
+- `--allow name.prop,name` 放行有意的差异（会打印为 allowed，数量可见）。
+- 退出码：有未放行差异即 1；面板没渲染出来即 2。

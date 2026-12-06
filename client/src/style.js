@@ -1266,6 +1266,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ── Goal cockpit (§13.4) ────────────────────────────────────────────────────────────────────────────────────────
    Rail + goal sheet. Built on the existing type/space tokens; no new fonts, no new colours beyond the state aliases. */
 .sa-cockpit-page { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
+/* The prototype's base typography lives on its body rule, which the sync script deliberately does not carry (it
+   copies component rules). Without this the sheet inherits the host's text colour instead of the prototype text one,
+   and a computed-style comparison reports every text block as "not the prototype's number". */
+.sa-proto { color: var(--text); font-family: var(--sans); font-size: var(--fs-body); line-height: 1.5; }
 /* The prototype stylesheet is light-only by construction (it ships fixed hex values). In the host's dark theme those
    hexes would paint a white page inside a dark app, so under dark we map the prototype's own variables onto the
    harness alias tokens; the prototype's component rules keep reading them, and light mode stays byte-identical. */

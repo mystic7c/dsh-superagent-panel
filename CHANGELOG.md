@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.5.169] — 2026-12-06
+
+### 类名对了、规则在，也证明不了一个像素
+
+`proto:parity` 证明类名渲染了，`proto:coverage` 证明原型有那条规则，`proto:values` 证明面板没把自己的值盖在上面。
+但三条都不读 `getComputedStyle`：规则在、类名在，原型选择器仍可能因祖先不匹配而不生效——这正是「看着像，但不是原值」的
+最后一段盲区。
+
+新增 `npm run proto:pixel`（`scripts/proto-pixel.mjs`）：headless Chrome（复用 `CHROME_PATH` 约定）打开原型与面板两页，
+对 146 个原型类名各取一次计算样式，**只比原型自己声明过的属性**（字号/行高/颜色/内边距/圆角/边框/间距/阴影），
+驾驶舱 / 流水 / 成员 / 设置四页各比一遍；宽度高度不比（真实目标 vs fixture，内容长度不同），同一块处于不同变体时跳过并
+列出。
+
+它抓到的两处真差异：
+- `body` 的基础字体与文字色从来没进面板——同步脚本只搬组件规则，于是每个原型块都继承宿主文字色。补一条
+  `.sa-proto` 基础规则（颜色/字体/13px/1.5）。
+- 条件卡的 tone 类原型写作 `cond-warn`，我们的类名原本只有 `sa-ck-condition cond cond-warn`，缺裸 `warn` 修饰类
+  （原型 `.cond.warn .cond-value` 一类的规则读不到），类名补齐。
+
+比出来的结论：驾驶舱 50 个「同类同变体」对里 0 处未放行差异；其余一侧缺失的块是页面状态差异（面板当前目标不是自举态，
+原型 fixture 是）与抽屉/弹窗类，脚本按 one-sided 如实列出而不判失败。
+
+验证：`node scripts/build-client.mjs`（30 modules / 1064417 bytes）、`npm run gates` 全绿；`proto:pixel` 对 5211 实例
+（`per page: cockpit 0 · flow 0 · members 0 · settings 0`）。
 ## [1.5.168] — 2026-12-06
 
 ### `npm run verify` 只验了两件事

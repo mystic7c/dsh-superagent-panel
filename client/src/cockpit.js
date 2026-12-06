@@ -688,7 +688,7 @@ function ConditionsBlock({ goal }) {
       const label = condition?.label ?? contract.label ?? id
       const evidence = Array.isArray(condition?.evidence) ? condition.evidence : Array.isArray(contract.evidence) ? contract.evidence : []
       const tone = toneOf(state)
-      return <div key={id} className={`sa-ck-condition cond cond-${tone}`} data-state={state}>
+      return <div key={id} className={`sa-ck-condition cond cond-${tone} ${tone}`} data-state={state}>
         <span className={`cond-icon ${tone}`}><StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} /></span>
         <div className="sa-ck-condition-main cond-body">
           <div className="cond-top">
