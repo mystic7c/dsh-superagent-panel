@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.164] — 2026-12-06
+
+### 六道闸门只在本地跑，CI 里没有
+
+`ci.yml` 的步骤停在「Host tests / render-check」，而这半个月加的那几道检查只存在于 `package.json` 和我本地的命令行里：
+`proto:parity`（178 块清单）、`proto:coverage`（665 条原型规则）、`proto:values`（被自家规则盖掉的数值）、`check:states`
+（§13.7 十个状态）、`check:routes`（27 个路由段）、`check:docs`（文档点名的文案与类名）。分支保护等的是 `ci.yml`，
+所以这些断言此前只能靠我自觉——PR 一旦由别人提交，就没人跑。
+
+`ci.yml` 补上六步，全部走 `npm run`（与本地同一条命令）。本地已逐个跑过：`proto:parity` 178/0、`proto:coverage` 0 桶外、
+`proto:values` 0 条、`check:states` 10 个状态、`check:routes` 27 段、`check:docs` 8 个标签，均 rc=0。
+CI 本身要等有 PR 时才会真跑，这一点不能在这里冒充已验证。
+
+验证：host 911 pass（本轮未改 Host 逻辑）。
 ## [1.5.163] — 2026-12-06
 
 ### 队列里的工单没有「多久之前」
