@@ -98,6 +98,8 @@ node scripts/proto-parity.mjs
 ```bash
 npm run proto:pixel -- --url "http://127.0.0.1:5211/?token=…"            # 独立 dev 实例的地址
 npm run proto:pixel -- --url "…" --width 1280 --only cockpit          # 换视口 / 只扫一页
+npm run proto:pixel -- --url "…" --only cockpit --goal G-000002       # 钉住某个目标（默认挑自举目标）
+npm run proto:pixel -- --url "…" --shots /tmp/shots                   # 同时把两边的页面存成 PNG
 ```
 
 - 宽度与高度不参与比较（面板跑真实目标，原型跑 fixture，内容长度本来就不同）。
@@ -105,16 +107,15 @@ npm run proto:pixel -- --url "…" --width 1280 --only cockpit          # 换视
 - `--allow name.prop,name` 放行有意的差异（会打印为 allowed，数量可见）。
 - 抽屉也在这套比较里：原型点 `[data-open-queue]`、面板点顶栏「队列 N」，两边都取一次计算样式。抽屉打开时原型容器带 `is-open`，
   这是挂载差异不是视觉变体，签名比较时忽略。
+- 改过名的类名（`.member`→`.sa-panes`、`.mn-item`→`.sa-bot-row`）在测量时同时认原型名与别名，否则每个改名块都会被记成「原型有、面板没有」。
+- 原型页自己的切页签用 `.nav [data-nav]`；`.sa-proto` 只存在于面板，拿它当选择器会让三次导航点击全部落空（1.5.182 修）。
 - 退出码：有未放行差异即 1；面板没渲染出来即 2。
 
-当前覆盖（2026-12-07 实测，实例 5211）：5 个面 × 3 档宽度，全部 0 处未放行差异。
-
-| 宽度 | 可比对数 | 未放行差异 |
-| --- | --- | --- |
-| 1440 | 508 | 0 |
-| 1280 | 508 | 0 |
-| 1024 | 508 | 0 |
+当前覆盖（2026-12-07 实测，实例 5211）：4 个页面 + 3 张抽屉 = 7 个面，1440 宽 **583 对、0 处未放行差异**。
 
 其中驾驶舱 139、队列抽屉 123、工单抽屉 129、成员抽屉（需目标有参与者，脚本会遍历左栏找一个有协作链的目标）——
-看不到的面会输出 `surface skipped (needs data)`，说明的是这台实例的数据，不是样式不一致；`one-sided` 项是数据状态（当前目标没有工单/参与者）、命名差异
-（`sa-tag`/`sa-state`）与弹窗，脚本逐条列出但不判失败。
+看不到的面会输出 `surface skipped (needs data)`，说明的是这台实例的数据，不是样式不一致。
+
+`one-sided`（实测量 130 项）逐条列出但不判失败，归类为：不在该面打开（`modal*`/`toast`/`drawer-*`）、
+数据状态（`collab*`/`node*`/`spec-*`/`state`/`tag`/`card*`，选中目标没有参与者或工单时）、
+命名差异（原型 `tag`/`state` 与面板 `sa-tag`/`sa-state`）。
