@@ -333,7 +333,8 @@ const roundTextOf = (t, goal) => stateOf(goal) === 'bootstrap'
 // A bootstrap goal still needs a person (the spec is missing); its lifecycle stays 自举中, so the badge is separate.
 const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
   || (!['done', 'stopped', 'queued'].includes(stateOf(goal)) && Boolean(needKindOf(goal)) && needKindOf(goal) !== 'none')
-const isOpen = goal => !['stopped', 'done', 'queued'].includes(stateOf(goal))
+// A queued goal is still in flight: filtering it out of「进行中」would hide the only place it appears (§12 multi-goal queue).
+const isOpen = goal => !['stopped', 'done'].includes(stateOf(goal))
 const needsReason = goal => goal?.projection?.needsHumanReason ?? goal?.needsHumanReason ?? needKindOf(goal)
 const titleOf = goal => goal?.projection?.title ?? goal?.title ?? goal?.objective ?? goal?.id
 const phaseOf = goal => {

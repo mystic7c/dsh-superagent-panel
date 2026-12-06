@@ -410,6 +410,20 @@ const goalsState = {
       needsHuman: true, needsHumanKind: 'spec-missing', needsHumanReason: '仓库里没有可解析的 AC 表',
       actions: ['spec.ask', 'spec.nudge', 'spec.draft', 'goal.stop', 'correction.create'],
     },
+  }, {
+    // §12: a second loop goal in the same repository waits. The projection names the goal it is waiting behind so the
+    // sheet can say why「开」is not offered, instead of showing a button that answers 409.
+    id: 'G-000004',
+    projection: {
+      title: '把导出接口的金额精度补齐', state: 'queued', stopped: false, mode: 'loop', phase: '', round: 0,
+      maxRounds: 5, maxTickets: 8, scope: ['UC-300'],
+      participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
+      lastActivityAt: goalNow - 30, blockedBy: 'G-000001',
+      specs: { path: 'docs/specs/uc-300.md', acCount: 2, state: 'ok', byType: { 单测: [0, 2] }, error: null },
+      progress: { passed: 0, total: 2, byType: { 单测: [0, 2] }, manualPending: [], conditions: [] },
+      nextAction: '等 G-000001 收尾后自动轮到本轮。', needsHuman: false, needsHumanKind: 'none', needsHumanReason: '',
+      actions: ['goal.cancel'],
+    },
   }],
   queue: [{ ticket: 'tkt_demo_running', goal: 'G-000001', repo: primaryRepoId, state: 'working', bot: 'claude',
     title: '演示：正在跑的工单流程' },
@@ -893,14 +907,14 @@ check('cockpit opens on the goal that needs you',
   const railReset = rail?.querySelector('.sa-ck-rail-head .sa-ck-rail-reset')
   check('the cockpit rail keeps three group filters and puts 全部 in the header (§13.9)',
     (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
-      && rail?.querySelectorAll('.sa-ck-goal').length === 3
-      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 2|需要你 2|已停止 1'
+      && rail?.querySelectorAll('.sa-ck-goal').length === 4
+      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
       && /^全部$/.test((railReset?.textContent ?? '').trim()) && railReset?.getAttribute('aria-pressed') === 'true',
     `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')} · reset=${railReset?.textContent?.trim()}`)
   check('each rail group filter carries its count',
-    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 2|需要你 2|已停止 1'
-      && railTabs.map(node => node.getAttribute('title')).join('|') === '2|2|1'
-      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '3',
+    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
+      && railTabs.map(node => node.getAttribute('title')).join('|') === '3|2|1'
+      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '4',
     railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
@@ -1085,6 +1099,14 @@ check('cockpit opens on the goal that needs you',
     String(rail?.querySelectorAll('.sa-ck-goal').length))
   railReset?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
+  // §12: a queued goal says which one it is waiting behind, and offers only 取消目标 — never a「开」that answers 409.
+  const queuedCard = [...(rail?.querySelectorAll('.sa-ck-goal') ?? [])].find(node => /G-000004/.test(node.textContent ?? ''))
+  queuedCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const queuedMain = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a queued goal names the goal it waits behind instead of offering an open that would 409',
+    /同仓已有 G-000001 在收敛/.test(queuedMain) && /取消目标/.test(queuedMain)
+      && Boolean(queuedCard), queuedMain.slice(0, 200))
 }
 {
   // A stopped goal is the only state that offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
