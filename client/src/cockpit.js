@@ -172,6 +172,26 @@ Object.assign(PAGE_TEXT, {
   'ck.banner.stopped': ['已叫停：{reason}', 'Stopped: {reason}'],
   'ck.banner.stoppedAt': ['叫停于 {at}', 'Stopped {at}'],
   'ck.banner.stoppedNoReason': ['已停止，未记录理由。', 'Stopped without a recorded reason.'],
+  'ck.boot.title': ['规格自举', 'Bootstrapping specs'],
+  'ck.boot.headline': ['先起草用例规格，再进入收敛', 'Draft the use-case spec, then converge'],
+  'ck.boot.lede': ['本范围在仓库里没有 {scope} 的 AC 表。系统不会跳过，也不会凭空验收：先起草规格、群里确认内容、按仓库规则合入，再开始第 1 轮。',
+    'This scope has no AC table in {scope}. Nothing is skipped or invented: draft the spec, confirm it in the group, merge it the way the repo allows, then round 1 starts.'],
+  'ck.boot.step.draft': ['建起草工单', 'Draft ticket'],
+  'ck.boot.step.group': ['群里确认 AC', 'Confirm in the group'],
+  'ck.boot.step.merge': ['规格 MR 合入', 'Spec MR merged'],
+  'ck.boot.step.loop': ['转收敛 · 第 1 轮', 'Converging · round 1'],
+  'ck.boot.stepDraftHint': ['还没建，点下面的「建起草工单」', 'Not created yet'],
+  'ck.boot.stepGroupHint': ['把拟定的 AC 发到群里，等人回「收到」或提修改', 'Send the drafted AC to the group'],
+  'ck.boot.stepMergeHint': ['按仓库规则合入后记录路径、版本与 digest', 'Merge per the repo rules'],
+  'ck.boot.stepLoopHint': ['规格合入后同一目标转 loop，范围锁定并开始测试与拆单', 'Same goal turns into loop'],
+  'ck.boot.psTitle': ['群里要确认的 {count} 条 AC', 'AC the group must confirm: {count}'],
+  'ck.boot.psHint': ['只列范围里的编号；内容以起草工单为准', 'Ids from the scope only'],
+  'ck.boot.psItem': ['待起草工单写出标题', 'title comes with the draft'],
+  'ck.boot.foot': ['标「人工」的 AC 由人在群里确认；其余按证据类型自动验。确认的是内容，不是文件。',
+    'Human ACs are confirmed in the group; the rest verify by evidence type.'],
+  'ck.boot.worker': ['Bot', 'Bot'],
+  'ck.boot.pathUnknown': ['规格路径待定', 'spec path pending'],
+  'ck.boot.scopeUnknown': ['这个范围', 'this scope'],
   'ck.banner.specMissing': ['规格文件不存在：{path}', 'Spec file is missing: {path}'],
   'ck.banner.specParse': ['规格解析失败：{where}', 'Spec could not be parsed: {where}'],
   'ck.banner.retryDetect': ['重新检测', 'Detect again'],
@@ -715,13 +735,17 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
         {pt(t, 'ck.composer.presetNegate')}
       </Button>
     </div>
-    <div className="sa-ck-composer">
-      <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
+    <div className="sa-ck-composer groupbar">
+      <div className="group-left">
+      <textarea ref={inputRef} className={`sa-textarea correction-field${kind === 'negate' ? ' is-negative' : ''}`} rows={2} maxLength={2000} value={text} disabled={disabled}
         placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}
         onChange={event => setText(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
         }} />
+      </div>
+      <div className="group-right">
       <Button variant="primary" disabled={disabled || busy || !text.trim()} onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
+      </div>
     </div>
     {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
   </Section>
@@ -962,6 +986,53 @@ function TicketDrawer({ id, goal, run, onClose }) {
 }
 
 /** @param {{ tone?: string, title: any, hint: any, action?: any }} props */
+/** §5.3 bootstrapping has its own page in the prototype (`renderSpecBootBody`): the four steps, what the group is
+ *  confirming, and the two things a person can do — not a one-line warning. The step states are derived from what the
+ *  goal actually has: a draft ticket in the queue is step 1 done, everything after it is still ahead. */
+function SpecBootSheet({ goal, queue, busy, actions }) {
+  const { t } = usePanel()
+  const spec = goal.specs ?? {}
+  const tickets = phaseLaneTickets(goal, queue)
+  const drafted = tickets.find(ticket => /起草用例规格/.test(ticket.title ?? ''))
+  const acIds = Array.isArray(goal.scope) ? goal.scope.flatMap(item => item?.acIds ?? []) : []
+  const ucs = Array.isArray(goal.scope) ? goal.scope.map(item => item?.uc).filter(Boolean) : []
+  const steps = [
+    { key: 'draft', state: drafted ? 'done' : 'doing',
+      detail: drafted ? `${drafted.id} · ${drafted.bot ?? pt(t, 'ck.boot.worker')}` : pt(t, 'ck.boot.stepDraftHint') },
+    { key: 'group', state: drafted ? 'doing' : 'todo', detail: pt(t, 'ck.boot.stepGroupHint') },
+    { key: 'merge', state: 'todo', detail: pt(t, 'ck.boot.stepMergeHint') },
+    { key: 'loop', state: 'todo', detail: pt(t, 'ck.boot.stepLoopHint') },
+  ]
+  return <div className="sa-ck-spec-sheet spec-sheet">
+    <div className="spec-head">
+      <span className="sa-tag sa-tag-info chip info">{pt(t, 'ck.boot.title')}</span>
+      <span className="spec-head-right">{spec.path || pt(t, 'ck.boot.pathUnknown')}</span>
+    </div>
+    <h2 className="spec-title">{pt(t, 'ck.boot.headline')}</h2>
+    <p className="spec-lede">{pt(t, 'ck.boot.lede', { scope: ucs.length ? ucs.join('、') : pt(t, 'ck.boot.scopeUnknown') })}</p>
+    <div className="spec-steps">
+      {steps.map((step, index) => <div key={step.key} className={`spec-step is-${step.state}`}>
+        <span className="spec-step-no">{index + 1}</span>
+        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>{step.detail}</small></span>
+      </div>)}
+    </div>
+    {acIds.length ? <div className="spec-ac">
+      <div className="spec-ac-head"><b>{pt(t, 'ck.boot.psTitle', { count: acIds.length })}</b>
+        <span>{pt(t, 'ck.boot.psHint')}</span></div>
+      <div className="spec-ac-list">{acIds.slice(0, 12).map(id => <div key={id} className="spec-ac-row">
+        <span className="sa-mono mono">{id}</span><span className="spec-ac-title">{pt(t, 'ck.boot.psItem')}</span></div>)}</div>
+    </div> : null}
+    <div className="spec-foot">
+      <span className="spec-foot-note">{pt(t, 'ck.boot.foot')}</span>
+      <div className="spec-actions sa-ck-boot-actions">
+        <Button variant="primary" disabled={busy} onClick={() => { void actions.specDraft() }}>{pt(t, 'ck.action.specDraft')}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
+      </div>
+    </div>
+  </div>
+}
+
 function Banner({ tone = 'info', title, hint, action }) {
   return <div className="sa-ck-banner" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
     <div className="sa-ck-banner-main">
@@ -1026,12 +1097,7 @@ function GoalSheet({ goal, route, queue, actions }) {
     {nextAction ? <div className="sa-ck-next next-action"><b>{pt(t, 'ck.next')}</b><span>{nextAction}</span></div> : null}
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')} hint={pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
-    {state === 'bootstrap' ? <Banner title={pt(t, 'ck.banner.bootstrap')} hint={pt(t, 'ck.banner.bootstrapHint')}
-      action={<div className="sa-actions">
-        <Button variant="primary" disabled={actions.busy} onClick={() => { void actions.specDraft() }}>{pt(t, 'ck.action.specDraft')}</Button>
-        <Button variant="outline" disabled={actions.busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
-        <Button variant="ghost" disabled={actions.busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
-      </div>} /> : null}
+    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions} /> : null}
     {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
     {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
       title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
