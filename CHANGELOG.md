@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.193] — 2026-12-07
+
+### 人工点完「通过」，页面要立刻相信，而不是等下一次 tick
+
+`confirmAc` 只写 `acResults`/`acSources`/`acEvidence`，条件状态要等下一次 tick 才重算。中间这段时间（最长一个轮询间隔）
+页面同时说「有 AC 等待人工确认」和进度没动——点的人会以为自己没点成功。
+
+新增 `GoalStore.recomputeConditions(goal)`：按 `acResults` 重算 `all_acs_verified` 与每个 `uc:` 分组条件的
+`state`/`detail`（不动证据链接，那些要工单上下文，tick 里照旧补），`confirmAc` 在写入后立刻调用。
+与 tick 是同一套判定（同样调用 `conditionFor`），只是不带工单证据。
+
+用例「a human verdict settles the condition at once, not at the next tick」：确认前 `needsHumanKind` 是 `ac-confirm`；
+确认后（中间没有 tick）`none`、`passed` 计数变大、`all_acs_verified` 的 detail 跟着变成 `N/M 条通过`。
+
+验证：`goals.test.js` 42 pass；`npm run gates` 13 步全绿。
 ## [1.5.192] — 2026-12-07
 
 ### 排队的目标没有「第 0 轮」
