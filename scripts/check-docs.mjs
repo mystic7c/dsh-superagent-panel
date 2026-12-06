@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+// docs/pages.md claims specific labels exist in the UI. Documenting a label that was renamed is how a doc starts lying,
+// so pin the claims that name a visible string: the phrase must be in the doc AND its marker in the client source.
+import { readFileSync } from 'node:fs'
+
+const pages = readFileSync(new URL('../docs/pages.md', import.meta.url), 'utf8')
+const client = ['cockpit.js', 'shell.js', 'flow.js', 'settings.js', 'members.js', 'live-model.js']
+  .map(name => readFileSync(new URL(`../client/src/${name}`, import.meta.url), 'utf8')).join('\n')
+
+const CLAIMS = [
+  { phrase: '合格线材料', marker: "'ck.new.reportTitle'" },
+  { phrase: '面板预览 · 未发到群', marker: "'ck.new.notSent'" },
+  { phrase: '逐条 AC 的出处', marker: "'ck.package.sources'" },
+  { phrase: '本轮已用 tokens', marker: "'ck.package.usedTokens'" },
+  { phrase: '引擎 N 分钟没有轮询', marker: "'shell.pollStale'" },
+  { phrase: '今日已交付', marker: "'shell.deliveredToday'" },
+  { phrase: '事实抽屉', marker: 'sa-flow-drawer' },
+  { phrase: '保留清单', marker: 'stop-sheet' },
+]
+
+const missing = []
+for (const claim of CLAIMS) {
+  if (!pages.includes(claim.phrase)) missing.push(`docs/pages.md no longer mentions ${claim.phrase}`)
+  if (!client.includes(claim.marker)) missing.push(`client source has no ${claim.marker} (the doc claims ${claim.phrase})`)
+}
+if (missing.length) {
+  for (const line of missing) console.error(`STALE ${line}`)
+  process.exit(1)
+}
+console.log(`OK: ${CLAIMS.length} documented labels still exist in the client`)
