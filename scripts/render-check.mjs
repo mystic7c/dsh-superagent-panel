@@ -501,6 +501,9 @@ window.fetch = global.fetch = async (input, init = {}) => {
         { id: 'AC-EXP-005', title: '财务确认合计', type: '人工' },
       ],
       conflicts: [], gaps: [],
+      // §13.6: the record frozen at open time is on the card too, so the group confirms what "done" means.
+      doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
+        { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
       // §5.3: the card carries the material a person needs to judge the drafted table, counted over the whole table.
       report: { acCount: 5, byType: { 单测: 2, 契约: 1, UAT: 1, 人工: 1 }, manualCount: 1,
         ucs: [{ uc: 'UC-EXP', acCount: 5 }], scopeUcs: ['UC-EXP'], missingUcs: [] } } })
@@ -1364,6 +1367,11 @@ check('cockpit opens on the goal that needs you',
       && acGroups.some(group => /^单测2 条$/.test(group.replace(/\s+/g, ' ')))
       && acGroups.some(group => /^人工1 条$/.test(group.replace(/\s+/g, ' '))),
     `${acRows.length} rows · ${acGroups.join(' / ')}`)
+  // §13.6 必含「完成条件」: the card names what done means, not only the caps.
+  const cardText = draftModal?.textContent ?? ''
+  check('the confirmation card states the completion conditions (§13.6)',
+    /完成条件/.test(cardText) && /UAT 部署成功/.test(cardText) && /范围内 AC 全部有通过证据/.test(cardText),
+    cardText.slice(0, 300))
   // §13.6: the card is the prototype's `confirm-card`, not a bullet list — a `confirm-grid` of what is being frozen
   // (repo/env, mode, scope, spec) plus a `confirm-foot` with the round/ticket caps.
   const confirmGrid = draftModal?.querySelector('.confirm-grid')

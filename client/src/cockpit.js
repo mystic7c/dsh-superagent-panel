@@ -278,6 +278,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.level': ['级别：{level}', 'Level: {level}'],
   'ck.new.notSent': ['面板预览 · 未发到群', 'Panel preview · not sent to the group'],
   'ck.new.spec': ['用例规格', 'Use-case spec'],
+  'ck.new.conditions': ['完成条件', 'Done when'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
   'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
@@ -1222,6 +1223,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
             : <small>{pt(t, 'ck.new.specNone')}</small>}
         </div>
+        {/* §13.6: the card must carry the completion conditions — the group confirms what "done" means before work starts,
+            not just the caps. The draft already froze them (`doneWhen`), so the card reads them instead of re-deriving. */}
+        {Array.isArray(draft.doneWhen) && draft.doneWhen.length
+          ? <div className="wide"><span>{pt(t, 'ck.new.conditions')}</span>
+            <ul className="sa-ck-list">{draft.doneWhen.map(item => <li key={item?.id ?? item?.label}>
+              {item?.label ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}</ul>
+          </div> : null}
         {draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
           <small>{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</small></div> : null}
         {Array.isArray(draft.conflicts) && draft.conflicts.length

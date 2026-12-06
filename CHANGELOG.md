@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.227] — 2026-12-07
+
+### 确认卡没有「完成条件」，而契约要求它必含
+
+§13.6 写死确认卡必含：仓库与环境、UC 与 AC 摘要、**完成条件**、预计轮次与硬上限。前两样与上限早就有，
+完成条件一直缺——卡片只在页脚写「预计 5 轮内、最多 8 单」，没说「什么样叫做完」。
+
+根因在数据侧：`doneWhenFor()` 只在 `open()` 里冻结，`addDraft()` 的草稿记录没有它，`goalDraft()` 原样返回草稿。
+这轮把 `doneWhenFor` 导出，由 `goalDraft` 按「卡片上会冻结哪种模式」推导（规格缺失/解析失败 → 交付型）后一并返回；
+卡片在 `confirm-grid` 里新增「完成条件」一项（列表来自草稿，不重新发明）。
+
+断言两处：`render-check`「the confirmation card states the completion conditions (§13.6)」（fixture 的草稿补 `doneWhen`，
+卡片必须出现「完成条件」「UAT 部署成功」「范围内 AC 全部有通过证据」）；`engine-goals.test` 断言草稿带两条条件，
+且交付型的第二条是 `unknown`（没有 AC 契约）。
+
+验证：host 949 pass；`render-check` 464 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.226] — 2026-12-07
 
 ### 叫停/收口之后还能开起草工单、还能往群里发
