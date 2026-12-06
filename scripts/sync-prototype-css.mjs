@@ -17,9 +17,30 @@ const SCOPE = '.sa-proto'
 // prototype and can be pulled in the same way when those pages are ported.
 const RANGES = [[139, 1093]]
 
+/**
+ * The line numbers are the fragile part of this file: editing the prototype above them shifts everything, and a slice
+ * that starts or ends mid-rule still produces a stylesheet — a *wrong* one, silently. So the sliced text has to be
+ * balanced (every `{` closed) and has to start where a rule starts.
+ */
 function slice(lines) {
   const out = []
-  for (const [from, to] of RANGES) out.push(lines.slice(from - 1, to).join('\n'))
+  for (const [from, to] of RANGES) {
+    const chunk = lines.slice(from - 1, to).join('\n')
+    let depth = 0
+    for (const character of chunk) {
+      if (character === '{') depth += 1
+      else if (character === '}') depth -= 1
+      if (depth < 0) throw new Error(`RANGES ${from}-${to} cut a rule: an extra } before the end of the range`)
+    }
+    if (depth !== 0) throw new Error(`RANGES ${from}-${to} end inside a rule (${depth} unclosed {): the prototype moved, update RANGES`)
+    // Comments are copied along; skip them when asking "does this start where a rule starts".
+    const bare = chunk.replace(/\/\*[\s\S]*?\*\//g, '').trim()
+    const first = bare.split('\n').find(line => line.trim())
+    if (!first || !first.includes('{')) {
+      throw new Error(`RANGES ${from}-${to} do not start on a rule: ${String(first).slice(0, 60)}`)
+    }
+    out.push(chunk)
+  }
   return out.join('\n')
 }
 
