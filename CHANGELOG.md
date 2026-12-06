@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.250] — 2026-12-07
+
+### 状态泳道「按成员」把所有人放进同一个「未指派」
+
+§13.4 的「按成员」按工单所属 Bot 分组，而 `GET engine/goals` 的队列行读 `ticket.botId ?? ticket.bot`——两个字段都没人
+写（Bot 记在 run 上），于是每张卡都落进同一个「未指派」泳道，「按成员」看不出是谁在干。
+
+`goalsView()` 改为：先从 `ctx.runs` 建「工单 → 最近一次运行的 Bot」映射，队列行再按
+`ticket.botId ?? ticket.bot ?? 该映射` 取值。`botOfRun` 只在 Host 半算，客户端分组逻辑不动。
+
+断言：新用例「『按成员』的队列行跟随真正跑它的 Bot (§13.4)」——同一工单两条运行（reviewer → claude），队列行取 claude。
+
+验证：host 961 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.249] — 2026-12-07
 
 ### 协作链只认「配置过的 Bot」，不认真正干活的 Bot
