@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.226] — 2026-12-07
+
+### 叫停/收口之后还能开起草工单、还能往群里发
+
+上一版把台账的写入口守住了（改判定、加纠偏），但 `spec.draft` / `spec.ask` / `spec.nudge` 走的是引擎、写的是工单与群消息，
+不经过台账守卫：一个已叫停或已收口的目标，用旧页面或直接调 API 仍能建出「起草用例规格」工单并进队列，或把催单发进群。
+
+`goalAction` 加统一的 `movable()`：`done` → 409「目标已收口：要接着做请「沿用范围建新目标」。」；
+`stopped` → 409「目标已叫停：先「开」恢复，再动工单与群消息。」；`queued` → 409「目标还在排队：先「开」它…」。
+三个动作都改用它取目标（`goal.stop` / `goal.close` / `goal.range` 原守卫不变）。
+
+用例「a stopped or closed goal takes no drafting Ticket and no group nudge」：叫停后三个动作都抛 `/已叫停/`，
+恢复 + 收口后都抛 `/已收口/`。
+
+验证：`engine-goals.test.js` 31 pass；`npm run gates` 13 步全绿。
 ## [1.5.225] — 2026-12-07
 
 ### 收口之后还能改判定、加纠偏
