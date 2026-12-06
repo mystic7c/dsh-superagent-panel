@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.160] — 2026-12-06
+
+### 收口了却写着「验收通过」
+
+拿 dev 实例的投影逐条读时发现的：`nextActionOf()` 对 `done` 无条件返回「目标已完成：验收通过，范围内 AC 都有通过证据」，
+但 `goal.close` 是**人**的收口动作——它保留工单与证据，不制造证据。所以一个被放弃的目标（比如走查里的 G-000005/6，
+`state: done` 而三条完成条件都还是 `waiting`）在页面上会被读成「验收通过」。
+
+现在：`done` 且仍有未 `met` 的完成条件时，说「目标已收口：还有 N 条完成条件没有判定，证据都留在目标里。」
+（只有全部条件 `met` 才是「验收通过」）。用例「a goal closed before its conditions landed does not read as verified」。
+
+验证：host **908** pass；render-check 459 项 0 失败 1 跳过；check:js 0。
 ## [1.5.159] — 2026-12-06
 
 ### 排队的目标只活在「全部」里，横幅也没人验过
