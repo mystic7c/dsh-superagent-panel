@@ -1033,6 +1033,9 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
   </div>
 }
 
+/**
+ * @param {{ tone?: string, title: any, hint?: any, action?: any }} props
+ */
 function Banner({ tone = 'info', title, hint, action }) {
   return <div className="sa-ck-banner" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
     <div className="sa-ck-banner-main">
