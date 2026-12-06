@@ -35,6 +35,7 @@ const BLOCKS = {
     'bot-lane-track', 'bot-empty', 'ac-table', 'ac-group-head', 'ac-row', 'ac-id', 'ac-main', 'ac-title',
     'ac-status', 'spec-sheet', 'spec-head', 'spec-title', 'spec-lede', 'spec-steps', 'spec-step',
     'spec-ac', 'spec-ac-row', 'spec-foot', 'groupbar', 'group-left', 'group-right', 'correction-field',
+    'group-avatar', 'group-body', 'group-title', 'group-msg', 'group-hint',
     'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step', 'empty-actions',
     'confirm-card', 'confirm-grid', 'confirm-head', 'confirm-foot', 'chip'],
   flow: ['page-bar', 'page-title', 'page-sub', 'count-note', 'page-tabs', 'tab-count', 'table', 'table-head',

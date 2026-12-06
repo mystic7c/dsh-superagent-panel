@@ -137,6 +137,10 @@ Object.assign(PAGE_TEXT, {
   'ck.tickets.empty': ['这个目标还没有工单。', 'This goal has no Tickets yet.'],
   'ck.tickets.open': ['打开工单 {id}', 'Open Ticket {id}'],
   // Composer / activity
+  'ck.composer.human': ['人', 'You'],
+  'ck.composer.corrections': ['已记 {count} 条 correction', '{count} corrections logged'],
+  'ck.composer.empty': ['群里还没有新消息，有问题直接写在下面', 'Nothing new in the group yet — write below if something is off'],
+  'ck.composer.hint': ['默认继续 · 有异议再说', 'Continue by default; speak up if it is wrong'],
   'ck.composer.channel': ['群内通道', 'Group channel'],
   'ck.package.open': ['成果包', 'Deliverable package'],
   'ck.package.hint': ['要求、达成、证据三列，复制给人验收。', 'Requirements, what is met, and the evidence — for a person to accept.'],
@@ -748,40 +752,51 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
     const ok = await onSubmit(kind, value)
     if (ok) setText('')
   }
-  return <Section title={pt(t, 'ck.composer.channel')} action={<SegmentedControl className="sa-segmented-chips"
-    label={pt(t, 'ck.composer.title')} value={kind} onChange={setKind} disabled={disabled}
-    options={[{ value: 'augment', label: pt(t, 'ck.composer.augment') }, { value: 'negate', label: pt(t, 'ck.composer.negate') }]} />}>
-    <div className="sa-ck-package-bar">
-      <Button size="sm" variant="outline" onClick={() => setPkgOpen(true)}>{pt(t, 'ck.package.open')}</Button>
-      <Hint>{pt(t, 'ck.package.hint')}</Hint>
+  // §13.9/prototype `renderGroup`: the bar names the group channel, quotes the latest thing that came back, and keeps
+  // the correction field and its one button on the right. The 「成果包」 link sits in the title, not on its own row.
+  const corrections = Array.isArray(goal.corrections) ? goal.corrections : []
+  const latest = corrections[0]
+  const message = latest?.text ?? (Array.isArray(goal.activity) ? goal.activity[0]?.text : '') ?? ''
+  return <div className="sa-ck-composer groupbar">
+    <div className="group-left">
+      <span className="group-avatar" aria-hidden="true">{pt(t, 'ck.composer.human')}</span>
+      <span className="group-body">
+        <span className="group-title">{pt(t, 'ck.composer.channel')}
+          <button type="button" className="link-btn" onClick={() => setPkgOpen(true)}>{pt(t, 'ck.package.open')}</button>
+        </span>
+        {message ? <span className="group-msg">「{message}」
+          {latest?.at ? <When at={latest.at} /> : null}
+          {corrections.length ? <span className="chip correction">{pt(t, 'ck.composer.corrections', { count: corrections.length })}</span> : null}
+        </span> : <span className="group-msg sa-hint">{pt(t, 'ck.composer.empty')}</span>}
+      </span>
+    </div>
+    <div className="group-right">
+      <span className="group-hint">{pt(t, 'ck.composer.hint')}</span>
+      {/* §13.9: the two sentences people actually send set the kind; the hint above is the prototype's default text. */}
+      <span className="sa-ck-presets">
+        <Button size="sm" variant={kind === 'augment' ? 'outline' : 'ghost'} disabled={disabled}
+          onClick={() => { setKind('augment'); setText(prev => prev.trim() ? prev : pt(t, 'ck.composer.presetContinue')) }}>
+          {pt(t, 'ck.composer.presetContinue')}
+        </Button>
+        <Button size="sm" variant={kind === 'negate' ? 'outline' : 'ghost'} disabled={disabled}
+          onClick={() => { setKind('negate'); setText('') }}>
+          {pt(t, 'ck.composer.presetNegate')}
+        </Button>
+      </span>
+      <label className={`correction-field${kind === 'negate' ? ' is-negative' : ''}`}>
+        <span className="sa-sr-only">{pt(t, 'ck.composer.title')}</span>
+        <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
+          placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}
+          onChange={event => setText(event.target.value)} onKeyDown={event => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
+          }} />
+      </label>
+      <Button variant="outline" size="sm" disabled={disabled || busy || !text.trim()}
+        onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
     </div>
     <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)} />
-    {/* §13.9: the prototype's composer offers the two sentences people actually send — 默认继续 / 不对，因为… — as
-        presets that set the kind and seed the text, instead of making everyone pick a kind first. */}
-    <div className="sa-ck-presets">
-      <Button size="sm" variant={kind === 'augment' ? 'outline' : 'ghost'} disabled={disabled}
-        onClick={() => { setKind('augment'); setText(prev => prev.trim() ? prev : pt(t, 'ck.composer.presetContinue')) }}>
-        {pt(t, 'ck.composer.presetContinue')}
-      </Button>
-      <Button size="sm" variant={kind === 'negate' ? 'outline' : 'ghost'} disabled={disabled}
-        onClick={() => { setKind('negate'); setText('') }}>
-        {pt(t, 'ck.composer.presetNegate')}
-      </Button>
-    </div>
-    <div className="sa-ck-composer groupbar">
-      <div className="group-left">
-      <textarea ref={inputRef} className={`sa-textarea correction-field${kind === 'negate' ? ' is-negative' : ''}`} rows={2} maxLength={2000} value={text} disabled={disabled}
-        placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}
-        onChange={event => setText(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
-        }} />
-      </div>
-      <div className="group-right">
-      <Button variant="primary" disabled={disabled || busy || !text.trim()} onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
-      </div>
-    </div>
     {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
-  </Section>
+  </div>
 }
 
 function ActivityBlock({ goal }) {

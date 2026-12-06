@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.88] — 2026-12-06
+
+### 群内通道整条按原型 `renderGroup` 重排
+
+原型的群内通道是一整条 `groupbar`：左边 `group-avatar`（「人」）+ `group-body`（`group-title` 里带「群内通道 · 频道」
+和一个 `link-btn` 的「成果包」；下面 `group-msg` 引用群里最后一条消息，附时间与「已记 N 条 correction」的 chip），
+右边 `group-hint` + `correction-field` + 一个 `记一条`。面板原来是 Section 标题 + 一段 preset 按钮 + 一个 textarea。
+
+- `client/src/cockpit.js` 的 `Composer` 改成这条 bar：成果包从单独一行挪进标题成了 `link-btn`，最新消息取自
+  `goal.corrections[0]`（没有就用第一条 activity），时间用 `When`，条数用 `chip correction`。
+- 「默认继续 / 不对，因为…」两颗 preset 保留在右侧 `group-hint` 旁边——原型这里是静态文案，但面板的 `kind`
+  （augment / negate）只能靠它们切，属于功能不删、只是收窄进一条。
+- 新增文案键 `ck.composer.human` / `ck.composer.corrections` / `ck.composer.empty` / `ck.composer.hint`。
+- 断言随之修：`记一条` 原来按下标取第一颗按钮，现在 bar 里第一颗是「成果包」，改成按文字找。
+
+验证：`proto-parity` **173 块** / 0 缺失（新增 group-avatar / group-body / group-title / group-msg / group-hint）；
+`proto-coverage` 665 条 / live **469** / dead 196；`proto:values` 0 条超出名单；`render-check` **427 项** / 0 失败 /
+1 跳过；host 873 pass；`check-keys` 1271/562/1798；types、check:js 绿。**未做**：`detail-section`（抽屉里的分节）
+与 `evidence-group-head`（证据按类型分组）仍是自绘标记，留待后续。
 ## [1.5.87] — 2026-12-06
 
 ### 覆盖率不再重复计别名；补 `link-btn` / `nav-count` / `meta-scope` / 危险按钮

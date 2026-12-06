@@ -1058,7 +1058,9 @@ check('cockpit opens on the goal that needs you',
   presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
   const composer = rootElement.querySelector('.sa-ck-composer textarea')
-  const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')][0]
+  // The bar now leads with the 成果包 link, so find 记一条 by its own label instead of by position.
+  const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')]
+    .find(node => (node.textContent ?? '').trim() === '记一条')
   // The preset seeded the box; clear it so the inert check below is about an empty composer again.
   const resetKey = Object.keys(composer ?? {}).find(key => key.startsWith('__reactProps'))
   resetKey ? composer[resetKey].onChange({ target: { value: '' } }) : undefined
