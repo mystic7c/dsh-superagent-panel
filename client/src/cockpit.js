@@ -237,6 +237,8 @@ Object.assign(PAGE_TEXT, {
   'ck.new.drafted': ['规格草稿', 'Drafted spec'],
   'ck.new.level': ['级别：{level}', 'Level: {level}'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
+  'ck.new.acsCount': ['{count} 条', '{count} items'],
+  'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
   'ck.new.gaps': ['缺口', 'Gaps'],
   'ck.new.none': ['无', 'none'],
   'ck.new.start': ['确认启动', 'Start'],
@@ -948,6 +950,24 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       <div className="sa-hint">{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</div>
       {draft.spec?.specsPath ? <div className="sa-hint sa-mono">{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</div> : null}
       {draft.spec?.error ? <div className="sa-hint">{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</div> : null}
+      {Array.isArray(draft.acs) && draft.acs.length
+        ? <div className="ac-table">
+            {['单测', '契约', 'UAT', '人工'].map(type => {
+              const rows = draft.acs.filter(ac => ac.type === type)
+              if (!rows.length) return null
+              return <React.Fragment key={type}>
+                <div className="ac-group-head">{type}<span>{pt(t, 'ck.new.acsCount', { count: rows.length })}</span></div>
+                {rows.map(ac => <div key={ac.id} className="ac-row">
+                  <span className="ac-id">{ac.id}</span>
+                  <span className="ac-main"><span className="ac-title">{ac.title}</span></span>
+                  <span className="ac-status"><span className="chip muted">{type}</span></span>
+                </div>)}
+              </React.Fragment>
+            })}
+          </div>
+        : null}
+      {draft.acs && draft.spec?.acCount > draft.acs.length
+        ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}
       {Array.isArray(draft.conflicts) && draft.conflicts.length
         ? <div><span className="sa-field-head">{pt(t, 'ck.new.conflicts')}</span><ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul></div>
         : null}

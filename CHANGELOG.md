@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.71] — 2026-12-06
+
+### 确认卡列出要冻结的 AC 表
+
+§13.6 的群内确认卡要求「范围前 3 + 共 N」，原型更进一步：确认卡里有一张按证据类型分组的 AC 表，让人在回「开」
+之前看清要冻什么。面板的 `draft` 只回了 AC 数量，卡片因此只写「12 AC」。
+
+- `lib/live/engine.js` 的 `goalDraft()` 把 probe 里的 AC 带回：`acs: [{id, title, type}]`（`type` 取证据类型），
+  最多 12 条（原型的表长），超出时卡片写「共 N 条，列出前 12 条」。
+- `client/src/cockpit.js` 的新建目标确认卡用原型 `ac-table` 渲染：`ac-group-head` 分组（单测 / 契约 / UAT / 人工
+  + 条数）、`ac-row`（`ac-id` / `ac-main` / `ac-title` / `ac-status` 类型 chip）。
+- `proto-parity` 清单补 7 个 AC 表类名（121 块）。
+
+验证：`render-check` **423 项 / 0 失败 / 1 跳过**（draft 桩带 5 条 AC；断言卡片列出 5 行、4 个分组、
+`AC-EXP-005` 在表内）；host **874 pass**（新增 `draft` 带回 AC 表的用例）；`proto-parity` 121 块 / 0 缺失；
+`check-keys` 1265/562/1787；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1043573 bytes。
 ## [1.5.70] — 2026-12-06
 
 ### 按成员视图改成原型 bot lanes，清单补到 114 块

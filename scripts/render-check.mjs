@@ -450,7 +450,15 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'POST' && p === 'engine/goals/draft') {
     lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
-      spec: { level: 'L2', specsPath: 'docs/specs/uc-300.md', acCount: 12 }, conflicts: [], gaps: [] } })
+      spec: { level: 'L2', specsPath: 'docs/specs/uc-300.md', acCount: 5 },
+      acs: [
+        { id: 'AC-EXP-001', title: '合计行加在导出页末尾', type: '单测' },
+        { id: 'AC-EXP-002', title: '金额保留两位小数', type: '单测' },
+        { id: 'AC-EXP-003', title: '接口返回合计字段', type: '契约' },
+        { id: 'AC-EXP-004', title: 'UAT 导出与页面一致', type: 'UAT' },
+        { id: 'AC-EXP-005', title: '财务确认合计', type: '人工' },
+      ],
+      conflicts: [], gaps: [] } })
   }
   if (method === 'POST' && p === 'engine/goals') {
     lastGoalStartRequest = JSON.parse(String(init.body ?? '{}'))
@@ -1101,10 +1109,21 @@ check('cockpit opens on the goal that needs you',
     .find(node => (node.textContent ?? '').trim() === '查看确认卡')
   draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(800)
+  const draftModal = rootElement.querySelector('.sa-modal')
   check('查看确认卡 sends the objective and shows the parsed spec',
     lastGoalDraftRequest?.objective === '把导出金额补上合计行'
-      && /docs\/specs\/uc-300\.md · 12 AC/.test(rootElement.querySelector('.sa-modal')?.textContent ?? ''),
+      && /docs\/specs\/uc-300\.md · 5 AC/.test(draftModal?.textContent ?? ''),
     JSON.stringify(lastGoalDraftRequest)?.slice(0, 200))
+  // §13.6: the card lists what is about to be frozen — grouped by evidence type, id + title per row.
+  const acTable = draftModal?.querySelector('.ac-table')
+  const acRows = [...(acTable?.querySelectorAll('.ac-row') ?? [])]
+  const acGroups = [...(acTable?.querySelectorAll('.ac-group-head') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('the confirmation card lists the ACs it is about to freeze',
+    acRows.length === 5 && acGroups.length === 4
+      && /AC-EXP-005/.test(acRows.map(row => row.textContent).join(' '))
+      && acGroups.some(group => /^单测2 条$/.test(group.replace(/\s+/g, ' ')))
+      && acGroups.some(group => /^人工1 条$/.test(group.replace(/\s+/g, ' '))),
+    `${acRows.length} rows · ${acGroups.join(' / ')}`)
   const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认启动')
   startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
