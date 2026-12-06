@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.78] — 2026-12-06
+
+### 开关收成原型的两层，拇指改由 ::after 画
+
+原型开关是 `label.switch` = 全尺寸透明 input + 一个 span，拇指是 `span::after`；面板的开关是 input + track +
+thumb 三层，且拇指的位移写在自己的类上。三层结构下，原型那条 `.switch span` 会同时命中 track 和 thumb 两个
+span，把拇指也当轨道重画。
+
+- `client/src/controls.js`：`Switch` 去掉内层 thumb span，label 补 `switch` 类，DOM 变成原型的两层。
+- `client/src/style.js`：删掉 track/thumb 的几何与 checked/focus 位移（交给原型 `.switch` 规则）；只留
+  `.sa-switch-input:disabled + .sa-switch-track` 的禁用态与 `.sa-switch-compact` 的 36px 宽度。
+- `scripts/render-check.mjs`：U-05「品牌色只标当前页签」原来断言面板自己那条 checked 规则，现在改断言
+  原型那条（`--ink` 而非 brand），并把 `PROTOTYPE_CSS` 加进 loadClient 的导出表。
+
+验证：`proto-parity` 134 块 / 0 缺失（shared 新增 switch）；`proto-coverage` **378 / 669**（+7）；render-check
+**424 项** / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1265/562/1789；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1043584 bytes。
 ## [1.5.77] — 2026-12-06
 
 ### 成员页左栏按原型分组：`member-nav` + `mn-group`

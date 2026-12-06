@@ -208,11 +208,13 @@ export function ModelPicker({ groups = [], value, valueLabel, label, searchLabel
 export function Switch({ checked, onChange, label, className, disabled, inputRef }) {
   // The track itself is the label: it is a real toggle target for pointer and keyboard, while the row text beside it
   // stays plain text — a click on a long explanation must not change a setting.
-  return <label className={cx('sa-switch', className)}>
+  // The prototype's switch is `label.switch` = a full-size invisible input + one span whose ::after is the thumb, so
+  // the DOM is two layers here too (our old third span made the prototype's `.switch span` rule restyle the thumb).
+  return <label className={cx('sa-switch', 'switch', className)}>
     <input ref={inputRef} type="checkbox" role="switch" className="sa-switch-input"
       checked={Boolean(checked)} disabled={disabled} aria-label={typeof label === 'string' ? label : undefined}
       onChange={event => onChange(event.target.checked)} />
-    <span className="sa-switch-track" aria-hidden="true"><span className="sa-switch-thumb" /></span>
+    <span className="sa-switch-track" aria-hidden="true" />
   </label>
 }
 

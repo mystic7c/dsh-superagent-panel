@@ -732,19 +732,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* A real checkbox with role="switch" under a visible track: it keeps native keyboard/screen-reader semantics and lets
    the caller wrap track + text in one <label>, so the label text and the track are a single hit target. */
 .sa-switch { position: relative; display: inline-flex; align-items: center; flex: none; padding: 0; }
-.sa-switch-input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.sa-switch-track { position: relative; display: inline-block; flex: none; width: 40px; height: 24px;
-  border-radius: var(--sa-r-pill); background: var(--dsw-alias-border-l2); transition: background 140ms ease; }
-/* The execution view bar's switch sits in a 28px control row: a smaller track keeps it from out-weighing the list, but
-   it is still 24px tall (WCAG 2.5.8 minimum). */
-.sa-switch-compact .sa-switch-track { width: 36px; }
-.sa-switch-input:checked + .sa-switch-track { background: var(--dsw-alias-label-primary); }
-.sa-switch-input:focus-visible + .sa-switch-track { outline: var(--sa-focus); outline-offset: 2px; }
+/* Geometry, track, thumb and the checked/focus states all come from the prototype's switch rules (the label also
+   carries the switch class); only the disabled affordance is ours. */
 .sa-switch-input:disabled + .sa-switch-track { opacity: 0.4; cursor: not-allowed; }
-.sa-switch-thumb { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: var(--sa-r-pill);
-  background: var(--dsw-alias-label-primary-foreground); transition: transform 140ms ease; }
-.sa-switch-input:checked + .sa-switch-track .sa-switch-thumb { transform: translateX(16px); }
-.sa-switch-compact .sa-switch-input:checked + .sa-switch-track .sa-switch-thumb { transform: translateX(12px); }
+.sa-switch-compact { width: 36px; }
 
 /* ---------- empty / error / skeleton ---------- */
 .sa-empty { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sa-sp-12); padding: var(--sa-sp-16); }

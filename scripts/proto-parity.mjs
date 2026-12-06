@@ -41,7 +41,7 @@ const BLOCKS = {
     'section-head', 'activity-list', 'activity-item', 'activity-time', 'activity-dot', 'activity-body',
     'activity-action', 'activity-detail', 'sessions-table', 'session-state'],
   shared: ['modal', 'modal-backdrop', 'modal-head', 'modal-actions', 'modal-sub',
-    'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn', 'toast'],
+    'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn', 'toast', 'switch'],
   settings: ['page-bar', 'settings', 'settings-nav', 'settings-body', 'pane-head', 'field',
     'field-label', 'field-group-title', 'repo-card', 'repo-card-top', 'rows', 'row-btn',
     'row-main', 'row-title', 'row-sub', 'savebar'],

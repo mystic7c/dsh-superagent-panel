@@ -635,7 +635,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
 }
 
 // ---- load the real client modules ------------------------------------------------------------------------------
-const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, settingsPatchOf,
+const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, PROTOTYPE_CSS, settingsPatchOf,
   setupStateOf, globalHealth, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
@@ -656,6 +656,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   MarkdownLite: 'widgets.js',
   diffPlaceholderKey: 'ticket-detail.js',
   PANEL_CSS: 'style.js',
+  PROTOTYPE_CSS: 'prototype-css.js',
   settingsPatchOf: 'settings.js',
   // Pure projections the checks below drive directly, without a second panel mount.
   setupStateOf: 'setup.js',
@@ -3829,11 +3830,14 @@ console.log('STEP pure projections')
       && /\.sa-row-open\s*\{[^}]*align-items:\s*stretch/.test(PANEL_CSS),
     'sa-open::after / focus outline:none / align-items still shipped')
   // U-05: brand colour is the tab underline's alone — the switch and the settings rail use a neutral active fill.
+  // The checked switch now draws from the prototype's own rule (`--ink`), which ships in prototype-css.js.
   const switchRule = PANEL_CSS.match(/\.sa-switch-input:checked \+ \.sa-switch-track \{[^}]*\}/)?.[0] ?? ''
+  const protoSwitchRule = PROTOTYPE_CSS.match(/\.sa-proto \.switch input:checked \+ span\s*\{[^}]*\}/)?.[0] ?? ''
   const railRule = PANEL_CSS.match(/\.sa-settings-nav \.sa-settings-group\[aria-current='true'\]\s*\{[^}]*\}/)?.[0] ?? ''
   check('the brand colour only marks the current tab (U-05)',
-    Boolean(switchRule) && Boolean(railRule) && !/brand-primary/.test(switchRule) && !/brand-primary/.test(railRule),
-    JSON.stringify({ switchRule, railRule }))
+    Boolean(protoSwitchRule) && Boolean(railRule) && !/brand-primary/.test(protoSwitchRule)
+      && !/brand-primary/.test(railRule) && !/brand-primary/.test(switchRule),
+    JSON.stringify({ protoSwitchRule, railRule }))
   const disabledRules = PANEL_CSS.match(/[^{}]+:disabled[^{]*\{[^}]*opacity:\s*[^;}]+/g) ?? []
   check('disabled controls share one opacity (U-06)',
     /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS)
