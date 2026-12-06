@@ -2,17 +2,25 @@
 
 ## [1.5.113] — 2026-12-06
 
-### 24h 播报只在状态变了才发：原来每次 tick 都会「仍然停在」一遍
+### （记录有误）24h 播报：上一版只写了说明，代码没改
 
-`goalStallReports` 上线时只看「最后活动 ≥24h、距上次播报 ≥24h」。问题在最后一条：`goalTick` 每 10 秒跑一次，
-一个静默目标在 24h 之后会每 10 秒发一条「仍然停在…」——第一次之后 `markReported` 会拦住 24h，但**只要目标状态
-一次变化（比如轮次推进）`lastReportedAt` 就被重置**，下个 tick 又会再发。
+这一版只动了 `CHANGELOG.md` 与 `package.json`。下文原本写的「按状态键重发」的实现并不存在——真正的改动在 1.5.114。
 
-改法：播报的键是「目标此刻是什么状态」——`Engine.stallKeyOf(goal) = id|state|phase|round|stopped`。同一个键 24h 内只发一次；
-键变了（阶段/轮次/叫停）立刻再发一次，因为这时「仍然停在旧阶段」的说法已经不成立了。键存进目标的 `lastStallKey`，
-Map 里另存一份带时间的副本用于清理，避免长期运行的实例把内存攒起来。
+## [1.5.114] — 2026-12-06
 
-验证：host **883 pass / 0 fail**；render-check 442 项 / 0 失败；keys、types、check:js 绿；产物 30 modules / 1058545 bytes。
+### 24h 播报只在状态变了才重发：上一版声称做了，其实没做
+
+`goalStallReports` 原本只看「最后活动 ≥24h 且距上次播报 ≥24h」。目标一旦活过来（轮次推进、阶段变化），
+`updatedAt` 更新会让它重新进入静默期；而一个静默目标如果阶段没变，也只是每 24h 发一次——问题出在反向：
+**阶段变了就该再报一次**，旧实现不做，因为 `lastReportAt` 的时间窗把新阶段也一起压住了。
+
+现在的键是「目标此刻是什么状态」：`stallKey(goal) = id|state|phase|round|stopped`。同一个键 24h 内只发一次；
+键变了立刻再发一次——「仍然停在旧阶段」的说法对已经推进的目标不成立。键在 `markReported()` 里写进目标的
+`lastStallKey`。`stalled()` 顺带改成 async（首次调用要先 load）。
+
+验证：新增用例「the stall notice repeats only after the phase moves or a day passes」（同键不再发、轮次推进立刻发、
+之后一天一次）；host **884 pass / 0 fail**；render-check 442 项 / 0 失败；check:js 绿。
+
 ## [1.5.112] — 2026-12-06
 
 ### 面板上一声「叫停」，群里也该听见
@@ -25,6 +33,7 @@ Map 里另存一份带时间的副本用于清理，避免长期运行的实例�
 
 验证：新增用例「stopping or closing from the panel tells the group that opened the goal」（两条消息、文案含保留项与归档）；
 host **883 pass / 0 fail**（882 → 883）；render-check 442 项 / 0 失败；check:js、types 绿。
+
 ## [1.5.111] — 2026-12-06
 
 ### 给「真发送」补上前端那条路：发出去就不该再弹复制框
