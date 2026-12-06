@@ -3537,6 +3537,7 @@ console.log('STEP pure projections')
       call: async request => (/^GET engine\/goals$/.test(String(request))
         ? { goals: goalsState.items, queue: goalsState.queue }
         : /^GET engine\/operations/.test(String(request)) ? runLedger : {}) }
+    const notesSaved = []
     const actions = {
       patchSettings: async patch => { patches.push(patch); return {} },
       bots: async () => store('available'),
@@ -3560,6 +3561,9 @@ console.log('STEP pure projections')
         return { ...store('available'), bots: list }
       },
       verifyBotBackend: async () => ({}),
+      // Standing notes live in their own store (bot-notes/<id>.md), so the pane reads and writes them through these.
+      botNotes: async () => ({ text: '导出页合计行只加在导出页' }),
+      saveBotNotes: async (botId, text) => { notesSaved.push({ botId, text }); return { ok: true } },
     }
     const renderBots = nextActions => root.render(React.createElement(Panel.Provider, { value: panel },
       React.createElement(PanelState.Provider,
@@ -3621,6 +3625,21 @@ console.log('STEP pure projections')
         && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
           .some(node => /G-000001/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
+    {
+      // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a
+      // read-only label alone would not prove the panel can actually write what the next round reads.
+      check('a member reads its standing notes back from bot-notes', /导出页合计行只加在导出页/.test(memberPanel?.textContent ?? ''),
+        memberPanel?.textContent?.slice(0, 160) ?? 'no notes text')
+      await clickIn(memberPanel?.querySelector('.sa-bot-notes-actions'), '编辑')
+      const notesInput = memberPanel?.querySelector('.sa-bot-notes textarea')
+      setValue(notesInput, '合计行只加在导出页；空行显示 0')
+      await sleep(60)
+      await clickIn(memberPanel?.querySelector('.sa-bot-notes-actions'), '保存工作记忆')
+      check('the notes editor saves through notes.save for that bot (§13.5)',
+        notesSaved.length === 1 && notesSaved[0].botId === 'generalist'
+          && /合计行只加在导出页；空行显示 0/.test(notesSaved[0].text),
+        JSON.stringify(notesSaved).slice(0, 160))
+    }
     {
       // §13.9: the prototype's member list carries an avatar and a presence word derived from the backend gate, not a
       // made-up "online" count.
