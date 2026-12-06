@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.203] — 2026-12-07
+
+### token 预算填了也没人读；上限放宽后还永远卡着
+
+`policy.budgetTokens` 一直恒为 `null`：没有写入方（草稿/改范围都不收这个字段），也没有读取方。
+度量有了（1.5.150），上限却只是一句话。
+
+现在：`addDraft`/`setRange` 接受 `budgetTokens`（正整数，0 表示清掉），`open` 写进 policy；
+`tick()` 用已有 `budgetOf` 统计「关联工单上报的 token」，花完就把目标置 `blocked`、`blockReason: 'budget'`、
+kind `budget-limit`，理由与下一步都带预算数字。
+
+同时修一个连带问题：三种硬上限（轮次/工单/预算）过去只会把状态置 `blocked`，`goal.range` 放宽之后没有任何路径把它放回 `active`
+——目标会永远卡在一个已经不成立的理由上。现在 tick 先算「哪个上限真的还在生效」，都不生效且当前阻塞原因来自上限时，
+恢复 `active`、清 `blockReason`、动态记「上限已放宽：目标恢复进行。」
+
+用例「a token budget that is set actually stops the goal once the runs have spent it」：预算 1000，花 400 仍 active，
+花 1100 变 blocked/`budget-limit`，把预算改到 5000 再 tick 恢复。
+
+验证：`goals.test.js` 52 pass、`engine-goals.test.js` 22 pass；`npm run gates` 13 步全绿。
 ## [1.5.202] — 2026-12-07
 
 ### 工单上限只印在确认卡上，从来没有真的拦过
