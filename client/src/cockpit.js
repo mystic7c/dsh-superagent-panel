@@ -27,6 +27,7 @@ Object.assign(PAGE_TEXT, {
   'ck.needsBadge': ['需要你', 'Needs you'],
   'ck.queuedBadge': ['排队', 'Queued'],
   'ck.issues': ['{count} 现象', '{count} issues'],
+  'ck.issuesTitle': ['现象', 'Issues'],
   'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
@@ -665,6 +666,30 @@ function ticketsOf(goal) {
     return [{ id, state: ticket.state ?? item.state ?? '', title: ticket.title ?? item.title ?? item.fingerprint ?? id,
       bot: ticket.bot ?? item.bot, updatedAt: ticket.updatedAt ?? item.updatedAt ?? item.at, acIds: item.acIds ?? ticket.acIds }]
   })
+}
+
+/** §13.1: the goal carries `issues` (现象) — each one a fingerprint the round found, the ACs it touches, and the ticket
+ *  that carries it. The rail counts them; this is where a person can finally read them and jump to the ticket. */
+function IssuesBlock({ goal, onOpen }) {
+  const { t } = usePanel()
+  const issues = Array.isArray(goal?.issues) ? goal.issues.filter(Boolean) : []
+  if (!issues.length) return null
+  return <Section title={pt(t, 'ck.issuesTitle')} count={issues.length}>
+    <div className="sa-ck-issues">
+      {issues.map((issue, index) => {
+        const ticket = typeof issue.ticket === 'string' ? issue.ticket : issue.ticket?.id
+        const acIds = Array.isArray(issue.acIds) ? issue.acIds : []
+        return <div key={issue.fingerprint ?? index} className="sa-ck-issue">
+          <span className="sa-mono">{issue.fingerprint ?? ticket ?? '—'}</span>
+          {acIds.length ? <span className="sa-ck-issue-acs">{acIds.map(id => <span key={id} className="chip outline sa-mono">{id}</span>)}</span> : null}
+          {issue.state ? <span className="chip muted">{String(issue.state)}</span> : null}
+          {ticket
+            ? <button type="button" className="sa-ck-issue-link issue-link" onClick={() => onOpen(ticket)}>{ticket}</button>
+            : null}
+        </div>
+      })}
+    </div>
+  </Section>
 }
 
 function TicketsBlock({ goal, queue, onOpen }) {
@@ -1340,6 +1365,7 @@ function GoalSheet({ goal, route, queue, actions }) {
     {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
 
     <ConditionsBlock goal={goal} />
+    <IssuesBlock goal={goal} onOpen={openTicket} />
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />

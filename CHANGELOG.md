@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.100] — 2026-12-06
+
+### 目标页终于列出「现象」：每条挂在哪个工单上，点一下就能过去
+
+§13.1 的 `issues` 一直在投影里，但驾驶舱只在目标栏写了个「N 现象」，正文没有地方看——rail 上有数字，点进去是空的。
+这轮补上 `IssuesBlock`：每条现象一行（`fingerprint` 等宽、涉及的 AC 若干 `chip outline`、状态 chip），后面是
+`issue-link` 按钮，点了打开承载它的工单抽屉（原型里 AC 行上的 `issue-link` 就是这个语义）。
+
+验证：`proto-coverage` 665 条 / live **530** / dead 135 / omission 74 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` **434 项** / 0 失败 / 1 跳过（新增「目标列出全部现象并链接到工单」）；
+host 873 pass；`check-keys` 1290/562/1821；types、check:js 绿；`build-client` 30 modules / 1055102 bytes。
 ## [1.5.99] — 2026-12-06
 
 ### 确认卡的 AC 表照原型加一条 `ac-summary`：来源 chip + 共几条，表体用 `sac-table`

@@ -964,6 +964,12 @@ check('cockpit opens on the goal that needs you',
   check('evidence rides the condition instead of a bare id',
     Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
     conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  // §13.1: issues are on the projection, and each links to the ticket that carries it (prototype `issue-link`).
+  const issueRow = main?.querySelector('.sa-ck-issue')
+  check('the sheet lists the issues this goal found and links each to its ticket',
+    Boolean(issueRow) && /fp_demo_running/.test(issueRow.textContent ?? '')
+      && /AC-1/.test(issueRow.textContent ?? '')
+      && Boolean(issueRow.querySelector('.issue-link')), issueRow?.textContent?.slice(0, 120) ?? 'no issue row')
   const card = main?.querySelector('.sa-ck-ticket')
   check('the goal lists its Ticket with the title the queue answers',
     Boolean(card) && /tkt_demo_running/.test(card.textContent ?? '')

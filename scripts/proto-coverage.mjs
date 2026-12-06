@@ -116,7 +116,7 @@ const OMITTED = {
   'markup-examples': ['mjs', 'html', 'raw'],
   // Prototype drawers the panel answers with its own pages: the 现象 detail drawer is the ticket drawer, the member drawer
   // panel is the whole 成员 page, and the stop sheet is the stop dialog. Their inner classes go with them.
-  'drawer-inner': ['drawer-note', 'issue-link'],
+  'drawer-inner': ['drawer-note'],
   'member-drawer-inner': ['member-role'],
   // Shapes of the loading placeholder other pages use; the cockpit borrows the pair + board from the prototype.
   'skeleton-shapes': ['skeleton-short', 'skeleton-chain'],
