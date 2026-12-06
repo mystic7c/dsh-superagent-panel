@@ -97,9 +97,11 @@ const OMITTED = {
   // Owned by the shell around the panel: the prototype's top bar, app frame and overlays belong to whatever hosts the
   // page. The panel is a tab inside DSH's own chrome, so it styles its own `.sa-topbar` / `.sa-tabs` instead.
   shell: ['app', 'nav', 'topbar', 'backdrop', 'main-inner', 'rail-note', 'top-right', 'proto-form'],
-  // Overlays the panel builds differently: it has one dialog (`.modal`) and one drawer chrome; no popovers yet, and its
-  // drawer is positioned by the panel, not by the prototype's fixed top offset.
-  overlays: ['popover', 'drawer'],
+  // Overlays the panel builds differently. `.modal` matches the prototype; `.popover` does not, on purpose: the panel's
+  // menu is anchored by its own measurement (it picks the side with room and sets top/left inline), while the prototype
+  // pins `top/right` — the surface values it would contribute (0.5px border, 8px radius, overlay shadow) are already in
+  // `.sa-menu-pop`. The drawer is positioned by the panel too, not by the prototype's fixed top offset.
+  overlays: ['popover', 'popover-actions', 'drawer'],
   // Demo-only surfaces the panel answers with something else: success confirmations are toasts, the spec/AC browser is
   // the member page's goal list, and the sandbox rail is the runner strip on the execution queue.
   'demo-only': ['success-mark', 'success-step', 'modal-success', 'stat-btn', 'sac-row', 'sac-head', 'ac-mini', 'ac-ev',
@@ -124,10 +126,19 @@ const OMITTED = {
   // Fixture chrome in the prototype's demo (status dots, tags, buttons that only exist on its demo cards).
   'demo-chrome': ['ticket', 'landed', 'attention', 'card-note', 'node-role', 'brand', 'status-live', 'sep', 'stat',
     'avatar', 'proto-tag', 'hintbar', 'queue-wrap', 'stop-wrap', 'warn-box', 'repo-probe', 'repo-probe-dd', 'repo-next',
-    'popover-actions', 'screen-list', 'screen-empty', 'success-steps'],
+    'screen-list', 'screen-empty', 'success-steps'],
 }
 const owned = new Set(Object.values(OMITTED).flat())
+// An omission that no longer names a class in the prototype stylesheet is stale: the reason was written for a rule that
+// has since changed name. Flag it instead of letting the bucket quietly absorb nothing.
+const prototypeClasses = new Set(all.flatMap(rule => classesInSelector(rule.selector)))
+const stale = [...owned].filter(name => !prototypeClasses.has(name))
+const bucketSummary = Object.entries(OMITTED)
+  .map(([bucket, names]) => `${bucket} ${names.length}`).join(' · ')
 console.log(`prototype rules: ${all.length - aliasTwins} (alias twins: ${aliasTwins}), live: ${live}, dead: ${dead.length}`)
+console.log(`known omissions: ${owned.size} classes (${bucketSummary})`)
+for (const name of stale) console.log(`  stale omission: ${name} no longer appears in the prototype stylesheet`)
+if (/--strict/.test(process.argv.join(' ')) && stale.length) process.exitCode = 1
 if (dead.length) {
   const byClass = new Map()
   for (const entry of dead) for (const name of entry.missing) byClass.set(name, (byClass.get(name) ?? 0) + 1)

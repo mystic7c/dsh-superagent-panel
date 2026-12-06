@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.91] — 2026-12-06
+
+### 未渲染清单带理由与自检：过期的 omission 会报出来
+
+`proto-coverage` 现在把 known omission 按桶打印（`shell 8 · overlays 3 · demo-only 24 · different-shape 15 ·
+markup-examples 3 · drawer-inner 18 · member-drawer-inner 9 · skeleton-shapes 4 · demo-chrome 21`，共 105 个类），
+并且**逐条对照原型样式表**：某个 omission 指向的类名在原型里已经不存在，就打印 `stale omission` 并以非零退出
+（`npm run proto:coverage` 走 `--strict`）。这样「为什么不算」不会烂成一句过期的借口。
+
+顺手把 `popover` 的理由写清楚：面板的菜单是**自己量**出来的（选有空间的一侧、top/left 内联），原型是钉死
+`top/right`；而原型要贡献的表面值（0.5px 描边、8px 圆角、浮层阴影）`.sa-menu-pop` 本来就有。
+
+验证：`npm run proto:coverage` → 665 条 / live 487 / dead 178，105 个类登记在 9 个桶里，**无 stale omission**；
+`proto-parity` 177 块 / 0 缺失；`proto:values` 0；`render-check` 428 项 / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1273/562/1800；types、check:js 绿；`build-client --check` 一致（无源码改动）。
 ## [1.5.90] — 2026-12-06
 
 ### 剩下的原型类逐条定性；泳道空列、卡片脚、AC chip 照原型补上
