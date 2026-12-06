@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.74] — 2026-12-06
+
+### 弹窗换成原型的 modal-backdrop / modal 状态模型
+
+原型的弹窗不是「一个盒子」，是 `modal-backdrop`（固定层、`opacity:0`）加 `.is-open` 才可见，卡片是 `.modal`
+（560px、12px 圆角、`overlay-shadow`、16px 内边距）。面板的 Modal 一直用自己的 `sa-modal-root` + 自绘遮罩。
+
+把状态模型一起搬过来，而不只是加个类名：
+
+- `client/src/controls.js` 的 Modal 根节点输出 `sa-modal-root modal-backdrop is-open`（面板只在打开时渲染，所以
+  `is-open` 是常量），卡片补 `modal`，头部补 `modal-head`、说明补 `modal-sub`、底部补 `modal-actions`。
+- `client/src/style.js`：遮罩层 `.sa-modal-mask` 背景改透明——变暗交给原型的 `.modal-backdrop`，遮罩只保留
+  「点空白处关闭」这一职责，否则两层叠在一起会加深一倍。
+- 这一版是「移植状态模型」，不是别名：给 `toast` / `drawer` / `popover` 直接加类名会把它们永久隐藏（它们没有
+  `is-open`），所以那几个组件仍按自己的状态驱动，`proto-coverage` 里继续保持 known omission。
+
+验证：`proto-parity` 128 块 / 0 缺失（新增 shared 分组的 modal / modal-backdrop / modal-head / modal-actions /
+modal-sub）；`proto-coverage` **356 / 669**（+10）；`render-check` 423 项 / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1265/562/1787；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1043965 bytes。
 ## [1.5.73] — 2026-12-06
 
 ### 键值对换成原型的 kv-row，顺带修了扫描器的一个盲区

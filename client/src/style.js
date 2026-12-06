@@ -979,7 +979,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 
 /* ---------- modal / tooltip / toast ---------- */
 .sa-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--sa-sp-24); }
-.sa-modal-mask { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1, color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent)); }
+/* The prototype's modal-backdrop paints the dim layer; the mask stays only as the click-to-close surface. */
+.sa-modal-mask { position: absolute; inset: 0; background: transparent; }
 .sa-modal { position: relative; display: flex; flex-direction: column; gap: var(--sa-sp-12);
   width: min(560px, 100%); max-height: min(80vh, 720px); overflow: auto; overscroll-behavior: contain;
   border-radius: var(--sa-r-lg); padding: var(--sa-sp-16) var(--sa-sp-24) var(--sa-sp-16); background: var(--sa-surface-raised);

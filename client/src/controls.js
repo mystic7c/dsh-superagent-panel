@@ -279,17 +279,19 @@ export function Modal({ open, onClose, title, closeLabel, description, footer, c
     }
   }, [open])
   if (!open) return null
-  return <div className="sa-modal-root" role="presentation">
+  // The overlay and the card carry the prototype's own class names as well as ours: `modal-backdrop is-open` is the
+  // state the prototype's CSS keys on (opacity/pointer-events), and the panel only renders a dialog while it is open.
+  return <div className="sa-modal-root modal-backdrop is-open" role="presentation">
     <div className="sa-modal-mask" aria-hidden="true" onClick={onClose} />
-    <div ref={dialog} className={cx('sa-modal', className)} role="dialog" aria-modal="true" aria-label={title}
+    <div ref={dialog} className={cx('sa-modal', 'modal', className)} role="dialog" aria-modal="true" aria-label={title}
       aria-describedby={description ? descId : undefined} tabIndex={-1}>
-      <div className="sa-modal-header">
+      <div className="sa-modal-header modal-head">
         <h2>{title}</h2>
         <button type="button" className="sa-modal-close" aria-label={closeLabel} onClick={onClose}><Icon name="close" size={14} /></button>
       </div>
-      {description ? <p id={descId} className="sa-modal-description">{description}</p> : null}
+      {description ? <p id={descId} className="sa-modal-description modal-sub">{description}</p> : null}
       {children !== undefined ? <div className="sa-modal-body">{children}</div> : null}
-      {footer !== undefined ? <div className="sa-modal-footer">{footer}</div> : null}
+      {footer !== undefined ? <div className="sa-modal-footer modal-actions">{footer}</div> : null}
     </div>
   </div>
 }

@@ -40,6 +40,7 @@ const BLOCKS = {
   members: ['page-bar', 'member', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'node-avatar',
     'section-head', 'activity-list', 'activity-item', 'activity-time', 'activity-dot', 'activity-body',
     'activity-action', 'activity-detail', 'sessions-table', 'session-state'],
+  shared: ['modal', 'modal-backdrop', 'modal-head', 'modal-actions', 'modal-sub'],
   settings: ['page-bar', 'settings', 'settings-nav', 'settings-body', 'pane-head', 'field',
     'field-label', 'field-group-title', 'repo-card', 'repo-card-top', 'rows', 'row-btn',
     'row-main', 'row-title', 'row-sub', 'savebar'],
