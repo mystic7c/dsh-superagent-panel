@@ -424,6 +424,20 @@ const goalsState = {
       nextAction: '等 G-000001 收尾后自动轮到本轮。', needsHuman: false, needsHumanKind: 'none', needsHumanReason: '',
       actions: ['goal.cancel'],
     },
+  }, {
+    // §12: a finished goal never reopens — the recovery from a premature「收口」is the same reuse path the stopped goals
+    // have, so the closed sheet has to offer it instead of showing nothing.
+    id: 'G-000005',
+    projection: {
+      title: '把导出的合计行补到另一个报表', state: 'done', stopped: false, mode: 'loop', phase: 'testing', round: 4,
+      maxRounds: 5, maxTickets: 8, scope: ['UC-400'],
+      participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
+      lastActivityAt: goalNow - 900,
+      specs: { path: 'docs/specs/uc-400.md', acCount: 2, state: 'ok', byType: { 单测: [2, 2] }, error: null },
+      progress: { passed: 2, total: 2, byType: { 单测: [2, 2] }, manualPending: [], conditions: [] },
+      nextAction: '目标已完成：验收通过，范围内 AC 都有通过证据。',
+      needsHuman: false, needsHumanKind: 'none', needsHumanReason: '', actions: [],
+    },
   }],
   queue: [{ ticket: 'tkt_demo_running', goal: 'G-000001', repo: primaryRepoId, state: 'working', bot: 'claude',
     title: '演示：正在跑的工单流程' },
@@ -907,14 +921,14 @@ check('cockpit opens on the goal that needs you',
   const railReset = rail?.querySelector('.sa-ck-rail-head .sa-ck-rail-reset')
   check('the cockpit rail keeps three group filters and puts 全部 in the header (§13.9)',
     (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
-      && rail?.querySelectorAll('.sa-ck-goal').length === 4
+      && rail?.querySelectorAll('.sa-ck-goal').length === 5
       && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
       && /^全部$/.test((railReset?.textContent ?? '').trim()) && railReset?.getAttribute('aria-pressed') === 'true',
     `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')} · reset=${railReset?.textContent?.trim()}`)
   check('each rail group filter carries its count',
     railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
       && railTabs.map(node => node.getAttribute('title')).join('|') === '3|2|1'
-      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '4',
+      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '5',
     railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
@@ -1114,7 +1128,7 @@ check('cockpit opens on the goal that needs you',
     /还没开始/.test(queuedMain) && !/第 0 \/ 5 轮/.test(queuedMain), queuedMain.slice(0, 200))
 }
 {
-  // A stopped goal is the only state that offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
+  // A stopped goal offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
   const stoppedGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
   stoppedGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -1134,6 +1148,15 @@ check('cockpit opens on the goal that needs you',
   const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
   check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
     stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')
+  // §12: done is final. The sheet must not offer 叫停/改范围 on a closed goal, but the scope is still reusable.
+  const doneGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000005/.test(node.textContent ?? ''))
+  doneGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const doneMain = rootElement.querySelector('.sa-ck-main')
+  const doneButtons = [...(doneMain?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('a finished goal offers reuse and nothing that pretends it is still running',
+    doneButtons.includes('沿用范围建新目标') && !doneButtons.includes('叫停') && !doneButtons.includes('改范围')
+      && !doneButtons.includes('收口归档'), doneButtons.join('|'))
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)

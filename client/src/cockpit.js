@@ -1442,7 +1442,9 @@ function GoalSheet({ goal, route, queue, actions }) {
       return bare === 'create' ? ['augment', 'negate'] : [bare]
     }))
     : undefined
-  const show = key => key === 'reuse' ? state === 'stopped' : allowed ? allowed.has(key) : actions.defaults.includes(key)
+  // A finished goal is closed for good, but the scope is reusable: the only recovery from a premature「收口」is the
+  // same「沿用范围建新目标」 the stopped goals offer (§12: a range change starts a new goal, it never reopens one).
+  const show = key => key === 'reuse' ? state === 'stopped' || state === 'done' : allowed ? allowed.has(key) : actions.defaults.includes(key)
   const openTicket = id => navigate({ page: 'cockpit', id, goal: goal.id })
   const spec = goal?.specs ?? {}
   const specMissing = spec.state === 'missing'
@@ -1574,7 +1576,7 @@ export function CockpitPage({ route }) {
       : stateOf(selected ?? {}) === 'queued'
         ? ['range', 'cancel']
         : stateOf(selected ?? {}) === 'done'
-          ? []
+          ? ['reuse']
           : stateOf(selected ?? {}) === 'bootstrap'
             ? ['stop']
             : isNeeds(selected ?? {})
