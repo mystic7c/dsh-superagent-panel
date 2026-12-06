@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.133] — 2026-12-06
+
+### 群里写的「补充意见」，worker 一轮都没读到
+
+§13.5 把 `correction.create`（群内「不对，因为…」、面板的补充意见/否定）写成「下一轮生效」，驾驶舱的群内通道也一直显示
+「已记 N 条」。但它们只写进 `goals.json` 的 `goal.corrections` 与目标页动态，`workerBrief()` 从来没读过——和当初
+`bot-notes` 一样，是只写不读的账。用户写的纠偏，执行器下一轮完全不知道。
+
+修法：`GoalStore.correctionsFor(id, limit = 5)` 按「否定：…／补充：…」取最近几条、新到旧，未知目标返回空表（不抛）；
+主轮次的简报在 Bot 工作记忆之后插入一段「Corrections this goal received from the group (newest first; …)」，
+规则行仍在它之前，仓库规则优先不变。
+
+验证：`node --test lib/live/*.test.js` 891 pass；新增两条用例（简报含否定/补充且顺序为新在前、契约行在规则之后；
+`correctionsFor` 的条数上限与未知目标空表）。
 ## [1.5.132] — 2026-12-06
 
 ### 上一轮的理由写错了一半，补上守它的断言
