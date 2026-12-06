@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.161] — 2026-12-06
+
+### 自举中的目标说「有人工 AC 待确认」
+
+上一轮末尾记下的那处矛盾：规格后补进来但还不完整时，目标仍是 `bootstrap`，而 `needsHumanKind` 落到 `ac-confirm`
+（因为范围里的表里恰好有人工 AC）——横幅说「存在待人工确认的 AC」，下一步却说「先补用例规格」，两句在打架。
+
+现在给这种情形一个准确的 kind：`spec-incomplete`（「规格还不完整：补齐 AC 表后转收敛，本轮按交付型继续。」）。
+顺序是 停止 → 解析失败 → 缺失 → 轮次上限 → 自举中(表已存在但不完整) → 人工确认，所以自举阶段不会再被报成人等人。
+
+用例「a self-bootstrapping goal with a partial table says the spec is incomplete…」：先在没有规格表时开交付型目标，
+再投入一张只有一条 AC 的薄表并 tick，断言 `phase` 仍 `bootstrap`、`specs.state` 为 `ok`、kind 是 `spec-incomplete`。
+
+验证：host **909** pass；render-check 459 项 0 失败 1 跳过；check:js 0。
 ## [1.5.160] — 2026-12-06
 
 ### 收口了却写着「验收通过」
