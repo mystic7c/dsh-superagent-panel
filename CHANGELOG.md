@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.106] — 2026-12-06
+
+### 目标终于记得自己是从哪个群开的：24h 停滞播报能发得出去
+
+写 §13.6 的「24h 播报」时发现一个真 bug：`GoalStore.open()` 把草稿里的 `chatId` 丢了——`addDraft` 存了，开单时
+没带到目标上。后果不只是播报发不出去：凡是「回这个目标的群」的动作都没有地址。
+
+修好两件事：
+1. `open()` 把 `draft.chatId` 带到目标对象上（`...(chatId ? { chatId } : {})`）。
+2. 新增 `GoalStore.stalled(now)`：列出「active、未叫停、最后活动超过 24h、且距上次播报也超过 24h」的目标；
+   `engine.goalStallReports()` 对每个这样的目标发一句「目标 G-000001 仍停在「fixing」阶段，已 48 小时无新证据；
+   继续观察」，然后 `markReported()` 记下来——同一目标一天最多一句，不做推测、不在轮次跑着时打扰。
+   `goalTick()` 每次跑完顺手调它（客户端没就绪就静默跳过）。
+
+验证：新增用例「a goal with no evidence for a day gets one sentence in its group, then stays quiet」（新鲜目标不发、
+静默两天发一条且文案含小时数、记录 `lastReportAt`、第二次不再发、再过一天又到期）；host **879 pass / 0 fail**
+（878 → 879）；`render-check` 438 项 / 0 失败；types、check:js 绿。
 ## [1.5.105] — 2026-12-06
 
 ### 排队目标的叫停/归档与改范围补上用例
