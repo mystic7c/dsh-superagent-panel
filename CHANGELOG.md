@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.163] — 2026-12-06
+
+### 队列里的工单没有「多久之前」
+
+`GET engine/goals` 的 `queue` 行只带 `ticket/goal/repo/state/bot/title`，而驾驶舱的工单卡按 `row.updatedAt` 显示时间；
+排队中的工单（比如四张「起草用例规格」）于是只有标题、没有「2 分钟前」。补 `updatedAt: ticket.updatedAt ?? ticket.createdAt ?? null`。
+
+用例「the queue row carries what the cockpit ages each card by」：注一张工单、把它的 `updatedAt` 改成固定值，断言队列行带回来的是同一个数。
+顺带跑了一遍投影不变量审计（`byType` 之和 == `progress.total`、`byType` 通过数 == `passed`、`doneWhen` 每条都有对应 condition、
+`progress.byType` 与 `specs.byType` 一致）——5 个目标全过，无需改动。
+
+验证：host **911** pass；check:js 0。
 ## [1.5.162] — 2026-12-06
 
 ### 排队的目标也在「需要你」里
