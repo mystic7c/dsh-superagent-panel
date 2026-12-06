@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.232] — 2026-12-07
+
+### `host offline` 这个状态从来没被渲染验证过
+
+§13.7 的状态清单里有 `host offline`。面板代码写了 `ck.banner.offline`（「宿主断开，目标数据停在最后一次读取。动作在恢复前会失败。」）
+和 `list.error.details.unreachable` 的判定，但 `render-check` 里没有任何一处把驾驶舱挂到「不可达的宿主」上，
+所以既没验证过横幅真的出现，也没验证过它不会一直停在骨架屏。
+
+新增一段检查：单独挂载 `CockpitPage`，`call` 对 `engine/goals` 抛 `ApiError(…, 0, { unreachable: true })`，
+断言页面出现「宿主断开」且不再有 `sa-ck-skeleton`。`CockpitPage` 因此加进 `scripts/render-check.mjs` 的模块映射。
+
+`spec-parse-error(file:line)` 与 `ac-unknown` 此前已有渲染断言（2026-12-07 那轮），本轮只补 offline 这一格。
+
+验证：`render-check` 468 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.231] — 2026-12-07
 
 ### 群里回「收到」没有任何可见结果，自举第 2 步永远进行中

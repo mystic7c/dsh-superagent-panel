@@ -698,7 +698,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage,
-  inject: pluginInject } = loadClient({
+  inject: pluginInject, CockpitPage } = loadClient({
   App: 'shell.js',
   translate: 'i18n.js',
   DICTS: 'i18n.js',
@@ -762,6 +762,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   createSessionOpener: 'session-open.js',
   openSessionMessage: 'session-open.js',
   inject: 'apply.js',
+  CockpitPage: 'cockpit.js',
 }, { react: React })
 
 const t = (key, values) => {
@@ -2865,6 +2866,25 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   await sleep(400)
   tab('驾驶舱')
   await sleep(800)
+}
+{
+  // §13.7 `host offline`: the cockpit must say the host is unreachable instead of leaving the skeleton spinning, and the
+  // message has to admit the data is the last read rather than pretending it is current.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (route) => {
+    if (/engine\/goals/.test(String(route))) throw new ApiError('宿主断开', 0, { unreachable: true })
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'cockpit' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
+  await sleep(500)
+  const offlineText = host.textContent ?? ''
+  check('an unreachable host is named on the cockpit instead of an endless skeleton (§13.7)',
+    /宿主断开/.test(offlineText) && !/sa-ck-skeleton/.test(host.innerHTML ?? ''), offlineText.slice(0, 160))
+  root.unmount()
+  host.remove()
 }
 {
   // §13.7 lists `spec-parse-error` and `ac-unknown` among the states the page must handle. Neither had ever been
