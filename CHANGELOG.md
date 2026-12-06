@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.220] — 2026-12-07
+
+### 规格里被删掉的 AC，默认交给 worker 判定
+
+台账按 §5.4 冻结 `specs.acIds`：规格后来把某条 AC 删掉，它仍属于这个目标的范围（`acsOf` 保留 id）。
+问题在默认证据类型——`acsOf` 给的兜底是 `evidence: '单测'`，于是一条**谁都读不到**的 AC 可以继续被 worker 的工单判通过或失败。
+
+改成兜底 `'人工'`：行没了，判定权回到人手里；它会出现在人工待确认列表里，直到有人点头。
+（`project()` 的 `manualPending` 与 `all_acs_verified` 本来就按 `evidence === '人工'` 分流。）
+
+用例「an AC that vanished from the spec waits for a person, not for a worker」：删掉表里 AC-ORD-003 后重新探测，
+断言它仍冻结在范围里、`evidence` 为 `人工`、并出现在 `manualPending`。
+
+同轮核对的两条存疑都不是 bug，记录在此以免后人重查：
+- 「叫停→恢复后轮次对不上」：第 1 轮结算→第 2 轮→叫停→恢复→tick，轮次停在 2；叫停期间 tick 不跑，恢复后该批未结算，轮次本就该停着。
+- 「改小范围后冻结 AC 与总数不一致」：UC 级与 AC 级两种改法都即时重冻结（5 条 → 2 条 → 5 条），探测缓存也按 `refreshSpecs({force:true})` 更新。
+
+验证：`goals.test.js` 62 pass；`npm run gates` 13 步全绿。
 ## [1.5.219] — 2026-12-07
 
 ### 有人工 AC 待确认，下一步却让人先去建单
