@@ -1307,17 +1307,19 @@ export function CockpitPage({ route }) {
       : <ErrorState error={list.error} onRetry={() => { void reload() }} />
   } else if (!list.data) body = <Skeleton rows={5} />
   // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
-  else if (!goals.length) body = <div className="sa-ck-empty">
-    <span className="sa-ck-empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
-    <h3 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h3>
+  else if (!goals.length) body = <div className="sa-ck-empty empty-wrap">
+    <span className="sa-ck-empty-mark empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
+    <h2 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h2>
     <p className="sa-hint">{pt(t, 'ck.empty.hint')}</p>
-    <ol className="sa-ck-empty-steps">
-      {['scope', 'done', 'intervene'].map((key, index) => <li key={key} className="sa-ck-empty-step">
+    <ol className="sa-ck-empty-steps empty-steps">
+      {['scope', 'done', 'intervene'].map((key, index) => <li key={key} className="sa-ck-empty-step empty-step">
         <b>{index + 1} · {pt(t, `ck.empty.step.${key}.title`)}</b>
         <small>{pt(t, `ck.empty.step.${key}.hint`)}</small>
       </li>)}
     </ol>
-    <Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>
+    <div className="sa-ck-empty-actions empty-actions">
+      <Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>
+    </div>
   </div>
   else body = <GoalSheet goal={selected} route={route} queue={queue} actions={actions} />
 

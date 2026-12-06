@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.80] — 2026-12-06
+
+### 驾驶舱空态换成原型 `empty-wrap`（标记 / 标题 / 三步 / 动作）
+
+原型的空态是整页居中：`empty-wrap`（居中、760px 上限、上下留白）、`empty-mark`（40px 方块底）、`h2` 16px、
+`p` 48ch、`empty-steps` 三列、`empty-step` 卡、`empty-actions`。面板原来是一套自绘的 `.sa-ck-empty*`。
+
+- 驾驶舱空态换用原型结构（标题改 `h2`、步骤容器加 `empty-steps`、动作包进 `empty-actions`），
+  `style.js` 里那五条 `.sa-ck-empty*` 几何规则删掉，只留图标颜色、标题字距与步骤小字的局部微调。
+- 没有动全局的 `EmptyState`：它同时用于抽屉和卡片的行内空态，绑上 `empty-wrap` 会把这些行内空态也变成整页居中；
+  页面级空态要用时，逐处显式换用原型结构。
+
+验证：`proto-parity` 137 块 / 0 缺失（cockpit 分组新增 empty-wrap / empty-mark / empty-steps / empty-step /
+empty-actions）；`proto-coverage` **392 / 669**（+11）；`render-check` 424 项 / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1265/562/1789；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1043400 bytes。
 ## [1.5.79] — 2026-12-06
 
 ### 骨架屏用原型自己的灰块（`skeleton` + `skeleton-title` / `skeleton-bar`）
