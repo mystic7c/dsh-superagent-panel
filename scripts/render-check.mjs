@@ -1657,6 +1657,16 @@ check('a long changed-file list starts compact with a show-more control',
 check('a stylesheet rule makes [hidden] beat a class that sets display',
   /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(PANEL_CSS),
   PANEL_CSS.match(/\[hidden\][^}]*\}/)?.[0] ?? 'no [hidden] rule')
+// The prototype stylesheet ships fixed light hexes; under dark the panel remaps the prototype's own variables onto the
+// harness alias tokens, so the same component rules paint a dark page. jsdom cannot evaluate a color-scheme media query,
+// so the guard is on the rule: the dark block must exist and must remap the surface/text variables.
+const darkBlock = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\) \{\s*\.sa-proto \{([^}]*)\}/)?.[1] ?? ''
+check('dark mode remaps the prototype variables onto harness tokens',
+  /\.sa-proto/.test(PANEL_CSS) === false || (/--bg:\s*var\(--dsw-alias-bg-base\)/.test(darkBlock)
+    && /--text-2:\s*var\(--dsw-alias-label-secondary\)/.test(darkBlock)
+    && /--line:\s*color-mix\(in oklab, var\(--dsw-alias-label-primary\)/.test(darkBlock)),
+  darkBlock.trim().slice(0, 120) || 'no dark block')
+
 filesToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(300)
 check('show more reveals every changed file',

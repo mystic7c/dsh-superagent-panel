@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.107] — 2026-12-06
+
+### 深色主题下不再把原型那张白纸贴进深色应用
+
+原型样式表是纯浅色的（固定 hex），面板把它原样搬进来之后，深色宿主里整个面板就成了白底黑字——§13.8 把「深色映射」
+列为 v0 未定，但它其实是接入第一天就会遇到的缺陷。
+
+修法不动原型数值：在 `client/src/style.js` 加一段 `@media (prefers-color-scheme: dark)` 的 `.sa-proto` 变量覆盖，把原型
+自己那套 `--bg/--rail/--layer-*/--ink/--text*/--line*/--brand/--info/--success/--warn/--error` 映射到宿主 alias token
+（`--dsw-alias-bg-base`、`--dsw-alias-bg-layer-*`、`--dsw-alias-label-*`、`--dsw-alias-state-*`，描边用 `color-mix` 取主文本色）。
+原型组件规则继续读同一批变量，所以深色下自动变深，浅色下逐字节不变。
+
+`scripts/render-check.mjs` 加一条守卫（jsdom 不能求值媒体查询，所以查规则本身）：深色块必须存在，且必须重映射 `--bg`、
+`--text-2`、`--line`。
+
+验证：`render-check` **439 项 / 0 失败 / 1 跳过**（438 → 439）；keys 1293/562/1824；parity、coverage、proto:values 绿；
+产物 30 modules / 1057750 bytes。
 ## [1.5.106] — 2026-12-06
 
 ### 目标终于记得自己是从哪个群开的：24h 停滞播报能发得出去

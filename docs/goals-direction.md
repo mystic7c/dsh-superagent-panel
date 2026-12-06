@@ -479,3 +479,6 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
    所以它排在自举目标的泳道里、也受同仓排队规则约束。v0 不在后台自动起草规格，只开单。
 11. **规格路径对外是仓库相对路径**：投影、`repo.probe` 与 `spec.ask` 文案里的 `specsPath` / 解析错误 `file` 都去掉本机
    checkout 前缀——这些串会被贴进群或渲染在浏览器里。
+- 深色主题：原型样式表是纯浅色，`client/src/style.js` 在 `prefers-color-scheme: dark` 下把原型自己的变量重映射到
+  宿主 alias token（浅色不受影响），render-check 以「规则存在且重映射 `--bg`/`--text-2`/`--line`」为守卫。
+

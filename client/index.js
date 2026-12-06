@@ -1271,6 +1271,30 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ── Goal cockpit (§13.4) ────────────────────────────────────────────────────────────────────────────────────────
    Rail + goal sheet. Built on the existing type/space tokens; no new fonts, no new colours beyond the state aliases. */
 .sa-cockpit-page { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
+/* The prototype stylesheet is light-only by construction (it ships fixed hex values). In the host's dark theme those
+   hexes would paint a white page inside a dark app, so under dark we map the prototype's own variables onto the
+   harness alias tokens; the prototype's component rules keep reading them, and light mode stays byte-identical. */
+@media (prefers-color-scheme: dark) {
+  .sa-proto {
+    --bg: var(--dsw-alias-bg-base);
+    --rail: var(--dsw-alias-bg-layer-1);
+    --layer-1: var(--dsw-alias-bg-layer-1);
+    --layer-2: var(--dsw-alias-bg-layer-2);
+    --ink: var(--dsw-alias-label-primary);
+    --text: var(--dsw-alias-label-primary);
+    --text-2: var(--dsw-alias-label-secondary);
+    --text-3: var(--dsw-alias-text-tertiary);
+    --line: color-mix(in oklab, var(--dsw-alias-label-primary) 16%, transparent);
+    --line-strong: color-mix(in oklab, var(--dsw-alias-label-primary) 28%, transparent);
+    --brand: var(--dsw-alias-label-primary);
+    --info: var(--dsw-alias-brand-primary);
+    --link: var(--dsw-alias-brand-primary);
+    --success: var(--dsw-alias-state-success-primary);
+    --warn: var(--dsw-alias-state-warn-primary);
+    --error: var(--dsw-alias-state-error-primary);
+  }
+}
+
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
 /* The cockpit's empty page is the prototype's empty-wrap (mark / h2 / p / empty-steps / empty-actions); only the
    icon colour and the step chips need a local touch, everything else comes from the prototype rules. */
