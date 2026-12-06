@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.258] — 2026-12-07
+
+### 「接受」的那条评估也指不回目标
+
+流水的事实表用 `goalId` 渲染「关联目标」，群指令在 1.5.257 记上了；评估行仍然恒为 `—`——一条 `accept` 决策明明
+切出了目标里的工单（`decision.ticketId → ticket.goalId`），页面上却看不出它属于哪个目标。
+
+`status()` 的 `decisions` 行现在带上从工单解析出的 `goalId`（被忽略的决策没有工单，也就没有目标，字段缺省）。
+
+断言：新用例「an accepted decision carries the goal its Ticket was cut for (§13.4)」——`accept` 决策有
+`goalId: 'G-000001'`，`ignore` 决策没有。
+
+验证：host 967 pass；`render-check` 472 项 0 失败 1 跳过；gates 13 步 149.9s 全绿。
 ## [1.5.257] — 2026-12-07
 
 ### 群指令在流水里永远「关联目标 —」
