@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.240] — 2026-12-07
+
+### 确认卡不说会不会自动合并、按什么验收
+
+§13.6 里确认卡必含「会自动触发的合并/部署有哪项列哪项」。卡片只写了轮次与工单上限，人会以为「点了启动，谁来合并、
+什么算过」都靠猜——而这恰是执行器配置决定的：`executor.allowMerge` 开着就是绿灯自动合并，仓库 `acceptance` 决定
+「合入即算过」还是「部署 UAT 后算过」。
+
+现在 `goalDraft()` 返回 `auto: { merge, acceptance, deployTracked }`（读执行器配置与仓库验收方式，不新造字段），
+确认卡底部加一行「合入：执行器绿灯自动合并 / 人工合并 · 验收：部署 UAT 后算过 / 合入即算过」。
+
+断言：
+- `engine-goals.test.js`：合入验收的仓库 `auto` 为 `{merge:false, acceptance:'merged', deployTracked:false}`。
+- `render-check`：确认卡出现「合入：人工合并 · 验收：部署 UAT 后算过」。
+
+验证：host 953 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.239] — 2026-12-07
 
 ### 确认卡只有 UC 编号，没有 UC 名字

@@ -284,6 +284,12 @@ Object.assign(PAGE_TEXT, {
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
   'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
+  // §13.6「会自动触发的合并/部署有哪项列哪项」: state the automation the group is agreeing to, not just the caps.
+  'ck.new.auto': ['合入：{merge} · 验收：{acceptance}', 'Merge: {merge} · Acceptance: {acceptance}'],
+  'ck.new.autoMergeOn': ['执行器绿灯自动合并', 'merged on green by the executor'],
+  'ck.new.autoMergeOff': ['人工合并', 'merged by a person'],
+  'ck.new.autoDeployed': ['部署 UAT 后算过', 'deployed to UAT'],
+  'ck.new.autoMerged': ['合入即算过', 'merged'],
   'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
   'ck.new.reportTitle': ['合格线材料（够不够由你判断）', 'Material to judge (the call is yours)'],
@@ -1292,6 +1298,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         </div>
         : null}
       <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
+      {draft.auto
+        ? <div className="confirm-auto sa-hint">{pt(t, 'ck.new.auto', {
+          merge: pt(t, draft.auto.merge ? 'ck.new.autoMergeOn' : 'ck.new.autoMergeOff'),
+          acceptance: pt(t, draft.auto.acceptance === 'merged' ? 'ck.new.autoMerged' : 'ck.new.autoDeployed') })}</div>
+        : null}
     </div> : <div className="sa-field-grid">
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.objective')}</span>
         <textarea className="sa-textarea" rows={2} maxLength={500} value={form.title}
