@@ -263,6 +263,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
   'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
+  'ck.new.acsTotal': ['共 {count} 条 AC（草稿可改）', '{count} ACs in total (the draft can change)'],
   'ck.new.acsCount': ['{count} 条', '{count} items'],
   'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
   'ck.new.gaps': ['缺口', 'Gaps'],
@@ -752,7 +753,7 @@ function MembersDrawer({ goal, queue, open, onClose }) {
       </div>
       <div className="sa-ck-drawer-body drawer-body">
         <p className="sa-hint drawer-lede">{pt(t, 'ck.members.hint')}</p>
-        <div className="sa-members-rows">{rows.map(row => <div key={row.bot} className="member-row">
+        <div className="sa-members-rows member-list">{rows.map(row => <div key={row.bot} className="member-row">
           <span className="node-avatar" aria-hidden="true">{String(row.bot).slice(0, 2)}</span>
           <span className="member-row-body">
             <span className="member-row-name">{row.bot}</span>
@@ -1089,7 +1090,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           </div> : null}
       </div>
       {Array.isArray(draft.acs) && draft.acs.length
-        ? <div className="ac-table">
+        ? <div className="sa-ck-draft-acs">
+          {/* The prototype heads its spec table with an `ac-summary` (source chip + counts) over a `sac-table`. */}
+          <div className="ac-summary">
+            {draft.spec?.specsPath ? <span className="chip outline"><span className="sa-mono">{draft.spec.specsPath}</span></span> : null}
+            <span className="acs-label">{pt(t, 'ck.new.acsTotal', { count: draft.acs.length })}</span>
+          </div>
+        <div className="ac-table sac-table">
             {['单测', '契约', 'UAT', '人工'].map(type => {
               const rows = draft.acs.filter(ac => ac.type === type)
               if (!rows.length) return null
@@ -1102,7 +1109,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
                 </div>)}
               </React.Fragment>
             })}
-          </div>
+          </div></div>
         : null}
       {draft.acs && draft.spec?.acCount > draft.acs.length
         ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}

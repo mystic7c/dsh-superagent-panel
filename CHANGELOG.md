@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.99] — 2026-12-06
+
+### 确认卡的 AC 表照原型加一条 `ac-summary`：来源 chip + 共几条，表体用 `sac-table`
+
+原型在规格 AC 表上面先给一行摘要（来源 chip、共 N 条），表体是 `sac-table`；我们的确认卡直接进 `ac-table`，没有出处
+也没有总数。现在摘要行补上：规格路径做成 `chip outline`，旁边一句「共 N 条 AC（草稿可改）」，表体同时带
+`sac-table`（原型给它的圆角外框与横向滚动）。`ac-summary`/`acs-label`/`sac-table`/`member-list` 从 omission 名单移出，
+只剩 `member-role`（原型 CSS 有、HTML 里没用的角色 pill）。
+
+验证：`proto-coverage` 665 条 / live **528** / dead 137 / omission 75 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` 433 项 / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1289/562/1820；
+types、check:js 绿；`build-client` 30 modules / 1054333 bytes。
 ## [1.5.98] — 2026-12-06
 
 ### 确认卡说清「这张卡没发到群」，变更历史与成员抽屉各补上原型的时间/导语位
