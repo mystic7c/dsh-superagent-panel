@@ -1256,7 +1256,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ── Goal cockpit (§13.4) ────────────────────────────────────────────────────────────────────────────────────────
    Rail + goal sheet. Built on the existing type/space tokens; no new fonts, no new colours beyond the state aliases. */
 .sa-cockpit-page { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
-.sa-cockpit { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sa-sp-24); align-items: start; min-width: 0; }
+.sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
 .sa-ck-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sa-sp-12);
   max-width: 640px; padding: var(--sa-sp-24) 0; }
 .sa-ck-empty-mark { display: inline-flex; color: var(--dsw-alias-text-tertiary); }
@@ -1266,8 +1266,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-empty-step { display: flex; flex-direction: column; gap: 2px; padding: var(--sa-sp-8) var(--sa-sp-12);
   border: 1px solid var(--sa-line); border-radius: 8px; font-size: var(--sa-fs-sm); }
 .sa-ck-empty-step small { color: var(--dsw-alias-text-tertiary); line-height: 1.5; }
-.sa-ck-rail { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--sa-sp-12); min-width: 0;
-  padding-right: var(--sa-sp-8); border-right: 0.5px solid var(--sa-line); align-self: start; }
+.sa-ck-rail { position: sticky; top: 0; align-self: start; min-width: 0; }
+/* The three rail tabs sit inside 248px; the shared tab control is sized for a page header, so it tightens up here. */
+.sa-ck-rail .sa-tabs { gap: 2px; flex-wrap: nowrap; }
+.sa-ck-rail .sa-tab { font-size: 11px; padding: 0 6px; }
+.sa-ck-danger { color: var(--dsw-alias-state-danger-primary); }
 .sa-ck-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
 .sa-ck-rail-head .sa-count { margin-left: auto; }
 .sa-ck-rail-reset { flex: none; }
@@ -1339,7 +1342,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-evidence { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
 .sa-ck-evidence-head { display: flex; align-items: baseline; gap: var(--sa-sp-8); flex-wrap: wrap; }
 .sa-ck-evidence-title { font-weight: 600; }
-.sa-ck-evidence-total { font-variant-numeric: tabular-nums; font-size: var(--sa-fs-title); }
+.sa-ck-evidence-total { font-variant-numeric: tabular-nums; font-size: var(--sa-fs-meta); color: var(--dsw-alias-text-secondary); }
+.sa-ck-type i { width: 4px; height: 4px; border-radius: 50%; display: inline-block; background: var(--dsw-alias-state-success-primary); }
+.sa-ck-type i.contract { background: var(--dsw-alias-state-info-primary); }
+.sa-ck-type i.uat { background: var(--dsw-alias-state-warning-primary); }
+.sa-ck-type i.manual { background: var(--dsw-alias-state-danger-primary); }
 .sa-ck-evidence-legend { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-12); }
 .sa-ck-type { display: inline-flex; align-items: baseline; gap: var(--sa-sp-4); font-size: var(--sa-fs-caption);
   color: var(--sa-label-tertiary); }

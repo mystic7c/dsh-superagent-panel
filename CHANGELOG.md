@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.62] — 2026-12-06
+
+### 驾驶舱改用原型自己的 CSS：数值不再是「近似」，是原型的原值
+
+上一轮说的 100% 缺的是数值：我按 `var(--sa-*)` 写了一套近似样式，间距、圆角、字号看着像，量出来都不一样。
+这一轮把原型的样式表搬了进来，`docs/prototypes/goal-cockpit.html` 里的组件规则逐条复制、选择器加
+`.sa-proto` 前缀，`scripts/sync-prototype-css.mjs` 生成 `client/src/prototype-css.js`（生成物，原型改了重跑脚本）。
+驾驶舱根节点带 `sa-proto`，标记上补齐原型类名（`rail`/`goal-item`/`page-head`/`cond`/`evidence`/`collab`/`lane`/`card`），
+原有的 `sa-ck-*` 类名保留作为语义与断言锚点。
+
+真机量值（5211 独立实例，`getComputedStyle`）：rail 背景 `rgb(247,248,250)`、内边距 `12px 12px 16px`；目标卡圆角 8px、
+内边距 8px；主区内边距 `16px 24px 24px`；条件两列 `315.5px 315.5px`、gap 8px、卡内边距 `8px 12px`、描边
+`rgba(24,32,45,.11)`；证据条高 8px、段间距 4px；泳道顶部 1px 品牌色描边。附带修的三处：证据标题重复（标题与总数各印了
+`0/0`）、叫停从实心红改回原型的红字 ghost、图例补四色圆点。
+
+验证：`render-check` 419 项 / 0 失败 / 1 跳过（三处断言随原型标记更新：进度条改查 `.sa-ck-bar i`、条件改查
+`.conditions > .sa-ck-condition`、停止目标的进度改查卡内 `5\/9 AC`）；host 873 pass；`check-keys` 1240/562/1756；
+`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1032481 bytes。
+
 ## [1.5.61] — 2026-12-06
 
 ### 真机走查修的两处：空规格不再多一条假条件，建单后队列数立刻更新

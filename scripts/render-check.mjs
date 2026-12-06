@@ -849,8 +849,8 @@ check('cockpit opens on the goal that needs you',
       && (selectedRail.textContent ?? '').includes(primaryRepoId) && /24\/29 AC/.test(selectedRail.textContent ?? ''),
     selectedRail?.textContent?.slice(0, 160) ?? 'no selected goal')
   check('the rail progress bar tracks the AC ratio',
-    selectedRail?.querySelector('.sa-ck-bar span')?.style?.width === '83%',
-    selectedRail?.querySelector('.sa-ck-bar span')?.style?.width ?? 'no bar')
+    selectedRail?.querySelector('.sa-ck-bar i')?.style?.width === '83%',
+    selectedRail?.querySelector('.sa-ck-bar i')?.style?.width ?? 'no bar')
   const main = rootElement.querySelector('.sa-ck-main')
   const mainText = main?.textContent ?? ''
   check('the sheet names the goal, its round and its scope',
@@ -966,7 +966,7 @@ check('cockpit opens on the goal that needs you',
       && /待命|持 \d+ 单|在跑/.test(collab?.textContent ?? ''),
     collab?.textContent?.slice(0, 120) ?? 'no chain')
   check('the sheet stacks conditions over evidence, the way the prototype does',
-    (conditionsRow?.querySelectorAll(':scope > .sa-ck-condition').length ?? 0) === 2
+    (conditionsRow?.querySelectorAll(':scope > .conditions > .sa-ck-condition').length ?? 0) === 2
       && Boolean(evidence) && Boolean(conditionsRow) && Boolean(specChip)
       && conditionsRow.compareDocumentPosition(evidence) === window.Node.DOCUMENT_POSITION_FOLLOWING
       && /规格/.test(specChip?.textContent ?? '') && /docs\/specs\/uc-100\.md/.test(specChip?.textContent ?? '')
@@ -994,7 +994,9 @@ check('cockpit opens on the goal that needs you',
   check('a stopped goal reads as stopped and offers reuse or archive',
     /已叫停：范围选错了/.test(stoppedText) && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
-  check('a stopped goal still shows its partial progress', /5 \/ 9/.test(stoppedText), stoppedText.slice(0, 200))
+  const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
+  check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
+    stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)

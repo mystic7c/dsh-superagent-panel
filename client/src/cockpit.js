@@ -306,10 +306,10 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
     stopped: goals.filter(goal => stateOf(goal) === 'stopped').length }
   const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
     : filter === 'stopped' ? goals.filter(goal => stateOf(goal) === 'stopped') : goals
-  return <aside className="sa-ck-rail" aria-label={pt(t, 'ck.railTitle')}>
-    <div className="sa-ck-rail-head">
+  return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')}>
+    <div className="sa-ck-rail-head rail-head">
       <span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span>
-      <span className="sa-count">{counts.all}</span>
+      <span className="sa-count rail-count">{counts.all}</span>
       {/* The prototype keeps 全部 out of the filter row as a reset in the rail header; the three tabs below are the
           groups that actually mean "I have work to do here". */}
       <Button variant="ghost" size="sm" className="sa-ck-rail-reset"
@@ -322,23 +322,27 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
         { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: String(counts.needs) },
         { value: 'stopped', label: `${pt(t, 'ck.filter.stopped')} ${counts.stopped}`, title: String(counts.stopped) },
       ]} />
-    <div className="sa-ck-goals">
+    <div className="sa-ck-goals goal-list">
       {visible.map(goal => {
         const state = stateOf(goal)
         const progress = progressOf(goal)
         const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
         const pct = total > 0 ? Math.min(100, Math.round(passed / total * 100)) : 0
         const round = roundOf(goal), max = maxRoundsOf(goal)
-        return <button key={goal.id} type="button" className="sa-ck-goal"
-          aria-current={goal.id === selectedId ? 'true' : undefined}
+        const selected = goal.id === selectedId
+        const status = state === 'needs' ? 'blocked' : state === 'bootstrap' ? 'active' : state
+        return <button key={goal.id} type="button"
+          className={`sa-ck-goal goal-item${selected ? ' is-active' : ''}${state === 'stopped' ? ' is-stopped' : ''}`}
+          data-status={status}
+          aria-current={selected ? 'true' : undefined}
           onClick={() => onSelect(goal.id)}>
-          <div className="sa-ck-goal-top">
+          <div className="sa-ck-goal-top goal-top">
             <StatusIcon state={state === 'done' ? 'done' : state === 'stopped' ? 'idle' : state === 'queued' ? 'queued' : state === 'blocked' || state === 'needs' ? 'warning' : 'ongoing'} size={8} />
-            <span className="sa-mono">{goal.id}</span>
-            <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
+            <span className="sa-mono goal-id">{goal.id}</span>
+            <span className="goal-kind">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</span>
           </div>
-          <div className="sa-ck-goal-title">{titleOf(goal)}</div>
-          <div className="sa-ck-goal-meta">
+          <div className="sa-ck-goal-title goal-title">{titleOf(goal)}</div>
+          <div className="sa-ck-goal-meta goal-meta">
             {[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}
             {stateOf(goal) === 'queued' ? <Tag tone="outline">{pt(t, 'ck.queuedBadge')}</Tag> : null}
             {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
@@ -349,8 +353,8 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
                 ? pt(t, `ck.phase.${phaseOf(goal)}`)
                 : pt(t, `ck.state.${state}`)}<span aria-hidden="true"> · </span>{roundTextOf(t, goal)}</>}</div>
             : null}
-          {(total > 0 || (Array.isArray(goal.issues) && goal.issues.length)) ? <div className="sa-ck-goal-foot">
-            <div className="sa-ck-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
+          {(total > 0 || (Array.isArray(goal.issues) && goal.issues.length)) ? <div className="sa-ck-goal-foot goal-foot">
+            <div className="sa-ck-bar goal-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
             {total > 0 ? <span className="sa-ck-goal-ac">{passed}/{total} AC</span> : null}
             {Array.isArray(goal.issues) && goal.issues.length
               ? <span className="sa-ck-goal-issues">{pt(t, 'ck.issues', { count: goal.issues.length })}</span> : null}
@@ -359,7 +363,7 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
       })}
       {!visible.length ? <p className="sa-hint">{pt(t, 'ck.railEmpty')}</p> : null}
     </div>
-    <Button variant="outline" icon={<Icon name="plus" size={14} />} onClick={onNew}>{pt(t, 'ck.newGoal')}</Button>
+    <Button variant="outline" icon={<Icon name="plus" size={14} />} className="rail-new" onClick={onNew}>{pt(t, 'ck.newGoal')}</Button>
   </aside>
 }
 
@@ -372,13 +376,13 @@ function phaseLaneTickets(goal, queue) {
 
 function TicketCard({ ticket, onOpen }) {
   const { t } = usePanel()
-  return <button type="button" className="sa-ck-ticket" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
-    <div className="sa-ck-ticket-top">
-      <span className="sa-mono">{ticket.id}</span>
-      {ticket.state ? <Tag tone="outline">{String(ticket.state)}</Tag> : null}
+  return <button type="button" className="sa-ck-ticket card" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
+    <div className="sa-ck-ticket-top card-top">
+      <span className="sa-mono card-id">{ticket.id}</span>
+      {ticket.state ? <span className="phase-chip">{String(ticket.state)}</span> : null}
     </div>
-    <div className="sa-ck-ticket-title">{ticket.title}</div>
-    <div className="sa-ck-ticket-meta">
+    <div className="sa-ck-ticket-title card-title">{ticket.title}</div>
+    <div className="sa-ck-ticket-meta card-meta">
       {ticket.bot ? <span>{ticket.bot}</span> : null}
       {Array.isArray(ticket.acIds) && ticket.acIds.length ? <span className="sa-mono">{ticket.acIds.join(' · ')}</span> : null}
       {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
@@ -403,30 +407,31 @@ function PhaseLanes({ goal, queue, onOpen }) {
       tickets: tickets.filter(ticket => ticket.bot === bot), current: false }))
   const headNote = group === 'phase'
     ? pt(t, 'ck.board.byPhase', { count: tickets.length }) : pt(t, 'ck.board.byMember', { count: lanes.length })
-  return <section className="sa-ck-board" aria-label={pt(t, 'ck.board.title')}>
-    <div className="sa-ck-board-head">
-      <span className="sa-ck-board-title">{pt(t, 'ck.board.title')}</span>
+  return <section className="sa-ck-board board" aria-label={pt(t, 'ck.board.title')}>
+    <div className="sa-ck-board-head board-head">
+      <span className="sa-ck-board-title board-title">{pt(t, 'ck.board.title')}
+        <span className="sa-hint board-hint">{headNote}</span></span>
       <SegmentedControl className="sa-segmented-chips" label={pt(t, 'ck.board.group')} value={group}
         onChange={setGroup} options={[{ value: 'phase', label: pt(t, 'ck.board.phase') },
           { value: 'member', label: pt(t, 'ck.board.member') }]} />
-      <span className="sa-hint">{headNote}</span>
       <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
     </div>
     <div className="sa-ck-lanes" data-group={group}>
-      {lanes.map(lane => <div key={lane.key} className="sa-ck-lane" data-current={lane.current ? 'true' : undefined}
+      {lanes.map(lane => <div key={lane.key} className={`sa-ck-lane lane${lane.current ? ' is-hot' : ''}`}
+        data-current={lane.current ? 'true' : undefined}
         aria-current={lane.current ? 'step' : undefined}>
-        <div className="sa-ck-lane-head">
-          <span className="sa-ck-lane-no">{lane.no}</span>
-          <span className="sa-ck-lane-label">{lane.label}</span>
-          {lane.tickets.length ? <span className="sa-count sa-ck-lane-count">{lane.tickets.length}</span> : null}
+        <div className="sa-ck-lane-head lane-head">
+          <span className="sa-ck-lane-no lane-no">{lane.no}</span>
+          <span className="sa-ck-lane-label lane-name">{lane.label}</span>
+          {lane.tickets.length ? <span className="sa-count sa-ck-lane-count lane-count">{lane.tickets.length}</span> : null}
         </div>
-        <div className="sa-ck-lane-tickets">
+        <div className="sa-ck-lane-tickets lane-body">
           {lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
         </div>
       </div>)}
     </div>
     {group === 'phase' && current
-      ? <span className="sa-hint sa-ck-lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span>
+      ? <span className="sa-hint sa-ck-lane-hint lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span>
       : null}
   </section>
 }
@@ -498,21 +503,21 @@ function EvidenceBlock({ goal, confirm, busy, disabled }) {
   const progress = progressOf(goal)
   const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
   const rows = TYPE_ROWS.map(row => ({ row, pair: pairOf(progress.byType, row.aliases) })).filter(item => item.pair)
-  return <section className="sa-ck-evidence" aria-label={pt(t, 'ck.progress.title')}>
-    <div className="sa-ck-evidence-head">
-      <span className="sa-ck-evidence-title">{pt(t, 'ck.progress.title')}</span>
-      <strong className="sa-ck-evidence-total">{passed} / {total}</strong>
-      <span className="sa-ck-evidence-legend">
+  return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+    <div className="sa-ck-evidence-head evidence-head">
+      <span className="sa-ck-evidence-title evidence-title">{pt(t, 'ck.progress.title')}</span>
+      <span className="sa-ck-evidence-legend ev-legend">
         {rows.map(({ row, pair }) => {
           const [p, all] = pair
           return <span key={row.key} className="sa-ck-type" data-done={all > 0 && p >= all ? 'true' : undefined}>
+            <i className={row.key} aria-hidden="true" />
             <span className="sa-ck-type-label">{pt(t, `ck.progress.type.${row.key}`)}</span>
             <span className="sa-ck-type-count">{p}/{all}</span>
           </span>
         })}
       </span>
     </div>
-    <div className="sa-ck-evidence-bar" aria-hidden="true">
+    <div className="sa-ck-evidence-bar ev-bar" aria-hidden="true">
       {rows.map(({ row, pair }) => {
         const [p, all] = pair
         const pct = all > 0 ? Math.min(100, Math.round(p / all * 100)) : 0
@@ -536,7 +541,9 @@ function ConditionsBlock({ goal }) {
   const raw = Array.isArray(goal?.doneWhen) ? goal.doneWhen : Array.isArray(goal?.conditions) ? goal.conditions : []
   const byId = new Map(raw.map(condition => [String(condition?.id ?? condition?.label ?? ''), condition]))
   const rows = projected.length ? projected : raw
-  return <section className="sa-ck-conditions" aria-label={pt(t, 'ck.conditions.title')}>
+  const toneOf = state => ({ met: 'success', waiting: 'info', unmet: 'warn', unknown: 'muted' }[state] ?? 'muted')
+  return <section className="sa-ck-conditions cond-wrap" aria-label={pt(t, 'ck.conditions.title')}>
+    <div className="conditions">
     {rows.length ? rows.map(condition => {
       const id = String(condition?.id ?? condition?.label ?? '')
       const contract = byId.get(id) ?? {}
@@ -545,19 +552,24 @@ function ConditionsBlock({ goal }) {
       const detail = condition?.detail ?? contract.detail
       const label = condition?.label ?? contract.label ?? id
       const evidence = Array.isArray(condition?.evidence) ? condition.evidence : Array.isArray(contract.evidence) ? contract.evidence : []
-      return <div key={id} className="sa-ck-condition" data-state={state}>
-        <StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} />
-        <div className="sa-ck-condition-main">
-          <span className="sa-ck-condition-label">{label}</span>
-          <span className="sa-hint">{detail ?? (state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`))}</span>
+      const tone = toneOf(state)
+      return <div key={id} className={`sa-ck-condition cond cond-${tone}`} data-state={state}>
+        <span className={`cond-icon ${tone}`}><StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} /></span>
+        <div className="sa-ck-condition-main cond-body">
+          <div className="cond-top">
+            <span className="sa-ck-condition-label cond-label">{label}</span>
+            <span className="cond-value">{state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`)}</span>
+          </div>
+          <span className="cond-detail">{detail ?? ''}</span>
         </div>
-        <div className="sa-ck-condition-evidence">
+        <div className="sa-ck-condition-evidence cond-link">
           {evidence.map((item, index) => safeHttpUrl(item?.href)
             ? <ExternalLink key={`${item.href}-${index}`} href={item.href}>{item.type ?? item.label ?? item.href}</ExternalLink>
             : <span key={`${item?.type ?? index}`} className="sa-hint">{item?.type ?? item?.label ?? ''}</span>)}
         </div>
       </div>
     }) : <p className="sa-hint">{pt(t, 'ck.conditions.empty')}</p>}
+    </div>
   </section>
 }
 
@@ -589,10 +601,12 @@ function SpecBar({ goal }) {
   const { t } = usePanel()
   const spec = goal?.specs ?? {}
   if (spec.state !== 'ok' || !spec.path) return null
-  return <div className="sa-ck-spec">
+  return <div className="sa-ck-spec scope-bar">
+    <span className="scope-item">
     <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
     <span className="sa-mono">{spec.path}</span>
     {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+    </span>
   </div>
 }
 
@@ -605,24 +619,28 @@ function CollabStrip({ goal, queue }) {
   // §13.9: the prototype's chain says what each node is holding right now, not just its name. Counts come from the
   // tickets this goal already shows (queue + goal), so the strip and the lanes can never disagree.
   const tickets = phaseLaneTickets(goal, queue)
-  return <div className="sa-ck-collab">
-    <span className="sa-ck-collab-title">{pt(t, 'ck.collab.title')}</span>
-    <span className="sa-ck-collab-nodes">
+  return <div className="sa-ck-collab collab">
+    <div className="collab-head">
+      <span className="sa-ck-collab-title collab-title">{pt(t, 'ck.collab.title')}</span>
+      {max ? <span className="collab-sub">{pt(t, 'ck.collab.round', { round, max })}</span> : null}
+    </div>
+    <div className="sa-ck-collab-nodes collab-flow">
       {participants.map((item, index) => {
         const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
         if (!bot) return null
         const held = tickets.filter(ticket => ticket.bot === bot)
         const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
-        return <span key={`${bot}-${index}`} className="sa-ck-collab-node">
-          <span className="sa-ck-collab-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
-          <span className="sa-ck-collab-name">{bot}</span>
-          <span className="sa-ck-collab-work">{working
-            ? pt(t, 'ck.collab.working', { id: working.id })
-            : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
+        return <span key={`${bot}-${index}`} className="sa-ck-collab-node node">
+          <span className="sa-ck-collab-avatar node-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
+          <span className="sa-ck-collab-body node-body">
+            <span className="node-top"><span className="sa-ck-collab-name node-name">{bot}</span></span>
+            <span className="sa-ck-collab-work node-work">{working
+              ? pt(t, 'ck.collab.working', { id: working.id })
+              : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
+          </span>
         </span>
       })}
-    </span>
-    {max ? <span className="sa-hint">{pt(t, 'ck.collab.round', { round, max })}</span> : null}
+    </div>
   </div>
 }
 
@@ -975,29 +993,29 @@ function GoalSheet({ goal, route, queue, actions }) {
   const specMissing = spec.state === 'missing'
   const specParse = spec.state === 'parse-error'
   const specError = spec
-  return <div className="sa-ck-main">
-    <div className="sa-ck-head">
-      <div className="sa-ck-idline">
+  return <div className="sa-ck-main main">
+    <div className="sa-ck-head page-head">
+      <div className="sa-ck-idline crumb">
         <span className="sa-mono">{goal.id}</span>
         <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
         <span className="sa-hint">{[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}</span>
-        {goal?.projection?.lastActivityAt ? <span className="sa-ck-last">{pt(t, 'ck.lastActive')} <When at={goal.projection.lastActivityAt} /></span> : null}
+        {goal?.projection?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.projection.lastActivityAt} /></span> : null}
       </div>
       {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
           pushed the meta row and the next step a full row further down the page than the prototype. */}
-      <div className="sa-ck-title-row">
-        <h2 className="sa-ck-title">{titleOf(goal)}</h2>
-        <div className="sa-ck-head-actions">
+      <div className="sa-ck-title-row title-row">
+        <h2 className="sa-ck-title page-title">{titleOf(goal)}</h2>
+        <div className="sa-ck-head-actions actions">
         {show('augment') ? <Button variant="ghost" icon={<Icon name="message" size={14} />} onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
         {show('negate') ? <Button variant="ghost" icon={<Icon name="x" size={14} />} onClick={() => actions.focusComposer('negate')}>{pt(t, 'ck.action.negate')}</Button> : null}
         {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
         {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
         {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
         {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
-        {show('stop') ? <Button variant="danger" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
+        {show('stop') ? <Button variant="ghost" className="sa-ck-danger" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
         </div>
       </div>
-      <div className="sa-ck-meta">
+      <div className="sa-ck-meta meta-row">
         {scopeIdsOf(goal).map(id => <Tag key={id} tone="outline">{id}</Tag>)}
         {state !== 'done' ? <span className="sa-hint">{roundTextOf(t, goal)}</span> : null}
         {ticketsOf(goal).length ? <span className="sa-hint">{pt(t, 'ck.ticketsThisRound', { count: ticketsOf(goal).length })}</span> : null}
@@ -1005,7 +1023,7 @@ function GoalSheet({ goal, route, queue, actions }) {
         {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
       </div>
     </div>
-    {nextAction ? <div className="sa-ck-next"><span className="sa-ck-next-label">{pt(t, 'ck.next')}</span><span>{nextAction}</span></div> : null}
+    {nextAction ? <div className="sa-ck-next next-action"><b>{pt(t, 'ck.next')}</b><span>{nextAction}</span></div> : null}
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')} hint={pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
     {state === 'bootstrap' ? <Banner title={pt(t, 'ck.banner.bootstrap')} hint={pt(t, 'ck.banner.bootstrapHint')}
@@ -1191,7 +1209,7 @@ export function CockpitPage({ route }) {
   return <div className="sa-cockpit-page">
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
       action={<Button size="sm" variant="outline" onClick={() => { void reload() }}>{t('retry')}</Button>} /> : null}
-    <div className="sa-cockpit">
+    <div className="sa-cockpit sa-proto">
       <Rail goals={goals} selectedId={selected?.id} filter={filter} onFilter={setFilter}
         onSelect={select} onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />
       <div className="sa-ck-body">{body}</div>

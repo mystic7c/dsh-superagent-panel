@@ -4,6 +4,7 @@
 
 import { API } from "./util.js"
 import { PANEL_CSS } from "./style.js"
+import { PROTOTYPE_CSS } from "./prototype-css.js"
 import { errorText } from "./i18n.js"
 import { React, createContext, h, useCallback, useContext, useEffect, useMemo, useRef, useState } from "./react.js"
 export class ApiError extends Error {
@@ -182,6 +183,7 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   [t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId, terminalView])
   return h(Panel.Provider, { value: context },
     h('style', null, PANEL_CSS),
+    h('style', null, PROTOTYPE_CSS),
     children,
     toast && h(Toast, { key: toast.id, toastKey: toast.id, text: toast.text, tone: toast.tone,
       onDone: () => setToast(undefined) }))
