@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.86] — 2026-12-06
+
+### 值级核对：谁把原型的数值盖掉了（静态版）
+
+`PROTOTYPE_CSS` 在 `PANEL_CSS` 之后注入，同 specificity 时原型赢——所以真正会「复制了原型 CSS 却被自己的值盖掉」的，
+只有**面板选择器 specificity 更高**的声明。新脚本 `scripts/proto-values.mjs`（`npm run proto:values`）把这件事算出来：
+从 `scripts/proto-parity.mjs` 读同一张 `ALIASES` 表，按 ids / classes / elements 三段算 specificity，列出每个
+class+property 上比原型规则更强、值又不同的面板声明。
+
+首跑结果只有一条——成员栏选中行的名字加粗（`font-weight: 600`，原型 500）。这是有意的：原型靠 `.is-active` 的底色
+表示选中，面板在这个底色之外再加重一档字重。现已写成脚本里的 `ALLOWED` 条目（带原因），带 `--strict` 时超出名单即
+非零退出，因此这条通路现在是可守的：新增的覆盖要么删掉，要么显式登记。
+
+验证：`npm run proto:values` → `prototype properties the panel out-ranks: 0`（1 条登记为允许）；`proto-parity` 168 块 /
+0 缺失；`proto-coverage` 430 / 669；`render-check` 426 项 / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1270/562/1794；`npm run types`、`npm run check:js` 绿；`build-client --check` 一致。
+说明：这不是像素比对（那需要浏览器 `getComputedStyle`，浏览器空间已交还用户），它只回答「面板自己有没有把原型的
+值盖掉」；像素级复核仍待用户允许后另开一轮。
 ## [1.5.85] — 2026-12-06
 
 ### 消息时间线换原型 `timeline`：左撇线 + 每条的圆点按结果着色
