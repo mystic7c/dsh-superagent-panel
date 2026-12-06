@@ -125,6 +125,9 @@ Object.assign(PAGE_TEXT, {
   'ck.collab.working': ['在跑 {id}', 'running {id}'],
   'ck.collab.held': ['持 {count} 单', 'holding {count}'],
   'ck.collab.idle': ['待命', 'idle'],
+  'ck.collab.open': ['看看这个成员在干什么', 'See what this member is doing'],
+  'ck.members.title': ['协作成员', 'Collaborators'],
+  'ck.members.hint': ['这些成员参与了这个目标；点开是为了看它手里有什么，不是切换身份。', 'These members take part in this goal; opening this is about what they hold, not switching identity.'],
   'ck.collab.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   // Conditions
   'ck.conditions.title': ['完成条件', 'Done when'],
@@ -686,7 +689,7 @@ function SpecBar({ goal }) {
 }
 
 /** Prototype's collaboration strip: the Bots this goal hands work to. */
-function CollabStrip({ goal, queue }) {
+function CollabStrip({ goal, queue, onOpenMembers }) {
   const { t } = usePanel()
   const participants = Array.isArray(goal?.participants) ? goal.participants.filter(Boolean) : []
   if (!participants.length) return null
@@ -707,7 +710,8 @@ function CollabStrip({ goal, queue }) {
         const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
         return <React.Fragment key={`${bot}-${index}`}>
           {index > 0 ? <span className="connector" aria-hidden="true"><i></i></span> : null}
-        <span className="sa-ck-collab-node node">
+        <button type="button" className="sa-ck-collab-node node" aria-haspopup="dialog"
+          title={pt(t, 'ck.collab.open')} onClick={() => onOpenMembers?.(bot)}>
           <span className="sa-ck-collab-avatar node-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
           <span className="sa-ck-collab-body node-body">
             <span className="node-top"><span className="sa-ck-collab-name node-name">{bot}</span></span>
@@ -715,15 +719,52 @@ function CollabStrip({ goal, queue }) {
               ? pt(t, 'ck.collab.working', { id: working.id })
               : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
           </span>
-        </span>
+        </button>
         </React.Fragment>
       })}
     </div>
   </div>
 }
 
-/**
- * §8/§13.6: 成果包 is the three-column package a person reads when deciding whether to accept the round — 要求 (what the
+/** §13.9/prototype: the collab chain opens a drawer that lists each participant as a `member-row` — who it is, what it
+ *  is holding right now, and its role — instead of leaving the chain as a non-interactive strip. */
+function MembersDrawer({ goal, queue, open, onClose }) {
+  const { t } = usePanel()
+  if (!goal || !open) return null
+  const participants = Array.isArray(goal.participants) ? goal.participants.filter(Boolean) : []
+  const tickets = phaseLaneTickets(goal, queue)
+  const rows = participants.map(item => {
+    const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
+    const role = typeof item === 'string' ? '' : item?.role ?? ''
+    const held = bot ? tickets.filter(ticket => ticket.bot === bot) : []
+    const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
+    return { bot, role, work: working
+      ? pt(t, 'ck.collab.working', { id: working.id })
+      : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle') }
+  }).filter(row => row.bot)
+  return <div className="sa-ck-drawer" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div className="sa-ck-drawer-panel sa-members-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.members.title')}>
+      <div className="sa-ck-drawer-head drawer-head">
+        <span className="drawer-title">{pt(t, 'ck.members.title')}</span>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body drawer-body">
+        <p className="sa-hint">{pt(t, 'ck.members.hint')}</p>
+        <div className="sa-members-rows">{rows.map(row => <div key={row.bot} className="member-row">
+          <span className="node-avatar" aria-hidden="true">{String(row.bot).slice(0, 2)}</span>
+          <span className="member-row-body">
+            <span className="member-row-name">{row.bot}</span>
+            <span className="member-row-desc">{row.work}</span>
+          </span>
+          {row.role ? <span className="chip outline">{row.role}</span> : null}
+        </div>)}</div>
+      </div>
+    </div>
+  </div>
+}
+
+/** §8/§13.6: 成果包 is the three-column package a person reads when deciding whether to accept the round — 要求 (what the
  * scope promises), 达成 (what the projection says is met, never recomputed here), 证据 (the links the conditions carry).
  * No endpoint of its own: everything is already on the projection.
  */
@@ -1290,7 +1331,7 @@ function GoalSheet({ goal, route, queue, actions }) {
     <ConditionsBlock goal={goal} />
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
-    <CollabStrip goal={goal} queue={queue} />
+    <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />
     {phase ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}
@@ -1307,6 +1348,7 @@ export function CockpitPage({ route }) {
   const [newOpen, setNewOpen] = useState(false)
   const [reuseGoal, setReuseGoal] = useState(undefined)
   const [stopOpen, setStopOpen] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   const [kind, setKind] = useState('augment')
   const [askReply, setAskReply] = useState('')
@@ -1374,6 +1416,7 @@ export function CockpitPage({ route }) {
     focusComposer,
     openRange: () => setRangeOpen(true),
     openStop: () => setStopOpen(true),
+    openMembers: () => setMembersOpen(true),
     openReuse,
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
@@ -1469,6 +1512,7 @@ export function CockpitPage({ route }) {
       </div>}>
       <pre className="sa-ck-ask-text">{askReply}</pre>
     </Modal>
+    <MembersDrawer goal={selected} queue={queue} open={membersOpen} onClose={() => setMembersOpen(false)} />
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
     <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />
   </div>

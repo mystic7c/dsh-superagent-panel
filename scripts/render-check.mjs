@@ -1067,6 +1067,18 @@ check('cockpit opens on the goal that needs you',
   presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
   const composer = rootElement.querySelector('.sa-ck-composer textarea')
+  // §13.9/prototype: the collab chain is interactive — a node opens a drawer listing the participants as member rows.
+  const collabNode = rootElement.querySelector('.sa-main .collab .node')
+  check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
+  collabNode?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const membersDrawer = rootElement.querySelector('.sa-members-drawer')
+  check('a collab node opens the participant drawer with member rows',
+    Boolean(membersDrawer) && (membersDrawer.querySelectorAll('.member-row .member-row-name').length ?? 0) >= 1
+      && Boolean(membersDrawer.querySelector('.member-row .member-row-desc')),
+    membersDrawer?.textContent?.slice(0, 120) ?? 'no members drawer')
+  membersDrawer?.querySelector('.drawer-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
   // The bar now leads with the 成果包 link, so find 记一条 by its own label instead of by position.
   const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')]
     .find(node => (node.textContent ?? '').trim() === '记一条')

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.97] — 2026-12-06
+
+### 协作链从展示条变成可点开：成员抽屉按原型 `member-row` 列谁在拿什么
+
+原型点协作链的节点，抽屉里是 `member-row`：头像 + 名字 + 当前在干什么 + 角色 chip。我们的链条之前是死文字，
+只能看不能问。
+
+现在每个节点是 `aria-haspopup="dialog"` 的按钮，点开 `MembersDrawer`（`sa-members-drawer`）：列出该目标的参与者，
+每行 `member-row` = `node-avatar` + `member-row-name` + `member-row-desc`（在跑的工单 / 持几单 / 不在跑）+ 角色
+`chip outline`。数据全部来自已有投影与队列，没有新请求。`member-row`/`member-row-body`/`member-row-name`/
+`member-row-desc` 从 omission 名单移出。
+
+验证：`proto-coverage` 665 条 / live **522** / dead 143 / omission 82 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` **433 项** / 0 失败 / 1 跳过（新增「节点可点」「抽屉成员行」两条断言）；
+host 873 pass；`check-keys` 1287/562/1818；types、check:js 绿；`build-client` 30 modules / 1053771 bytes。
 ## [1.5.96] — 2026-12-06
 
 ### 成果包的「要求」列改原型 `report` 行：每条要求右边一颗判定 chip，下面一行说明
