@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.134] — 2026-12-06
+
+### 规格改了，目标不知道
+
+契约 §5.4 要求台账存 `{specsPath, acIds[], digest}`，可 `goal.specs.digest` 只写不读：用例规格在轮次之间被编辑
+（加 AC、改证据类型）时，`tick()` 每次按新表重算总数与分组，界面上数字悄悄变了，目标里没有任何记录说明「正在验的
+东西换了」。digest 存在的意义就是这件事，之前没人读它。
+
+修法：`tick()` 里对非自举目标比较 `goal.specs.digest` 与本次探测的 digest，不一致就采纳新表并记一条
+`spec-changed`「用例规格已更新（N 条 AC）：按新表继续本轮验收」；同一份内容不会重复记。
+
+验证：`node --test lib/live/*.test.js` 892 pass；新增用例「a spec edit between rounds is noticed」——编辑后 digest 变化、
+`acCount` 6、动态里有那条记录，再来一轮不重复。写测试时踩了两次坑：`store.get()` 返回的是活对象，跨变更比较前要
+先快照（否则 before/after 永远相等）；单文件探测的 digest 是完整 sha256，不是 12 位短串。
 ## [1.5.133] — 2026-12-06
 
 ### 群里写的「补充意见」，worker 一轮都没读到
