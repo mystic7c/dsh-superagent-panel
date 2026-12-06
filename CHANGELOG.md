@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.189] — 2026-12-07
+
+### 能解析的表就该开始收敛；排队目标点名是谁占着位子
+
+把运行实例的投影当页面读时发现两处：
+
+**一、三条 AC 的规格永远进不了收敛。** G-000001 的 `specs.state` 是 `ok`、`acCount` 是 3，目标却停在
+`bootstrap`，下一步一直说「先补用例规格」——因为自动转收敛的条件是 `probe.level === 'complete'`，
+而 `complete` 要求「≥5 条 AC + 至少一条人工 AC」（`lib/live/specs.js` 的 gaps 规则）。
+一个十行的小改动只需要三条 AC，这两个要求是**建议**（显示在规格告警里），不该当启动闸门；
+真正的闸门是群里确认 AC 内容。改为 `probe && !probe.error && probe.acCount > 0`：表能解析、有 AC 就开始收敛。
+
+**二、排队目标只说「同仓已有收敛中的目标」。** 投影其实已经算出 `blockedBy`，但 `nextActionOf()` 不知道它。
+现在把 id 传进去，文案变成「同仓已有 G-000002 在收敛：等它结束后本目标自动开始。」
+
+用例两条：「a thin but parseable table starts convergence instead of leaving the goal in bootstrap」（3 条 AC 表落盘后
+`mode==='loop'`、`phase==='testing'`、`round===1`，且「少于 5 条」仍作为告警可见）、
+「a queued goal names the one holding its slot」。原「partial table 说规格不完整」的用例按新行为改写。
+
+验证：`goals.test.js` 40 pass；`npm run gates` 13 步全绿。
 ## [1.5.188] — 2026-12-07
 
 ### 文档里的测量数字停在 1.5.179，泳道还写着七列
