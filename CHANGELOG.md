@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.230] — 2026-12-07
+
+### 叫停清单只有张数，没有哪几张、留下了什么
+
+§13.6 的群回包列了「叫停清单」。上一版补了成果包，但叫停那条仍只写「N 张在跑的工单也收到停止请求：worktree、PR 都保留」——
+几号工单、哪个 MR、哪些还没 PR，全都没有。接续的人只能回面板里找。
+
+`goal.stop` 的消息改成逐条列：`- tkt_x（MR !41 保留 <url>）` 或 `- tkt_y（worktree 保留；还没有 PR）`；
+没有在跑工单时保持原句（工单、worktree、PR 都保留）。活动行里的张数摘要不动。
+
+用例「the stop message lists which Tickets stopped and what each kept」：两张工单（一张带 `links.mergeRequest`，一张没有），
+断言两条清单行都出现在群消息里。
+
+验证：host 951 pass；`npm run gates` 13 步全绿。
 ## [1.5.229] — 2026-12-07
 
 ### 收口时群里只收到「已收口归档」一句，没有成果包
