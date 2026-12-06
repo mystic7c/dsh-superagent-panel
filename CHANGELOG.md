@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.145] — 2026-12-06
+
+### §13.5 的动作清单没有闸门守着
+
+契约 §13.5 列了 15 个动作（`goal.open`/`goal.cancel`/`goal.stop`/`goal.close`/`goal.range`/`correction.create`/`ac.confirm`/
+`spec.ask`/`spec.nudge`/`notes.save`/`repo.probe`/`settings.save`/`queue.build`/`ticket.pause`/`ticket.stop`）。此前只有
+「投影里列出的动作在引擎里有分支」那条断言（1.5.123），剩下的走的是各自路由，没有任何检查——改个路由名、删个分支，
+闸门会全绿。
+
+新增一条「契约覆盖」用例：按 §13.5 逐个动作核对——`goalAction` 的十个分支读 `engine.js` 源码里的 `case '<动作>'`，
+其余四个动作核对 `index.js` 的对应路由标记；`ticket.pause` 反向断言「没有 pause 路由，且 `docs/goals-direction.md`
+仍写着这条缺口」，这样将来真加了 pause、文档没改，这条也会失败（提醒删掉它）。
+
+验证：`node --test lib/live/*.test.js` 902 pass。
 ## [1.5.144] — 2026-12-06
 
 ### 一张工单替人把「人工 AC」勾掉了
