@@ -469,7 +469,10 @@ window.fetch = global.fetch = async (input, init = {}) => {
         { id: 'AC-EXP-004', title: 'UAT 导出与页面一致', type: 'UAT' },
         { id: 'AC-EXP-005', title: '财务确认合计', type: '人工' },
       ],
-      conflicts: [], gaps: [] } })
+      conflicts: [], gaps: [],
+      // §5.3: the card carries the material a person needs to judge the drafted table, counted over the whole table.
+      report: { acCount: 5, byType: { 单测: 2, 契约: 1, UAT: 1, 人工: 1 }, manualCount: 1,
+        ucs: [{ uc: 'UC-EXP', acCount: 5 }], scopeUcs: ['UC-EXP'], missingUcs: [] } } })
   }
   if (method === 'POST' && p === 'engine/goals') {
     lastGoalStartRequest = JSON.parse(String(init.body ?? '{}'))
@@ -1262,6 +1265,13 @@ check('cockpit opens on the goal that needs you',
   const acTable = draftModal?.querySelector('.ac-table')
   const acRows = [...(acTable?.querySelectorAll('.ac-row') ?? [])]
   const acGroups = [...(acTable?.querySelectorAll('.ac-group-head') ?? [])].map(node => (node.textContent ?? '').trim())
+  // §5.3: the qualification material is what a person judges the draft by — coverage, type mix, and how much of it a
+  // machine may never settle.
+  const reportText = draftModal?.querySelector('.confirm-report')?.textContent ?? ''
+  check('the confirmation card hands over qualification material, not just a row count (§5.3)',
+    /合格线材料/.test(reportText) && /覆盖 UC：1 个/.test(reportText)
+      && /单测 2 · 契约 1 · UAT 1 · 人工 1/.test(reportText) && /人工 AC 1 条/.test(reportText),
+    reportText.slice(0, 240))
   check('the confirmation card lists the ACs it is about to freeze',
     acRows.length === 5 && acGroups.length === 4
       && /AC-EXP-005/.test(acRows.map(row => row.textContent).join(' '))

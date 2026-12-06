@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.151] — 2026-12-06
+
+### 确认卡只报行数，等于让编辑自己数
+
+§5.3 的流程是「起草 → 人在群里判断这批 AC 够不够」。确认卡此前只列 AC 行（还被截到 12 条），判断材料得人自己数：
+覆盖了几个 UC、按类型各多少、其中多少是机器永远settle不了的人工 AC——都得从表里数。
+
+后端 `goalDraft()` 新增 `report`（对**完整**表统计，不是截断后的 12 条）：`acCount`、`byType`、`manualCount`、
+`ucs`（每个 UC 及其 AC 数）、`scopeUcs`、`missingUcs`（范围里写了、规格里找不到的 UC）。前端确认卡在 AC 表上方
+渲染「合格线材料（够不够由你判断）」：覆盖 UC 数、按证据类型的分布、人工 AC 条数。
+
+这里没有替人做判断：`report` 只给数，不开 pass/fail，也不改 `needsHuman`——§5.3 要的是“人看着材料点头”，
+不是“面板替人点头”。
+
+用例：仓库里写一条 UC + 三条不同类型的 AC、范围里再塞一个不存在的 `UC-GONE`，断言 `acCount=3`、
+`byType={单测:1,契约:1,人工:1}`、`manualCount=1`、`missingUcs=['UC-GONE']`（首次跑成 4，是因为共享 fixture 的
+`orders.md` 也在探测范围里，改用 `{ specs: false }` 后干净）。render-check 加一条「确认卡交的是判断材料」。
+
+验证：host 904 pass；render-check 456 项 0 失败 1 跳过；check:keys 1306/562/1837；check:js 0；check:states /
+check:routes OK；构建产物一致（1062475 bytes）。
 ## [1.5.150] — 2026-12-06
 
 ### `budgetTokens` 一直是 null，没人知道一个目标烧了多少

@@ -274,6 +274,10 @@ Object.assign(PAGE_TEXT, {
   'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
   'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
+  'ck.new.reportTitle': ['合格线材料（够不够由你判断）', 'Material to judge (the call is yours)'],
+  'ck.new.reportUcs': ['覆盖 UC：{count} 个', 'Use cases covered: {count}'],
+  'ck.new.reportTypes': ['按证据类型：{types}', 'By evidence type: {types}'],
+  'ck.new.reportManual': ['其中人工 AC {count} 条，要人在群里确认', '{count} of them are 人工: a person confirms them in the group'],
   'ck.new.acsTotal': ['共 {count} 条 AC（草稿可改）', '{count} ACs in total (the draft can change)'],
   'ck.new.acsCount': ['{count} 条', '{count} items'],
   'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
@@ -1201,6 +1205,16 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         : null}
       {draft.acs && draft.spec?.acCount > draft.acs.length
         ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}
+      {/* §5.3: a person judges whether the drafted table is enough. Give them the material (coverage, type mix, how much
+          a human must confirm) instead of asking them to count rows; no verdict is invented here. */}
+      {draft.report
+        ? <div className="draft-report confirm-report">
+          <span className="report-line"><b>{pt(t, 'ck.new.reportTitle')}</b></span>
+          <span className="report-line">{pt(t, 'ck.new.reportUcs', { count: draft.report.ucs?.length ?? 0 })}</span>
+          <span className="report-line">{pt(t, 'ck.new.reportTypes', { types: Object.entries(draft.report.byType ?? {}).map(([type, count]) => `${type} ${count}`).join(' · ') || '—' })}</span>
+          <span className="report-line">{pt(t, 'ck.new.reportManual', { count: draft.report.manualCount ?? 0 })}</span>
+        </div>
+        : null}
       <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
     </div> : <div className="sa-field-grid">
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.objective')}</span>
