@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.210] — 2026-12-07
+
+### 已收口的目标还能被改范围、被叫停
+
+`actionsOf` 对 `done` 返回空，界面不给按钮，但引擎层没有守卫：`setRange` 与 `stop` 对任何状态都照写。
+一次 API 调用（或一个过期的页面）就能改掉一份已经结束的台账——范围、轮次上限、AC 冻结表，甚至给它盖上「已停止」。
+
+两处补 409：`goal.range` →「目标已收口：范围调整要开新目标（沿用范围建新目标），不能改这份台账。」；
+`goal.stop` →「目标已收口，不能再叫停。」收口本身保持幂等（`goal.close` 重复点不报错）。
+
+用例「a closed goal is not rewritten by a range change」与「a closed goal cannot be stopped after the fact」：
+收口后范围与上限原样不动、`stopped` 仍为 `false`。
+
+验证：`goals.test.js` 55 pass、`engine-goals.test.js` 26 pass；`npm run gates` 13 步全绿。
 ## [1.5.209] — 2026-12-07
 
 ### 误点「收口归档」之后，页面上没有回去的路
