@@ -1099,6 +1099,10 @@ check('cockpit opens on the goal that needs you',
     ['要求', '达成', '证据'].every(label => pkgText.includes(label))
       && /AC 24 \/ 29/.test(pkgText) && /第 2 \/ 5 轮/.test(pkgText)
       && Boolean(pkg?.querySelector('a[href="https://uat.example.test/runs/7"]')), pkgText.slice(0, 240))
+  // §13.6/prototype: 要求 reads as `report` rows (requirement left, verdict chip right, detail under), not a plain list.
+  check('the package lists each requirement as a prototype report row',
+    (pkg?.querySelectorAll('.report .report-row .report-top .report-req').length ?? 0) >= 2,
+    pkgText.slice(0, 200))
   // §13.6/prototype: evidence reads as `evidence-group` blocks (type on the left, count on the right), not a flat list.
   check('the package groups its evidence by type (evidence-group / evidence-group-head)',
     Boolean(pkg?.querySelector('.detail-section .evidence-group .evidence-group-head b'))

@@ -751,8 +751,22 @@ function DeliverablePackage({ goal, open, onClose }) {
     <div className="sa-ck-package">
       <div className="detail-section">
         <h3>{pt(t, 'ck.package.want')}</h3>
-        <ul>{rows.map(row => <li key={row?.id ?? row?.label}>{row?.label ?? row?.id}</li>)}
-          {scope.length ? <li>{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</li> : null}</ul>
+        {/* The prototype's 成果包 lists each requirement as a `report-row` (requirement left, verdict chip right, detail
+            under it) — the same three columns as the package, in the shape the prototype draws them. */}
+        <div className="report">
+          {rows.map(row => <div key={row?.id ?? row?.label} className="report-row">
+            <div className="report-top">
+              <div className="report-req">{row?.label ?? row?.id}</div>
+              <span className={`chip ${row?.state === 'met' ? 'success' : row?.state === 'unmet' ? 'warn' : 'muted'}`}>
+                {pt(t, `ck.state.${row?.state === 'met' ? 'done' : row?.state === 'unmet' ? 'needs' : 'active'}`)}
+              </span>
+            </div>
+            {row?.detail ? <div className="report-ev">{row.detail}</div> : null}
+          </div>)}
+          {scope.length ? <div className="report-row">
+            <div className="report-top"><div className="report-req">{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</div></div>
+          </div> : null}
+        </div>
       </div>
       <div className="detail-section">
         <h3>{pt(t, 'ck.package.done')}</h3>

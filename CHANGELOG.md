@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.96] — 2026-12-06
+
+### 成果包的「要求」列改原型 `report` 行：每条要求右边一颗判定 chip，下面一行说明
+
+原型抽屉里的成果包把每条要求画成 `report-row`（`report-top` 里要求占满、右侧一颗状态 chip，`report-ev` 是说明），
+不是一串项目符号。我们之前是 `<ul><li>`，判定只在「达成」列出现。
+
+现在「要求」列按 `report-row` 渲染：每条要求一行、右侧是它的状态 chip（已达成 success / 未达成 warn / 其它 muted），
+有 `detail` 时下面一行说明；范围作为最后一行。`report`/`report-row`/`report-top`/`report-req` 从 omission 名单移出。
+
+验证：`proto-coverage` 665 条 / live **518** / dead 147 / omission 86 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` **431 项** / 0 失败 / 1 跳过（新增 report 行断言）；host 873 pass；
+`check-keys` 1284/562/1815；types、check:js 绿；`build-client` 30 modules / 1051724 bytes。
 ## [1.5.95] — 2026-12-06
 
 ### 流水行点开是原型那种事实抽屉，不再直接跳台账
