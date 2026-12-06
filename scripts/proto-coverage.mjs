@@ -94,9 +94,37 @@ for (const rule of all) {
 // Surfaces the prototype demos but the panel builds differently: these are named so the number stays honest instead of
 // silently counting our own components as gaps.
 const OMITTED = {
-  shell: ['app', 'nav', 'rail-note', 'top-right', 'proto-form'],
-  modal: ['popover', 'drawer'],
-  'other pages': ['screen-row', 'stop-row', 'member-head', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner'],
+  // Owned by the shell around the panel: the prototype's top bar, app frame and overlays belong to whatever hosts the
+  // page. The panel is a tab inside DSH's own chrome, so it styles its own `.sa-topbar` / `.sa-tabs` instead.
+  shell: ['app', 'nav', 'topbar', 'backdrop', 'main-inner', 'rail-note', 'top-right', 'proto-form'],
+  // Overlays the panel builds differently: it has one dialog (`.modal`) and one drawer chrome; no popovers yet, and its
+  // drawer is positioned by the panel, not by the prototype's fixed top offset.
+  overlays: ['popover', 'drawer'],
+  // Demo-only surfaces the panel answers with something else: success confirmations are toasts, the spec/AC browser is
+  // the member page's goal list, and the sandbox rail is the runner strip on the execution queue.
+  'demo-only': ['success-mark', 'success-step', 'modal-success', 'stat-btn', 'sac-row', 'sac-head', 'ac-mini', 'ac-ev',
+    'confirm-acs', 'screen-row', 'stop-row', 'member-head', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner',
+    'rail-pill', 'rail-count-btn', 'rail-empty', 'confirm-steps', 'queue-note', 'stop-sheet', 'warn-item'],
+  // Same information, different shape: the panel keeps a field's control as the grid's second column (no wrapper span),
+  // and its stop flow is a dialog's consequence sentence rather than a sheet of steps.
+  'different-shape': ['field-control', 'modal-note', 'modal-probe', 'member-memory-head', 'pane-note', 'history-body',
+    'btn-danger', 'btn-lg', 'detail-steps', 'crumb-sep', 'meta-sep', 'cond-warn', 'cond-success', 'cond-error',
+    'delivery-evidence'],
+  // Loose class names that only occur inside the prototype's own code samples (`.mjs`, `.html`, `raw` in <pre> blocks).
+  'markup-examples': ['mjs', 'html', 'raw'],
+  // Prototype drawers the panel answers with its own pages: the 现象 detail drawer is the ticket drawer, the member drawer
+  // panel is the whole 成员 page, and the stop sheet is the stop dialog. Their inner classes go with them.
+  'drawer-inner': ['drawer-lede', 'drawer-note', 'drawer-actions', 'detail-title', 'detail-chips', 'report', 'report-row',
+    'report-top', 'report-req', 'issue-link', 'stop-head', 'stop-meta', 'stop-list', 'stop-value', 'stop-assets',
+    'stop-note', 'confirm-time', 'history-time'],
+  'member-drawer-inner': ['member-list', 'member-row', 'member-row-body', 'member-row-name', 'member-row-desc',
+    'member-role', 'sac-table', 'acs-label', 'ac-summary'],
+  // Shapes of the loading placeholder per page; the panel has one generic skeleton.
+  'skeleton-shapes': ['skeleton-pair', 'skeleton-short', 'skeleton-chain', 'skeleton-board'],
+  // Fixture chrome in the prototype's demo (status dots, tags, buttons that only exist on its demo cards).
+  'demo-chrome': ['ticket', 'landed', 'attention', 'card-note', 'node-role', 'brand', 'status-live', 'sep', 'stat',
+    'avatar', 'proto-tag', 'hintbar', 'queue-wrap', 'stop-wrap', 'warn-box', 'repo-probe', 'repo-probe-dd', 'repo-next',
+    'popover-actions', 'screen-list', 'screen-empty', 'success-steps'],
 }
 const owned = new Set(Object.values(OMITTED).flat())
 console.log(`prototype rules: ${all.length - aliasTwins} (alias twins: ${aliasTwins}), live: ${live}, dead: ${dead.length}`)

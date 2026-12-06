@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.90] — 2026-12-06
+
+### 剩下的原型类逐条定性；泳道空列、卡片脚、AC chip 照原型补上
+
+`proto-coverage` 的输出从「一个还在变的数字」变成一份可核对的清单：每个仍未命中的原型类都归进一个有名字的桶并写明
+原因（`shell` / `overlays` / `demo-only` / `different-shape` / `markup-examples` / `drawer-inner` /
+`member-drawer-inner` / `skeleton-shapes` / `demo-chrome`），桶外只剩 0 条——再出现新的「没渲染」就是真的漏了。
+
+同时对得上的都补了标记：
+- 泳道空列补 `lane-empty`（原型里是一块虚线占位「空闲」），驾驶舱空泳道不再是一片空白。
+- 工单卡补 `card-foot` / `card-age`（原型卡片底部是状态 + 停留时长），AC 编号改成一条一个 `.tag` chip（原型就是这么
+  列的，靠 `card-meta` 的 gap 分隔，不再拼成一串）。
+- 设置变更历史的行补 `history-row`；左栏筛选行补 `rail-summary`；工单卡里的 Bot 补 `bot-mini` 圆形首字头像。
+- 断言随之改：AC chip 用逐条 `.tag` 校验，而不是匹配 `AC-1 · AC-2` 这种拼接文本。
+
+验证：`proto-coverage` 665 条 / live **487** / dead 178（**104 条登记为 known omission，桶外 0 条**）；
+`proto-parity` 177 块 / 0 缺失；`proto:values` 0 条超出名单；`render-check` 428 项 / 0 失败 / 1 跳过；
+host 873 pass；`check-keys` 1273/562/1800；types、check:js 绿；`build-client` 30 modules / 1046853 bytes。
 ## [1.5.89] — 2026-12-06
 
 ### 成果包按原型 `detail-section` 分节、证据按类型分组

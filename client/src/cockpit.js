@@ -53,6 +53,7 @@ Object.assign(PAGE_TEXT, {
   'ck.phase.verdict': ['判定', 'Verdict'],
   'ck.phases': ['阶段', 'Phases'],
   'ck.currentPhase': ['当前阶段：{phase}', 'Current phase: {phase}'],
+  'ck.lane.empty': ['空闲', 'Idle'],
   'ck.board.title': ['状态泳道', 'Board'],
   'ck.board.byPhase': ['按阶段 · {count} 条', 'By phase · {count}'],
   'ck.board.group': ['分组方式', 'Group by'],
@@ -349,7 +350,7 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
         aria-pressed={filter === 'all' ? 'true' : 'false'}
         onClick={() => onFilter('all')}>{pt(t, 'ck.filter.all')}</Button>
     </div>
-    <SegmentedTabs label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
+    <SegmentedTabs className="rail-summary" label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
       items={[
         { value: 'active', label: `${pt(t, 'ck.filter.active')} ${counts.active}`, title: String(counts.active) },
         { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: String(counts.needs) },
@@ -416,9 +417,15 @@ function TicketCard({ ticket, onOpen }) {
     </div>
     <div className="sa-ck-ticket-title card-title">{ticket.title}</div>
     <div className="sa-ck-ticket-meta card-meta">
-      {ticket.bot ? <span>{ticket.bot}</span> : null}
-      {Array.isArray(ticket.acIds) && ticket.acIds.length ? <span className="sa-mono">{ticket.acIds.join(' · ')}</span> : null}
-      {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
+      {ticket.bot
+        ? <span className="sa-ck-ticket-bot card-bot"><span className="bot-mini" aria-hidden="true">{String(ticket.bot).slice(0, 1).toUpperCase()}</span>{ticket.bot}</span>
+        : null}
+      {Array.isArray(ticket.acIds) && ticket.acIds.length
+        ? ticket.acIds.map(id => <span key={id} className="sa-tag tag">{id}</span>)
+        : null}
+    </div>
+    <div className="sa-ck-ticket-foot card-foot">
+      {ticket.updatedAt ? <span className="card-age"><When at={ticket.updatedAt} /></span> : null}
     </div>
   </button>
 }
@@ -481,7 +488,9 @@ function PhaseLanes({ goal, queue, onOpen }) {
               {lane.tickets.length ? <span className="sa-count sa-ck-lane-count lane-count">{lane.tickets.length}</span> : null}
             </div>
             <div className="sa-ck-lane-tickets lane-body">
-              {lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
+              {lane.tickets.length
+                ? lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)
+                : <div className="lane-empty">{pt(t, 'ck.lane.empty')}</div>}
             </div>
           </div>)}
         </div>}
