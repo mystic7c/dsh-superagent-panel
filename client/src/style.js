@@ -1269,6 +1269,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-rail { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--sa-sp-12); min-width: 0;
   padding-right: var(--sa-sp-8); border-right: 0.5px solid var(--sa-line); align-self: start; }
 .sa-ck-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
+.sa-ck-rail-head .sa-count { margin-left: auto; }
+.sa-ck-rail-reset { flex: none; }
 .sa-ck-rail-title { font-size: var(--sa-fs-title); font-weight: 600; }
 .sa-ck-goals { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
 .sa-ck-goal { display: flex; flex-direction: column; gap: var(--sa-sp-4); width: 100%; padding: var(--sa-sp-8) var(--sa-sp-12);

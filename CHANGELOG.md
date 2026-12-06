@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.5.59] — 2026-12-06
+
+### 目标栏只留三组筛选，「全部」回到标题行；自举目标能直接建起草工单
+
+目标栏原来是 全部/进行中/需要你/已停止 四颗平排，而「全部」不是分组、是复位，占着一格让分组看起来像四个。
+原型 `renderRail()` 把复位放在 `rail-head` 里。另外自举目标此前只能「在群里发一次」和「催 MR」——没有交付型的
+「起草用例规格」，L1 用户走到这里就断了。
+
+- `client/src/cockpit.js`：`Rail` 的筛选只剩 **进行中 / 需要你 / 已停止** 三颗（仍带条数）；`sa-ck-rail-head`
+  标题右侧加 `sa-ck-rail-reset`「全部」按钮（`aria-pressed` 反映当前是否在「全部」）。
+- `client/src/cockpit.js`：自举条的动作改成三颗——主按钮「建起草工单」（`spec.draft`）+「在群里发一次」（`spec.ask`）
+  +「催规格 MR」（`spec.nudge`）。
+- `lib/live/engine.js`：`goalAction` 新增 `spec.draft`——在目标仓库里用 `injectTicket` 开「起草用例规格」工单
+  （正文写规格目录、六列 AC 表格式、范围、当前缺口、合入集成分支；工单带 `goalId`），并记一条 activity。
+- `client/src/style.js`：`.sa-ck-rail-head .sa-count { margin-left: auto }`、`.sa-ck-rail-reset { flex: none }`。
+- `scripts/render-check.mjs`：镜像断言改为三颗筛选 + 页头复位按钮；fixture 加一个自举目标 `G-000003`（`delivery/bootstrap/round 0`），
+  新增「自举目标读第 0 轮并给三条出路」「缺 AC 表点名目录」「点建起草工单发 `spec.draft`」三条断言。
+- `lib/live/engine-goals.test.js`：新增 `spec.draft` 用例（无 AC 表的仓库 → `phase=bootstrap` → 建单 → 工单 `goalId` 与正文六列表头）。
+
+验证：`node scripts/render-check.mjs` **419 项 0 失败 / 1 跳过**；`node --test lib/live/*.test.js` **873 pass**；
+`check-keys` 1239/562/1756；`npm run types`、`npm run check:js` 绿；`build-client` 29 modules / 958777 bytes。
+
 ## [1.5.58] — 2026-12-05
 
 ### 补提交上一轮漏掉的客户端构建产物

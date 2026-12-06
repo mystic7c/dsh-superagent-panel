@@ -382,6 +382,22 @@ const goalsState = {
       nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
       actions: ['goal.close', 'correction.create'],
     },
+  }, {
+    // §5.3/§13.3: a repository without an AC table never starts a convergence round — it self-bootstraps at round 0 and
+    // the only way forward is a drafting ticket, a group nudge, or a stop.
+    id: 'G-000003',
+    projection: {
+      title: '把导出的合计行对齐财务口径', state: 'active', stopped: false, mode: 'delivery', phase: 'bootstrap',
+      repo: primaryRepoId, env: 'uat', round: 0, maxRounds: 5, maxTickets: 8, scope: [],
+      participants: [{ bot: 'generalist', role: 'worker' }],
+      doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' }],
+      issues: [], corrections: [], lastActivityAt: goalNow - 60,
+      specs: { path: 'docs/specs/use-cases', acCount: 0, state: 'missing', byType: {}, error: null },
+      progress: { passed: 0, total: 0, byType: {}, manualPending: [], conditions: [] },
+      nextAction: '先补用例规格（AC 表）：补齐后本轮按契约判定，否则按交付型收敛。',
+      needsHuman: true, needsHumanKind: 'spec-missing', needsHumanReason: '仓库里没有可解析的 AC 表',
+      actions: ['spec.ask', 'spec.nudge', 'spec.draft', 'goal.stop', 'correction.create'],
+    },
   }],
   queue: [{ ticket: 'tkt_demo_running', goal: 'G-000001', repo: primaryRepoId, state: 'working', bot: 'claude',
     title: '演示：正在跑的工单流程' }],
@@ -814,14 +830,17 @@ check('cockpit opens on the goal that needs you',
 {
   const rail = rootElement.querySelector('.sa-main .sa-ck-rail')
   const railTabs = [...(rail?.querySelectorAll('[role="tab"]') ?? [])]
-  check('the cockpit rail is the goal list with one filter per group',
+  const railReset = rail?.querySelector('.sa-ck-rail-head .sa-ck-rail-reset')
+  check('the cockpit rail keeps three group filters and puts 全部 in the header (§13.9)',
     (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
-      && rail?.querySelectorAll('.sa-ck-goal').length === 2
-      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '全部 2|进行中 1|需要你 1|已停止 1',
-    `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')}`)
-  check('each rail filter carries its count',
-    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '全部 2|进行中 1|需要你 1|已停止 1'
-      && railTabs.map(node => node.getAttribute('title')).join('|') === '2|1|1|1',
+      && rail?.querySelectorAll('.sa-ck-goal').length === 3
+      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 2|需要你 2|已停止 1'
+      && /^全部$/.test((railReset?.textContent ?? '').trim()) && railReset?.getAttribute('aria-pressed') === 'true',
+    `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')} · reset=${railReset?.textContent?.trim()}`)
+  check('each rail group filter carries its count',
+    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 2|需要你 2|已停止 1'
+      && railTabs.map(node => node.getAttribute('title')).join('|') === '2|2|1'
+      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '3',
     railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
@@ -958,10 +977,10 @@ check('cockpit opens on the goal that needs you',
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
   check('the needs-you filter narrows the rail to the blocked goal',
-    rail?.querySelectorAll('.sa-ck-goal').length === 1 && /G-000001/.test(rail?.textContent ?? ''),
+    rail?.querySelectorAll('.sa-ck-goal').length === 2 && /G-000001/.test(rail?.textContent ?? ''),
+
     String(rail?.querySelectorAll('.sa-ck-goal').length))
-  railTabs.find(node => /^全部 /.test((node.textContent ?? '').trim()))
-    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  railReset?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
 }
 {
@@ -978,6 +997,32 @@ check('cockpit opens on the goal that needs you',
   check('a stopped goal still shows its partial progress', /5 \/ 9/.test(stoppedText), stoppedText.slice(0, 200))
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+}
+{
+  // §5.3/§13.5: a self-bootstrapping goal offers the drafting ticket, the group nudge and the MR chase — and round 0,
+  // because no convergence round has run yet.
+  const bootGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  bootGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const main = rootElement.querySelector('.sa-ck-main')
+  const mainText = main?.textContent ?? ''
+  const buttons = [...(main?.querySelectorAll('button') ?? [])]
+  const labels = buttons.map(node => (node.textContent ?? '').trim())
+  check('a self-bootstrapping goal shows round 0 and the drafting routes (§5.3)',
+    /第 0 轮 · 规格自举/.test(mainText) && /规格自举/.test(mainText)
+      && labels.includes('建起草工单') && labels.includes('在群里发一次') && labels.includes('催规格 MR'),
+    labels.join('|'))
+  check('the missing AC table is named with the directory to fix',
+    /规格文件不存在/.test(mainText) && /docs\/specs\/use-cases/.test(mainText), mainText.slice(0, 160))
+  buttons.find(node => (node.textContent ?? '').trim() === '建起草工单')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('the drafting button posts spec.draft with the goal it belongs to',
+    lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'spec.draft',
+    JSON.stringify(lastGoalAction))
+  const back = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
 }
 {

@@ -426,7 +426,7 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 | `goal.range` | stopped/queued「沿用/改范围」 | 打开确认卡草稿（预填原范围） |
 | `correction.create` | 群「不对，因为…」/ 页头「否定」 | 写目标 correction，下一轮生效 |
 | `ac.confirm` | 人工 AC 行 / 群确认 | 写 AC 证据引用 |
-| `spec.ask` / `spec.nudge` | 自举页按钮 | 发群消息 / 催规格 MR |
+| `spec.ask` / `spec.nudge` / `spec.draft` | 自举页按钮 | 发群消息 / 催规格 MR / 建起草规格的工单 |
 | `notes.save` | 成员页「编辑工作记忆」 | 写 bot-notes，下一轮注入 |
 | `repo.probe` | 设置 › 仓库 | 重新解析，返回 level/gaps/next |
 | `settings.save` | 设置保存 | 草稿落盘，下一轮生效 |
@@ -474,5 +474,8 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
    规格 MR 合入转收敛后才从 1 开始；轮次只统计已派出的工单轮。
 9. **工作记忆真的会进下一轮**（1.5.40）：`bot-notes/<id>.md` 由成员页编辑，执行器在目标工单的主轮与发布返工轮把它拼进
    `workerBrief`（在仓库规则之后，冲突仍以仓库规则为准）；读取走 `GET engine/notes/:botId`，写入走 `POST engine/notes`。
-10. **规格路径对外是仓库相对路径**：投影、`repo.probe` 与 `spec.ask` 文案里的 `specsPath` / 解析错误 `file` 都去掉本机
+10. **`spec.draft` 真的建单**（1.5.59）：自举卡上的「建起草工单」调 `goalAction('spec.draft')`，在目标仓库里用既有注入路径
+   （`injectTicket`）开一张起草用例规格的工单——标题、六列 AC 表格式、当前缺口、合入集成分支都写进正文，`goalId` 挂在工单上，
+   所以它排在自举目标的泳道里、也受同仓排队规则约束。v0 不在后台自动起草规格，只开单。
+11. **规格路径对外是仓库相对路径**：投影、`repo.probe` 与 `spec.ask` 文案里的 `specsPath` / 解析错误 `file` 都去掉本机
    checkout 前缀——这些串会被贴进群或渲染在浏览器里。

@@ -88,6 +88,8 @@ Object.assign(PAGE_TEXT, {
   'ck.action.failed': ['未达成', 'failed'],
   'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
   'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
+  'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
+  'ck.action.specDrafted': ['已建起草工单，等它合入', 'Drafting ticket opened; waiting for the merge'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
   'ck.ask.title': ['在群里发一次', 'Post to the group'],
   'ck.ask.hint': ['面板还没有群发送权限：把这句复制到群里即可。', 'The panel cannot post to the group yet: copy this into the group.'],
@@ -308,10 +310,14 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
     <div className="sa-ck-rail-head">
       <span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span>
       <span className="sa-count">{counts.all}</span>
+      {/* The prototype keeps 全部 out of the filter row as a reset in the rail header; the three tabs below are the
+          groups that actually mean "I have work to do here". */}
+      <Button variant="ghost" size="sm" className="sa-ck-rail-reset"
+        aria-pressed={filter === 'all' ? 'true' : 'false'}
+        onClick={() => onFilter('all')}>{pt(t, 'ck.filter.all')}</Button>
     </div>
     <SegmentedTabs label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
       items={[
-        { value: 'all', label: `${pt(t, 'ck.filter.all')} ${counts.all}`, title: String(counts.all) },
         { value: 'active', label: `${pt(t, 'ck.filter.active')} ${counts.active}`, title: String(counts.active) },
         { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: String(counts.needs) },
         { value: 'stopped', label: `${pt(t, 'ck.filter.stopped')} ${counts.stopped}`, title: String(counts.stopped) },
@@ -1004,6 +1010,7 @@ function GoalSheet({ goal, route, queue, actions }) {
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
     {state === 'bootstrap' ? <Banner title={pt(t, 'ck.banner.bootstrap')} hint={pt(t, 'ck.banner.bootstrapHint')}
       action={<div className="sa-actions">
+        <Button variant="primary" disabled={actions.busy} onClick={() => { void actions.specDraft() }}>{pt(t, 'ck.action.specDraft')}</Button>
         <Button variant="outline" disabled={actions.busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
         <Button variant="ghost" disabled={actions.busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
       </div>} /> : null}
@@ -1127,6 +1134,8 @@ export function CockpitPage({ route }) {
       } catch (error) { notifyError(error) }
     },
     specNudge: () => run.run('spec.nudge', {}, 'ck.action.specNudged'),
+    // §5.3: bootstrapping is a delivery ticket, not a human writing the AC table by hand.
+    specDraft: () => run.run('spec.draft', {}, 'ck.action.specDrafted'),
     reload,
   }
 
