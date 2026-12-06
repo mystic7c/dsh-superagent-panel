@@ -1008,11 +1008,11 @@ function QueueDrawer({ route, onClose }) {
   return <div className="sa-ck-drawer" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
     <div className="sa-ck-drawer-panel sa-queue-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.queue.title')}>
-      <div className="sa-ck-drawer-head">
-        <h2 className="sa-section-title">{pt(t, 'ck.queue.title')}</h2>
-        <IconButton icon={<Icon name="close" size={16} />} label={pt(t, 'ck.queue.close')} onClick={onClose} />
+      <div className="sa-ck-drawer-head drawer-head">
+        <h2 className="sa-section-title drawer-title">{pt(t, 'ck.queue.title')}</h2>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.queue.close')} onClick={onClose} />
       </div>
-      <div className="sa-ck-drawer-body"><ExecutionQueuePage route={route} /></div>
+      <div className="sa-ck-drawer-body drawer-body"><ExecutionQueuePage route={route} /></div>
     </div>
   </div>
 }
@@ -1022,11 +1022,11 @@ function TicketDrawer({ id, goal, run, onClose }) {
   return <div className="sa-ck-drawer" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
     <div className="sa-ck-drawer-panel sa-ticket-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.tickets.title')}>
-      <div className="sa-ck-drawer-head">
-        <span className="sa-mono">{id}</span>
-        <IconButton icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
+      <div className="sa-ck-drawer-head drawer-head">
+        <span className="sa-mono drawer-title">{id}</span>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
       </div>
-      <div className="sa-ck-drawer-body"><TicketDetail id={id} page="cockpit" focusRun={run} /></div>
+      <div className="sa-ck-drawer-body drawer-body"><TicketDetail id={id} page="cockpit" focusRun={run} /></div>
     </div>
   </div>
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.75] — 2026-12-06
+
+### 抽屉的头部、标题与关闭按钮用上原型的 chrome
+
+原型的抽屉是右侧固定面板，头部 48px、标题 13px/600、关闭按钮 32px 方块（`.drawer-head` / `.drawer-title` /
+`.drawer-body` / `.icon-btn`）。面板的队列抽屉与工单抽屉是自己拼的同一块内容。
+
+这轮只借 chrome，不借定位：`.drawer` 的 `position:fixed; top:var(--topbar-size)` 是相对原型自己的顶栏，
+面板嵌在 DSH 内容区里套上会把抽屉顶到宿主顶栏下面，所以定位仍由 `.sa-ck-drawer-panel` 负责，抽屉内部补
+`drawer-head` / `drawer-title` / `drawer-body`，关闭按钮补 `icon-btn`。
+
+- `client/src/controls.js`：`IconButton` 新增可选 `className` 并用 `cx('sa-icon-btn', className)` 组合——此前
+  `...rest` 会把 `className` 当普通属性铺到 button 上、覆盖掉自己的类名。
+- `client/src/cockpit.js`：两个抽屉的头部/标题/正文/关闭按钮补原型类名。
+
+验证：`proto-parity` 132 块 / 0 缺失；`proto-coverage` **361 / 669**（+5）；`render-check` 423 项 / 0 失败 / 1 跳过；
+host 873 pass；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1044099 bytes。
 ## [1.5.74] — 2026-12-06
 
 ### 弹窗换成原型的 modal-backdrop / modal 状态模型

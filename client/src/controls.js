@@ -55,8 +55,8 @@ export function Button({ variant = 'ghost', size = 'md', icon, className, childr
 }
 
 /** @param {{ icon?: any, label?: any, onClick?: any, disabled?: any, title?: any, variant?: string, [attribute: string]: any }} props */
-export function IconButton({ icon, label, onClick, disabled, title, variant = 'ghost', ...rest }) {
-  return <button type="button" className="sa-icon-btn" data-variant={variant}
+export function IconButton({ icon, label, onClick, disabled, title, variant = 'ghost', className, ...rest }) {
+  return <button type="button" className={cx('sa-icon-btn', className)} data-variant={variant}
     aria-label={label ?? title} title={title ?? label} disabled={disabled} onClick={onClick} {...rest}>{controlIcon(icon, 16)}</button>
 }
 
