@@ -468,6 +468,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
     if (lastGoalAction?.action === 'spec.nudge') return json({ ok: true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
+    if (lastGoalAction?.action === 'spec.ask') return json({ ok: true, sent: true, reply: '目标 G-000003 需要补用例规格' })
     return json({ ok: true })
   }
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
@@ -1067,6 +1068,14 @@ check('cockpit opens on the goal that needs you',
     /第 0 轮 · 规格自举/.test(mainText) && /规格自举/.test(mainText)
       && labels.includes('建起草工单') && labels.includes('在群里发一次') && labels.includes('催规格 MR'),
     labels.join('|'))
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '在群里发一次')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  check('an ask that was really posted says so instead of opening the copy dialog',
+    lastGoalAction?.action === 'spec.ask' && rootElement.querySelector('.sa-modal') === null
+      && /已在群里发一次/.test(rootElement.querySelector('.sa-toast')?.textContent ?? ''),
+    `${lastGoalAction?.action} toast=${(rootElement.querySelector('.sa-toast')?.textContent ?? '').slice(0, 40)}`)
   check('the missing AC table is named with the directory to fix',
     /规格文件不存在/.test(mainText) && /docs\/specs\/use-cases/.test(mainText), mainText.slice(0, 160))
   buttons.find(node => (node.textContent ?? '').trim() === '建起草工单')
