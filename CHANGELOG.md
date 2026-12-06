@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.162] — 2026-12-06
+
+### 排队的目标也在「需要你」里
+
+重启实例复读投影时看到 G-000004：`state: queued`，`needsHumanKind: 'ac-unknown'`——横幅会写「范围内没有可解析的 AC：
+请先绑定用例或 AC」，而它只是还没轮到，`needsHuman: true` 还会把它算进 rail 的「需要你」。排队不是要人做事，
+「等前面那张单」本身就是答案（页面上也说了它在等谁）。
+
+修：kind 链里 `queued` 归 `none`。踩过一个顺序坑：最初把 `done || queued` 写在 `stopped` 之前，压掉了「排队中被叫停」的
+`stopped`，`engine-goals.test.js:123` 的「a queued goal can be stopped and archived…」立刻报 `'none' !== 'stopped'`；
+正确顺序是 `done → stopped → queued → 其余`。
+
+用例「a queued goal waits without claiming the group has to answer anything」（同仓两个 loop 目标、第二个的 scope 故意用不存在的
+`UC-NOPE`，断言 `needsHuman === false`、kind `none`、`blockedBy` 指向前一张单）。
+
+验证：host **910** pass；render-check 459 项 0 失败 1 跳过；check:js 0。
 ## [1.5.161] — 2026-12-06
 
 ### 自举中的目标说「有人工 AC 待确认」
