@@ -180,6 +180,8 @@ const readStyles = scoped => `(() => {
     // classes but are host chrome, and the prototype has no opinion about them.
     let nodes = [...document.querySelectorAll('.' + name)]
     if (${scoped}) nodes = nodes.filter(node => node.closest('.sa-proto'))
+    // Hidden blocks (the prototype keeps its rail in the DOM while another page is shown) are not a surface to compare.
+    nodes = nodes.filter(node => node.getClientRects().length > 0)
     out[name] = nodes.slice(0, 6).map(el => {
       const cs = getComputedStyle(el)
       const values = {}
