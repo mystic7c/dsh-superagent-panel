@@ -272,8 +272,9 @@ export function Skeleton({ rows = 3, variant = 'section' }) {
   const { t } = usePanel()
   const count = Math.max(1, Math.min(12, Number(rows) || 3))
   return <div className={cx('sa-skeleton', `sa-skeleton-${variant}`)} role="status" aria-busy="true" aria-label={t('loading')}>
-    {variant === 'section' ? <div className="sa-skeleton-line sa-skeleton-title" style={{ width: '34%' }} /> : null}
-    {Array.from({ length: count }, (_, index) => <div key={index} className="sa-skeleton-line"
+    {variant === 'section'
+      ? <div className="sa-skeleton-line sa-skeleton-title skeleton skeleton-title" style={{ width: '34%' }} /> : null}
+    {Array.from({ length: count }, (_, index) => <div key={index} className="sa-skeleton-line skeleton skeleton-bar"
       style={{ width: SKELETON_WIDTHS[index % SKELETON_WIDTHS.length] }} />)}
   </div>
 }

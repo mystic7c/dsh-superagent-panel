@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.79] — 2026-12-06
+
+### 骨架屏用原型自己的灰块（`skeleton` + `skeleton-title` / `skeleton-bar`）
+
+原型骨架是一组灰块：`.skeleton` 给圆角与底、`skeleton-title` 24px 高、`skeleton-bar` 8px 高。面板的画法是
+一个 flex 容器加若干 12px 行。
+
+这轮只把类名加到**行**上，不碰容器：容器的 `.sa-skeleton` 是 flex 列布局，若也带上 `.skeleton`，原型那条会
+把整个容器涂成灰块。
+
+验证：`proto-parity` 137 块 / 0 缺失（shared 新增 skeleton / skeleton-title / skeleton-bar）；`proto-coverage`
+**381 / 669**（+3）；`render-check` 424 项 / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1265/562/1789；
+`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1043630 bytes。
 ## [1.5.78] — 2026-12-06
 
 ### 开关收成原型的两层，拇指改由 ::after 画
