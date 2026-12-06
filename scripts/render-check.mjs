@@ -2483,6 +2483,16 @@ check('a finished dry run makes 发布 MR the primary action', readyPrimary.incl
     rootElement.querySelector('.sa-page-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
     await sleep(1200)
   }
+  // The reverse of the cockpit's ticket card: a ticket that belongs to a goal must say so and lead back to it (§13.1).
+  await leaveDetail()
+  await openRow('演示：正在执行的工单')
+  const goalChip = rootElement.querySelector('.sa-ticket-goal')
+  check('a goal ticket names its goal and links back',
+    Boolean(goalChip) && (goalChip.textContent ?? '').trim() === demoGoalId,
+    `${goalChip?.textContent ?? 'no goal chip'} | head=${rootElement.querySelector('.sa-page-head')?.textContent?.slice(0, 24)}`)
+  // Back to the ready Ticket the draft checks below belong to.
+  await leaveDetail()
+  await openRow('演示：干跑完成待发布')
   const draftOf = () => rootElement.querySelector('#sa-ticket-changes .sa-revision-input')
   const draft = draftOf()
   if (!draft) skip('a detail draft does not come back with the previous Ticket', 'the fixture Ticket has no changes form')
