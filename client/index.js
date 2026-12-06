@@ -1293,6 +1293,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
     --warn: var(--dsw-alias-state-warn-primary);
     --error: var(--dsw-alias-state-error-primary);
   }
+  /* The prototype paints "ink" fills (primary buttons, avatars, step dots) with white text. Under dark the ink fill itself is near white, so the text has to become the page
+     background instead — otherwise white sits on white. */
+  .sa-proto .btn-primary,
+  .sa-proto .btn-danger,
+  .sa-proto .node-avatar,
+  .sa-proto .bot-mini,
+  .sa-proto .spec-step.is-done .spec-step-no,
+  .sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
 }
 
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }

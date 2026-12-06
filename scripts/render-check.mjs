@@ -1667,6 +1667,13 @@ check('dark mode remaps the prototype variables onto harness tokens',
     && /--line:\s*color-mix\(in oklab, var\(--dsw-alias-label-primary\)/.test(darkBlock)),
   darkBlock.trim().slice(0, 120) || 'no dark block')
 
+// Same trap one layer down: the prototype paints ink-filled buttons and avatars with a literal white, which turns into
+// white-on-white once --ink is remapped to a light label colour in dark.
+const onInk = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\)[\s\S]*?\.sa-proto \.btn-primary,[^{]*\{([^}]*)\}/)?.[1] ?? ''
+check('dark mode turns the on-ink white text into the page background',
+  !/\.sa-proto/.test(PANEL_CSS) || /color:\s*var\(--dsw-alias-bg-base\)/.test(onInk),
+  onInk.trim().slice(0, 120) || 'no on-ink override')
+
 filesToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(300)
 check('show more reveals every changed file',
