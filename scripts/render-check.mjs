@@ -2694,6 +2694,39 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   tab('驾驶舱')
   await sleep(800)
 }
+{
+  // §13.7 lists `spec-parse-error` and `ac-unknown` among the states the page must handle. Neither had ever been
+  // rendered in a check, so swap in one goal per state, look at it, then put the real list back.
+  const savedItems = goalsState.items
+  const base = savedItems.find(item => item.id === 'G-000001')
+  goalsState.items = [{ id: 'G-000007', projection: { ...base.projection, round: 1,
+    specs: { ...base.projection.specs, state: 'parse-error', path: 'docs/specs/uc-100.md',
+      error: { file: 'docs/specs/uc-100.md', line: 12, message: '| AC-1 | 标题 | 少了场景列 |' } },
+    needsHumanKind: 'spec-parse-error',
+    needsHumanReason: '规格 parse 失败：docs/specs/uc-100.md:12' } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const parseText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a spec that does not parse is named by file and line (§13.7)',
+    /规格解析失败/.test(parseText) && /docs\/specs\/uc-100\.md:12/.test(parseText), parseText.slice(0, 160))
+  goalsState.items = [{ id: 'G-000008', projection: { ...base.projection, round: 1, specs: { ...base.projection.specs,
+    state: 'ok', acCount: 0 }, progress: { ...base.projection.progress, passed: 0, total: 0, manualPending: [] },
+    needsHumanKind: 'ac-unknown', needsHumanReason: '范围内没有可解析的 AC：请先绑定用例或 AC。' } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const unknownText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a range with no parseable AC says so instead of showing 0/0 (§13.7)',
+    /没有可解析的 AC|范围内没有 AC/.test(unknownText), unknownText.slice(0, 160))
+  goalsState.items = savedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
 tab('流水')
 await sleep(700)
 flowTab('触发')

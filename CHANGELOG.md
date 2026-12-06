@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.146] — 2026-12-06
+
+### §13.7 的十个状态，有两个从没被渲染过
+
+契约 §13.7 要求驾驶舱处理十个状态：空、加载、宿主断开、排队、自举、阻塞、已叫停、缺规格、规格解析失败、范围内没有
+AC。此前的渲染闸门覆盖了其中八个——`spec-parse-error` 与 `ac-unknown` 一次都没出现过，也就是说两条分支写了却从未被
+验证过是否真的能渲染出来。
+
+这轮补两件事：
+- `scripts/render-check.mjs` 临时换上「解析失败」与「范围无 AC」两个目标（测完换回），断言前者按 `文件:行` 报出
+  `规格解析失败`、后者明确说「没有可解析的 AC」而不是显示 `0/0`。共 449 项。
+- 新增 `npm run check:states`（`scripts/check-states.mjs`）：十个状态各有自己的标记（`ck.empty.title`、
+  `sa-ck-skeleton`、`ck.banner.offline`、`ck.banner.queued`、`ck.boot.title`、`ck.banner.blocked`、`ck.banner.stopped`、
+  `ck.banner.specMissing`、`ck.banner.specParse`、`ck.progress.acUnknown`），少一个就非零退出——状态是契约要求，
+  不该只留在 CHANGELOG 里。
+
+验证：`node --test lib/live/*.test.js` 902 pass；`node scripts/render-check.mjs` 449 项 0 失败 1 跳过；`npm run check:states` OK。
 ## [1.5.145] — 2026-12-06
 
 ### §13.5 的动作清单没有闸门守着
