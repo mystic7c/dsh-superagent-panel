@@ -46,3 +46,17 @@ URL 参数：`screen=flow|members|settings`、`flow=source|trigger|evaluation`�
 
 原型内的「演示一轮 / 重置」只是把 fixture 跑一遍，用来核对状态流转（失败 → 返工 → 复验 → 终点），
 不是产品功能。主题只做了浅色；落地时颜色换成 `--dsw-alias-*` token。
+
+
+## 原型对齐的检查
+
+`client/src/prototype-css.js` 是从 `goal-cockpit.html` 复制出来的原型 CSS（`node scripts/sync-prototype-css.mjs` 重新生成，
+不要手改）。规则只有类名真被渲染时才生效，所以另有一个清单式检查：
+
+```
+node scripts/proto-parity.mjs
+```
+
+它固定 106 个块（驾驶舱 43、流水 16、成员 16、设置 31），逐块确认「面板源码里发出了该原型类名或它的别名」且
+「原型 CSS 里确有该规则」。要新增一个照原型做的块，把它加进清单；要故意不做，就在脚本的注释里写清原因，
+而不是让它悄悄缺着。

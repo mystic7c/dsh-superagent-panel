@@ -1526,14 +1526,14 @@ export function BotsCard() {
                 <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
                 <div className="sa-row-main">
                   <div className="sa-row-title">
-                    <span>{bot.name ?? bot.id}</span>
+                    <span className="mn-name">{bot.name ?? bot.id}</span>
                     <span className="sa-mono sa-hint">{bot.id}</span>
                     <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
                       <span className="sa-bot-dot" aria-hidden="true" />
                       {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
                     </span>
                   </div>
-                  {bot.description ? <div className="sa-row-meta">{bot.description}</div> : null}
+                  {bot.description ? <div className="sa-row-meta mn-role">{bot.description}</div> : null}
                 </div>
               </button>
             </li>)}

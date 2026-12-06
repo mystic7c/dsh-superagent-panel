@@ -704,7 +704,7 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .pane-head{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
 .sa-proto .pane-head h2{margin:0;font-size:15px;line-height:1.35;font-weight:600;letter-spacing:-.01em}
 .sa-proto .pane-head p{margin:0;font-size:12px;line-height:1.55;color:var(--text-2);max-width:66ch}
-.sa-proto .field-group-title,.sa-proto .sa-field-group-title{margin:var(--sp-4) 0 0;font-size:10px;font-weight:600;letter-spacing:.06em;color:var(--text-3)}
+.sa-proto .field-group-title,.sa-proto .sa-field-group-title,.sa-proto .sa-settings-title{margin:var(--sp-4) 0 0;font-size:10px;font-weight:600;letter-spacing:.06em;color:var(--text-3)}
 .sa-proto .field,.sa-proto .sa-field{display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:var(--sp-16);align-items:center;padding:var(--sp-12) 0;border-bottom:.5px solid var(--line)}
 .sa-proto .field:last-of-type,.sa-proto .sa-field:last-of-type{border-bottom:0}
 .sa-proto .field-label,.sa-proto .sa-field-label,.sa-proto .sa-field-head{display:flex;flex-direction:column;min-width:0}
@@ -738,9 +738,9 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .pane-note{display:flex;align-items:flex-start;gap:var(--sp-4);padding:var(--sp-8);border-radius:var(--r-md);background:color-mix(in srgb,var(--info) 6%,transparent);font-size:11px;line-height:1.55;color:var(--text-2)}
 .sa-proto .pane-note .dot{margin-block-start:calc((1lh - var(--status-size)) / 2)}
 .sa-proto .repo-card,.sa-proto .sa-repo-row{border:.5px solid var(--line);border-radius:var(--r-md);padding:var(--sp-12) var(--sp-12);display:flex;flex-direction:column;gap:var(--sp-4)}
-.sa-proto .repo-card-top,.sa-proto .sa-repo-row-top{display:flex;align-items:center;gap:var(--sp-8)}
-.sa-proto .repo-card-top b,.sa-proto .sa-repo-row-top b{font-size:13px;font-weight:600}
-.sa-proto .repo-card-top .chip,.sa-proto .sa-repo-row-top .chip{margin-left:auto}
+.sa-proto .repo-card-top,.sa-proto .sa-repo-row-top,.sa-proto .sa-repo-head{display:flex;align-items:center;gap:var(--sp-8)}
+.sa-proto .repo-card-top b,.sa-proto .sa-repo-row-top b,.sa-proto .sa-repo-head b{font-size:13px;font-weight:600}
+.sa-proto .repo-card-top .chip,.sa-proto .sa-repo-row-top .chip,.sa-proto .sa-repo-head .chip{margin-left:auto}
 .sa-proto .repo-card dl,.sa-proto .sa-repo-row dl{margin:0;display:grid;grid-template-columns:88px minmax(0,1fr);gap:var(--sp-4) var(--sp-12);font-size:11px}
 .sa-proto .repo-card dt,.sa-proto .sa-repo-row dt{color:var(--text-3)}
 .sa-proto .repo-card dd,.sa-proto .sa-repo-row dd{margin:0;color:var(--text-2);overflow-wrap:anywhere}

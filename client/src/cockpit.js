@@ -431,12 +431,17 @@ function PhaseLanes({ goal, queue, onOpen }) {
     <div className="sa-ck-board-head board-head">
       <span className="sa-ck-board-title board-title">{pt(t, 'ck.board.title')}
         <span className="sa-hint board-hint">{headNote}</span></span>
-      <SegmentedControl className="sa-segmented-chips" label={pt(t, 'ck.board.group')} value={group}
-        onChange={setGroup} options={[{ value: 'phase', label: pt(t, 'ck.board.phase') },
-          { value: 'member', label: pt(t, 'ck.board.member') }]} />
-      <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
+      <div className="board-tools">
+        <span className="seg" role="group" aria-label={pt(t, 'ck.board.group')}>
+          {[{ value: 'phase', label: pt(t, 'ck.board.phase') }, { value: 'member', label: pt(t, 'ck.board.member') }]
+            .map(option => <button key={option.value} type="button" aria-pressed={group === option.value}
+              className={group === option.value ? 'is-active' : undefined}
+              onClick={() => setGroup(option.value)}>{option.label}</button>)}
+        </span>
+        <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
+      </div>
     </div>
-    <div className="sa-ck-lanes" data-group={group}>
+    <div className="sa-ck-lanes lanes" data-group={group}>
       {lanes.map(lane => <div key={lane.key} className={`sa-ck-lane lane${lane.current ? ' is-hot' : ''}`}
         data-current={lane.current ? 'true' : undefined}
         aria-current={lane.current ? 'step' : undefined}>
@@ -541,7 +546,7 @@ function EvidenceBlock({ goal, confirm, busy, disabled }) {
       {rows.map(({ row, pair }) => {
         const [p, all] = pair
         const pct = all > 0 ? Math.min(100, Math.round(p / all * 100)) : 0
-        return <span key={row.key} className="sa-ck-seg" data-type={row.key} style={{ flexGrow: Math.max(all, 1) }}>
+        return <span key={row.key} className="sa-ck-seg ev-seg" data-type={row.key} style={{ flexGrow: Math.max(all, 1) }}>
           <span className="sa-ck-seg-fill" data-done={all > 0 && p >= all ? 'true' : undefined} data-empty={all === 0 ? 'true' : undefined}
             style={{ width: `${pct}%` }} />
         </span>
@@ -650,7 +655,9 @@ function CollabStrip({ goal, queue }) {
         if (!bot) return null
         const held = tickets.filter(ticket => ticket.bot === bot)
         const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
-        return <span key={`${bot}-${index}`} className="sa-ck-collab-node node">
+        return <React.Fragment key={`${bot}-${index}`}>
+          {index > 0 ? <span className="connector" aria-hidden="true"><i></i></span> : null}
+        <span className="sa-ck-collab-node node">
           <span className="sa-ck-collab-avatar node-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
           <span className="sa-ck-collab-body node-body">
             <span className="node-top"><span className="sa-ck-collab-name node-name">{bot}</span></span>
@@ -659,6 +666,7 @@ function CollabStrip({ goal, queue }) {
               : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
           </span>
         </span>
+        </React.Fragment>
       })}
     </div>
   </div>

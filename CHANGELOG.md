@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.68] — 2026-12-06
+
+### 把「和原型一样」变成可检查的断言：proto-parity
+
+原型 CSS 是逐条复制进来的，但复制过来的规则只有类名真被渲染时才生效——一次改名、一次重构就能让某个块悄悄退回
+自绘样式而不报错。新增 `node scripts/proto-parity.mjs`：固定一张 106 个块的清单（驾驶舱 43 / 流水 16 / 成员 16 /
+设置 31），逐个检查「面板源码里真的发出了这个类名（或它的别名）」且「原型 CSS 里真有这条规则」，缺一个就退 1。
+
+跑一遍暴露了 11 处名存实亡，顺手补齐：
+
+- 驾驶舱：证据段补 `ev-seg`（原来只有自绘 `.sa-ck-seg`，原型的分段填充规则没生效）；状态泳道容器补 `lanes`；
+  视图切换换成原型 `seg`（`button.is-active`）并放进 `board-tools`，不再用 `SegmentedControl`；
+  协作链节点之间补 `connector`（原型那条连接线）。
+- 成员：Bot 行的名字与副行补 `mn-name` / `mn-role`。
+- 设置：仓库卡头补 `repo-card-top`（别名到 `sa-repo-head`）；分组小标题别名到 `field-group-title`（映射
+  `sa-settings-title`），生成器重新产出 CSS。`nav-item` 与 `field-control` 从清单里剔除并注明原因（原型导航是
+  `.settings-nav button`，控件列直接占网格第二列，没有额外包装）。
+
+验证：`proto-parity` 106 块 / 0 缺失；`render-check` 421 项 / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1262/562/1784；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1042169 bytes。
 ## [1.5.67] — 2026-12-06
 
 ### 成员页的最近活动换成原型 activity 行

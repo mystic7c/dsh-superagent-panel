@@ -100,6 +100,8 @@ const ALIASES = [
   ['.member-detail', '.sa-bots-detail'],
   ['.node-avatar', '.sa-bot-avatar'],
   ['.repo-card', '.sa-repo-row'],
+  ['.repo-card-top', '.sa-repo-head'],
+  ['.field-group-title', '.sa-settings-title'],
   ['.page-bar', '.sa-pagebar'],
 ]
 
