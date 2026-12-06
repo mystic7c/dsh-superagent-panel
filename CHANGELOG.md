@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.95] — 2026-12-06
+
+### 流水行点开是原型那种事实抽屉，不再直接跳台账
+
+原型的流水表一行点开是抽屉：状态 chip + 目标 chip、`h2.detail-title` 标题、`kv` 行（时间/类型/目标），底部
+`drawer-actions` 给两条出口（打开目标 / 打开台账）。我们之前点一行直接切到子页签，丢掉了这条事实本身。
+
+现在是 `FactDrawer`：`.detail-chips` + `.detail-title` + `.kv` + `.drawer-actions`，有 `goal` 时给「打开目标」
+（回驾驶舱选中该目标），否则只给「打开台账」；关闭按钮走 `drawer-head`。五种类名从 omission 名单移出
+（`detail-title`/`detail-chips`/`drawer-actions`/`drawer-note` 已用，`drawer-inner` 只剩 `drawer-lede`/`report-*`）。
+
+验证：`proto-coverage` 665 条 / live **514** / dead 151 / omission 91 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` **430 项** / 0 失败 / 1 跳过（新增事实抽屉断言）；host 873 pass；
+`check-keys` 1284/562/1815；types、check:js 绿；`build-client` 30 modules / 1051297 bytes。
 ## [1.5.94] — 2026-12-06
 
 ### 规格缺口与探测缺口用原型的告警列表，不再是一条灰字

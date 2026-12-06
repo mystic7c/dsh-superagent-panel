@@ -1785,6 +1785,22 @@ check('the flow page opens on the fact table with 时间/事件/目标/状态 pe
     && Boolean(flowFacts?.querySelector('.t-goal'))
     && Boolean(flowFacts?.querySelector('.t-status .state')),
   flowFacts?.textContent?.slice(0, 200) ?? 'no fact table')
+{
+  // §13.9/prototype: a flow row opens a drawer with chips, a title, key/value rows and the way out — not a jump.
+  const firstRow = flowFacts?.querySelector('.table-row')
+  firstRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const factDrawer = rootElement.querySelector('.sa-flow-drawer')
+  const drawerChips = factDrawer?.querySelector('.detail-chips .state')
+  const drawerRows = [...(factDrawer?.querySelectorAll('.kv .kv-row') ?? [])]
+  const drawerActions = [...(factDrawer?.querySelectorAll('.drawer-actions button') ?? [])]
+  check('a flow row opens a drawer with chips, a title, key/value rows and the way out',
+    Boolean(factDrawer) && Boolean(drawerChips) && Boolean(factDrawer.querySelector('.detail-title'))
+      && drawerRows.length >= 2 && drawerActions.length >= 1,
+    factDrawer?.textContent?.slice(0, 160) ?? 'no fact drawer')
+  factDrawer?.querySelector('.drawer-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+}
 flowTab('来源')
 await sleep(1000)
 const sourceText = text()

@@ -1105,7 +1105,6 @@ function TicketDrawer({ id, goal, run, onClose }) {
   </div>
 }
 
-/** @param {{ tone?: string, title: any, hint: any, action?: any }} props */
 /** §5.3 bootstrapping has its own page in the prototype (`renderSpecBootBody`): the four steps, what the group is
  *  confirming, and the two things a person can do — not a one-line warning. The step states are derived from what the
  *  goal actually has: a draft ticket in the queue is step 1 done, everything after it is still ahead. */

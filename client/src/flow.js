@@ -7,6 +7,8 @@
 
 import { usePanel, usePanelData } from "./api.js"
 import { PageBar } from "./widgets.js"
+import { IconButton, Tag } from "./controls.js"
+import { Icon } from "./util.js"
 import { useLiveResource } from "./live-model.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { LiveSourcePage } from "./source.js"
@@ -29,6 +31,10 @@ Object.assign(PAGE_TEXT, {
   'ck.fact.colEvent': ['事件', 'Event'],
   'ck.fact.colGoal': ['关联目标', 'Goal'],
   'ck.fact.colState': ['状态', 'State'],
+  'ck.fact.kind': ['类型', 'Kind'],
+  'ck.fact.detail': ['说明', 'Detail'],
+  'ck.fact.openGoal': ['打开目标', 'Open goal'],
+  'ck.fact.openLedger': ['打开台账', 'Open the ledger'],
 })
 
 // §13.9: the prototype's flow page is one chronological fact table. Ours keeps the three ledgers behind it — the table
@@ -81,9 +87,47 @@ function factTime(value) {
   return date.toDateString() === now.toDateString() ? time : `${date.getMonth() + 1}/${date.getDate()} ${time}`
 }
 
+/** One fact, opened the way the prototype opens its flow rows: chips, a title, the key/value rows, and the way out. */
+function FactDrawer({ row, onClose, onOpenKind }) {
+  const { t, navigate } = usePanel()
+  if (!row) return null
+  const rows = [
+    [pt(t, 'ck.fact.colTime'), factTime(row.at)],
+    [pt(t, 'ck.fact.kind'), pt(t, FACT_KIND[row.kind])],
+    ...(row.goal ? [[pt(t, 'ck.fact.colGoal'), row.goal]] : []),
+    ...(row.detail ? [[pt(t, 'ck.fact.detail'), row.detail]] : []),
+  ]
+  return <div className="sa-ck-drawer" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div className="sa-ck-drawer-panel sa-flow-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.fact.title')}>
+      <div className="sa-ck-drawer-head drawer-head">
+        <span className="drawer-title">{row.id ? <span className="sa-mono">{row.id}</span> : pt(t, 'ck.fact.title')}</span>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body drawer-body">
+        <div className="detail-chips">
+          <span className={`state ${row.kind === 'decision' ? 'success' : row.kind === 'thread' ? 'info' : 'muted'}`}><i />{pt(t, FACT_KIND[row.kind])}</span>
+          {row.goal ? <Tag tone="outline"><span className="sa-mono">{row.goal}</span></Tag> : null}
+        </div>
+        <h2 className="detail-title">{String(row.title)}</h2>
+        <div className="kv">
+          {rows.map(([key, value]) => <div key={key} className="kv-row"><span>{key}</span><b>{value}</b></div>)}
+        </div>
+        <div className="drawer-actions">
+          {row.goal
+            ? <button type="button" className="btn btn-outline btn-sm" onClick={() => { onClose(); navigate({ page: 'cockpit', goal: row.goal }) }}>{pt(t, 'ck.fact.openGoal')}</button>
+            : null}
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => { onClose(); onOpenKind(row.kind) }}>{pt(t, 'ck.fact.openLedger')}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
 /** The prototype's fact table: 时间 / 事件 / 关联目标 / 状态, one row per fact, read-only. */
 function FlowFacts({ onOpen }) {
   const { t } = usePanel()
+  const [picked, setPicked] = useState(undefined)
   // Eight rows from each ledger is enough to answer "what happened lately" without paging three lists on a page a
   // person uses to glance; the tabs hold the full history.
   const signals = useLiveResource('engine/signals', { limit: 8 }, 30000)
@@ -100,7 +144,7 @@ function FlowFacts({ onOpen }) {
       <span>{pt(t, 'ck.fact.colState')}</span>
     </div>
     {rows.length ? rows.map(row => <button key={`${row.kind}-${row.id}`} type="button" className="table-row" role="row"
-      onClick={() => onOpen(row.kind)}>
+      aria-haspopup="dialog" onClick={() => setPicked(row)}>
       <span className="t-time">{factTime(row.at)}</span>
       <span className="t-main">
         <span className="t-title">{String(row.title)}</span>
@@ -111,6 +155,7 @@ function FlowFacts({ onOpen }) {
         : <span className="t-detail">—</span>}</span>
       <span className="t-status"><span className={`state ${tones[row.kind] ?? 'muted'}`}><i />{pt(t, FACT_KIND[row.kind])}</span></span>
     </button>) : <div className="table-empty">{pt(t, 'ck.fact.empty')}</div>}
+    <FactDrawer row={picked} onClose={() => setPicked(undefined)} onOpenKind={onOpen} />
   </div>
 }
 
