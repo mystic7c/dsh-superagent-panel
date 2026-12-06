@@ -784,7 +784,9 @@ const threadReady = (fixtures.threads.items ?? []).length > 0
 const twoReposConfigured = liveRepos.length >= 2
 const ebsConfigured = liveRepos.some(repo => repo.id === 'ebs')
 const clickByText = (label, selector = 'button') => {
-  const node = [...rootElement.querySelectorAll(selector)].find(el => (el.textContent ?? '').trim() === label)
+  // A rail button may end with the prototype's `nav-count` ("仓库2"), so an exact label still has to match that prefix.
+  const node = [...rootElement.querySelectorAll(selector)]
+    .find(el => (el.textContent ?? '').trim().replace(/\d+$/, '') === label)
   if (!node) return undefined
   node.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   return node
@@ -1910,10 +1912,15 @@ await sleep(800)
 
 const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-settings-group')]
   .map(node => (node.textContent ?? '').trim()).filter(Boolean)
+// Labels may carry the prototype's trailing `nav-count` ("仓库2"), so compare the names and ignore the digits.
+const navNames = navLabels.map(label => label.replace(/\d+$/, ''))
 check('settings rail separates writable groups from reference groups',
-  navLabels.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
-    && navLabels.slice(7).join('/') === '派单/提示词'
+  navNames.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
+    && navNames.slice(7).join('/') === '派单/提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
+// The prototype's rails carry a count for the lists behind them (`nav-count`); repositories is the one the fixture has.
+check('the settings rail shows how many repositories sit behind it (nav-count)',
+  Boolean(rootElement.querySelector('.sa-settings-nav .nav-count')), 'no nav-count in the settings rail')
 
 // The eval group became writable: the decision-model connection is edited here (地址/模型名/令牌 + 测试连接) instead
 // of the read-only rows that used to point at live.json.

@@ -1153,13 +1153,13 @@ function GoalSheet({ goal, route, queue, actions }) {
         {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
         {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
         {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
-        {show('stop') ? <Button variant="ghost" className="sa-ck-danger" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
+        {show('stop') ? <Button variant="ghost" className="btn-danger-ghost" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
         </div>
       </div>
       <div className="sa-ck-meta meta-row">
-        {scopeIdsOf(goal).map(id => <Tag key={id} tone="outline">{id}</Tag>)}
-        {state !== 'done' ? <span className="sa-hint">{roundTextOf(t, goal)}</span> : null}
-        {ticketsOf(goal).length ? <span className="sa-hint">{pt(t, 'ck.ticketsThisRound', { count: ticketsOf(goal).length })}</span> : null}
+        {scopeIdsOf(goal).map(id => <span key={id} className="meta-scope"><Tag tone="outline">{id}</Tag></span>)}
+        {state !== 'done' ? <span className="sa-hint meta-item">{roundTextOf(t, goal)}</span> : null}
+        {ticketsOf(goal).length ? <span className="sa-hint meta-item">{pt(t, 'ck.ticketsThisRound', { count: ticketsOf(goal).length })}</span> : null}
         <StatePill goal={goal} />
         {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
       </div>

@@ -3330,6 +3330,8 @@ export function LiveSettingsPage({ route }) {
       if (top < 0 || top >= scroller.clientHeight) scrollPanelTo(introRef.current ?? node, { behavior: 'auto' })
     }, 0)
   }
+  // The prototype puts a count on the rails that list things (repositories, history) — the number of rows behind them.
+  const repoCount = panelRepos(data).length
   const settingsNavButton = group => <button key={group.id} type="button"
     className={`sa-settings-group${active === group.id ? ' is-active' : ''}`}
     aria-current={active === group.id ? 'true' : undefined}
@@ -3341,6 +3343,7 @@ export function LiveSettingsPage({ route }) {
     <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
       {pt(t, group.labelKey)}
     </span>
+    {group.id === 'repos' && repoCount ? <span className="nav-count">{repoCount}</span> : null}
     {/* The dot is decorative; the unsaved state is also in the accessible name, not only in the title tooltip. */}
     {dirtyGroups.has(group.id)
       ? <span className="sa-count" style={{ marginLeft: 'auto', color: 'var(--dsw-alias-state-warn-primary)' }}

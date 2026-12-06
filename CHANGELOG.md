@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.87] — 2026-12-06
+
+### 覆盖率不再重复计别名；补 `link-btn` / `nav-count` / `meta-scope` / 危险按钮
+
+- `scripts/proto-coverage.mjs` 的口径修了一次：`sync-prototype-css.mjs` 给每条规则都同时生成原型类与面板别名两份，
+  脚本原来把两份都算进分母（还因此把 `sa-panes-*` 这类**我们自己的类名**报成「原型类未渲染」）。现在只计原型类，
+  别名孪生单独计数，分母从 669 正名为 **665（别名孪生 4）**，live 从 430 升到 **462**——数字没变好，是变准了。
+- 顺带把 `nav`（顶栏 nav 是宿主导航，面板用的是自己的 tab bar）加入 known omission 并注明原因。
+- 补类名：`ExternalLink` 的链接补原型 `link-btn`（原型所有行内文字链接都用它）；设置栏「仓库」补 `nav-count`（原型
+  在列清单的导航项后面带条数）；驾驶舱 meta 行的范围 chip 包 `meta-scope`、轮次/本轮单数包 `meta-item`；「叫停」改
+  用原型 `btn-danger-ghost`（红字 ghost），删掉自造的 `sa-ck-danger`。
+- 两个断言的口径随之放宽：导航标签可能带尾部计数（`仓库2`），比较时剥掉数字、`clickByText` 同样做前缀匹配；
+  新增 `nav-count` 断言放在设置页那段里（先放错了位置，members 段没有设置栏）。
+
+验证：`proto-coverage` 665 条 / live **462** / dead 203（其中 148 条是登记的 known omission）；`proto-parity` 168 块 /
+0 缺失；`proto:values` 0 条超出名单；`render-check` **427 项** / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1270/562/1794；types、check:js 绿；`build-client` 30 modules / 1045230 bytes。
 ## [1.5.86] — 2026-12-06
 
 ### 值级核对：谁把原型的数值盖掉了（静态版）

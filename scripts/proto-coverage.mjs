@@ -76,11 +76,16 @@ function rules(text) {
 }
 
 const all = rules(css)
+// `sync-prototype-css.mjs` emits every rule twice: once for the prototype class and once for our alias. The alias twin is
+// the same rule, so counting it again would inflate the denominator — it is checked by its prototype twin.
+let aliasTwins = 0
 const dead = []
 let live = 0
 for (const rule of all) {
-  const classes = classesInSelector(rule.selector)
-  if (!classes.length) { live += 1; continue }
+  // Only prototype classes count: a rule that reached us through the alias table is the same rule, and one rule may name
+  // both (`member-head, .sa-panes-head`). A rule with no prototype class at all is an alias-only twin.
+  const classes = classesInSelector(rule.selector).filter(name => !name.startsWith('sa-'))
+  if (!classes.length) { aliasTwins += 1; continue }
   const missing = classes.filter(name => !emitted.has(name) && !(ALIASES[name] && emitted.has(ALIASES[name])))
   if (!missing.length) live += 1
   else dead.push({ selector: rule.selector.split(',')[0].trim(), missing })
@@ -89,12 +94,12 @@ for (const rule of all) {
 // Surfaces the prototype demos but the panel builds differently: these are named so the number stays honest instead of
 // silently counting our own components as gaps.
 const OMITTED = {
-  shell: ['app', 'rail-note', 'top-right', 'proto-form'],
+  shell: ['app', 'nav', 'rail-note', 'top-right', 'proto-form'],
   modal: ['popover', 'drawer'],
   'other pages': ['screen-row', 'stop-row', 'member-head', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner'],
 }
 const owned = new Set(Object.values(OMITTED).flat())
-console.log(`prototype rules: ${all.length}, live: ${live}, dead: ${dead.length}`)
+console.log(`prototype rules: ${all.length - aliasTwins} (alias twins: ${aliasTwins}), live: ${live}, dead: ${dead.length}`)
 if (dead.length) {
   const byClass = new Map()
   for (const entry of dead) for (const name of entry.missing) byClass.set(name, (byClass.get(name) ?? 0) + 1)

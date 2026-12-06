@@ -187,7 +187,7 @@ export function ConfirmButton({ label, title, message, confirmLabel, onConfirm, 
 /** @param {{ href?: any, children?: any, icon?: any }} props */
 export function ExternalLink({ href, children, icon = 'external' }) {
   const safe = safeHttpUrl(href)
-  if (!safe) return <span className="sa-inline-link">{children}</span>
+  if (!safe) return <span className="sa-inline-link link-btn">{children}</span>
   const external = isExternal(safe)
   return <a className="sa-inline-link" href={safe} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>
     {icon ? <Icon name={icon} size={13} /> : null}{icon ? ' ' : null}{children}

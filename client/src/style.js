@@ -1271,7 +1271,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* The three rail tabs sit inside 248px; the shared tab control is sized for a page header, so it tightens up here. */
 .sa-ck-rail .sa-tabs { gap: 2px; flex-wrap: nowrap; }
 .sa-ck-rail .sa-tab { font-size: 11px; padding: 0 6px; }
-.sa-ck-danger { color: var(--dsw-alias-state-danger-primary); }
+
 .sa-ck-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
 .sa-ck-rail-head .sa-count { margin-left: auto; }
 .sa-ck-rail-reset { flex: none; }
