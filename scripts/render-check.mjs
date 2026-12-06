@@ -948,6 +948,10 @@ check('cockpit opens on the goal that needs you',
   await sleep(500)
   // §13.3: the verdict waits for what was checked — the card opens before anything is posted.
   const verdictCard = rootElement.querySelector('.sa-modal')
+  // The dialog is rendered where its trigger lives; from the shell that is outside every page subtree, and the prototype
+  // rules only reach nodes under `sa-proto`. The dialog therefore carries the scope itself.
+  check('a dialog carries the prototype scope wherever it is rendered',
+    Boolean(document.querySelector('.sa-modal-root.sa-proto')), 'dialog root without sa-proto')
   check('a manual verdict opens a card that asks what was checked',
     Boolean(verdictCard) && /人工 AC 确认/.test(verdictCard.textContent ?? '')
       && /ac_manual_1/.test(verdictCard.textContent ?? '') && /通过/.test(verdictCard.textContent ?? ''),
@@ -3282,7 +3286,8 @@ console.log('STEP pure projections')
   await sleep(120)
   const failedToast = toastHost.querySelector('.sa-toast')
   check('a failed action is announced as an alert, not as a status line (P3)',
-    /sa-toast sa-proto toast is-open error sa-toast-error/.test(failedToast?.className ?? '') && failedToast?.getAttribute('role') === 'alert',
+    /sa-toast sa-proto toast is-open error sa-toast-error/.test(failedToast?.className ?? '')
+      && failedToast?.classList.contains('sa-proto') && failedToast?.getAttribute('role') === 'alert',
     `${failedToast?.className} role=${failedToast?.getAttribute('role')}`)
   toastRoot.unmount()
   toastHost.remove()
