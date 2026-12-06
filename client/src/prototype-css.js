@@ -573,7 +573,7 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .toast.success svg{color:#5fd39b}
 .sa-proto .toast.warn svg{color:#f1c06a}
 .sa-proto .toast.error svg{color:#ff8d8d}
-.sa-proto @keyframes breathe{0%,100%{opacity:.35}50%{opacity:.9}}
+@keyframes breathe{0%,100%{opacity:.35}50%{opacity:.9}}
 @keyframes pulseRing{0%{transform:scale(.9);opacity:.5}70%{transform:scale(1.28);opacity:0}100%{opacity:0}}
 @keyframes land{0%{outline-color:var(--info)}55%{outline-color:var(--info)}100%{outline-color:transparent}}
 @keyframes checkDraw{to{stroke-dashoffset:0}}
@@ -581,15 +581,15 @@ export const PROTOTYPE_CSS = String.raw`
 @media (prefers-reduced-motion:reduce){.sa-proto *,.sa-proto *::before,.sa-proto *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 
 }
-.sa-proto @media (max-width:1360px){
-  .app{grid-template-columns:224px minmax(0,1fr)}
-  :root{--page-gutter:var(--sp-16)}
-  .connector{flex-basis:48px}
-  .node-role{display:none}
-  .group-hint{display:none}
-  .correction-field{width:240px}
-  .bot-lane-label{flex-basis:152px}
-  .bot-lane-track .card{width:200px}
+@media (max-width:1360px){.sa-proto .app{grid-template-columns:224px minmax(0,1fr)}
+.sa-proto{--page-gutter:var(--sp-16)}
+.sa-proto .connector{flex-basis:48px}
+.sa-proto .node-role{display:none}
+.sa-proto .group-hint{display:none}
+.sa-proto .correction-field{width:240px}
+.sa-proto .bot-lane-label{flex-basis:152px}
+.sa-proto .bot-lane-track .card{width:200px}
+
 }
 @media (max-width:1180px){.sa-proto .app{grid-template-columns:208px minmax(0,1fr)}
 .sa-proto .lane-hint{display:none}

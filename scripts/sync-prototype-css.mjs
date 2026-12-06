@@ -79,7 +79,8 @@ function transform(css) {
   while (index < css.length) {
     const open = css.indexOf('{', index)
     if (open === -1) { out.push(css.slice(index)); break }
-    const prelude = css.slice(index, open).trim()
+    // A comment may sit between rules; it must not turn `@media` into "a selector that starts with /*".
+    const prelude = css.slice(index, open).replace(/\/\*[\s\S]*?\*\//g, '').trim()
     let depth = 0
     let close = -1
     for (let i = open; i < css.length; i += 1) {

@@ -1305,6 +1305,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 }
 
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
+/* The prototype narrows its rail below 1360/1180 (its app grid); the cockpit has its own grid, so mirror the numbers. */
+@media (max-width: 1360px) { .sa-cockpit { grid-template-columns: 224px minmax(0, 1fr); } }
+@media (max-width: 1180px) { .sa-cockpit { grid-template-columns: 208px minmax(0, 1fr); } }
 /* The cockpit's empty page is the prototype's empty-wrap (mark / h2 / p / empty-steps / empty-actions); only the
    icon colour and the step chips need a local touch, everything else comes from the prototype rules. */
 .sa-ck-empty { padding-top: var(--sa-sp-32); }

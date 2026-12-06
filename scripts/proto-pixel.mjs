@@ -257,6 +257,9 @@ async function main() {
   const PROTO_STATE = { cockpit: '?state=bootstrap' }
   if (!existsSync(protoPath)) { console.error(`prototype missing: ${protoPath}`); process.exit(2) }
 
+  const widthIndex = argv.indexOf('--width')
+  const width = widthIndex >= 0 ? Number(argv[widthIndex + 1]) : 1440
+  if (!Number.isFinite(width) || width < 320) { console.error('--width needs a number, e.g. --width 1280'); process.exit(2) }
   const chromePort = await freePort()
   const userDataDir = path.join(process.env.TMPDIR ?? '/tmp', `proto-pixel-${Date.now()}`)
   const chrome = spawn(chromeBinary(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
@@ -276,7 +279,7 @@ async function main() {
     await client.send('Runtime.enable')
     await client.send('Page.enable')
     // 1440 wide: the prototype was reviewed at 1440, and both pages then lay out on the same grid.
-    await client.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    await client.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false })
     // Chrome inherits the OS colour scheme; the prototype is a light design, so emulate light or the panel's dark
     // token mapping reports itself as a dozen "mismatches".
     await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
