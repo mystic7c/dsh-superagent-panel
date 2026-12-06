@@ -1134,8 +1134,16 @@ export function CockpitPage({ route }) {
       } catch (error) { notifyError(error) }
     },
     specNudge: () => run.run('spec.nudge', {}, 'ck.action.specNudged'),
-    // §5.3: bootstrapping is a delivery ticket, not a human writing the AC table by hand.
-    specDraft: () => run.run('spec.draft', {}, 'ck.action.specDrafted'),
+    // §5.3: bootstrapping is a delivery ticket, not a human writing the AC table by hand. The Ticket lands in the
+    // executor queue, so refresh the status model as well as the goal list (the header 队列 number comes from it).
+    specDraft: async () => {
+      try {
+        await act('spec.draft')
+        notify(pt(t, 'ck.action.specDrafted'))
+        await reload()
+        await panel.reload?.()
+      } catch (error) { notifyError(error) }
+    },
     reload,
   }
 
