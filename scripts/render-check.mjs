@@ -863,6 +863,9 @@ check('cockpit opens on the goal that needs you',
       && /收敛型/.test(selectedRail.textContent ?? '') && /第 2 \/ 5 轮/.test(selectedRail.textContent ?? '')
       && (selectedRail.textContent ?? '').includes(primaryRepoId) && /24\/29 AC/.test(selectedRail.textContent ?? ''),
     selectedRail?.textContent?.slice(0, 160) ?? 'no selected goal')
+  check('the rail ends where the prototype ends it: goals start in the group',
+    /主入口在群里/.test(rail?.querySelector('.rail-note')?.textContent ?? ''),
+    (rail?.querySelector('.rail-note')?.textContent ?? 'no rail note').slice(0, 40))
   check('the rail progress bar tracks the AC ratio',
     selectedRail?.querySelector('.sa-ck-bar i')?.style?.width === '83%',
     selectedRail?.querySelector('.sa-ck-bar i')?.style?.width ?? 'no bar')

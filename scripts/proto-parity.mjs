@@ -36,7 +36,7 @@ const BLOCKS = {
     'ac-status', 'spec-sheet', 'spec-head', 'spec-title', 'spec-lede', 'spec-steps', 'spec-step',
     'spec-ac', 'spec-ac-row', 'spec-foot', 'groupbar', 'group-left', 'group-right', 'correction-field',
     'group-avatar', 'group-body', 'group-title', 'group-msg', 'group-hint',
-    'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step', 'empty-actions',
+    'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step', 'empty-actions', 'rail-note',
     'confirm-card', 'confirm-grid', 'confirm-head', 'confirm-foot', 'chip',
     'detail-section', 'evidence-group', 'evidence-group-head', 'report-ev'],
   flow: ['page-bar', 'page-title', 'page-sub', 'count-note', 'page-tabs', 'tab-count', 'table', 'table-head',

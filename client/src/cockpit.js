@@ -20,6 +20,7 @@ Object.assign(PAGE_TEXT, {
   // Rail
   'ck.railTitle': ['目标', 'Goals'],
   'ck.newGoal': ['新建目标', 'New goal'],
+  'ck.railNote': ['主入口在群里：发送「目标：…」。', 'Goals start in the group: send "目标：…".'],
   'ck.filter.all': ['全部', 'All'],
   'ck.filter.active': ['进行中', 'Active'],
   'ck.filter.stopped': ['已停止', 'Stopped'],
@@ -419,6 +420,8 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
       {!visible.length ? <p className="sa-hint">{pt(t, 'ck.railEmpty')}</p> : null}
     </div>
     <Button variant="outline" icon={<Icon name="plus" size={14} />} className="rail-new" onClick={onNew}>{pt(t, 'ck.newGoal')}</Button>
+    {/* The prototype's rail ends on where goals actually start, so the panel does not read as the only entry (§13.6). */}
+    <p className="rail-note">{pt(t, 'ck.railNote')}</p>
   </aside>
 }
 

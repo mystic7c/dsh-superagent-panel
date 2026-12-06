@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.116] — 2026-12-06
+
+### 目标栏补上最后一行：主入口在群里
+
+原型的目标栏底部有一句 `rail-note`「主入口在群里：发送「目标：…」。」——它不是装饰，是在说清这套面板的入口在哪：
+群里发一句，面板只负责看和干预。我们目标栏到「新建目标」就结束了，容易读成「面板是唯一入口」。
+
+补上 `rail-note`，文案与原型一致；同时加进 `proto-parity` 清单（防止以后被改掉名）和 render-check 断言
+（「the rail ends where the prototype ends it: goals start in the group」）。
+
+验证：render-check **443 项 / 0 失败 / 1 跳过**（442 → 443）；keys 1295/562/1826；parity、coverage、types、check:js 绿；
+产物 30 modules / 1058711 bytes。
 ## [1.5.115] — 2026-12-06
 
 ### 群里那句「仍停在「fixing」阶段」说英文，说不通
