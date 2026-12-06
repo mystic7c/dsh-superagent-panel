@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.257] — 2026-12-07
+
+### 群指令在流水里永远「关联目标 —」
+
+§13.4 的事实列表有「关联目标」列，客户端按 `signal.goalId` 渲染（1.5.236 起群指令会落一行 `command` 信号）。但指令
+是在 `handleGoalCommand` 里消费的，那里从未把目标写回候选对象，于是每一行群指令的关联目标都是 `—`——「收到」、
+「停」、「不对，因为…」明明都在操作某个目标。
+
+现在 `handleGoalCommand` 在真实落到目标的分支上写 `input.goalId`（开→恢复/新建、停、纠偏、收到），
+`recordCommandSignal` 把它写进信号行；目标卡片的「目标：…」仍是草案、没有编号，故不带 goalId。
+
+断言：新用例「a group command that acted on a goal names it, so the flow can link it (§13.4)」——「收到」后
+`input.goalId` 与落盘信号 `goalId` 都是目标编号。
+
+验证：host 967 pass；`render-check` 472 项 0 失败 1 跳过；gates 13 步全绿。
 ## [1.5.256] — 2026-12-07
 
 ### 一条 AC 离开用例表，理由只说「存在待人工确认的 AC」
