@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.233] — 2026-12-07
+
+### 客户端留了一份宿主的「需要你」词表副本，宿主加词会显示错
+
+§13.2 是「面板只读投影」。但 `stateOf` 里有一张 `NEED_STATES` 表，把 `needsHumanKind` 的五个值抄成 `needs`/`blocked`——
+宿主只要新增一种需要人的原因（或把某个 kind 归到别处），面板就会把它算成「进行中」，而投影里明明写着 `needsHuman: true`。
+
+改成读投影自己的字段：`state === 'blocked'` 就是 blocked；否则看 `needsHuman`（缺这些老字段时才退回 kind）；删掉 `NEED_STATES`。
+
+断言：`render-check`「a needs kind the client has never heard of still counts as 需要你 (§13.2)」——把一张运行中的目标
+投影改成 `needsHuman: true, needsHumanKind: 'future-kind'`，左栏「需要你」计数必须 +1（改写前客户端会忽略未知 kind）。
+
+验证：`render-check` 469 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.232] — 2026-12-07
 
 ### `host offline` 这个状态从来没被渲染验证过

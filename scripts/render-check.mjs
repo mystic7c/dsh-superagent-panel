@@ -2887,6 +2887,37 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   host.remove()
 }
 {
+  // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client
+  // used to keep its own copy of the host's kind list; a kind added on the host would have shown as 进行中.
+  const needed = () => Number([...(rootElement.querySelector('.sa-main .sa-ck-rail')?.querySelectorAll('[role="tab"]') ?? [])]
+    .find(node => /需要你/.test(node.textContent ?? ''))?.getAttribute('title') || 0)
+  const saved = goalsState.items
+  const target = saved.find(item => item.id === 'G-000004') ?? saved[0]
+  const savedProjection = target.projection
+  // Put it back on the board as an ordinary running goal first, or a queued/stopped goal would never count as 需要你.
+  target.projection = { ...savedProjection, state: 'active', stopped: false, phase: 'testing',
+    needsHuman: false, needsHumanKind: 'none', needsHumanReason: '' }
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const before = needed()
+  target.projection = { ...target.projection, needsHuman: true, needsHumanKind: 'future-kind',
+    needsHumanReason: '宿主新词表的原因' }
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const after = needed()
+  check('a needs kind the client has never heard of still counts as 需要你 (§13.2)',
+    before > 0 && after === before + 1, `${before} → ${after}`)
+  target.projection = savedProjection
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+{
   // §13.7 lists `spec-parse-error` and `ac-unknown` among the states the page must handle. Neither had ever been
   // rendered in a check, so swap in one goal per state, look at it, then put the real list back.
   const savedItems = goalsState.items

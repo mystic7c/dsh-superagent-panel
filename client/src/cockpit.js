@@ -319,7 +319,8 @@ const needKindOf = item => {
   const legacy = item?.projection?.needsHuman ?? item?.needsHuman
   return typeof legacy === 'string' ? legacy.toLowerCase() : ''
 }
-const NEED_STATES = { 'ac-confirm': 'needs', 'spec-missing': 'needs', 'spec-parse-error': 'needs', 'ac-unknown': 'needs', 'round-limit': 'blocked' }
+// §13.2: the panel reads the projection; it does not keep its own copy of the host's needs vocabulary. The host says
+// `needsHuman` and `state === 'blocked'`; a kind the client has never heard of still shows as 需要你 instead of 进行中.
 const stateOf = goal => {
   if (goal?.stopped === true || goal?.projection?.stopped === true) return 'stopped'
   const state = String(goal?.projection?.state ?? goal?.state ?? '').toLowerCase()
@@ -330,8 +331,9 @@ const stateOf = goal => {
   // Bootstrap is the phase, not a need (§13.3): a self-bootstrapping delivery goal reads 自举中 with a 需要你 badge —
   // the missing spec is why someone is needed, it does not replace where the goal stands.
   if (phase === 'bootstrap' && state !== 'blocked') return 'bootstrap'
-  if (NEED_STATES[need]) return NEED_STATES[need]
   if (state === 'blocked') return 'blocked'
+  const needsHuman = goal?.projection?.needsHuman ?? goal?.needsHuman
+  if (needsHuman !== undefined ? Boolean(needsHuman) : need !== 'none' && need !== '') return 'needs'
   return 'active'
 }
 /** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
