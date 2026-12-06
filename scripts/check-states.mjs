@@ -4,27 +4,29 @@
 import { readFileSync } from 'node:fs'
 
 const cockpit = readFileSync(new URL('../client/src/cockpit.js', import.meta.url), 'utf8')
-// `spec-missing` and `spec-parse-error` share one banner component, so they are checked by their own branch markers.
+// `spec-missing` and `spec-parse-error` are not kind literals in the page any more: the banners branch on the spec's
+// own state (`specMissing` / `specParse`), and "needs you" is driven by the projection's `needsHuman`, not by a copy of
+// the host's vocabulary (§13.2). Each state therefore names the marker AND the branch identifier that renders it.
 const STATES = [
   { state: 'empty', marker: "'ck.empty.title'" },
   { state: 'loading', marker: 'sa-ck-skeleton' },
-  { state: 'host offline', marker: "'ck.banner.offline'" },
-  { state: 'queued', marker: "'ck.banner.queued'" },
-  { state: 'bootstrap', marker: "'ck.boot.title'" },
-  { state: 'blocked', marker: "'ck.banner.blocked'" },
-  { state: 'stopped', marker: "'ck.banner.stopped'" },
-  { state: 'spec-missing', marker: "'ck.banner.specMissing'" },
-  { state: 'spec-parse-error', marker: "'ck.banner.specParse'" },
-  { state: 'ac-unknown', marker: "'ck.progress.acUnknown'" },
+  { state: 'host offline', marker: "'ck.banner.offline'", extra: 'offline' },
+  { state: 'queued', marker: "'ck.banner.queued'", extra: "=== 'queued'" },
+  { state: 'bootstrap', marker: "'ck.boot.title'", extra: '<SpecBootSheet' },
+  { state: 'blocked', marker: "'ck.banner.blocked'", extra: 'blocked' },
+  { state: 'stopped', marker: "'ck.banner.stopped'", extra: 'StoppedSheet' },
+  { state: 'spec-missing', marker: "'ck.banner.specMissing'", extra: 'specMissing' },
+  { state: 'spec-parse-error', marker: "'ck.banner.specParse'", extra: 'specParse' },
+  { state: 'ac-unknown', marker: "'ck.progress.acUnknown'", extra: 'acUnknown' },
 ]
 
-// A marker alone is not proof: make sure deleting a branch is caught too, by also requiring the state's own name to be
-// mentioned somewhere in the file (the `stateOf` map, the banner switch or the progress hint).
+// A marker alone is not proof: deleting the branch would leave a lone dictionary key behind, so the identifier that
+// renders it must still be in the file too.
 const missing = STATES.filter(item => !cockpit.includes(item.marker))
-  .concat(STATES.filter(item => !cockpit.includes(item.state.replace('host ', '')))
-    .map(item => ({ state: `${item.state} (name)`, marker: item.state })))
+  .concat(STATES.filter(item => item.extra && !cockpit.includes(item.extra))
+    .map(item => ({ state: `${item.state} (branch)`, marker: item.extra })))
 if (missing.length) {
   for (const item of missing) console.error(`MISSING ${item.state}: client/src/cockpit.js has no ${item.marker}`)
   process.exit(1)
 }
-console.log(`OK: ${STATES.length} §13.7 states have a marker in the cockpit`)
+console.log(`OK: ${STATES.length} §13.7 states have a marker and a branch in the cockpit`)

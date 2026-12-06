@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.234] — 2026-12-07
+
+### 状态清单检查把「词表名出现过」当成「分支还在」，1.5.233 因此红灯
+
+`check-states` 原来要求 `client/src/cockpit.js` 里出现每个状态的**词表名**（`spec-missing`、`spec-parse-error` …），
+作为「分支还在」的证据。1.5.233 删掉客户端的 `NEED_STATES` 副本后，这两个名字自然消失，闸门立刻报 MISSING——
+但它报的不是回归，而是这个检查的判据本身就是旧设计的遗迹：规格缺失/解析失败横幅早就按 `spec.state` 分支
+（`specMissing`/`specParse`），「需要你」也改由投影的 `needsHuman` 决定。
+
+改为每条状态同时要求「横幅标记」和「渲染它的分支标识」：`offline`、`specMissing`、`specParse`、`acUnknown`、
+`<SpecBootSheet`、`StoppedSheet`、`blocked`、`=== 'queued'`。删掉真正的分支会同时删掉标识符，检查照样红。
+
+验证：`node scripts/check-states.mjs` 输出「10 §13.7 states have a marker and a branch」；`npm run gates` 13 步全绿。
 ## [1.5.233] — 2026-12-07
 
 ### 客户端留了一份宿主的「需要你」词表副本，宿主加词会显示错
