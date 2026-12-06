@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.191] — 2026-12-07
+
+### 收口不等于判定
+
+`close()` 会把 `goal.phase` 改写成 `verdict`（除了从没被提升过的目标）。于是一个第 1 轮还没验收就被归档的目标，
+投影里写着「判定」——和上一轮修掉的文案是同一个谎：已收口 ≠ 已判定。
+
+现在关闭不动 `phase`：它停在循环真实所在的位置（`testing`），`state` 变 `done`，`nextAction` 说
+「目标已收口：还有 N 条完成条件没有判定，证据都留在目标里」。真正走到判定的目标本来就属于 `verdict`，保持不变。
+
+用例「closing a goal mid-loop keeps the phase it was in instead of writing a verdict」：第 1 轮 tick 后 phase 是
+`testing`，close 之后仍是 `testing` 且 `nextAction` 带「没有判定」。
+
+验证：`goals.test.js` 41 pass；`npm run gates` 13 步全绿。
 ## [1.5.190] — 2026-12-07
 
 ### 连点两下「建起草工单」会排两张一样的单
