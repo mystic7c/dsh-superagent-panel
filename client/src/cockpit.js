@@ -58,6 +58,7 @@ Object.assign(PAGE_TEXT, {
   'ck.board.group': ['分组方式', 'Group by'],
   'ck.board.phase': ['按阶段', 'By phase'],
   'ck.board.member': ['按成员', 'By member'],
+  'ck.board.memberItems': ['{count} 项', '{count} items'],
   'ck.board.byMember': ['按成员 · {count} 人', 'By member · {count} people'],
   'ck.board.activity': ['动态 {count}', '{count} events'],
   // Actions
@@ -441,20 +442,37 @@ function PhaseLanes({ goal, queue, onOpen }) {
         <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
       </div>
     </div>
-    <div className="sa-ck-lanes lanes" data-group={group}>
-      {lanes.map(lane => <div key={lane.key} className={`sa-ck-lane lane${lane.current ? ' is-hot' : ''}`}
-        data-current={lane.current ? 'true' : undefined}
-        aria-current={lane.current ? 'step' : undefined}>
-        <div className="sa-ck-lane-head lane-head">
-          <span className="sa-ck-lane-no lane-no">{lane.no}</span>
-          <span className="sa-ck-lane-label lane-name">{lane.label}</span>
-          {lane.tickets.length ? <span className="sa-count sa-ck-lane-count lane-count">{lane.tickets.length}</span> : null}
+    {group === 'member'
+      ? <div className="bot-lanes">
+          {lanes.map(lane => <div key={lane.key} className="bot-lane">
+            <div className="bot-lane-label">
+              <span className="node-avatar" aria-hidden="true">{String(lane.label).slice(0, 2)}</span>
+              <span className="bot-label-body">
+                <span className="bot-name">{lane.label}</span>
+                <span className="bot-role">{pt(t, 'ck.board.memberItems', { count: lane.tickets.length })}</span>
+              </span>
+            </div>
+            <div className="bot-lane-track">
+              {lane.tickets.length
+                ? lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)
+                : <span className="bot-empty">{pt(t, 'ck.collab.idle')}</span>}
+            </div>
+          </div>)}
         </div>
-        <div className="sa-ck-lane-tickets lane-body">
-          {lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
-        </div>
-      </div>)}
-    </div>
+      : <div className="sa-ck-lanes lanes" data-group={group}>
+          {lanes.map(lane => <div key={lane.key} className={`sa-ck-lane lane${lane.current ? ' is-hot' : ''}`}
+            data-current={lane.current ? 'true' : undefined}
+            aria-current={lane.current ? 'step' : undefined}>
+            <div className="sa-ck-lane-head lane-head">
+              <span className="sa-ck-lane-no lane-no">{lane.no}</span>
+              <span className="sa-ck-lane-label lane-name">{lane.label}</span>
+              {lane.tickets.length ? <span className="sa-count sa-ck-lane-count lane-count">{lane.tickets.length}</span> : null}
+            </div>
+            <div className="sa-ck-lane-tickets lane-body">
+              {lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />)}
+            </div>
+          </div>)}
+        </div>}
     {group === 'phase' && current
       ? <span className="sa-hint sa-ck-lane-hint lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span>
       : null}

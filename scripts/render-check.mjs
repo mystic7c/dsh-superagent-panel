@@ -890,12 +890,14 @@ check('cockpit opens on the goal that needs you',
   check('the board offers the member grouping', Boolean(memberToggle), boardHead?.textContent?.trim() ?? '')
   memberToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
-  const memberLanes = [...(main?.querySelectorAll('.sa-ck-lanes[data-group="member"] .sa-ck-lane') ?? [])]
-  const memberHead = memberLanes[0]?.querySelector('.sa-ck-lane-head')?.textContent?.trim().replace(/\s+/g, ' ') ?? ''
-  const claudeLane = memberLanes.find(lane => /claude/.test(lane.querySelector('.sa-ck-lane-head')?.textContent ?? ''))
+  // Member mode is the prototype's bot lanes (label column + track), not the phase lanes regrouped.
+  const memberLanes = [...(main?.querySelectorAll('.bot-lanes .bot-lane') ?? [])]
+  const memberHead = memberLanes[0]?.querySelector('.bot-lane-label')?.textContent?.trim().replace(/\s+/g, ' ') ?? ''
+  const claudeLane = memberLanes.find(lane => /claude/.test(lane.querySelector('.bot-name')?.textContent ?? ''))
   check('member grouping lists who is holding what',
     memberLanes.length === 2 && Boolean(claudeLane?.querySelector('.sa-ck-ticket'))
-      && /claude/.test(claudeLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '')
+      && /claude/.test(claudeLane?.querySelector('.bot-name')?.textContent ?? '')
+      && Boolean(claudeLane?.querySelector('.bot-lane-track'))
       && /按成员 · 2 人/.test(boardHead?.textContent ?? ''), `${memberLanes.length} lanes · ${memberHead}`)
   const phaseToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按阶段')
   phaseToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))

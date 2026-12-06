@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.70] — 2026-12-06
+
+### 按成员视图改成原型 bot lanes，清单补到 114 块
+
+原型「按成员」不是把阶段泳道换个标题，而是另一套结构：`.bot-lanes` 竖排 `.bot-lane`，每条左边是标签列
+（`.node-avatar` + `.bot-label-body`（`.bot-name` + `.bot-role`「N 项」）），右边 `.bot-lane-track` 横排卡片，
+没活时写 `.bot-empty`。面板原来只是把同样的 `.lane` 用 bot 分组，样式与原型无关。
+
+现在 `PhaseLanes` 在 `group === 'member'` 时渲染那套 bot lanes，卡片仍是同一个 `TicketCard`；`.bot-lanes` 自带
+圆角外框与 72px 最小行高，标签列 176px 底色为轨色，与原型一致。`proto-parity` 清单从 106 块加到 114 块
+（驾驶舱多 8 个 bot lane 类），并且把清单接在 render-check 里，所以缺类名会红灯。
+
+验证：`render-check` **422 项 / 0 失败 / 1 跳过**（成员分组断言改为查 `.bot-lanes .bot-lane`、`.bot-name`、
+`.bot-lane-track`）；`proto-parity` 114 块 / 0 缺失；host 873 pass；`check-keys` 1263/562/1785；
+`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1042774 bytes。
 ## [1.5.69] — 2026-12-06
 
 ### 原型对齐检查进闸门：render-check 每次都会跑 proto-parity
