@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.218] — 2026-12-07
+
+### 归档的目标还挂着「已停止」
+
+在运行实例上把投影当页面读，`G-000005`/`G-000006` 是 `state: done`，却同时 `stopped: true`：它们是「先叫停、再收口」留下的记录。
+`close()` 不动 `stopped`，于是归档件在左栏被算作「已停止」，看起来仍等着人处理。
+
+`close()` 现在清掉 `stopped`——归档不是停止，是签字。用例「closing a stopped goal archives it instead of leaving it marked as stopped」。
+
+同一次读实例还看到一处文案冲突（未改，记在这）：`G-000007` 的 `needsHumanKind` 是 `ac-confirm`（横幅「有 AC 等待人工确认」），
+而 `nextAction` 是「第 1 轮：范围内还没有工单——先去队列建单」。两句都真，但优先级应该先让人觉得要确认 AC，而不是被叫去建单；
+改它要动 kind/nextAction 的优先级表，留到单独一轮并补断言。
+
+验证：`goals.test.js` 61 pass；`npm run gates` 13 步全绿。
 ## [1.5.217] — 2026-12-07
 
 ### 「本轮 2 单」数的是这个目标这辈子的单
