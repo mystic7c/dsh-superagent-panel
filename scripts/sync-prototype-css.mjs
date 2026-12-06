@@ -10,7 +10,21 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const source = readFileSync(join(root, 'docs/prototypes/goal-cockpit.html'), 'utf8').split('\n')
+const prototypePath = join(root, 'docs/prototypes/goal-cockpit.html')
+let prototypeText
+try {
+  prototypeText = readFileSync(prototypePath, 'utf8')
+} catch (error) {
+  // `files` in package.json ships docs/**/*.md only, so an installed copy has no prototype to copy from. Say that,
+  // instead of letting the user read an ENOENT about a path they cannot fix.
+  if (error?.code === 'ENOENT') {
+    console.error('sync-prototype-css: docs/prototypes/goal-cockpit.html is not in this install (it ships from the repository).')
+    console.error('Run this from a checkout of dsh-superagent-panel; the generated client/src/prototype-css.js is already shipped.')
+    process.exit(1)
+  }
+  throw error
+}
+const source = prototypeText.split('\n')
 const SCOPE = '.sa-proto'
 
 // The cockpit shell, the empty state and the system bars; the flow/member/settings blocks still live in the

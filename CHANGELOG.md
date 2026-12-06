@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.166] — 2026-12-06
+
+### 装好的包里跑生成脚本，只会看到一行 ENOENT
+
+`package.json` 的 `files` 只带 `docs/**/*.md`，原型 `docs/prototypes/goal-cockpit.html` 不进包；而
+`scripts/sync-prototype-css.mjs` 跟着 `scripts/**/*.mjs` 进了包。于是从安装目录跑它会读一个不存在的文件，报 ENOENT 指向
+一条用户无法修的路。
+
+现在捕获 `ENOENT` 并说清：「原型不在这个安装里，它在仓库里；生成的 `client/src/prototype-css.js` 已经随包发出」。
+变异验证：把 `docs/prototypes/goal-cockpit.html` 临时移走 → 打印这两行并 `rc=1`；移回 → 重新生成，产物字节不变（74966 字符）。
+
+验证：`node scripts/sync-prototype-css.mjs` 正常；产物与源码一致；`check:docs` OK（含版本三处校验）。
 ## [1.5.165] — 2026-12-06
 
 ### 版本号写在三处，其中两处会悄悄漂
