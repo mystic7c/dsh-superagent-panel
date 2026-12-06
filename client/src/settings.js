@@ -19,6 +19,7 @@ Object.assign(PAGE_TEXT, {
   'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
   'st.botsRunsTitle': ['最近活动', 'Recent activity'],
   'st.botsSessionsTitle': ['会话记录', 'Sessions'],
+  'st.botsRunsFrom': ['来自目标动态', 'From goal activity'],
   'st.botsSessionsWhen': ['时间', 'When'],
   'st.botsSessionsWork': ['事务', 'Work'],
   'st.botsSessionsResult': ['结果', 'Result'],
@@ -1700,17 +1701,21 @@ function BotRuns({ botId }) {
     return pt(t, 'st.botsRunMinutes', { count: Math.max(1, Math.round((end - start) / 60000)) })
   }
   return <>
-    <div className="sa-field">
-      <span className="sa-field-head">{pt(t, 'st.botsRunsTitle')}</span>
-      <ul className="sa-list sa-bot-run-list">
-        {mine.slice(0, 4).map(run => <li key={run.id} className="sa-bot-run">
-          <span className="sa-bot-run-time"><When at={run.startedAt} /></span>
-          <span className="sa-row-main">
-            <span className="sa-row-title">{run.title ?? run.ticketId ?? run.id}</span>
-            <span className="sa-row-meta">{[run.ticketId, run.status].filter(Boolean).join(' · ')}</span>
-          </span>
-        </li>)}
-      </ul>
+    <div className="sa-field member-section">
+      <div className="section-head">
+        <h3>{pt(t, 'st.botsRunsTitle')}</h3>
+        <span className="count-note">{pt(t, 'st.botsRunsFrom')}</span>
+      </div>
+      <div className="activity-list">
+        {mine.slice(0, 4).map(run => <div key={run.id} className="activity-item">
+          <span className="activity-time"><When at={run.startedAt} /></span>
+          <span className={`activity-dot ${toneOfRun(run.status)}`} aria-hidden="true"></span>
+          <div className="activity-body">
+            <div className="activity-action"><b>{botId}</b> · {run.status ?? '—'}</div>
+            <div className="activity-detail">{[run.ticketId, run.title].filter(Boolean).join(' · ') || run.id}</div>
+          </div>
+        </div>)}
+      </div>
     </div>
     <div className="sa-field">
       <span className="sa-field-head">{pt(t, 'st.botsSessionsTitle')}

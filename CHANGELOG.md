@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.67] — 2026-12-06
+
+### 成员页的最近活动换成原型 activity 行
+
+成员详情里「最近活动」还是自绘的 `sa-row` 列表（标题 + 副行），原型是 `activity-item`：等宽时间列、4px 状态圆点、
+`activity-action`（`<b>成员</b> · 动作）与 `activity-detail`（详情），行底 0.5px 描边。现在按原型重排，标题用
+`section-head` + `h3` + 右侧 `count-note`「来自目标动态」；圆点沿用会话表的状态配色（done 绿 / failed 红 /
+running 蓝）。
+
+验证：`render-check` **421 项 / 0 失败 / 1 跳过**（新增 activity 行结构断言：时间、圆点、`·`、详情都在）；
+host 873 pass；`check-keys` 1262/562/1784；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1041765 bytes。
 ## [1.5.66] — 2026-12-06
 
 ### 派单面板与会话记录：原型的 pane-head + 编号行、四列表

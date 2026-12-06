@@ -3410,6 +3410,14 @@ console.log('STEP pure projections')
       const table = memberPanel?.querySelector('div.sessions-table')
       const head = [...(table?.querySelectorAll('.table-head span') ?? [])].map(node => node.textContent)
       const rows = [...(table?.querySelectorAll('.table-row') ?? [])]
+      const activity = [...(memberPanel?.querySelectorAll('.activity-item') ?? [])]
+      check('recent activity is the prototype activity rows: time, dot, actor · action, detail',
+        activity.length >= 1
+          && Boolean(activity[0].querySelector('.activity-time'))
+          && Boolean(activity[0].querySelector('.activity-dot'))
+          && /·/.test(activity[0].querySelector('.activity-action')?.textContent ?? '')
+          && Boolean(activity[0].querySelector('.activity-detail')),
+        `${activity.length} rows`)
       check('the session log is the prototype table: when, work, result, length',
         head.length === 4 && head[0] === '时间' && head[1] === '事务' && head[2] === '结果' && head[3] === '时长'
           && rows.length >= 1
