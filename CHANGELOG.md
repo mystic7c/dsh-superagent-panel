@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.165] — 2026-12-06
+
+### 版本号写在三处，其中两处会悄悄漂
+
+`package-lock.json` 的 `version` 停在 **1.1.17**，而 `package.json` 已经 1.5.164——`npm ci` 不读这个字段，所以闸门一直是绿的。
+同类的第三处是 `CHANGELOG.md`：版本升了但没写条目，也没人发现。
+
+`check-docs.mjs` 现在同时核对三处：`package-lock.json` 的 `version` 必须等于 `package.json` 的，
+`CHANGELOG.md` 必须有 `## [<version>]` 条目，缺一条就非零退出。锁文件本身补到当前版本（`packages[""].version` 一并更新）。
+
+验证：`node scripts/check-docs.mjs` OK（含两个新断言）；README/页面文案未改。
 ## [1.5.164] — 2026-12-06
 
 ### 六道闸门只在本地跑，CI 里没有

@@ -19,7 +19,14 @@ const CLAIMS = [
   { phrase: '保留清单', marker: 'stop-sheet' },
 ]
 
+// The version lives in three places; two of them drift silently (package-lock sat at 1.1.17 while the package was 1.5.164).
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
+const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+
 const missing = []
+if (lock.version !== pkg.version) missing.push(`package-lock.json says ${lock.version}, package.json says ${pkg.version}`)
+if (!changelog.includes(`## [${pkg.version}]`)) missing.push(`CHANGELOG.md has no ## [${pkg.version}] entry`)
 for (const claim of CLAIMS) {
   if (!pages.includes(claim.phrase)) missing.push(`docs/pages.md no longer mentions ${claim.phrase}`)
   if (!client.includes(claim.marker)) missing.push(`client source has no ${claim.marker} (the doc claims ${claim.phrase})`)
