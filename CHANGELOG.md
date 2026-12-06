@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.156] — 2026-12-06
+
+### 问的是一个已经不存在的草稿 key，答的却是「目标描述需要 2 到 500 个字符」
+
+用 API 走错误路径时发现的：`POST engine/goals` 带 `{draft:{key:'walk-chat'}}`（那个草稿已经开过、`pending` 里没有它）会落到
+`addDraft()`，于是一条「开启 key=walk-chat 的草稿」的请求被当成「新建一个目标」，回的是**目标描述太短**——问 key 答描述。
+
+现在：`openGoal()` 在 `pending` 找不到、且请求没有自带 `objective` 时，直接 404「草稿不存在：walk-chat（可能已开启或已取消）」。
+顺带把 `goalError` 从 `lib/live/goals.js` 导出（它原本只在本模块内用），`engine.js` 才能抛出带 `httpStatus` 的错误而不是
+`ReferenceError: goalError is not defined`。
+
+用例：「opening by a draft key that no longer exists says so…」（断言 `httpStatus === 404`、消息含 key）。
+顺带核对：`POST engine/notes` 对 `botId:"../evil"` 静默归一成 `evil.md`（200，保留宽松收敛），`engine/repo/nope/probe` 404、
+未知动作 400 都是对的。
+
+验证：host **906** pass；render-check 458 项 0 失败 1 跳过；check:js 0；check:keys 1309/562/1840。
 ## [1.5.155] — 2026-12-06
 
 ### 已合并的工单在泳道里没有位置
