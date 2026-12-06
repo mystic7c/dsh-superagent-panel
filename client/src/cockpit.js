@@ -106,6 +106,7 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specNudged': ['已催规格 MR。', 'Nudged the spec MR.'],
   'ck.action.specNudgeDraft': ['已记下催办。面板没有群客户端，请把这句发到群里。', 'Nudge recorded. The panel has no chat client here — post this line in the group.'],
   'ck.action.specNudgeThrottled': ['刚催过，规格也没变：等它合入或改动后再催。', 'Already chased today and the table has not changed; wait for the merge or an edit.'],
+  'ck.action.specAskThrottled': ['刚在群里发过：规格没变，等群里确认或改动后再说。', 'Already posted today and the table has not changed; wait for the group to confirm or edit it.'],
   'ck.action.probeDone': ['仓库体检完成：{level}。', 'Repository probe done: {level}.'],
   'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
   // Range form
@@ -1597,6 +1598,7 @@ export function CockpitPage({ route }) {
     specAsk: async () => {
       try {
         const data = await act('spec.ask')
+        if (data?.throttled) { notify(pt(t, 'ck.action.specAskThrottled')); await reload(); return }
         // §13.6: the host posts it when the goal knows its group; the copy dialog is the fallback, not the default.
         if (data?.sent === true) { notify(pt(t, 'ck.action.specAsked')); await reload(); return }
         if (data?.reply) setAskReply(String(data.reply))
