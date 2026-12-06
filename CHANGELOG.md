@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.200] — 2026-12-07
+
+### 仓库被删了，页面却让人去补规格表
+
+探针跑出来的：在有仓库时开一个收敛目标，然后把仓库从配置里去掉再投影——目标不炸，但 `specs.state` 变 `missing`，
+`nextAction` 说「先补用例规格（AC 表）」，而目标的 AC 还在（`total 1`，来自冻结的 `goal.specs.acIds`）。
+人按这句话去写规格表，写完发现没有任何仓库读它。
+
+新增 `needsHumanKind: 'repo-missing'`：当配置里确实有 `repos` 而这个目标指向的 id 不在其中，理由与下一步都说
+「目标的仓库不在配置里：改范围或恢复仓库」。只在**拿到配置**时才这么判——没有配置时无法区分「没配仓库」与「仓库被删」，
+此时维持原判（`spec-missing`），不猜。
+
+用例「a goal whose repository was removed says so instead of asking for a spec table」覆盖两种输入。
+
+验证：`goals.test.js` 49 pass；`npm run gates` 13 步全绿。
 ## [1.5.199] — 2026-12-07
 
 ### 一轮要到整批单都结掉才算完，不是第一张结掉就加一
