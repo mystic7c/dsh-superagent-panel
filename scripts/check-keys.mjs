@@ -83,6 +83,32 @@ if (unknownFamilies.length) {
   console.error(`Dynamic key families with no entries (${unknownFamilies.length}):`)
   for (const [prefix, files] of unknownFamilies.sort()) console.error(`  ${prefix}${'*'}  ← ${[...files].join(', ')}`)
 }
+// One enum, three copies of the same list: the engine's phases (`PHASE_LABELS`), the cockpit's lane order (`PHASES`)
+// and the per-phase label keys. Add a phase on one side and the others go stale silently — the lane just never lights up,
+// or the label renders as a raw id.
+const phaseSource = readFileSync(join(root, 'lib/live/goals.js'), 'utf8')
+const labelBlock = phaseSource.match(/const PHASE_LABELS = \{([\s\S]*?)\n\}/)
+const enginePhases = labelBlock
+  ? [...labelBlock[1].matchAll(/(?:'([a-z-]+)'|([a-z-]+)):/g)].map(match => match[1] ?? match[2])
+  : []
+const cockpitSource = readFileSync(join(src, 'cockpit.js'), 'utf8')
+const laneList = cockpitSource.match(/const PHASES = \[([^\]]*)\]/)
+const clientPhases = laneList ? [...laneList[1].matchAll(/'([a-z-]+)'/g)].map(match => match[1]) : []
+const phaseProblems = []
+if (enginePhases.length && enginePhases.join() !== clientPhases.join()) {
+  phaseProblems.push(`phases differ: engine [${enginePhases.join(', ')}] vs cockpit [${clientPhases.join(', ')}]`)
+}
+for (const phase of new Set([...enginePhases, ...clientPhases])) {
+  const key = `ck.phase.${phase}`
+  // Phase labels are page-local (`ck.phase.*` in cockpit's PAGE_TEXT block); the shared dictionary is the other home.
+  const inShared = (key in DICTS.zh) && (key in DICTS.en)
+  const inPage = (key in PAGE_TEXT) || definitions.has(key)
+  if (!inShared && !inPage) phaseProblems.push(`missing label for ${phase} (${key})`)
+}
+if (phaseProblems.length) {
+  console.error(`Phase list drift (${phaseProblems.length}):`)
+  for (const line of phaseProblems) console.error(`  ${line}`)
+}
 // PAGE_TEXT pairs must be bilingual arrays.
 const malformed = Object.entries(PAGE_TEXT).filter(([, pair]) => !Array.isArray(pair) || pair.length !== 2).map(([key]) => key)
 // Both dictionaries must have the same keys.
@@ -100,6 +126,7 @@ if (duplicateKeys.length) {
 if (malformed.length) console.error('Malformed PAGE_TEXT pairs:', malformed.join(', '))
 if (onlyZh.length) console.error('Keys only in zh:', onlyZh.join(', '))
 if (onlyEn.length) console.error('Keys only in en:', onlyEn.join(', '))
-const failures = missing.length + duplicateKeys.length + malformed.length + onlyZh.length + onlyEn.length + unknownFamilies.length
+const failures = missing.length + duplicateKeys.length + malformed.length + onlyZh.length + onlyEn.length
+  + unknownFamilies.length + phaseProblems.length
 console.log(`${failures ? 'FAIL' : 'OK'}: ${used.size} literal keys used, ${Object.keys(DICTS.zh).length} shared keys, ${localKeys.size} page-local keys`)
 process.exit(failures ? 1 : 0)

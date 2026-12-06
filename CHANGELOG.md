@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.128] — 2026-12-06
+
+### 一份阶段列表，引擎、泳道、文案各写一份
+
+上一轮把动态文案键的「家族」检查上了，家族里的成员（`ck.phase.bootstrap` 这类）仍然只能靠人。它们其实是同一个枚举
+的三份手写副本：引擎的 `PHASE_LABELS`（`lib/live/goals.js`）、驾驶舱的泳道顺序 `PHASES`（`client/src/cockpit.js`）、
+以及每阶段的两个语言标签。引擎加一个阶段时，泳道不会亮、labels 会渲染成原始 id，都没有红灯。
+
+`scripts/check-keys.mjs` 增加一道跨层检查：从 `PHASE_LABELS` 字面量取阶段表，从 `cockpit.js` 的 `const PHASES` 取泳道表，
+两者必须一致；再要求每个阶段都有可用的标签（共享词典或页面内 `PAGE_TEXT` 之一）。
+
+验证：临时给引擎加一个 `rollback: '回滚'` 阶段——脚本以 1 退出并打印
+`phases differ: engine [… rollback] vs cockpit [… verdict]` 与 `missing label for rollback (ck.phase.rollback)`；还原后恢复 OK。
 ## [1.5.127] — 2026-12-06
 
 ### 动态拼出来的文案键，一个都检查不到
