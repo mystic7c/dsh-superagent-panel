@@ -580,14 +580,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-settings-nav { display: flex; flex-direction: column; gap: var(--sa-sp-2); min-width: 0; }
 /* Content group inside the settings body: one concept's fields, vertical rhythm (used by 60-settings). */
 .sa-settings-group { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
-/* The nav re-uses the name for its row buttons; the descendant selector keeps both meanings (critique §18). */
-.sa-settings-nav .sa-settings-group { display: flex; flex-direction: row; align-items: center; gap: var(--sa-sp-8); width: 100%;
-  min-height: 36px; padding: var(--sa-sp-8) var(--sa-sp-12); border: 0; border-radius: var(--sa-r-sm); background: transparent;
-  color: var(--dsw-alias-label-secondary); font: inherit; font-size: var(--sa-fs-body); line-height: 1.5; text-align: left; cursor: pointer; }
-.sa-settings-nav .sa-settings-group:hover { color: var(--dsw-alias-label-primary); }
-.sa-settings-nav .sa-settings-group[aria-current='true'] { color: var(--dsw-alias-label-primary);
-  font-weight: 600; background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-layer-2)); }
+/* The nav re-uses the name for its row buttons; the descendant selector keeps both meanings (critique §18).
+   Geometry comes from the prototype sheet (.settings-nav button, aliased to .sa-settings-group); what is left here is
+   only what the prototype has no opinion on — the icon stays left and the dirty dot right. */
+.sa-settings-nav .sa-settings-group { flex-direction: row; justify-content: flex-start; width: 100%; font: inherit;
+  gap: var(--sa-sp-8);
+  font-size: var(--sa-fs-body); line-height: 1.5; text-align: left; cursor: pointer; }
 .sa-settings-nav .sa-settings-group:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
+.sa-field-head { font-size: 12px; font-weight: 500; line-height: 1.45; }
 /* Reference-only groups (evaluation catalog, prompt brief) sit below a divider in the settings rail: the navigation
    promises what can be changed first, and keeps read-only context reachable. */
 .sa-settings-nav-sep { margin: var(--sa-sp-8) var(--sa-sp-12) var(--sa-sp-4); border-top: 0.5px solid var(--sa-line); }
@@ -681,7 +681,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ---------- forms ---------- */
 .sa-form { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; }
 .sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); font-size: var(--sa-fs-body); line-height: 1.5; min-width: 0; }
-.sa-field-head { display: inline-flex; align-items: center; gap: var(--sa-sp-4); color: var(--dsw-alias-label-secondary); }
+.sa-field-head { display: inline-flex; align-items: center; justify-content: flex-start; gap: var(--sa-sp-4);
+  color: var(--dsw-alias-label-secondary); }
+/* The prototype's rail button spreads its children (label left, count right); the label takes the loose space. */
+.sa-settings-nav .sa-settings-group > span { flex: 1 1 auto; min-width: 0; }
+/* Inside a field the label sits in the prototype's left column, so its parts line up on the left edge, not the middle. */
+.sa-field .sa-field-head { align-items: flex-start; }
 .sa-field small { color: var(--sa-label-tertiary); font-size: var(--sa-fs-meta); }
 /* Two-column field grid for the bot editor. The class existed in the markup with no rule behind it, so the editor
    stacked every field full width — one reason the form read as a wall of inputs. */
@@ -1162,8 +1167,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
     border-bottom: 0.5px solid var(--sa-line); padding-bottom: var(--sa-sp-4); scrollbar-width: thin; }
   .sa-settings-nav .sa-settings-group { width: auto; flex: none; min-height: 36px; padding: 0 var(--sa-sp-12);
     border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+  /* Narrow mode turns the rail into a horizontal tab row; the current row is marked with ink, not the tab brand
+     underline, which stays the top-level tab's alone (U-05). */
   .sa-settings-nav .sa-settings-group[aria-current='true'] { border-left-color: transparent;
-    border-bottom-color: var(--dsw-alias-brand-primary); }
+    border-bottom-color: var(--dsw-alias-label-primary); }
   .sa-settings-nav-sep { display: none; }
   /* The 参考 label used to disappear with the separator, so reference sections looked writable (ui audit B). In the
      horizontal row it becomes a small prefix instead of being hidden. */

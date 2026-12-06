@@ -3271,7 +3271,8 @@ export function LiveSettingsPage({ route }) {
     }, 0)
   }
   const settingsNavButton = group => <button key={group.id} type="button"
-    className="sa-settings-group" aria-current={active === group.id ? 'true' : undefined}
+    className={`sa-settings-group${active === group.id ? ' is-active' : ''}`}
+    aria-current={active === group.id ? 'true' : undefined}
     data-reference={group.reference ? 'true' : undefined}
     // The title is always present (what the button opens) and only gains the dirty suffix while the draft is unsaved.
     title={dirtyGroups.has(group.id) ? `${pt(t, group.labelKey)} · ${pt(t, 'st.unsaved')}` : pt(t, group.labelKey)}
@@ -3394,7 +3395,7 @@ export function LiveSettingsPage({ route }) {
   )
 
   const pendingGroups = SETTINGS_SAVEABLE.filter(dirtyOf).length
-  return <>
+  return <div className="sa-proto">
     <PageBar title={t('tab.settings')} hint={pt(t, 'st.pageIntro')}
       note={pendingGroups ? pt(t, 'st.pendingGroups', { count: pendingGroups }) : pt(t, 'st.synced')} />
     <div className="sa-settings-intro" ref={introRef}>
@@ -3606,5 +3607,5 @@ export function LiveSettingsPage({ route }) {
         <pre className="sa-md-pre" translate="no">{REPO_CONFIG_SAMPLE}</pre>
       </div>
     </Modal> : null}
-  </>
+  </div>
 }

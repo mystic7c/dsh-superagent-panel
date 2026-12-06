@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.5.64] — 2026-12-06
+
+### 设置与成员页也换原型样式：一张表，两套类名
+
+原型 CSS 早就在包里，但设置页与成员页的标记用的是面板自己的类名（`sa-settings` / `sa-field` /
+`sa-panes` / `sa-bot-row` …），所以一条原型规则都没命中，量出来仍是旧值。
+
+这轮给生成器加了 `ALIASES`：原型类名 → 面板类名（`.settings`→`.sa-settings`、`.settings-nav`→`.sa-settings-nav`、
+`.field`→`.sa-field`、`.field-label`→`.sa-field-head`、`.member`→`.sa-panes`、`.mn-item`→`.sa-bot-row`、
+`.member-detail`→`.sa-bots-detail`、`.node-avatar`→`.sa-bot-avatar`、`.repo-card`→`.sa-repo-row`、
+`.page-bar`→`.sa-pagebar`）。生成时每条原型规则同时产出两个选择器，面板标记不用重写就吃到原型数值；
+`.settings-nav button` 这种元素选择器随 `.sa-settings-nav` 别名一起生效。
+
+两页根节点补 `sa-proto` 作用域后，实测：设置页左栏 200px + 右栏，导航行高 32px、padding `0 8px`、激活行白底
+（`box-shadow` 与原型一致），字段行 `grid-template-columns: minmax(0,1fr) 248px`、`padding 12px 0`、行底 0.5px 描边；
+成员页 `.member` 两栏 `248px + 1fr`、外框圆角 12px、内嵌 8px，成员行头像 24px 圆、`mn-item` 选中底为轨色。
+
+同时修了三个真实的样式冲突：导航按钮在原型 `justify-content:space-between` 下标签被顶到右边（名字放进
+`flex:1` 的 span，与原型「左名字、右计数」一致）；字段标签在 `align-items:center` 下被水平居中（`.sa-field` 里改
+`flex-start`）；`.sa-field-head` 字号回 12px/500，与原型 `.field-label b` 一致。
+
+验证：`render-check` 419 项 / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1244/562/1760；`npm run types`、
+`npm run check:js` 绿；`build-client` 30 modules / 1036683 bytes。
 ## [1.5.63] — 2026-12-06
 
 ### 流水页换成原型的事实表：表头、行、状态点都是原型的类

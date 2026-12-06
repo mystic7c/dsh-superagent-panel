@@ -34,7 +34,7 @@ export function MembersPage({ route }) {
     }).catch(() => {})
     return () => { active = false }
   }, [])
-  return <>
+  return <div className="sa-proto">
     <PageBar title={t('tab.members')} hint={pt(t, 'members.hint')} note={pt(t, 'members.count', { count })} />
     <div className="sa-filters">
       <SegmentedTabs items={SUBS.map(value => ({ value, label: t(`tab.${value}`) }))} value={sub}
@@ -42,5 +42,5 @@ export function MembersPage({ route }) {
         label={pt(t, 'members.sections')} />
     </div>
     {sub === 'sessions' ? <LiveSessionsPage route={route} /> : <BotsCard />}
-  </>
+  </div>
 }
