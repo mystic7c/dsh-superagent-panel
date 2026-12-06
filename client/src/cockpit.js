@@ -94,6 +94,7 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
   'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
   'ck.action.specDrafted': ['已建起草工单，等它合入', 'Drafting ticket opened; waiting for the merge'],
+  'ck.action.specDraftedReused': ['起草工单已经在队列里了', 'The drafting ticket is already in the queue'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
   'ck.ask.title': ['在群里发一次', 'Post to the group'],
   'ck.ask.hint': ['需要的话，把这段复制到群里。', 'Copy this into the group if you need to.'],
@@ -1608,8 +1609,9 @@ export function CockpitPage({ route }) {
     // executor queue, so refresh the status model as well as the goal list (the header 队列 number comes from it).
     specDraft: async () => {
       try {
-        await act('spec.draft')
-        notify(pt(t, 'ck.action.specDrafted'))
+        const data = await act('spec.draft')
+        // The server hands back the drafting ticket already in the queue instead of opening a second one.
+        notify(pt(t, data?.reused ? 'ck.action.specDraftedReused' : 'ck.action.specDrafted'))
         await reload()
         await panel.reload?.()
       } catch (error) { notifyError(error) }

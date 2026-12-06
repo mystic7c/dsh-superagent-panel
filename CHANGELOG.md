@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.190] — 2026-12-07
+
+### 连点两下「建起草工单」会排两张一样的单
+
+在实例上读队列时发现同一个目标 G-000001 队列里躺着四张同名「起草用例规格：…」的工单——按钮点几次就建几张，
+执行器于是把同一件起草活干几遍，群里也会看到重复的单。
+
+`spec.draft` 现在先找这个目标是否已有**未终结**（非 closed/dismissed/deployed/merged/failed/stopped）的起草工单：
+有就直接把它交回去（`{ok:true, reused:true, ticket:{id}}`），不再新建。面板据此换成一句
+「起草工单已经在队列里了」，而不是又一次「已建起草工单」。
+
+用例「asking for the drafting ticket twice hands back the one in the queue」：两次调用同一张 id、库里只有一张。
+
+验证：`engine-goals.test.js` 13 pass；`npm run gates` 13 步全绿。
 ## [1.5.189] — 2026-12-07
 
 ### 能解析的表就该开始收敛；排队目标点名是谁占着位子
