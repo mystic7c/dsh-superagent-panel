@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.186] — 2026-12-07
+
+### 自举卡终于列出「群里要确认的那几条 AC」
+
+原型的自举卡在四步下面有一块 `spec-ac`：两条一行，每条 AC 编号 + 标题 + 证据类型。我们的自举卡只有四步和一颗颗按钮，
+因为 AC 列表只从 `scope[].acIds` 取，而范围通常只写 UC，AC 是表里给的——于是**一条都不显示**。
+
+两处补上：`project()` 的 `specs` 增加 `acs`（`[{id,title,type}]`，最多 40 条，`type` 取证据类型）；自举卡优先用这份表、
+没有才退回范围里手写的 AC 编号。截图核对：`群里要确认的 3 条 AC` 三行，单测/人工 chip 都在。
+
+顺带一个操作经验：Host 半改动要重启实例才生效——我先在旧实例上量，AC 列表当然还是空的；重启后立刻出现
+（这条已在 `docs/self-development.md` 记过，这次又踩了一遍）。
+
+验证：`render-check` 459 项 0 失败（新增「the bootstrap sheet lists the AC the group is confirming (§13.6)」，
+用临时改 fixture 的办法让这条目标真的有 3 条 AC，验完还原）；host **911** pass；`npm run gates` 全绿。
 ## [1.5.185] — 2026-12-07
 
 ### 时间列照原型写「昨天」

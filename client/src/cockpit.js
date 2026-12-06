@@ -1319,7 +1319,10 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
   const spec = goal.specs ?? {}
   const tickets = phaseLaneTickets(goal, queue)
   const drafted = tickets.find(ticket => /起草用例规格/.test(ticket.title ?? ''))
-  const acIds = Array.isArray(goal.scope) ? goal.scope.flatMap(item => item?.acIds ?? []) : []
+  // The scope usually names a UC and lets the table supply the AC; only a hand-written AC range fills the ids directly.
+  const scopeIds = Array.isArray(goal.scope) ? goal.scope.flatMap(item => item?.acIds ?? []) : []
+  const tableAcs = Array.isArray(goal.specs?.acs) ? goal.specs.acs : []
+  const acs = tableAcs.length ? tableAcs : scopeIds.map(id => ({ id, title: '', type: '' }))
   const ucs = Array.isArray(goal.scope) ? goal.scope.map(item => item?.uc).filter(Boolean) : []
   const steps = [
     { key: 'draft', state: drafted ? 'done' : 'doing',
@@ -1341,11 +1344,13 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
         <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>{step.detail}</small></span>
       </div>)}
     </div>
-    {acIds.length ? <div className="spec-ac">
-      <div className="spec-ac-head"><b>{pt(t, 'ck.boot.psTitle', { count: acIds.length })}</b>
+    {acs.length ? <div className="spec-ac">
+      <div className="spec-ac-head"><b>{pt(t, 'ck.boot.psTitle', { count: acs.length })}</b>
         <span>{pt(t, 'ck.boot.psHint')}</span></div>
-      <div className="spec-ac-list">{acIds.slice(0, 12).map(id => <div key={id} className="spec-ac-row">
-        <span className="sa-mono mono">{id}</span><span className="spec-ac-title">{pt(t, 'ck.boot.psItem')}</span></div>)}</div>
+      <div className="spec-ac-list">{acs.slice(0, 12).map(ac => <div key={ac.id} className="spec-ac-row">
+        <span className="sa-mono mono">{ac.id}</span>
+        <span className="spec-ac-title">{ac.title || pt(t, 'ck.boot.psItem')}</span>
+        {ac.type ? <span className="chip outline">{ac.type}</span> : null}</div>)}</div>
     </div> : null}
     <div className="spec-foot">
       <span className="spec-foot-note">{pt(t, 'ck.boot.foot')}</span>

@@ -1183,6 +1183,27 @@ check('cockpit opens on the goal that needs you',
     .find(node => /关闭|Close/.test((node.textContent ?? '').trim()))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(250)
+  // §13.6/prototype `spec-ac`: the sheet lists the AC rows with their evidence type. This fixture's goal has no parsed
+  // table, so put three AC on it for a moment, re-render, and read them back.
+  const bootstrapSpecs = goalsState.items[2].projection.specs
+  const savedSpecs = { ...bootstrapSpecs }
+  Object.assign(bootstrapSpecs, { state: 'ok', acCount: 3, byType: { 单测: [0, 2], 人工: [0, 1] },
+    acs: [{ id: 'AC-ORD-001', title: '订单金额两位小数', type: '单测' },
+      { id: 'AC-ORD-002', title: '负数订单不导出', type: '单测' },
+      { id: 'AC-ORD-005', title: '财务确认合计', type: '人工' }] })
+  await clickByText('流水')
+  await sleep(300)
+  await clickByText('驾驶舱')
+  await sleep(300)
+  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const acRows = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.spec-ac-row') ?? [])]
+  check('the bootstrap sheet lists the AC the group is confirming (§13.6)',
+    acRows.length === 3 && /AC-ORD-001/.test(acRows[0]?.textContent ?? '')
+      && acRows.some(row => /人工/.test(row.textContent ?? '')),
+    acRows.map(row => (row.textContent ?? '').trim()).join(' | '))
+  Object.assign(bootstrapSpecs, savedSpecs)
   // The package assertions that follow run on the closed goal, so leave the sheet where it started.
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
