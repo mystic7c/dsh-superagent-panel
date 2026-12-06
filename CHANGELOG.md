@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.101] — 2026-12-06
+
+### 人工确认时写的那句依据，现在回到页面上
+
+`ac.confirm` 一直把「查了什么」写进 `goal.acEvidence`，但投影里没有，页面也读不到——人写完一句、弹窗一关，
+那句就只剩台账里有。这轮把 `acEvidence`（`[{acId, text, at}]`，按时间倒序、空文本过滤）挂上投影，验收证据里
+多一段「人工确认时写下的依据」：每条 `acId` + 依据 + 时间，读的是投影，不是再算一遍。
+
+验证：`goals.test.js` 19 pass（新增投影断言）；host **873 pass**；`render-check` **435 项** / 0 失败 / 1 跳过
+（fixture 带一条 `acEvidence`，断言页面读回「导出合计行与页面一致」）；`proto-coverage` 665 / live 530；
+`proto-parity` 177 / 0；`proto:values` 0；`check-keys` 1291/562/1822；types、check:js 绿；
+`build-client` 30 modules / 1055625 bytes。
 ## [1.5.100] — 2026-12-06
 
 ### 目标页终于列出「现象」：每条挂在哪个工单上，点一下就能过去

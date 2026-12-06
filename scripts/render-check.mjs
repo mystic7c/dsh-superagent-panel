@@ -356,6 +356,7 @@ const goalsState = {
       ],
       issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
       corrections: [], lastActivityAt: goalNow - 120,
+      acEvidence: [{ acId: 'ac_manual_0', text: '导出合计行与页面一致', at: goalNow - 3600 }],
       specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok',
         byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
       progress: {
@@ -964,6 +965,11 @@ check('cockpit opens on the goal that needs you',
   check('evidence rides the condition instead of a bare id',
     Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
     conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  // §13.5: a human verdict's note is evidence — the page reads it back instead of letting it vanish into the ledger.
+  const evRow = main?.querySelector('.sa-ck-ac-evidence .report-ev')
+  check('a confirmed manual AC shows what the person wrote',
+    Boolean(evRow) && /ac_manual_0/.test(evRow.textContent ?? '') && /导出合计行与页面一致/.test(evRow.textContent ?? ''),
+    evRow?.textContent?.slice(0, 120) ?? 'no evidence row')
   // §13.1: issues are on the projection, and each links to the ticket that carries it (prototype `issue-link`).
   const issueRow = main?.querySelector('.sa-ck-issue')
   check('the sheet lists the issues this goal found and links each to its ticket',

@@ -118,6 +118,7 @@ Object.assign(PAGE_TEXT, {
   'ck.progress.type.uat': ['UAT', 'UAT'],
   'ck.progress.type.manual': ['人工', 'Manual'],
   'ck.progress.manualPending': ['待人工确认', 'Awaiting a human'],
+  'ck.progress.acEvidence': ['人工确认时写下的依据', 'What the person wrote when confirming'],
   'ck.progress.manualEmpty': ['没有待确认的人工 AC。', 'No manual AC is waiting.'],
   'ck.progress.acUnknown': ['证据不足，等待验收', 'No evidence yet; waiting for acceptance'],
   'ck.spec.kind': ['规格', 'Spec'],
@@ -547,6 +548,7 @@ function ManualBlock({ goal, confirm, busy, disabled }) {
   const [text, setText] = useState('')
   const manual = (Array.isArray(goal?.manualAcs) ? goal.manualAcs : Array.isArray(progress.manualPending) ? progress.manualPending : [])
     .filter(ac => ac && typeof ac === 'object' && (ac.id ?? ac.acId))
+  const evidence = (Array.isArray(goal?.acEvidence) ? goal.acEvidence : []).filter(item => item && item.text)
   const open = (acId, result) => { setText(''); setPending({ acId, result }) }
   const submit = () => {
     if (!pending) return
@@ -565,6 +567,16 @@ function ManualBlock({ goal, confirm, busy, disabled }) {
       <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => open(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
     </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
     {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
+    {/* §13.5 `ac.confirm`: the verdict carries what the person checked. It is evidence for the package, so it is read
+        back here — otherwise the note a person typed vanishes into the ledger the moment the dialog closes. */}
+    {evidence.length ? <div className="sa-ck-ac-evidence conf-ac-evidence">
+      <div className="sa-ck-manual-head sa-ck-ac-evidence-head">{pt(t, 'ck.progress.acEvidence')}</div>
+      {evidence.slice(0, 6).map(item => <div key={`${item.acId}-${item.at ?? ''}`} className="sa-ck-ac-evidence-row report-ev">
+        <span className="sa-mono">{item.acId}</span>
+        <span>{item.text}</span>
+        {item.at ? <When at={item.at} /> : null}
+      </div>)}
+    </div> : null}
     <Modal open={Boolean(pending)} onClose={() => { setPending(undefined) }} title={pt(t, 'ck.confirm.title')}
       closeLabel={t('cancel')}
       footer={<>
