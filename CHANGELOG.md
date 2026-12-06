@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.195] — 2026-12-07
+
+### 完成条件不能只有标题没有理由
+
+在实例上读投影时发现：收敛目标的 `uat_deployed_ok` 与 `all_acs_verified` 的 `detail` 都是空串——页面上两张条件卡只剩
+标签加状态，而原型每张卡都写着一句话（「上一版 #88 已通过；本轮 2 个修复等待部署」那种）。
+
+`doneWhen` 只存 state，理由要现算，于是加了 `showDetail`：
+- `uat_deployed_ok`：按仓库验收方式说——`merged` 仓库写「合并即验收：该仓库按 MR 合并判定」；已 met 写「已拿到一次成功部署的证据」；
+  否则「等一次成功部署（deploy job 绿）」。
+- `all_acs_verified`：`N/M 条通过`，有待人工时再补「· K 条人工待确认」。
+- `uc:` 分组本来就有 detail（`conditionFor` 给的 `x/y 条通过`），不动；目标记录里显式写了 detail 的优先。
+
+用例「every completion condition carries a sentence, not an empty detail」断言所有条件 detail 非空、且部署句匹配
+「等一次成功部署 / 合并即验收」、总句匹配 `N/M 条通过`。
+
+验证：`goals.test.js` 44 pass；`npm run gates` 13 步全绿。
 ## [1.5.194] — 2026-12-07
 
 ### 收敛轮里一张单都没有时，页面不该装作在跑
