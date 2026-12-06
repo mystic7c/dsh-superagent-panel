@@ -173,6 +173,7 @@ Object.assign(PAGE_TEXT, {
   'ck.package.noEvidence': ['还没有证据链接。', 'No evidence links yet.'],
   'ck.package.sources': ['逐条 AC 的出处', 'Where each AC was proven'],
   'ck.package.sourceTicket': ['{ac} · 工单 {ticket}', '{ac} · Ticket {ticket}'],
+  'ck.package.sourceTicketFailed': ['{ac} · 工单 {ticket}（未通过）', '{ac} · Ticket {ticket} (failed)'],
   'ck.package.sourceManual': ['{ac} · 人工确认', '{ac} · Confirmed by a person'],
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
@@ -943,7 +944,7 @@ function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
           <ul>{sources.map(item => <li key={item.acId} className="report-ev">
             {item.kind === 'ticket'
               ? <button type="button" className="link-btn sa-ck-ac-source" onClick={() => onOpenTicket?.(item.ticket)}>
-                {pt(t, 'ck.package.sourceTicket', { ac: item.acId, ticket: item.ticket })}</button>
+                {pt(t, item.result === 'failed' ? 'ck.package.sourceTicketFailed' : 'ck.package.sourceTicket', { ac: item.acId, ticket: item.ticket })}</button>
               : <span>{pt(t, 'ck.package.sourceManual', { ac: item.acId })}{item.text ? ` · ${item.text}` : ''}</span>}
           </li>)}</ul>
         </div> : null}

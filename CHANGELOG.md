@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.223] — 2026-12-07
+
+### 失败的 AC 与通过的 AC，出处写成了同一句话
+
+上一版的投影按「AC 有没有出处」列依据：`acSources` 里只要有工单就渲染「{AC} · 工单 {tkt}」。
+而 1.5.143 让**失败**的工单覆盖出处——于是「AC-ORD-002 · 工单 tkt_fail」读起来与通过的一模一样，
+读者会以为它是通过的那张单。
+
+投影的 `acSources[]` 增加 `result`（当前的 `passed | failed | null`），客户端的依据行据此分两句：
+通过仍是「{AC} · 工单 {tkt}」，失败是「{AC} · 工单 {tkt}（未通过）」（新 key `ck.package.sourceTicketFailed`）。
+
+用例「the AC source says whether that Ticket passed it or failed it」：第 1 轮 ready+验收 让 AC-ORD-002 通过（出处 result=passed），
+第 2 轮同名 AC 的工单失败 → 出处换单且 result=failed。既有断言（`tick links tickets …`）补上 `result: 'passed'`。
+
+验证：`goals.test.js` 65 pass；`check-keys` 1310/562/1847；`npm run gates` 13 步全绿。
 ## [1.5.222] — 2026-12-07
 
 ### 改小范围之后，成果包里还挂着被删掉那条 AC 的依据
