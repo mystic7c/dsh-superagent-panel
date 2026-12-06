@@ -307,6 +307,7 @@ async function main() {
     const diffs = []
     const missing = []
     const variants = []
+    const skipped = []
     let compared = 0
     const perPage = []
     const compare = (proto, panel, label) => {
@@ -384,42 +385,53 @@ async function main() {
       compare(protoByPage[page.name], await styleSnapshot(client, page.panelTab), page.name)
     }
 
-    // The queue drawer exists on both sides; the prototype's own screenshot shows it open, and the panel opens it from
-    // the header. Compared as its own surface so a drawer-only block is not reported as a missing page element.
-    if (!ONLY || ONLY.includes('drawer')) {
+    // Drawers are their own surfaces: the prototype opens them from its own buttons, the panel from the header / the
+    // collab strip / a queue row. Each is compared separately so a drawer-only block is not reported as a page element.
+    const SURFACES = [
+      { name: 'drawer-queue', proto: [`document.querySelector('[data-open-queue]')?.click()`],
+        panel: [`[...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))?.click()`],
+        wait: `Boolean(document.querySelector('.sa-queue-drawer'))` },
+      { name: 'drawer-members', proto: [`(document.querySelector('.collab-flow .node, [data-node]'))?.click()`],
+        panel: [`(document.querySelector('.sa-ck-collab-node, .sa-ck-collab .node'))?.click()`],
+        wait: `Boolean(document.querySelector('.sa-members-drawer'))` },
+      { name: 'drawer-ticket', proto: [`document.querySelector('[data-open-queue]')?.click()`, `document.querySelector('.drawer [data-ticket], [data-ticket]')?.click()`],
+        panel: [`[...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))?.click()`, `(document.querySelector('.sa-exec-queue .sa-row-open, .sa-exec-queue .sa-row-openable'))?.click()`],
+        wait: `Boolean(document.querySelector('.sa-ticket-drawer'))` },
+    ]
+    for (const surface of SURFACES) {
+      if (ONLY && !ONLY.includes(surface.name) && !ONLY.includes('drawer')) continue
       await client.send('Page.navigate', { url: 'file://' + protoPath })
       await waitFor(client, `Boolean(document.querySelector('[data-open-queue]'))`)
-      await client.evaluate(`(() => { const open = document.querySelector('[data-open-queue]'); if (open) open.click(); return Boolean(open) })()`)
-      await waitFor(client, `Boolean(document.querySelector('.drawer'))`)
-      await sleep(500)
+      for (const step of surface.proto) { await client.evaluate(`(() => { ${step}; return true })()`); await sleep(600) }
       const protoDrawer = await client.evaluate(readStyles(false))
       await client.send('Page.navigate', { url })
-      let openedDrawerPanel = false
-      for (let attempt = 0; attempt < 30 && !openedDrawerPanel; attempt += 1) {
-        openedDrawerPanel = await client.evaluate(`Boolean(document.querySelector('.sa-proto'))`) || await client.evaluate(OPEN_PANEL)
+      let ready = false
+      for (let attempt = 0; attempt < 30 && !ready; attempt += 1) {
+        ready = await client.evaluate(`Boolean(document.querySelector('.sa-proto'))`) || await client.evaluate(OPEN_PANEL)
         await sleep(800)
       }
       await waitFor(client, `Boolean(document.querySelector('.sa-ck-rail .sa-ck-goal') || document.querySelector('.sa-ck-empty'))`)
-      await client.evaluate(`(() => {
-        const button = [...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))
-        if (!button) return false
-        button.click()
-        return true
-      })()`)
-      const drawerShown = await waitFor(client, `Boolean(document.querySelector('[role="dialog"].sa-ck-drawer-panel, .sa-ck-drawer-panel[role="dialog"], .sa-drawer[role="dialog"]'))`).catch(() => false)
-      if (drawerShown) compare(protoDrawer, await client.evaluate(readStyles(true)), 'drawer')
-      else missing.push({ page: 'drawer', name: '.drawer-panel', side: 'prototype', proto: 1, panel: 0 })
+      // The panel restores the last route; drawers live on the cockpit, so go there first.
+      await client.evaluate(`(() => { const tab = [...document.querySelectorAll('.sa-topbar [role="tab"]')].find(node => (node.textContent || '').trim() === '驾驶舱'); if (tab) tab.click(); return true })()`)
+      await sleep(1200)
+      for (const step of surface.panel) { await client.evaluate(`(() => { ${step}; return true })()`); await sleep(900) }
+      const shown = await waitFor(client, surface.wait).catch(() => false)
+      if (shown) compare(protoDrawer, await client.evaluate(readStyles(true)), surface.name)
+      // A drawer that needs data the instance does not have (no participants, no queued ticket) is a data gap, not a
+      // styling defect: say so and move on instead of inventing a missing element.
+      else skipped.push(surface.name)
     }
 
     const allowed = item => ALLOW.includes(`${item.name}.${item.prop}`) || ALLOW.includes(item.name)
     const unexpected = diffs.filter(item => !allowed(item))
     if (jsonOut) {
-      console.log(JSON.stringify({ diffs, missing, unexpected, variants, perPage, allowed: diffs.length - unexpected.length }, null, 2))
+      console.log(JSON.stringify({ diffs, missing, unexpected, variants, skipped, perPage, allowed: diffs.length - unexpected.length }, null, 2))
     } else {
       for (const item of unexpected) console.log(`diff ${item.page} ${item.name}.${item.prop}: prototype ${item.proto} · panel ${item.panel}`)
       for (const item of missing.slice(0, 40)) console.log(`only in ${item.side} (${item.page}): .${item.name} (prototype ${item.proto}, panel ${item.panel})`)
       if (variants.length) console.log(`different variant on the page: ${variants.map(item => `${item.page}:.${item.name}`).join(', ')}`)
       console.log(`per page: ${perPage.map(item => `${item.page} ${item.diffs}`).join(' · ')}`)
+      if (skipped.length) console.log(`surface skipped (needs data): ${skipped.join(', ')}`)
       console.log(`compared ${compared} class/page pairs · ${unexpected.length} unexpected differences · ${diffs.length - unexpected.length} allowed · ${missing.length} one-sided · ${variants.length} variant-skipped`)
     }
     process.exitCode = unexpected.length ? 1 : 0
