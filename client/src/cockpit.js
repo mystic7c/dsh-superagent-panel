@@ -1220,8 +1220,17 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <div><span>{pt(t, 'ck.new.repo')}</span><b>{repos.find(item => item.id === draft.repo)?.name ?? draft.repo ?? '—'}</b><small>{draft.env}</small></div>
         <div><span>{pt(t, 'ck.new.mode')}</span><b>{pt(t, draft.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</b>
           <small>{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
+        {/* §13.6 必含「UC 名称与 AC 摘要」: an id alone does not tell the group what it is agreeing to. */}
         <div className="wide"><span>{pt(t, 'ck.new.scope')}</span>
-          <b>{(Array.isArray(draft.scope) && draft.scope.length) ? draft.scope.join(' · ') : pt(t, 'ck.scopeNone')}</b></div>
+          {Array.isArray(draft.scope) && draft.scope.length
+            ? <ul className="sa-ck-list">{draft.scope.map((entry, index) => {
+              const uc = String(typeof entry === 'string' ? entry : entry?.uc ?? '')
+              const titled = (draft.report?.ucs ?? []).find(item => String(item?.uc ?? '').toLowerCase() === uc.toLowerCase())
+              return <li key={`${uc}-${index}`}>{uc}{titled?.title ? ` · ${titled.title}` : ''}
+                {Number(titled?.acCount ?? 0) > 0 ? ` · ${pt(t, 'ck.new.acsCount', { count: titled.acCount })}` : ''}</li>
+            })}</ul>
+            : <b>{pt(t, 'ck.scopeNone')}</b>}
+        </div>
         <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
           {draft.spec?.specsPath
             ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>

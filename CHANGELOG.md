@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.239] — 2026-12-07
+
+### 确认卡只有 UC 编号，没有 UC 名字
+
+§13.6 要求确认卡写「UC 名称与 AC 摘要」。面板一直只印 `UC-EXP-001` 这样的编号：解析器 `collectUses()` 抓了标题行里的
+id，却把标题行自己的文字丢掉了——人看到一串编号，无法核对自己同意的到底是哪个用例。
+
+现在 `collectUses()` 连带记下标题行剩余文字（去掉前导破折号，`cleanCell` 清洗），`uses[]` 变成
+`{uc, title, acIds}`；`goalDraft()` 的 `report.ucs[]` 带上 `title`；确认卡的「范围」从一行 id 改成列表
+`UC-EXP · 导出合计行 · 5 条`（标题或条数缺失就只显示有的部分，不补空）。
+
+断言：
+- `specs.test.js`：`## UC-ORD 下单` 解析出 `title: '下单'`。
+- `engine-goals.test.js`：`report.ucs` 带 `title`（无标题时为空串，不伪造）。
+- `render-check`：确认卡出现「UC-EXP · 导出合计行 · 5 条」。
+
+验证：host 953 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.238] — 2026-12-07
 
 ### 成员页的「参与目标」只说了标题，没说走到哪

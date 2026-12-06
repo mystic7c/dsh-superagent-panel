@@ -500,13 +500,13 @@ window.fetch = global.fetch = async (input, init = {}) => {
         { id: 'AC-EXP-004', title: 'UAT 导出与页面一致', type: 'UAT' },
         { id: 'AC-EXP-005', title: '财务确认合计', type: '人工' },
       ],
-      conflicts: [], gaps: [],
+      scope: [{ uc: 'UC-EXP', acIds: [] }], conflicts: [], gaps: [],
       // §13.6: the record frozen at open time is on the card too, so the group confirms what "done" means.
       doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
         { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
       // §5.3: the card carries the material a person needs to judge the drafted table, counted over the whole table.
       report: { acCount: 5, byType: { 单测: 2, 契约: 1, UAT: 1, 人工: 1 }, manualCount: 1,
-        ucs: [{ uc: 'UC-EXP', acCount: 5 }], scopeUcs: ['UC-EXP'], missingUcs: [] } } })
+        ucs: [{ uc: 'UC-EXP', title: '导出合计行', acCount: 5 }], scopeUcs: ['UC-EXP'], missingUcs: [] } } })
   }
   if (method === 'POST' && p === 'engine/goals') {
     lastGoalStartRequest = JSON.parse(String(init.body ?? '{}'))
@@ -1384,8 +1384,10 @@ check('cockpit opens on the goal that needs you',
   const draftModal = rootElement.querySelector('.sa-modal')
   check('查看确认卡 sends the objective and shows the parsed spec',
     lastGoalDraftRequest?.objective === '把导出金额补上合计行'
-      && /docs\/specs\/uc-300\.md · 5 AC/.test(draftModal?.textContent ?? ''),
-    JSON.stringify(lastGoalDraftRequest)?.slice(0, 200))
+      && /docs\/specs\/uc-300\.md · 5 AC/.test(draftModal?.textContent ?? '')
+      // §13.6: the scope names the use case, not only its id.
+      && /UC-EXP · 导出合计行 · 5 条/.test(draftModal?.textContent ?? ''),
+    `${JSON.stringify(lastGoalDraftRequest)?.slice(0, 200)} | ${(draftModal?.textContent ?? '').slice(0, 200)}`)
   // §13.6: the card lists what is about to be frozen — grouped by evidence type, id + title per row.
   const acTable = draftModal?.querySelector('.ac-table')
   const acRows = [...(acTable?.querySelectorAll('.ac-row') ?? [])]
