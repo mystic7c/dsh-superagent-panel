@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.168] — 2026-12-06
+
+### `npm run verify` 只验了两件事
+
+脚本叫 `verify`，实际只跑 `build-client --check && check-keys`——既没有 `types`/`check:js`，也没有 host 测试、渲染回归，
+更没有原型对齐那几道。一个看到「verify 过了」的人会以为全绿了，这正是这批审计里反复出现的同一种毛病：名字比内容大。
+
+`verify` 改成 `node scripts/gates.mjs`（与 `npm run gates` 同一份清单，十三步逐项打印）；README 的开发命令补一行说明
+它包含什么、大约多久（2 分半，其中渲染回归占 107 秒）。`npm test` 保持 `node --test lib/live/*.test.js` 不变——那是 Lint
+意义上的单测入口，名字与内容相符。
+
+验证：`check:docs` OK（版本三处一致）；本改动未触碰运行时代码。
 ## [1.5.167] — 2026-12-06
 
 ### 闸门有十三道，跑它们要靠人背

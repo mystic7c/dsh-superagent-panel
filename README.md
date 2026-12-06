@@ -59,6 +59,7 @@ node scripts/check-keys.mjs            # 中英文 key 覆盖
 npm run types                          # types/dsh.d.ts 自身能否通过 tsc
 npm run check:js                       # checkJs 清单（Host 半 + 客户端入口）
 node scripts/render-check.mjs          # jsdom 渲染回归
+npm run gates                          # 上面全部 + 原型对齐/路由/状态/文档，逐项打印结果（约 2 分半）
 ```
 
 `types/dsh.d.ts` 是手写的宿主契约（Host 的 `apply` 上下文、Client 的 slots/locale、`window.__ModuleLoader__`），
