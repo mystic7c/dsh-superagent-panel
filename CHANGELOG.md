@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.196] — 2026-12-07
+
+### 范围里的用例在规格里找不到时，点名是哪一条
+
+确认卡早就把「范围里的 UC-X 在规格里找不到」列进改写后的缺口，但开出来的目标只会得到一句
+「范围内没有可解析的 AC：请先绑定用例或 AC。」——人要回到草稿里翻才知道是哪条 UC。
+
+`needsHumanReason` 与 `nextAction` 现在会点名：从 `specs.gaps` 里认出缺失的 UC，
+说「范围里的 UC-GONE 在规格里找不到：改范围，或先补这几条用例。」
+这句排在「先去队列建单」之前——那种情况下建单也没用。
+
+用例「a scope naming a use case the table lacks says which one is missing」：`total 0`、kind `ac-unknown`、
+理由与下一步都点名 `UC-GONE`。
+
+验证：`goals.test.js` 45 pass；`npm run gates` 13 步全绿。
 ## [1.5.195] — 2026-12-07
 
 ### 完成条件不能只有标题没有理由
