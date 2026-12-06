@@ -183,6 +183,7 @@ Object.assign(PAGE_TEXT, {
   'ck.composer.send': ['记一条', 'Record'],
   'ck.composer.disabled': ['目标已停止或完成，不能再补充。', 'The goal is stopped or done; notes are closed.'],
   'ck.composer.saved': ['已记下，下一轮生效。', 'Recorded; it applies next round.'],
+  'ck.composer.duplicate': ['这条刚才已经记下了，下一轮同样生效。', 'That one is already recorded and applies next round too.'],
   'ck.activity.title': ['群内动态', 'Group activity'],
   'ck.activity.empty': ['还没有动态。', 'No activity yet.'],
   'ck.activity.augment': ['补充', 'Note'],
@@ -1552,8 +1553,8 @@ export function CockpitPage({ route }) {
   })
   const correction = useCallback(async (correctionKind, text) => {
     try {
-      await act('correction.create', { kind: correctionKind, text })
-      notify(pt(t, 'ck.composer.saved'))
+      const saved = await act('correction.create', { kind: correctionKind, text })
+      notify(pt(t, saved?.duplicate ? 'ck.composer.duplicate' : 'ck.composer.saved'))
       await reload()
       return true
     } catch (error) { notifyError(error); return false }

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.213] — 2026-12-07
+
+### 同一句纠偏说两遍，worker 会当成两条要求
+
+`addCorrection` 不判重：连点「记一条」或群里连发两条一样的「不对，因为…」，`goal.corrections` 就有两行相同文本，
+下一轮的简报把同一条要求读两遍。
+
+现在连续同文（kind 与文本都相同）只记一条：`addCorrection` 返回 `{...goal, duplicate: true}`，不追加活动、不动时间戳；
+`correction.create` 动作按 `duplicate` 回给面板（提示「这条刚才已经记下了，下一轮同样生效。」），
+群指令的回复也换成「这条刚才已经记下了：…」，不再说「已记下纠偏」。措辞不同仍是不同指令（用例覆盖）。
+
+用例：「the same correction twice in a row is one instruction」「repeating the same correction from the group is acknowledged once」。
+
+验证：`goals.test.js` 57 pass、`engine-goals.test.js` 28 pass；`check-keys` 1309/562/1846；`npm run gates` 13 步全绿。
 ## [1.5.212] — 2026-12-07
 
 ### 连点「收口归档」/「叫停」，动态和群里都会多一份
