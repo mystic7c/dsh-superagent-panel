@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.212] — 2026-12-07
+
+### 连点「收口归档」/「叫停」，动态和群里都会多一份
+
+`close()` 与 `stop()` 没有幂等判断：第二次调用照样往活动流里追加「目标已关闭」/「目标已停止」，`updatedAt` 也跟着跳，
+引擎还会再发一条「目标 G-x 已收口归档。」到群里——一次误触就变成两句。
+
+两处改成第二次直接返回原记录（不追加活动、不动时间戳）；引擎侧只在 `state` 真的从非 `done` 变 `done` 时才发那句群消息。
+
+用例：「closing or stopping twice does not write the same line into the timeline again」（活动流各 1 条、`updatedAt` 不动）、
+「closing twice says it once, to the group and to the timeline」（假客户端只收到 1 条）。
+
+验证：`goals.test.js` 56 pass、`engine-goals.test.js` 27 pass；`npm run gates` 13 步全绿。
 ## [1.5.211] — 2026-12-07
 
 ### 更正：上一轮回复声称提交了 1.5.208，仓里没有这笔提交
