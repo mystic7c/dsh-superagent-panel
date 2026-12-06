@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.115] — 2026-12-06
+
+### 群里那句「仍停在「fixing」阶段」说英文，说不通
+
+24h 播报的文案直接插了 `goal.phase` 的原始 id（`fixing`/`waiting-deploy`），群里看到的是半句英文。§13.6 给的样例是
+`#id 仍停在<阶段>，已 <N> 小时无新证据`——阶段该是页面上那七个字。
+
+`lib/live/goals.js` 新增 `PHASE_LABELS` 与导出的 `phaseLabel()`（自举/测试/拆单/修复/等部署/复验/判定，未知回退原始 id），
+`goalStallReports` 用它拼句子。用例断言同步改成「仍停在「测试」阶段」。
+
+验证：host **884 pass / 0 fail**；render-check 442 项 / 0 失败；keys 1294/562/1825；types、check:js 绿。
 ## [1.5.113] — 2026-12-06
 
 ### （记录有误）24h 播报：上一版只写了说明，代码没改
