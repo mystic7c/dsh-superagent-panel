@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.148] — 2026-12-06
+
+### 客户端拼错一个路由，界面只会弹一句 toast
+
+面板调宿主的路径是字符串：`call('POST engine/notes')`、`useLiveResource('engine/goals')`。拼错一个字母不会让任何闸门
+变红——客户端拿到 404、面板弹一句 toast、页面照常渲染。这轮补一条静态核对：`npm run check:routes`
+（`scripts/check-routes.mjs`）扫 `client/src/*.js`，取出每个 `call('GET|POST engine/…')` 与 `useLiveResource('engine/…')`
+的首段，要求 `index.js` 里有对应的 `second === '<段>'`（`goal`/`goals` 互为别名，因为行动作走单数、投影走复数）。
+
+同样做了变异测试：把 `cockpit.js` 里的 `useLiveResource('engine/goals')` 改成 `goalz`，脚本以
+`MISSING route engine/goalz (called from client/src/cockpit.js)` 退出 1；改回来即通过。当前 27 个段都命中。
+
+局限也写在这里：这是**静态字符串**核对，能抓拼写与「路由被删」，抓不到「路由存在但参数名变了」——后者仍要靠
+render-check 的端到端断言（这轮之前已逐个补过）。
+
+验证：`npm run check:routes` OK（27 段）；host 902 pass；render-check 451 项 0 失败 1 跳过。
 ## [1.5.147] — 2026-12-06
 
 ### 面板上的按钮，只测到它「存在」
