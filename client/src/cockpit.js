@@ -437,10 +437,21 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
 }
 
 function phaseLaneTickets(goal, queue) {
-  return ticketsOf(goal).map(ticket => {
+  const known = new Set()
+  const tickets = ticketsOf(goal).map(ticket => {
+    known.add(ticket.id)
     const row = queue?.get(ticket.id)
     return { ...ticket, title: row?.title ?? ticket.title, bot: ticket.bot ?? row?.bot, updatedAt: row?.updatedAt ?? ticket.updatedAt }
   })
+  // §13.4: a Ticket the goal still holds but that has not produced an issue yet (merged, waiting on a deploy) is in the
+  // queue, not in `issues`. Without it the board shows an empty 部署 lane while a merge is literally waiting there.
+  for (const [id, row] of queue ?? []) {
+    if (known.has(id) || String(row?.goal ?? '') !== String(goal?.id ?? '')) continue
+    known.add(id)
+    tickets.push({ id, state: row.state ?? row.status ?? '', title: row.title ?? id, bot: row.bot,
+      updatedAt: row.updatedAt })
+  }
+  return tickets
 }
 
 function TicketCard({ ticket, onOpen }) {
@@ -475,9 +486,22 @@ function PhaseLanes({ goal, queue, onOpen }) {
   const activity = Array.isArray(goal?.activity) ? goal.activity.length : Array.isArray(goal?.corrections) ? goal.corrections.length : 0
   const bots = [...new Set([...(Array.isArray(goal?.participants) ? goal.participants.map(item => item?.bot) : []),
     ...tickets.map(ticket => ticket.bot)].filter(Boolean))]
+  // Each Ticket sits in the lane its own status points at, not the lane the goal happens to be in: one goal can hold a
+  // merged Ticket waiting on a deploy next to one still being fixed, and putting both in "修复" hides the wait.
+  const laneOf = ticket => {
+    const status = String(ticket?.state ?? ticket?.status ?? '')
+    if (goal.phase === 'bootstrap' && /起草用例规格/.test(String(ticket?.title ?? ''))) return 'bootstrap'
+    if (['merged', 'ci-pending', 'ci-failed', 'deploy-pending', 'pushed'].includes(status)) return 'waiting-deploy'
+    if (status === 'deployed') return 'verifying'
+    if (status === 'accepted') return 'verdict'
+    if (['queued', 'pending'].includes(status)) return 'testing'
+    if (['failed', 'deploy-failed', 'stopped'].includes(status)) return 'fixing'
+    return current || 'fixing'
+  }
   const lanes = group === 'phase'
     ? PHASES.map((phase, index) => ({ key: phase, no: String(index + 1).padStart(2, '0'),
-      label: pt(t, `ck.phase.${phase}`), tickets: phase === current ? tickets : [], current: phase === current }))
+      label: pt(t, `ck.phase.${phase}`), tickets: tickets.filter(ticket => laneOf(ticket) === phase),
+      current: phase === current }))
     : bots.map((bot, index) => ({ key: bot, no: String(index + 1).padStart(2, '0'), label: bot,
       tickets: tickets.filter(ticket => ticket.bot === bot), current: false }))
   const headNote = group === 'phase'

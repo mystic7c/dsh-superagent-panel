@@ -412,7 +412,10 @@ const goalsState = {
     },
   }],
   queue: [{ ticket: 'tkt_demo_running', goal: 'G-000001', repo: primaryRepoId, state: 'working', bot: 'claude',
-    title: '演示：正在跑的工单流程' }],
+    title: '演示：正在跑的工单流程' },
+    // A second Ticket of the same goal, already merged: it belongs to 部署 even though the goal itself is still 修复.
+    { ticket: 'tkt_demo_merged', goal: 'G-000001', repo: primaryRepoId, state: 'merged', bot: 'claude',
+      title: '演示：已合并等待部署' }],
 }
 const detailOf = id => engine.ticketView(id)
 const threadOf = key => engine.threadView(key)
@@ -940,9 +943,14 @@ check('cockpit opens on the goal that needs you',
     lanes.length === 7 && /^04\s*修复\s*1$/.test((currentLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
       && /当前阶段：修复/.test(main?.querySelector('.sa-ck-lane-hint')?.textContent ?? ''),
     `${lanes.length} lanes · ${currentLane?.querySelector('.sa-ck-lane-head')?.textContent?.trim() ?? 'none'}`)
+  // A Ticket already merged belongs to 部署 while the goal is still 修复: hiding it in the current lane made it invisible.
+  const deployLane = lanes.find(lane => /^05/.test((lane.querySelector('.sa-ck-lane-no')?.textContent ?? '').trim()))
+  check('each Ticket sits in the lane its own status points at, not the goal phase',
+    /已合并等待部署/.test(deployLane?.textContent ?? '') && /^05\s*部署\s*1$/.test((deployLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
+      && !/已合并等待部署/.test(currentLane?.textContent ?? ''), deployLane?.textContent?.slice(0, 160) ?? 'no deploy lane')
   const boardHead = main?.querySelector('.sa-ck-board-head')
   check('the board reads as the prototype: title, phase count, activity count',
-    /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 1 条/.test(boardHead?.textContent ?? '')
+    /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 2 条/.test(boardHead?.textContent ?? '')
       && /动态 2/.test(boardHead?.textContent ?? ''), boardHead?.textContent?.trim() ?? 'no board head')
   // §13.4: the prototype board switches between 按阶段 and 按成员; member mode groups the same tickets by owner.
   const memberToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按成员')
