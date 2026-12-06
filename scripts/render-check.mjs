@@ -379,7 +379,7 @@ const goalsState = {
       },
       nextAction: '等待 #91 部署完成，再复验关联 AC',
       // §13.1: the one measurement the panel has is the worker-reported usage, summed per goal.
-      budget: { usedTokens: 2000, reportedRuns: 2, budgetTokens: null },
+      budget: { usedTokens: 2000, reportedRuns: 2, budgetTokens: 30000 },
       needsHuman: true, needsHumanKind: 'ac-confirm', needsHumanReason: '人工 AC 待确认',
       actions: ['goal.stop', 'goal.range', 'correction.create'],
     },
@@ -1355,8 +1355,9 @@ check('cockpit opens on the goal that needs you',
     (pkg?.querySelectorAll('.sa-ck-ac-source').length ?? 0) >= 1
       && /AC-1 · 工单 tkt_demo_running/.test(pkgText) && /对着导出文件核过合计行/.test(pkgText), pkgText.slice(0, 240))
   // §13.1 budgetTokens: the projection now reports what the workers measured, so the package can say what the goal spent.
-  check('the package reports the tokens the goal burned (§13.1 budget)',
-    /本轮已用 2,000 tokens/.test(pkgText) && /2 次执行上报/.test(pkgText), pkgText.slice(0, 240))
+  check('the package reports the tokens the goal burned, against the cap when one is set (§13.1 budget)',
+    /预算：本轮已用 2,000 tokens/.test(pkgText) && /2 次执行上报/.test(pkgText) && /上限 30,000/.test(pkgText),
+    pkgText.slice(0, 240))
   // §13.6/prototype: evidence reads as `evidence-group` blocks (type on the left, count on the right), not a flat list.
   check('the package groups its evidence by type (evidence-group / evidence-group-head)',
     Boolean(pkg?.querySelector('.detail-section .evidence-group .evidence-group-head b'))

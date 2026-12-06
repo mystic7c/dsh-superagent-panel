@@ -168,6 +168,8 @@ Object.assign(PAGE_TEXT, {
   'ck.package.scope': ['范围：{scope}', 'Scope: {scope}'],
   'ck.package.acs': ['AC {passed} / {total}', 'AC {passed} / {total}'],
   'ck.package.usedTokens': ['本轮已用 {tokens} tokens（{runs} 次执行上报）', 'Used {tokens} tokens this goal ({runs} runs reported)'],
+  'ck.package.budgetUsed': ['预算：本轮已用 {tokens} tokens（{runs} 次执行上报，上限 {limit}）', 'Budget: {tokens} tokens used ({runs} runs reported; cap {limit})'],
+  'ck.package.budgetUnreported': ['预算 {limit} tokens：还没有执行上报用量，按 0 计', 'Budget {limit} tokens: no run has reported usage yet, counted as 0'],
   'ck.package.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
   'ck.package.other': ['其他', 'Other'],
@@ -950,10 +952,16 @@ function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
         <h3>{pt(t, 'ck.package.done')}</h3>
         <ul><li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
           <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
-      {/* §13.1 budgetTokens had no reader; the worker's own usage is the only measurement, so report what it saw. */}
-      {Number(goal.budget?.usedTokens ?? 0) > 0
-        ? <li>{pt(t, 'ck.package.usedTokens', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'), runs: Number(goal.budget.reportedRuns ?? 0) })}</li>
-        : null}
+      {/* §13.1 budgetTokens had no reader; the worker's own usage is the only measurement, so report what it saw. A
+          budget that is set but that no run has reported against must say so: showing nothing reads as "no budget". */}
+      {Number(goal.budget?.budgetTokens ?? 0) > 0
+        ? <li>{Number(goal.budget?.usedTokens ?? 0) > 0
+          ? pt(t, 'ck.package.budgetUsed', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'),
+            runs: Number(goal.budget.reportedRuns ?? 0), limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })
+          : pt(t, 'ck.package.budgetUnreported', { limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })}</li>
+        : Number(goal.budget?.usedTokens ?? 0) > 0
+          ? <li>{pt(t, 'ck.package.usedTokens', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'), runs: Number(goal.budget.reportedRuns ?? 0) })}</li>
+          : null}
           {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}</ul>
       </div>
       <div className="detail-section">

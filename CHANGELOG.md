@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.251] — 2026-12-07
+
+### 设了预算却什么都不显示，读起来像「没有预算」
+
+`goal.policy.budgetTokens` 设成上限后：包里的用量行只在 `usedTokens > 0` 时出现，而上限本身从不显示。DSH 进程内 worker
+不上报 usage（只有 CLI worker 带 `turn.completed.usage`），所以真实目标里 `usedTokens` 恒为 0——人会以为预算没生效。
+
+成果包的「达成」小节改为：
+
+- 设了上限且有用量：`预算：本轮已用 2,000 tokens（2 次执行上报，上限 30,000）`；
+- 设了上限但没有一次上报：`预算 30,000 tokens：还没有执行上报用量，按 0 计`；
+- 没设上限：沿用 `本轮已用 …`.
+
+断言：render-check fixture 的 `budget.budgetTokens` 改为 30000，断言文字换成「预算：本轮已用 2,000 tokens … 上限 30,000」。
+
+验证：`render-check` 472 项 0 失败 1 跳过；`check-keys` 1322/562/1867；`npm run gates` 13 步全绿。
 ## [1.5.250] — 2026-12-07
 
 ### 状态泳道「按成员」把所有人放进同一个「未指派」
