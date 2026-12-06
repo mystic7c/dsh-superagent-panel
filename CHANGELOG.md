@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.182] — 2026-12-07
+
+### 原型那三次「切页签」其实一次都没点中，之前的页面比对是空转
+
+`proto:pixel` 的切页函数在**原型页**上找 `.sa-proto [role=tab]` 之类的节点——而 `.sa-proto` 这个作用域只注入面板，
+原型页自己不在里面。于是三次导航点击全部返回 `false`，flow/members/settings 三份快照读的都是驾驶舱。
+它们与面板对应页「0 处差异」的结论是空的：两边根本没有同类元素可比。
+
+修好之后真相比之前难看，但真实：一次算 **583 对**（不是 508），one-sided 从 342 降到 131（之前那些「原型多出 rail/card」
+就是驾驶舱快照混进来的），并且第一次在成员页抓到一条真差异——
+
+`mn-role.display: prototype block · panel flex`：这个元素同时挂着 `sa-row-meta`（面板的 flex 行）和 `mn-role`（原型的单行省略文本），
+两个类名打起来。给机器人描述换成 `sa-bot-row-desc mn-role`，去掉面板那套横排规则。
+
+验证：`per page: cockpit 0 · flow 0 · members 0 · settings 0 · drawer-queue 0 · drawer-ticket 0 · drawer-members 0`，
+583 对、0 处未放行差异；`npm run gates` 全绿。
 ## [1.5.181] — 2026-12-07
 
 ### 工单卡按原型重排：一单只露它该露的

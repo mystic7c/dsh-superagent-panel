@@ -1210,6 +1210,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
      dead band under every Bot description. */
   .sa-bot-row > .sa-row-main { flex: 0 1 auto; }
   .sa-bot-row .sa-row-meta, .sa-bot-row > .sa-row-actions { margin-left: 0; justify-content: flex-start; }
+  .sa-bot-row-desc { margin-left: 0; }
   /* Path-prefixed titles truncated to the same prefix (完成/Users/mlamp/.../agent-acce…) and hid the only part that
      told four rows apart. Two lines keep the discriminating tail. */
   .sa-row-title .sa-ellipsis { white-space: normal; overflow: hidden; display: -webkit-box;

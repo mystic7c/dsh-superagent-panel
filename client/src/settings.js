@@ -1544,7 +1544,7 @@ export function BotsCard() {
                             {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
                           </span>
                         </div>
-                        {bot.description ? <div className="sa-row-meta mn-role">{bot.description}</div> : null}
+                        {bot.description ? <div className="sa-bot-row-desc mn-role">{bot.description}</div> : null}
                       </div>
                     </button>
                   </li>)}

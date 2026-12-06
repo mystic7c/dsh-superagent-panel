@@ -224,8 +224,10 @@ function near(prop, left, right) {
   return Math.abs(a - b) <= tolerance && String(left).replace(/[\d.]+/g, '') === String(right).replace(/[\d.]+/g, '')
 }
 
+// The prototype page itself is not inside `.sa-proto` (that scope is only injected into the panel), so the nav
+// lookup must start from the page: `.nav [data-nav]` is the prototype's own nav, the others cover the panel.
 const clickText = label => `(() => {
-  const nodes = [...document.querySelectorAll('.sa-proto [role="tab"], .sa-proto nav button, .sa-proto button')]
+  const nodes = [...document.querySelectorAll('.nav [data-nav], [role="tab"], nav button, button')]
   const pick = nodes.find(node => (node.textContent || '').trim() === ${JSON.stringify(label)})
   if (!pick) return false
   pick.click()
