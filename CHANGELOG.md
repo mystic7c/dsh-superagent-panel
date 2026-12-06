@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.112] — 2026-12-06
+
+### 面板上一声「叫停」，群里也该听见
+
+`spec.ask`/`spec.nudge` 真发送之后，同一套前提还剩一处静默：从面板叫停或收口时，群里什么也收不到——而群里的人正是
+「发『停』」这条指令的另一端（§12）。
+
+`goalAction` 的 `goal.stop` / `goal.close` 分支在目标记得群地址时各发一句：叫停那句写明「工单、worktree、PR 都保留；
+要接着走，回『开』或『改范围』」，收口那句只报结果。面板开的目标没有群地址时照旧什么都不发。
+
+验证：新增用例「stopping or closing from the panel tells the group that opened the goal」（两条消息、文案含保留项与归档）；
+host **883 pass / 0 fail**（882 → 883）；render-check 442 项 / 0 失败；check:js、types 绿。
 ## [1.5.111] — 2026-12-06
 
 ### 给「真发送」补上前端那条路：发出去就不该再弹复制框
