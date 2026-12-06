@@ -3497,7 +3497,7 @@ export function LiveSettingsPage({ route }) {
         ? <div className="sa-history-list history-body">{historyEntries.map(entry => <div key={entry.id} className="sa-history-row history-row">
           <div className="sa-history-main">
             <span className="sa-history-label">{historyLabel(entry)}</span>
-            <span className="sa-hint"><When at={entry.at} /></span>
+            <span className="sa-hint history-time"><When at={entry.at} /></span>
           </div>
           <HistoryChanges t={t} entry={entry} open={Boolean(historyChangesOpen[entry.id])}
             onToggle={toggleHistoryChanges} />

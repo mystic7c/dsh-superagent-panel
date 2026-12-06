@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.98] — 2026-12-06
+
+### 确认卡说清「这张卡没发到群」，变更历史与成员抽屉各补上原型的时间/导语位
+
+原型确认卡头右侧是 `confirm-time`（已发到哪个频道 · 时间）。我们的确认卡只在面板里，从未发到群——所以这一格
+如实写「面板预览 · 未发到群」，而不是编一个频道名。变更历史的时间补上 `history-time`（等宽、72px 定宽），成员
+抽屉的导语补 `drawer-lede`。
+
+验证：`proto-coverage` 665 条 / live **525** / dead 140 / omission 79 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` 433 项 / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1288/562/1819；
+types、check:js 绿；`build-client` 30 modules / 1053946 bytes。
 ## [1.5.97] — 2026-12-06
 
 ### 协作链从展示条变成可点开：成员抽屉按原型 `member-row` 列谁在拿什么

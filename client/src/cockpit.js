@@ -256,6 +256,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.drafting': ['正在起草规格…', 'Drafting the spec…'],
   'ck.new.drafted': ['规格草稿', 'Drafted spec'],
   'ck.new.level': ['级别：{level}', 'Level: {level}'],
+  'ck.new.notSent': ['面板预览 · 未发到群', 'Panel preview · not sent to the group'],
   'ck.new.spec': ['用例规格', 'Use-case spec'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
@@ -750,7 +751,7 @@ function MembersDrawer({ goal, queue, open, onClose }) {
         <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
       </div>
       <div className="sa-ck-drawer-body drawer-body">
-        <p className="sa-hint">{pt(t, 'ck.members.hint')}</p>
+        <p className="sa-hint drawer-lede">{pt(t, 'ck.members.hint')}</p>
         <div className="sa-members-rows">{rows.map(row => <div key={row.bot} className="member-row">
           <span className="node-avatar" aria-hidden="true">{String(row.bot).slice(0, 2)}</span>
           <span className="member-row-body">
@@ -1057,6 +1058,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     {draft ? <div className="sa-ck-draft confirm-card">
       <div className="confirm-head">
         <span className="chip info">{pt(t, 'ck.new.drafted')}</span>
+        {/* The prototype's confirm head says where the card went and when. Ours has not been sent to a group, so it says
+            exactly that instead of inventing a channel. */}
+        <span className="confirm-time">{pt(t, 'ck.new.notSent')}</span>
       </div>
       <h2>{draft.objective}</h2>
       <div className="confirm-grid">
