@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export function parityGaps() {
-const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui', 'api']
+const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui', 'api', 'thread-detail']
   .map(name => readFileSync(join(root, 'client/src', `${name}.js`), 'utf8')).join('\n')
 
 // Prototype classes the panel emits under its own name; sync-prototype-css.mjs gives the alias the prototype rule too.
@@ -34,12 +34,17 @@ const BLOCKS = {
     'kv', 'kv-row', 'phase-chip', 'state', 'bot-lanes', 'bot-lane', 'bot-lane-label', 'bot-label-body', 'bot-name', 'bot-role',
     'bot-lane-track', 'bot-empty', 'ac-table', 'ac-group-head', 'ac-row', 'ac-id', 'ac-main', 'ac-title',
     'ac-status', 'spec-sheet', 'spec-head', 'spec-title', 'spec-lede', 'spec-steps', 'spec-step',
-    'spec-ac', 'spec-ac-row', 'spec-foot', 'groupbar', 'group-left', 'group-right', 'correction-field'],
+    'spec-ac', 'spec-ac-row', 'spec-foot', 'groupbar', 'group-left', 'group-right', 'correction-field',
+    'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step', 'empty-actions',
+    'confirm-card', 'confirm-grid', 'confirm-head', 'confirm-foot', 'chip'],
   flow: ['page-bar', 'page-title', 'page-sub', 'count-note', 'page-tabs', 'tab-count', 'table', 'table-head',
-    'table-row', 't-time', 't-main', 't-title', 't-detail', 't-goal', 't-status', 'table-empty'],
+    'table-row', 't-time', 't-main', 't-title', 't-detail', 't-goal', 't-status', 'table-empty',
+    'timeline', 'timeline-item', 'timeline-time', 'timeline-text'],
   members: ['page-bar', 'member', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'node-avatar',
     'section-head', 'activity-list', 'activity-item', 'activity-time', 'activity-dot', 'activity-body',
-    'activity-action', 'activity-detail', 'sessions-table', 'session-state'],
+    'activity-action', 'activity-detail', 'sessions-table', 'session-state',
+    'member-nav', 'mn-group', 'mn-body', 'member-top', 'member-id', 'member-meta', 'member-actions',
+    'member-section', 'member-work', 'member-memory'],
   shared: ['modal', 'modal-backdrop', 'modal-head', 'modal-actions', 'modal-sub',
     'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn', 'toast', 'switch',
     'skeleton', 'skeleton-title', 'skeleton-bar', 'btn', 'btn-primary', 'btn-outline', 'btn-ghost', 'btn-sm',
@@ -61,9 +66,10 @@ const emitted = new Set(Object.values(ALIASES))
 for (const match of sources.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/g)) {
   for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
 }
-// h('div', { className: `sa-toast toast` }) — object-property form, no JSX attribute.
-for (const match of sources.matchAll(/className\s*:\s*`([^`]*)`/g)) {
-  for (const token of tokensOf(match[1])) emitted.add(token)
+// h('div', { className: `sa-toast toast` } / { className: 'sa-timeline timeline' }) — object-property form, no JSX
+// attribute. Both quote styles appear, so both are read.
+for (const match of sources.matchAll(/className\s*:\s*(?:`([^`]*)`|'([^']*)'|"([^"]*)")/g)) {
+  for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
 }
 // The panel joins conditional classes through cx('a', cond && 'b'); read those literals too, or a class only used inside
 // cx() looks unrendered.

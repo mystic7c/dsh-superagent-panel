@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const css = readFileSync(join(root, 'client/src/prototype-css.js'), 'utf8')
-const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui', 'api']
+const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui', 'api', 'thread-detail']
   .map(name => readFileSync(join(root, 'client/src', `${name}.js`), 'utf8')).join('\n')
 
 const ALIASES = {
@@ -35,9 +35,10 @@ const emitted = new Set(Object.values(ALIASES))
 for (const match of sources.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/g)) {
   for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
 }
-// h('div', { className: `sa-toast toast` }) — object-property form, no JSX attribute.
-for (const match of sources.matchAll(/className\s*:\s*`([^`]*)`/g)) {
-  for (const token of tokensOf(match[1])) emitted.add(token)
+// h('div', { className: `sa-toast toast` } / { className: 'sa-timeline timeline' }) — object-property form, no JSX
+// attribute. Both quote styles appear, so both are read.
+for (const match of sources.matchAll(/className\s*:\s*(?:`([^`]*)`|'([^']*)'|"([^"]*)")/g)) {
+  for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
 }
 for (const match of sources.matchAll(/\bcx\(([^)]*)\)/g)) {
   for (const token of tokensOf(match[1].replace(/'[^']*'|"[^"]*"/g, text => ` ${text.slice(1, -1)} `))) emitted.add(token)
@@ -89,8 +90,8 @@ for (const rule of all) {
 // silently counting our own components as gaps.
 const OMITTED = {
   shell: ['app', 'rail-note', 'top-right', 'proto-form'],
-  modal: ['modal', 'modal-backdrop', 'confirm-grid', 'toast', 'popover', 'drawer'],
-  'other pages': ['timeline-item', 'kv-row', 'switch', 'screen-row', 'stop-row', 'member-head', 'member-nav', 'mn-group', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner'],
+  modal: ['popover', 'drawer'],
+  'other pages': ['screen-row', 'stop-row', 'member-head', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner'],
 }
 const owned = new Set(Object.values(OMITTED).flat())
 console.log(`prototype rules: ${all.length}, live: ${live}, dead: ${dead.length}`)

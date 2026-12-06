@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.85] — 2026-12-06
+
+### 消息时间线换原型 `timeline`：左撇线 + 每条的圆点按结果着色
+
+原型的线程时间线是 `.timeline`（左侧 0.5px 竖线 + 12px 缩进）里的一串 `.timeline-item`，每条 `::before` 一个
+圆点，按 `success` / `info` / `warn` / `error` 着色；条目里是 `timeline-time`（10px 等宽数字）与 `timeline-text`。
+面板自己画的是 `sa-timeline` + `sa-event`。
+
+- `client/src/thread-detail.js`：容器补 `timeline`，条目补 `timeline-item` 并按判定结果补状态修饰类（done→success、
+  working→info、failed→error、waiting→warn），演员行与正文分别补 `timeline-time` / `timeline-text`。
+- **顺带修了扫描器的第三处盲区**：`h('div', { className: 'a b' })` 这种「对象属性 + 单引号」写法两个脚本都读不到；
+  同时 `proto-coverage` 的 known-omission 清单里还挂着已经实现的 `timeline-item` / `switch` / `kv-row` / `member-nav` /
+  `mn-group` / `confirm-grid`，等于在低估自己的覆盖，已移出。
+
+验证：`proto-parity` **168 块** / 0 缺失（此前清单里 14–22 轮补的块因为锚点不匹配其实没进去，这次补全了
+member-* / confirm-* / empty-* / timeline-* 等）；`proto-coverage` **430 / 669**（+12）；`render-check` 426 项 /
+0 失败 / 1 跳过；host 873 pass；`check-keys` 1270/562/1794；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1045148 bytes。
 ## [1.5.84] — 2026-12-06
 
 ### 确认卡换成原型的 `confirm-card`（两列网格 + 底部上限句）
