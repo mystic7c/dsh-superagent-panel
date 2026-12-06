@@ -65,6 +65,24 @@ for (const [key, files] of used) {
   const isGroup = Object.keys(DICTS.zh).some(name => name.startsWith(`${key}.`))
   if (!(key in DICTS.zh) && !(key in DICTS.en) && !localKeys.has(key) && !isGroup) missing.push([key, [...files].join(', ')])
 }
+// Dynamic keys (`t(\`ck.phase.${phase}\`)`) never appear as literals, so a renamed family would render the raw key in
+// the UI and nothing here would notice. The least we can check: the family name itself exists.
+const families = new Map()
+for (const name of fragments) {
+  const text = readFileSync(join(src, name), 'utf8')
+  for (const match of text.matchAll(/`([a-zA-Z][\w.-]*\.)\$\{/g)) {
+    if (!families.has(match[1])) families.set(match[1], new Set())
+    families.get(match[1]).add(name)
+  }
+}
+const unknownFamilies = [...families].filter(([prefix]) =>
+  !Object.keys(DICTS.zh).some(key => key.startsWith(prefix))
+  && !Object.keys(DICTS.en).some(key => key.startsWith(prefix))
+  && ![...localKeys ?? []].some(key => key.startsWith(prefix)))
+if (unknownFamilies.length) {
+  console.error(`Dynamic key families with no entries (${unknownFamilies.length}):`)
+  for (const [prefix, files] of unknownFamilies.sort()) console.error(`  ${prefix}${'*'}  ← ${[...files].join(', ')}`)
+}
 // PAGE_TEXT pairs must be bilingual arrays.
 const malformed = Object.entries(PAGE_TEXT).filter(([, pair]) => !Array.isArray(pair) || pair.length !== 2).map(([key]) => key)
 // Both dictionaries must have the same keys.
@@ -82,6 +100,6 @@ if (duplicateKeys.length) {
 if (malformed.length) console.error('Malformed PAGE_TEXT pairs:', malformed.join(', '))
 if (onlyZh.length) console.error('Keys only in zh:', onlyZh.join(', '))
 if (onlyEn.length) console.error('Keys only in en:', onlyEn.join(', '))
-const failures = missing.length + duplicateKeys.length + malformed.length + onlyZh.length + onlyEn.length
+const failures = missing.length + duplicateKeys.length + malformed.length + onlyZh.length + onlyEn.length + unknownFamilies.length
 console.log(`${failures ? 'FAIL' : 'OK'}: ${used.size} literal keys used, ${Object.keys(DICTS.zh).length} shared keys, ${localKeys.size} page-local keys`)
 process.exit(failures ? 1 : 0)

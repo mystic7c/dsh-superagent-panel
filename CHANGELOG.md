@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.127] — 2026-12-06
+
+### 动态拼出来的文案键，一个都检查不到
+
+`scripts/check-keys.mjs` 只认字面量键（`t('x')`），而界面里还有 53 处是拼出来的：`t(\`ck.phase.${phase}\`)`、
+`t(\`tab.${value}\`)`、`t(\`setup.${code}\`)`。`translate()` 查不到键时直接返回键本身，所以家族被改名不会报错——
+界面里会出现一行 `ck.phase.rollback`，闸门全绿。
+
+新增一道检查：扫出所有「前缀 + `${`」的动态家族，要求该前缀在中文/英文词典或 PAGE_TEXT 里至少有一个成员；
+缺了就列出前缀与出处并以 1 退出。当前 53 个家族全部登记在案。
+
+验证：临时放一个 `t(\`bogus.family.${1}\`)` 的文件，脚本输出
+`Dynamic key families with no entries (1): bogus.family.* ← .tmp-bogus.js` 并 FAIL；删掉后恢复 OK（1296 个字面量键）。
 ## [1.5.126] — 2026-12-06
 
 ### 复制原型 CSS 的行号区间，切歪了也照样出文件
