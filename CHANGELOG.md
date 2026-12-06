@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.66] — 2026-12-06
+
+### 派单面板与会话记录：原型的 pane-head + 编号行、四列表
+
+设置页「派单」原来把六条规则塞进一个 `.sa-field` 里（说明列 + 键值列），套上原型 `.field` 的两栏网格后，
+说明被挤到左列中间、内容压成右侧 248px 一列。现在按原型 `renderDispatchPane()` 重排：
+
+- `pane-head`（H2「派单」+ 一句话说明），标题不再走 `.sa-settings-title`（原型那套隐藏它）；
+- 六条规则改成编号 `row-btn`：`chip outline mono` 序号 + `row-main`（`row-title` + `row-sub`），
+  与原型「四步规则」同形；
+- 底部 `savebar`：`chip muted`「规则随 config 生效，面板里只读」+ 右侧「打开 Bot 页」按钮。
+
+成员页的会话记录也从自绘 `sa-row` 列表换成原型 `sessions-table`：`table-head` 四列（时间 / 事务 / 结果 / 时长）
++ `table-row`，结果列用 `session-state` 圆点（done/success 绿、failed/cancelled 红、running 蓝），
+没有工单号与目标号时事务副行写 `—`。
+
+验证：`render-check` **420 项 / 0 失败 / 1 跳过**（新增会话表四列断言；派单断言改为查 `.pane-head h2` 与
+`.sa-dispatch-row` 数量）；host 873 pass；`check-keys` 1261/562/1783；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1041531 bytes。
 ## [1.5.65] — 2026-12-06
 
 ### 自举页与群内通道照原型重排：一张四步卡，一条 groupbar

@@ -1857,10 +1857,13 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
 clickByText('派单', '.sa-settings-nav button')
 await sleep(800)
 const dispatchText = text()
-const dispatchTitles = [...rootElement.querySelectorAll('.sa-main .sa-settings-title')].map(node => (node.textContent ?? '').trim())
+// The prototype's pane is a `pane-head` with its own H2 plus numbered `row-btn` rules and a read-only savebar; it has
+// no editable save bar of ours.
+const dispatchHead = (rootElement.querySelector('.sa-main .pane-head h2')?.textContent ?? '').trim()
+const dispatchRows = rootElement.querySelectorAll('.sa-main .sa-dispatch-row').length
 check('dispatch group is its own read-only H2 group',
-  dispatchTitles.length === 1 && dispatchTitles[0] === '派单'
-    && !rootElement.querySelector('.sa-main .sa-savebar'), JSON.stringify({ dispatchTitles }))
+  dispatchHead === '派单' && dispatchRows >= 6
+    && !rootElement.querySelector('.sa-main .sa-savebar'), JSON.stringify({ dispatchHead, dispatchRows }))
 check('dispatch group explains candidates, pick, no-model, fallback, danger and explicit choice',
   ['候选', '先取后端此刻可用的 Bot', '挑选', '一次模型调用', '不调模型', '失败回退', '危险行为', '显式指定']
     .every(fact => dispatchText.includes(fact)), dispatchText.slice(0, 500))
@@ -3401,6 +3404,18 @@ console.log('STEP pure projections')
         memberText.includes('最近活动') && memberText.includes('会话记录')
           && memberText.includes('tkt_demo_running') && memberText.includes('6 分钟')
           && /最近 2 次/.test(memberText), memberText.slice(-400))
+    }
+    {
+      // The session log is the prototype's four-column table, not a list of loose rows.
+      const table = memberPanel?.querySelector('div.sessions-table')
+      const head = [...(table?.querySelectorAll('.table-head span') ?? [])].map(node => node.textContent)
+      const rows = [...(table?.querySelectorAll('.table-row') ?? [])]
+      check('the session log is the prototype table: when, work, result, length',
+        head.length === 4 && head[0] === '时间' && head[1] === '事务' && head[2] === '结果' && head[3] === '时长'
+          && rows.length >= 1
+          && Boolean(rows[0].querySelector('.session-state'))
+          && Boolean(rows[0].querySelector('.t-time')),
+        `${head.join('|')} rows=${rows.length}`)
     }
     // The only hard fact about a backend is whether it can take work right now; three of the four states are "skip",
     // each with the reason the operator has to act on (AC-B1).

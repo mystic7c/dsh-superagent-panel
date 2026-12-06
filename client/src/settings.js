@@ -19,6 +19,10 @@ Object.assign(PAGE_TEXT, {
   'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
   'st.botsRunsTitle': ['最近活动', 'Recent activity'],
   'st.botsSessionsTitle': ['会话记录', 'Sessions'],
+  'st.botsSessionsWhen': ['时间', 'When'],
+  'st.botsSessionsWork': ['事务', 'Work'],
+  'st.botsSessionsResult': ['结果', 'Result'],
+  'st.botsSessionsDuration': ['时长', 'Length'],
   'st.botsSessionsCount': ['最近 {count} 次', '{count} recent'],
   'st.botsRunMinutes': ['{count} 分钟', '{count} min'],
   'st.botsGoalsCount': ['{count} 个', '{count}'],
@@ -301,6 +305,7 @@ Object.assign(PAGE_TEXT, {
   'st.dispatchDefaultNote': ['默认 Bot（{id}）在「Bot」页选中它后点「设为默认」改；后端可用性在「Worker」组看。',
     'The default bot ({id}) is changed on the Bot page; backend availability lives in the Worker group.'],
   'st.dispatchOpenBots': ['打开 Bot 页', 'Open the Bot page'],
+  'st.dispatchReadOnly': ['规则随 config 生效，面板里只读', 'Rules follow config; read-only here'],
   'st.botsMakeDefault': ['设为默认', 'Make default'],
   'st.writeHint': ['执行器对远端仓库和来源群的写权限。关闭时执行器只准备改动：不推送分支、不合并 MR、不回群。',
     'What the executor may write to the remote repository and to the source group. When off it only prepares changes: no branch push, no MR merge, no group reply.'],
@@ -1685,6 +1690,9 @@ function BotRuns({ botId }) {
     .filter(run => (run?.botId ?? run?.bot?.id) === botId)
     .sort((left, right) => String(right.startedAt ?? '').localeCompare(String(left.startedAt ?? '')))
   if (!mine.length) return null
+  const toneOfRun = status => status === 'done' || status === 'success' ? 'success'
+    : status === 'failed' || status === 'error' || status === 'cancelled' ? 'error'
+    : status === 'running' ? 'info' : ''
   const minutesOf = run => {
     const start = Date.parse(run.startedAt ?? '')
     const end = Date.parse(run.completedAt ?? run.endedAt ?? '')
@@ -1707,15 +1715,23 @@ function BotRuns({ botId }) {
     <div className="sa-field">
       <span className="sa-field-head">{pt(t, 'st.botsSessionsTitle')}
         <span className="sa-hint"> {pt(t, 'st.botsSessionsCount', { count: mine.length })}</span></span>
-      <ul className="sa-list sa-bot-session-list">
-        {mine.slice(0, 5).map(run => <li key={run.id} className="sa-row sa-bot-session">
-          <span className="sa-row-main">
-            <span className="sa-row-title">{run.ticketId ?? run.id}{run.title ? ` · ${run.title}` : ''}</span>
-            <span className="sa-row-meta">{[run.status, minutesOf(run)].filter(Boolean).join(' · ')}</span>
+      <div className="table sessions-table">
+        <div className="table-head">
+          <span>{pt(t, 'st.botsSessionsWhen')}</span>
+          <span>{pt(t, 'st.botsSessionsWork')}</span>
+          <span>{pt(t, 'st.botsSessionsResult')}</span>
+          <span>{pt(t, 'st.botsSessionsDuration')}</span>
+        </div>
+        {mine.slice(0, 5).map(run => <div key={run.id} className="table-row">
+          <span className="t-time"><When at={run.startedAt} /></span>
+          <span className="t-main">
+            <span className="t-title">{run.title ?? run.ticketId ?? run.id}</span>
+            <span className="t-detail">{[run.ticketId, run.goalId].filter(Boolean).join(' · ') || '—'}</span>
           </span>
-          <span className="sa-bot-session-time"><When at={run.startedAt} /></span>
-        </li>)}
-      </ul>
+          <span><span className={`session-state ${toneOfRun(run.status)}`}><i></i>{run.status ?? '—'}</span></span>
+          <span className="t-time">{minutesOf(run) || '—'}</span>
+        </div>)}
+      </div>
     </div>
   </>
 }
@@ -3181,15 +3197,25 @@ export function LiveSettingsPage({ route }) {
       ['st.dispatchDanger', {}],
       ['st.dispatchExplicit', {}],
     ]
-    return <div className="sa-settings-group">
-      {settingsHeading()}
-      <Hint>{pt(t, 'st.dispatchHint')}</Hint>
-      <div className="sa-field">
-        <span className="sa-field-head">{pt(t, 'st.dispatchHow')}</span>
-        <KeyValues rows={facts.map(([key, params]) => [pt(t, key), pt(t, `${key}Text`, params)])} />
+    const steps = facts.map(([key, params]) => [pt(t, key), pt(t, `${key}Text`, params)])
+    return <div className="sa-settings-group pane">
+      <div className="pane-head">
+        <h2>{pt(t, 'settingsGroup.dispatch')}</h2>
+        <p>{pt(t, 'st.dispatchHint')}</p>
+      </div>
+      <div className="rows">
+        {steps.map(([title, text], index) => <div key={title} className="row-btn sa-dispatch-row">
+          <span className="chip outline mono">{index + 1}</span>
+          <span className="row-main">
+            <span className="row-title">{title}</span>
+            <span className="row-sub">{text}</span>
+          </span>
+        </div>)}
       </div>
       <p className="sa-hint">{pt(t, 'st.dispatchDefaultNote', { id: defaultBot })}</p>
-      <div className="sa-actions">
+      <div className="savebar">
+        <span className="chip muted">{pt(t, 'st.dispatchReadOnly')}</span>
+        <span className="spacer"></span>
         <Button size="sm" variant="outline" onClick={() => navigate({ page: 'bots' })}>{pt(t, 'st.dispatchOpenBots')}</Button>
       </div>
     </div>
