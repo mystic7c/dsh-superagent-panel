@@ -3388,6 +3388,10 @@ console.log('STEP pure projections')
       /Bot 文件/.test(botsText()) && /worker-bots\.json/.test(botsText())
         && /通用/.test(botsText()) && /我的 Bot/.test(botsText()), botsText().slice(0, 240))
     // A built-in is a fixed row: it opens read-only, offers copy and duplicate, and never grows edit/delete controls.
+    const botGroups = [...document.querySelectorAll('.sa-bot-nav .mn-group h3')].map(node => node.textContent.trim())
+    check('the member rail groups bots the way the prototype does (mn-group: 内置 / 自定义)',
+      botGroups.length === 2 && botGroups[0] === '内置' && botGroups[1] === '自定义',
+      JSON.stringify(botGroups))
     check('a built-in Bot opens read-only and offers copy but not edit or delete (§4.5/§13.2)',
       /内置/.test(detailPane()?.querySelector('.sa-tag')?.textContent ?? '')
         && /复制为 JSON/.test(detailPane()?.textContent ?? '') && /另存为副本/.test(detailPane()?.textContent ?? '')

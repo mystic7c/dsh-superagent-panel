@@ -1098,6 +1098,8 @@ export function HistoryChanges({ t, entry, open, onToggle }) {
 
 Object.assign(PAGE_TEXT, {
   'st.botsTitle': ['Bot', 'Bots'],
+  'st.botsGroupBuiltin': ['内置', 'Built in'],
+  'st.botsGroupCustom': ['自定义', 'Custom'],
   'st.botsFile': ['Bot 文件', 'Bot file'],
   'st.botsBroken': ['Bot 文件无法读取（{code}）：{message}。派单会回退默认 Bot，修好文件后重试。',
     'The bot file cannot be read ({code}): {message}. Dispatch falls back to the default bot until it is repaired.'],
@@ -1519,25 +1521,33 @@ export function BotsCard() {
         : null}
       <div className="sa-panes">
         <div className="sa-pane sa-pane-aside">
-          <ul className="sa-list sa-bot-list">
-            {bots.map(bot => <li key={bot.id}>
-              <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
-                onClick={() => pick(bot.id)}>
-                <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
-                <div className="sa-row-main">
-                  <div className="sa-row-title">
-                    <span className="mn-name">{bot.name ?? bot.id}</span>
-                    <span className="sa-mono sa-hint">{bot.id}</span>
-                    <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
-                      <span className="sa-bot-dot" aria-hidden="true" />
-                      {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
-                    </span>
-                  </div>
-                  {bot.description ? <div className="sa-row-meta mn-role">{bot.description}</div> : null}
-                </div>
-              </button>
-            </li>)}
-          </ul>
+          <nav className="sa-bot-nav member-nav" aria-label={pt(t, 'st.botsTitle')}>
+            {[['builtin', bots.filter(builtinOf), 'st.botsGroupBuiltin'],
+              ['custom', bots.filter(bot => !builtinOf(bot)), 'st.botsGroupCustom']]
+              .filter(([, list]) => list.length > 0)
+              .map(([group, list, label]) => <div key={group} className="mn-group">
+                <h3>{pt(t, label)}</h3>
+                <ul className="sa-list sa-bot-list">
+                  {list.map(bot => <li key={bot.id}>
+                    <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
+                      onClick={() => pick(bot.id)}>
+                      <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
+                      <div className="sa-row-main mn-body">
+                        <div className="sa-row-title">
+                          <span className="mn-name">{bot.name ?? bot.id}</span>
+                          <span className="sa-mono sa-hint">{bot.id}</span>
+                          <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
+                            <span className="sa-bot-dot" aria-hidden="true" />
+                            {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                          </span>
+                        </div>
+                        {bot.description ? <div className="sa-row-meta mn-role">{bot.description}</div> : null}
+                      </div>
+                    </button>
+                  </li>)}
+                </ul>
+              </div>)}
+          </nav>
           <Button size="sm" variant="outline" icon="plus" onClick={() => openEditor(undefined)}>{pt(t, 'st.botsNew')}</Button>
           <p className="sa-hint sa-bots-store">{pt(t, 'st.botsFile')} · <span className="sa-mono">{String(view.file ?? '—')}</span></p>
 

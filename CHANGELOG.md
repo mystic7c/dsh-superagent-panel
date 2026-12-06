@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.77] — 2026-12-06
+
+### 成员页左栏按原型分组：`member-nav` + `mn-group`
+
+原型的成员左栏是 `member-nav` 里一列 `mn-group`（组头 10px 小字），组内 `mn-item`。面板只是一列 Bot，
+没有分组，组头也没有。
+
+现在按「内置 / 自定义」两组（`builtinOf` = `BOT_BUILTIN_IDS`）渲染 `mn-group`，组头用 `h3`，行容器补 `mn-body`，
+aside 补 `sa-bot-nav member-nav`；文案键 `st.botsGroupBuiltin` / `st.botsGroupCustom`（一个组为空时不渲染该组）。
+
+验证：`proto-parity` 133 块 / 0 缺失（members 分组新增 `mn-group`、`mn-body`）；`proto-coverage` **371 / 669**
+（+4）；`render-check` **424 项** / 0 失败 / 1 跳过（新增「the member rail groups bots the way the prototype does」，
+断言两组组头顺序为 内置 / 自定义）；host 873 pass；`check-keys` 1265/562/1789；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1044554 bytes。
 ## [1.5.76] — 2026-12-06
 
 ### 提示条换成原型的 toast（同一套 `is-open` 状态），扫描器补上 `h(...)` 写法
