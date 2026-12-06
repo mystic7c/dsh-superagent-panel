@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.123] — 2026-12-06
+
+### 面板上的按钮和引擎里的分支，靠用例对上
+
+驾驶舱的按钮不是写死的：来自投影里的 `actions`（`actionsOf()`）。如果往那里加了 `spec.draft` 却忘了在
+`goalAction` 里加分支，按钮会显示、点下去 400「未知动作」——这种漂移静态检查看不出来。
+
+新增用例「every action the projection advertises is one the engine actually implements」：两个 fixture 分别覆盖
+「仓库没有 AC 表」（自举：`spec.draft`/`spec.ask`/`spec.nudge`）与「有 AC 表」（收敛 + 排队：`goal.stop`/`goal.range`/
+`correction.create`/`goal.open`/`goal.cancel`），逐个调 `goalAction` 并断言不出现「未知动作」。
+
+顺手记下两个易错点（已写进用例注释）：`engine.goalView()` 收的是**记录**不是 id；`openGoal()` 回的是
+`{id, projection}`，读状态要读 `.projection`。
+
+验证：host **889 pass / 0 fail**（888 → 889）；check:js 绿。
 ## [1.5.122] — 2026-12-06
 
 ### 排队目标被提起来时，轮次停在 0
