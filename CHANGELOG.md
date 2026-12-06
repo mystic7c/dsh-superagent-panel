@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.122] — 2026-12-06
+
+### 排队目标被提起来时，轮次停在 0
+
+`GoalStore.open()` 对收敛型目标写 `round: 1`（§13.3 第 1 轮开始），但两条提升路径都没写：手动 `goal.open` 里的
+`promote()` 和 tick 里的自动提升，都只改了 `state`/`phase`。于是一个排队中的收敛目标开始后，页面一直显示「第 0 轮」，
+而「第 0 轮」在契约里是自举专用。
+
+两条路径都补上：`phase !== 'bootstrap' && mode === 'loop'` 时 `round = 1`。
+
+验证：新增用例「a queued loop goal starts its first round when it is promoted, however it is promoted」——
+手工提升与 tick 自动提升后都是 round 1，自举仍保持 0；host **888 pass / 0 fail**（887 → 888）；
+render-check 444 项 / 0 失败；check:js 绿。
 ## [1.5.121] — 2026-12-06
 
 ### 页面文档补上这几轮做出来的东西
