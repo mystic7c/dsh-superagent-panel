@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.105] — 2026-12-06
+
+### 排队目标的叫停/归档与改范围补上用例
+
+上一轮在真机上走了「排队目标叫停 → 收口归档」「改范围重算 AC」两条路，但测试只覆盖了 active 目标的 stop→close。
+这两条一旦退化，页面上表现为「归档不了」或「范围改了总数不动」，肉眼很难迅速归因。
+
+新增两条 engine 层用例：① 同仓库第二个目标排队，`goal.stop` 后 `stopped=true` 但状态仍是 `queued`（不被提前提拔），
+`goal.close` 归档为 `done`、`actions` 为空，且**第一个目标仍是 active**；② `goal.range` 把范围收窄到单条 AC 后
+`scope`/`progress.total`/`maxRounds`/`policy` 四者一致。
+
+验证：`node --test lib/live/*.test.js` **878 pass / 0 fail**（872 → 878，含新增 2 条）；types、check:js 绿。
 ## [1.5.104] — 2026-12-06
 
 ### 群内通道能把每一条修改意见展开了：最后一句在上面，其余可以翻
