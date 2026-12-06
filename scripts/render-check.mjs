@@ -3124,7 +3124,7 @@ console.log('STEP pure projections')
   await sleep(120)
   const failedToast = toastHost.querySelector('.sa-toast')
   check('a failed action is announced as an alert, not as a status line (P3)',
-    failedToast?.className === 'sa-toast sa-toast-error' && failedToast?.getAttribute('role') === 'alert',
+    /sa-toast toast is-open error sa-toast-error/.test(failedToast?.className ?? '') && failedToast?.getAttribute('role') === 'alert',
     `${failedToast?.className} role=${failedToast?.getAttribute('role')}`)
   toastRoot.unmount()
   toastHost.remove()

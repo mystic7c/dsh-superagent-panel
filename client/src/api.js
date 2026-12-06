@@ -153,7 +153,13 @@ export function Toast({ text, tone, toastKey, onDone, holdMs = 4000 }) {
   done.current = onDone
   useEffect(() => { const timer = setTimeout(() => done.current(), holdMs + 1000); return () => clearTimeout(timer) }, [toastKey, holdMs])
   const failed = tone === 'error'
-  return h('div', { className: failed ? 'sa-toast sa-toast-error' : 'sa-toast', role: failed ? 'alert' : 'status' }, text)
+  // The prototype's toast is the same element with its own class + `is-open` (it animates opacity/translate); the panel
+  // only renders a toast while it is up, so `is-open` is constant. The tone rides as a modifier class.
+  const toneClass = tone === 'success' || tone === 'warn' || tone === 'error' ? ` ${tone}` : ''
+  return h('div', {
+    className: `sa-toast toast is-open${toneClass}${failed ? ' sa-toast-error' : ''}`,
+    role: failed ? 'alert' : 'status',
+  }, text)
 }
 
 export const stay = () => {}

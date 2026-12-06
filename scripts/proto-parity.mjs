@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export function parityGaps() {
-const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui']
+const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui', 'api']
   .map(name => readFileSync(join(root, 'client/src', `${name}.js`), 'utf8')).join('\n')
 
 // Prototype classes the panel emits under its own name; sync-prototype-css.mjs gives the alias the prototype rule too.
@@ -41,7 +41,7 @@ const BLOCKS = {
     'section-head', 'activity-list', 'activity-item', 'activity-time', 'activity-dot', 'activity-body',
     'activity-action', 'activity-detail', 'sessions-table', 'session-state'],
   shared: ['modal', 'modal-backdrop', 'modal-head', 'modal-actions', 'modal-sub',
-    'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn'],
+    'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn', 'toast'],
   settings: ['page-bar', 'settings', 'settings-nav', 'settings-body', 'pane-head', 'field',
     'field-label', 'field-group-title', 'repo-card', 'repo-card-top', 'rows', 'row-btn',
     'row-main', 'row-title', 'row-sub', 'savebar'],
@@ -58,6 +58,10 @@ function tokensOf(raw) {
 const emitted = new Set(Object.values(ALIASES))
 for (const match of sources.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/g)) {
   for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
+}
+// h('div', { className: `sa-toast toast` }) — object-property form, no JSX attribute.
+for (const match of sources.matchAll(/className\s*:\s*`([^`]*)`/g)) {
+  for (const token of tokensOf(match[1])) emitted.add(token)
 }
 // The panel joins conditional classes through cx('a', cond && 'b'); read those literals too, or a class only used inside
 // cx() looks unrendered.

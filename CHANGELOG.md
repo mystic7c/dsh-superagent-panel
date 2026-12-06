@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.76] — 2026-12-06
+
+### 提示条换成原型的 toast（同一套 `is-open` 状态），扫描器补上 `h(...)` 写法
+
+原型的 toast 是底部居中的深色药丸，本身 `opacity:0`，靠 `.is-open` 显示；状态色由 `success` / `warn` / `error`
+修饰类给图标。面板的 toast 只有 `sa-toast`。
+
+- `client/src/api.js` 的 `Toast` 输出 `sa-toast toast is-open` + 状态修饰类（面板只在显示时渲染，`is-open` 是常量），
+  `sa-toast-error` 保留给已有的配色测试。
+- 扫描器盲区：`proto-parity` / `proto-coverage` 只认 JSX 的 `className=`，认不出 `h('div', { className: ... })`
+  这种对象属性；同时它们的源码清单里没有 `api.js`——正是 `toast` 被判「never rendered」的两个原因。两处都补了。
+
+验证：`proto-parity` 133 块 / 0 缺失；`proto-coverage` **367 / 669**（+6）；`render-check` 423 项 / 0 失败 / 1 跳过
+（失败告警断言改为匹配 `sa-toast toast is-open error sa-toast-error`）；host 873 pass；`check-keys` 1265/562/1787；
+`npm run types`、`npm run check:js` 绿；`build-client` 30 modules / 1044166 bytes。
 ## [1.5.75] — 2026-12-06
 
 ### 抽屉的头部、标题与关闭按钮用上原型的 chrome
