@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.221] — 2026-12-07
+
+### 用例表重新编号，页面会让人去确认 N 条「人工 AC」
+
+上一轮把消失的 AC 兜底成 `人工`（安全），但没管**规模**：规格把 UC 下的 AC 全部重新编号（很常见的编辑），
+冻结范围里每条都对不上，于是 `total` 不变而 `byType` 变成「人工 0/N」，横幅说「有 N 条人工 AC 待确认」——
+让一个人去点 N 次，实际要表达的是「范围和表对不上了」。
+
+新增 kind `spec-drift`：当**全部**冻结 AC 都不在表里时，
+理由「范围里的 N 条 AC 已不在用例表里：确认范围，或把用例编号改回来。」、
+下一步「…（编号变了要重新开目标）」，动作仍是 改范围 / 叫停。
+只消失一部分时保持 `ac-confirm`（那确实是待人工的行）。
+
+用例「a spec that renumbers every AC says so instead of asking for N human verdicts」：
+把 UC-ORD 的 5 条 AC 全改成 101-105 后重新探测 + tick，断言 kind 为 `spec-drift`、
+`needsHumanReason` 与 `nextAction` 都指向「用例表 / 编号」。
+
+验证：`goals.test.js` 63 pass；`npm run gates` 13 步全绿。
 ## [1.5.220] — 2026-12-07
 
 ### 规格里被删掉的 AC，默认交给 worker 判定
