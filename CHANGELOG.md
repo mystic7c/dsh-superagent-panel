@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.113] — 2026-12-06
+
+### 24h 播报只在状态变了才发：原来每次 tick 都会「仍然停在」一遍
+
+`goalStallReports` 上线时只看「最后活动 ≥24h、距上次播报 ≥24h」。问题在最后一条：`goalTick` 每 10 秒跑一次，
+一个静默目标在 24h 之后会每 10 秒发一条「仍然停在…」——第一次之后 `markReported` 会拦住 24h，但**只要目标状态
+一次变化（比如轮次推进）`lastReportedAt` 就被重置**，下个 tick 又会再发。
+
+改法：播报的键是「目标此刻是什么状态」——`Engine.stallKeyOf(goal) = id|state|phase|round|stopped`。同一个键 24h 内只发一次；
+键变了（阶段/轮次/叫停）立刻再发一次，因为这时「仍然停在旧阶段」的说法已经不成立了。键存进目标的 `lastStallKey`，
+Map 里另存一份带时间的副本用于清理，避免长期运行的实例把内存攒起来。
+
+验证：host **883 pass / 0 fail**；render-check 442 项 / 0 失败；keys、types、check:js 绿；产物 30 modules / 1058545 bytes。
 ## [1.5.112] — 2026-12-06
 
 ### 面板上一声「叫停」，群里也该听见
