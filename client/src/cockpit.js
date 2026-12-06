@@ -152,6 +152,7 @@ Object.assign(PAGE_TEXT, {
   'ck.package.acs': ['AC {passed} / {total}', 'AC {passed} / {total}'],
   'ck.package.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
+  'ck.package.other': ['其他', 'Other'],
   'ck.package.noEvidence': ['还没有证据链接。', 'No evidence links yet.'],
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
@@ -712,32 +713,44 @@ function DeliverablePackage({ goal, open, onClose }) {
   const progress = progressOf(goal)
   const rows = (Array.isArray(goal.progress?.conditions) ? goal.progress.conditions : Array.isArray(goal.doneWhen) ? goal.doneWhen : [])
   const met = rows.filter(row => row?.state === 'met')
+  // Evidence groups by type — the prototype's `evidence-group` + `evidence-group-head` (type on the left, count right).
+  const evidence = (() => {
+    const byType = new Map()
+    for (const row of rows) {
+      for (const item of (Array.isArray(row?.evidence) ? row.evidence : [])) {
+        const type = item?.type ?? pt(t, 'ck.package.other')
+        if (!byType.has(type)) byType.set(type, [])
+        byType.get(type).push({ href: safeHttpUrl(item?.href), label: item?.type ?? (typeof item === 'string' ? item : String(item?.href ?? '')) })
+      }
+    }
+    return [...byType].map(([type, items]) => ({ type, items }))
+  })()
   const scope = (Array.isArray(goal.scope) ? goal.scope : []).map(item => typeof item === 'string' ? item
     : [item?.uc, ...(Array.isArray(item?.acIds) ? item.acIds : [])].filter(Boolean).join(' · ')).filter(Boolean)
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.package.title')} closeLabel={t('cancel')}>
     <div className="sa-ck-package">
-      <section>
-        <h4>{pt(t, 'ck.package.want')}</h4>
+      <div className="detail-section">
+        <h3>{pt(t, 'ck.package.want')}</h3>
         <ul>{rows.map(row => <li key={row?.id ?? row?.label}>{row?.label ?? row?.id}</li>)}
           {scope.length ? <li>{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</li> : null}</ul>
-      </section>
-      <section>
-        <h4>{pt(t, 'ck.package.done')}</h4>
+      </div>
+      <div className="detail-section">
+        <h3>{pt(t, 'ck.package.done')}</h3>
         <ul><li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
           <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
           {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}</ul>
-      </section>
-      <section>
-        <h4>{pt(t, 'ck.package.evidence')}</h4>
-        {rows.some(row => Array.isArray(row?.evidence) && row.evidence.length)
-          ? <ul>{rows.flatMap(row => (Array.isArray(row?.evidence) ? row.evidence : []).map((item, index) => {
-            const href = safeHttpUrl(item?.href)
-            return <li key={`${row?.id ?? row?.label}-${index}`}>{href
-              ? <ExternalLink href={href}>{item?.type ?? href}</ExternalLink>
-              : <span>{item?.type ?? String(item)}</span>}</li>
-          }))}</ul>
+      </div>
+      <div className="detail-section">
+        <h3>{pt(t, 'ck.package.evidence')}</h3>
+        {evidence.length
+          ? evidence.map(group => <div key={group.type} className="evidence-group">
+            <div className="evidence-group-head"><b>{group.type}</b><span>{group.items.length}</span></div>
+            <ul>{group.items.map((item, index) => <li key={index} className="report-ev">{item.href
+              ? <ExternalLink href={item.href}>{item.label}</ExternalLink>
+              : <span>{item.label}</span>}</li>)}</ul>
+          </div>)
           : <p className="sa-hint">{pt(t, 'ck.package.noEvidence')}</p>}
-      </section>
+      </div>
     </div>
   </Modal>
 }

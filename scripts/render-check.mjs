@@ -1090,6 +1090,10 @@ check('cockpit opens on the goal that needs you',
     ['要求', '达成', '证据'].every(label => pkgText.includes(label))
       && /AC 24 \/ 29/.test(pkgText) && /第 2 \/ 5 轮/.test(pkgText)
       && Boolean(pkg?.querySelector('a[href="https://uat.example.test/runs/7"]')), pkgText.slice(0, 240))
+  // §13.6/prototype: evidence reads as `evidence-group` blocks (type on the left, count on the right), not a flat list.
+  check('the package groups its evidence by type (evidence-group / evidence-group-head)',
+    Boolean(pkg?.querySelector('.detail-section .evidence-group .evidence-group-head b'))
+      && (pkg?.querySelectorAll('.evidence-group').length ?? 0) >= 1, pkgText.slice(0, 200))
   rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await sleep(200)
   check('the deliverable package closes with Escape', !rootElement.querySelector('.sa-modal'), 'still open')

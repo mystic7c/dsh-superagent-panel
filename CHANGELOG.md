@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.89] — 2026-12-06
+
+### 成果包按原型 `detail-section` 分节、证据按类型分组
+
+- `client/src/cockpit.js` 的 `DeliverablePackage` 三列从 `<section><h4>` 改成原型抽屉里的 `detail-section` + `h3`；
+  证据列再按 `type` 分组成 `evidence-group`，组头是 `evidence-group-head`（左类型、右条数），每条证据用 `report-ev`
+  ——原型在抽屉里就是这么列证据的。链接仍走 `safeHttpUrl`，空态文案不变。
+- `client/src/style.js` 里自绘的 `h4` 规则换成 `.detail-section h3` + 组间距，标题字号交给原型（11px 小标题）。
+
+验证：`proto-parity` **177 块** / 0 缺失（新增 detail-section / evidence-group / evidence-group-head / report-ev）；
+`proto-coverage` 665 条 / live **477** / dead 188；`proto:values` 0 条超出名单；`render-check` **428 项** / 0 失败 /
+1 跳过（新增「the package groups its evidence by type」）；host 873 pass；`check-keys` 1272/562/1799；
+types、check:js 绿；`build-client` 30 modules / 1046492 bytes。
 ## [1.5.88] — 2026-12-06
 
 ### 群内通道整条按原型 `renderGroup` 重排

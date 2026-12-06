@@ -1397,7 +1397,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 
 .sa-ck-package-bar { display: flex; align-items: center; gap: var(--sa-sp-8); margin-bottom: var(--sa-sp-8); }
 .sa-ck-package { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sa-sp-12); }
-.sa-ck-package h4 { margin: 0 0 var(--sa-sp-4); font-size: var(--sa-fs-sm); font-weight: 600; }
+.sa-ck-package .detail-section h3 { margin: 0 0 var(--sa-sp-4); font-size: var(--sa-fs-sm); font-weight: 600; }
+.sa-ck-package .evidence-group + .evidence-group { margin-top: var(--sa-sp-8); }
 .sa-ck-package ul { margin: 0; padding-left: 1.1em; }
 .sa-ck-package li { font-size: var(--sa-fs-sm); line-height: 1.6; }
 @media (max-width: 900px) { .sa-ck-package { grid-template-columns: minmax(0, 1fr); } }
