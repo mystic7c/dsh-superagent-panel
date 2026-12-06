@@ -2740,7 +2740,11 @@ check('legacy route names resolve onto the four pages',
     === 'cockpit:|cockpit:|flow:source|flow:trigger|flow:eval|members:bots|members:sessions'
     && parseRoute({ page: 'execution' })?.queue === '1'
     && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.queue === undefined
-    && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.id === 'tkt_demo_accept',
+    && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.id === 'tkt_demo_accept'
+    // A session link from the ticket drawer has to keep its id through the members translation, or "继续对话" opens
+    // the session list instead of that session.
+    && parseRoute({ page: 'sessions', id: 'sess_1' })?.member === 'sessions'
+    && parseRoute({ page: 'sessions', id: 'sess_1' })?.id === 'sess_1',
   JSON.stringify(legacyRoutes))
 tab('成员')
 await sleep(700)
