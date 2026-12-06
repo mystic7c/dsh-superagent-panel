@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.215] — 2026-12-07
+
+### 叫停的提示说「回「开」或「改范围」」，两条路其实都不通
+
+叫停时我们发给群里的是「要接着走，回「开」或「改范围」」。核对实现：
+
+- 「开」只认**待开始的目标草案**，没有任何恢复分支；
+- 「改范围」`setRange` 会改范围、刷新轮次上限，但**不清 `stopped`**——目标仍在「已停止」，数字却在动。
+
+现在两条路都通：
+- `GoalStore.resume(id)`：清 `stopped`、记一条 `resume` 动态（「之前被叫停的工单保持停止，需要的话去队列重跑」），
+  已收口的目标 409；
+- `setRange` 在目标处于叫停态时自动恢复（同一句承诺的另一半）；
+- 群指令「开」在没有草案时，若本群有一个叫停中的目标，就恢复它并回「目标 G-x 已恢复：接着第 N 轮继续…」。
+
+不自动复活被叫停的工单：它们的 `stopRequested` 还在，自动重跑等于偷偷重启 worker；面板与回复都说明「需要的话去队列重跑」。
+
+用例：「a range change is also the way back from a stop, as the notice promises」「「开」 in the group resumes the goal that was stopped, as the notice promised」。
+
+验证：`goals.test.js` 58 pass、`engine-goals.test.js` 30 pass；`npm run gates` 13 步全绿。
 ## [1.5.214] — 2026-12-07
 
 ### 叫停目标，在跑的工单照跑
