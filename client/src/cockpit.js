@@ -105,6 +105,7 @@ Object.assign(PAGE_TEXT, {
   'ck.banner.needs': ['需要你处理', 'Needs you'],
   'ck.action.specNudged': ['已催规格 MR。', 'Nudged the spec MR.'],
   'ck.action.specNudgeDraft': ['已记下催办。面板没有群客户端，请把这句发到群里。', 'Nudge recorded. The panel has no chat client here — post this line in the group.'],
+  'ck.action.specNudgeThrottled': ['刚催过，规格也没变：等它合入或改动后再催。', 'Already chased today and the table has not changed; wait for the merge or an edit.'],
   'ck.action.probeDone': ['仓库体检完成：{level}。', 'Repository probe done: {level}.'],
   'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
   // Range form
@@ -1606,6 +1607,9 @@ export function CockpitPage({ route }) {
     specNudge: async () => {
       try {
         const data = await act('spec.nudge')
+        // The host refuses to repeat a nudge for the same spec table within a day; say that instead of showing the text
+        // it did not post.
+        if (data?.throttled) { notify(pt(t, 'ck.action.specNudgeThrottled')); await reload(); return }
         if (data?.reply) { setAskReply(data.reply); return }
         notify(pt(t, 'ck.action.specNudgeDraft'))
       } catch (error) { notify(pt(t, 'ck.action.error', { error: error?.message ?? String(error) })) }
