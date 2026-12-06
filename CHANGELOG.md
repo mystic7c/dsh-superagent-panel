@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.260] — 2026-12-07
+
+### 来源列表不知道这条事实进了哪个目标
+
+§13.4 把流水定义为「进入目标的事实都在这里」。「事实」页签有关联目标列，来源列表（原始信号台账）却只有状态、
+正文、票号——群指令在 1.5.257 已记下目标，接受的消息又切出了目标里的工单，来源页一概看不见。
+
+`signalsView` 的每一行现在带 `goalId`：信号自己记的（群指令）优先，否则继承它切出的工单的目标；客户端在行 meta
+里渲染成可点的 chip，点了回驾驶舱对应目标。
+
+断言：host「signalsView …」用例补「accepted signal inherits its Ticket's goal」；render-check 新检查
+「a source row names the goal the fact ended up in (§13.4)」——`#sa-signal-sig_demo .sa-signal-goal` 是 BUTTON 且显示 `G-000001`。
+
+验证：host 967 pass；`render-check` 472 项 0 失败 1 跳过；gates 13 步全绿。
 ## [1.5.259] — 2026-12-07
 
 ### 顶栏计数和驾驶舱各说各的

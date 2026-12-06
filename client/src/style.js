@@ -1477,6 +1477,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-drawer-head .sa-section-title { margin: 0; }
 .sa-ck-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sa-sp-16) var(--sa-sp-24) var(--sa-sp-32); }
 
+/* 来源行上的目标 chip：可点的 chip，点了回驾驶舱对应目标（§13.4 事实入口） */
+.sa-signal-goal { padding: 1px 6px; border-radius: 6px; border: 0.5px solid var(--sa-line); background: transparent;
+  cursor: pointer; font-size: 11px; color: var(--sa-ink-2); }
+.sa-signal-goal:hover { border-color: var(--sa-ink-3); color: var(--sa-ink); }
+
 @media (max-width: 980px) {
   .sa-cockpit { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-16); }
   .sa-ck-rail { position: static; padding: 0 0 var(--sa-sp-12); border-right: 0; border-bottom: 0.5px solid var(--sa-line); }

@@ -253,8 +253,13 @@ export function RawSignalRows({ items, onReplay, onAccept, onLabel, busy, accept
               onClick: () => toggleRow(item.id) },
             open ? pt(t, 'src.signalCollapse') : (preview || pt(t, 'src.signalPreviewEmpty')))
             : h('span', { className: 'sa-ellipsis' }, preview || pt(t, 'src.signalPreviewEmpty'))),
-        (item?.source || reason || at)
+        (item?.source || reason || at || item?.goalId)
           ? h('div', { className: 'sa-row-meta' },
+            // §13.4: the ledger is where the facts enter a goal, so the row says which goal it ended up in.
+            item?.goalId
+              ? h('button', { type: 'button', className: 'chip mono outline sa-signal-goal',
+                onClick: () => navigate({ page: 'cockpit', goal: String(item.goalId) }) }, String(item.goalId))
+              : null,
             item?.source ? h('span', { className: 'sa-mono', translate: 'no' }, String(item.source)) : null,
             reason ? h('span', null, pt(t, 'src.signalReason', { reason })) : null,
             at ? h(When, { at }) : null,

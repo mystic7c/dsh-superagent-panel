@@ -3201,7 +3201,7 @@ fixtures.status.sources = [{ id: 'octo', kind: 'source', title: 'Octo', enabled:
   lastAt: nowIso, stats: { received: 1, accepted: 1, ignored: 0, skipped: 0 },
   config: { watchChatIds: ['chat-demo'], chatTitles: { 'chat-demo': '演示群' } } }]
 signalFixture = { id: 'sig_demo', source: 'octo', status: 'processed', occurredAt: nowIso, receivedAt: nowIso,
-  textPreview: '修复网页登录问题，需要联网查文档', ticketId: 'tkt_demo_accept', labels: [] }
+  textPreview: '修复网页登录问题，需要联网查文档', ticketId: 'tkt_demo_accept', labels: [], goalId: 'G-000001' }
 pushRoot.unmount()
 window.sessionStorage.setItem('superagent-panel/source-scroll', '180')
 window.sessionStorage.setItem('superagent-panel/route',
@@ -3214,6 +3214,12 @@ check('a signal deep link renders the located-signal card with its text',
   locatedText.includes('定位的原始信号') && locatedText.includes('修复网页登录问题'), locatedText.slice(0, 400))
 check('the located signal links to its Ticket and Thread',
   locatedText.includes('查看工单') && locatedText.includes('查看线程'), locatedText.slice(0, 400))
+// §13.4: the ledger is where a fact enters a goal, so its row says which goal — and the chip is a real button.
+check('a source row names the goal the fact ended up in (§13.4)',
+  Boolean(rootElement.querySelector('#sa-signal-sig_demo .sa-signal-goal'))
+    && /G-000001/.test(rootElement.querySelector('#sa-signal-sig_demo .sa-signal-goal')?.textContent ?? '')
+    && rootElement.querySelector('#sa-signal-sig_demo .sa-signal-goal')?.tagName === 'BUTTON',
+  locatedText.slice(0, 300))
 check('the located signal is highlighted in the raw list',
   Boolean(rootElement.querySelector('#sa-signal-sig_demo.sa-row-focus')), locatedText.slice(0, 400))
 check('returning to a deep-linked page scrolls to the located signal, not a stale list position',
