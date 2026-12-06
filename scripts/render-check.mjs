@@ -1007,9 +1007,16 @@ check('cockpit opens on the goal that needs you',
   const stoppedMain = rootElement.querySelector('.sa-ck-main')
   const stoppedText = stoppedMain?.textContent ?? ''
   const stoppedButtons = [...(stoppedMain?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
+  const stoppedSheet = stoppedMain?.querySelector('.stop-sheet')
   check('a stopped goal reads as stopped and offers reuse or archive',
-    /已叫停：范围选错了/.test(stoppedText) && stoppedButtons.includes('沿用范围建新目标')
+    Boolean(stoppedSheet) && /目标已停，资产保留/.test(stoppedSheet?.textContent ?? '')
+      && /已叫停/.test(stoppedSheet?.textContent ?? '') && /范围选错了/.test(stoppedText)
+      && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
+  // §13.9 + prototype `renderStoppedBody`: the stop keeps its rows (工单/worktree/MR) and says what it left uncovered.
+  check('the stopped body lists what it kept and what it left uncovered',
+    Boolean(stoppedSheet?.querySelector('.stop-list .stop-row')) && /worktree/.test(stoppedSheet?.textContent ?? '')
+      && Boolean(stoppedSheet?.querySelector('.stop-note')), stoppedSheet?.textContent?.slice(0, 160) ?? 'no stop sheet')
   const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
   check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
     stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')

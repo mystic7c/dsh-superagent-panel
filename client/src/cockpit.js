@@ -176,6 +176,17 @@ Object.assign(PAGE_TEXT, {
   'ck.banner.bootstrapHint': ['仓库里没有这份 UC 的 AC 表时，系统不会跳过，也不会凭空验收。',
     'When the repository has no AC table for this UC, nothing is skipped and nothing is accepted on faith.'],
   'ck.banner.blocked': ['需要你处理', 'You are needed'],
+  'ck.stop.badge': ['已叫停', 'Stopped'],
+  'ck.stop.title': ['目标已停，资产保留', 'Stopped; the assets stay'],
+  'ck.stop.lede': ['停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。恢复不续跑旧目标，按新范围重新确认。', 'No new tickets are dispatched; a running Ticket is asked to stop; open MRs and CI keep being watched. Resuming does not continue the old goal — a new range is confirmed first.'],
+  'ck.stop.tickets': ['工单', 'Tickets'],
+  'ck.stop.ticketsValue': ['{count} 张，进程与 worktree 不动', '{count} kept, processes and worktrees untouched'],
+  'ck.stop.worktree': ['worktree', 'worktree'],
+  'ck.stop.worktreeValue': ['保留，可直接接手', 'Kept, ready to pick up'],
+  'ck.stop.ci': ['MR 与 CI', 'MR and CI'],
+  'ck.stop.ciValue': ['继续观察，不主动关闭', 'Still watched, never closed for you'],
+  'ck.stop.kept': ['保留', 'Kept'],
+  'ck.stop.note': ['叫停时范围内 {total} 条 AC 有 {passed} 条通过证据；{uncovered} 条未覆盖，不判失败，留到下一个目标。', 'When it stopped, {passed} of {total} ACs had passing evidence; {uncovered} uncovered, not judged failed — left for the next goal.'],
   'ck.banner.stopped': ['已叫停：{reason}', 'Stopped: {reason}'],
   'ck.banner.stoppedAt': ['叫停于 {at}', 'Stopped {at}'],
   'ck.banner.stoppedNoReason': ['已停止，未记录理由。', 'Stopped without a recorded reason.'],
@@ -1140,6 +1151,47 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
 /**
  * @param {{ tone?: string, title: any, hint?: any, action?: any }} props
  */
+/** The prototype's stopped body (`renderStoppedBody`): what the stop did, what it kept, and what it left for next time. */
+function StoppedSheet({ goal, reason, nextAction, actions, show }) {
+  const { t } = usePanel()
+  const progress = progressOf(goal)
+  const passed = Number(progress.passed) || 0
+  const total = Number(progress.total) || 0
+  const uncovered = Math.max(0, total - passed)
+  const scope = goal.scope ?? []
+  const kept = scope.map(entry => (entry?.uc || '')).filter(Boolean)
+  const rows = [
+    { key: 'tickets', label: pt(t, 'ck.stop.tickets'), value: pt(t, 'ck.stop.ticketsValue', { count: (goal.issues ?? []).length }) },
+    { key: 'worktree', label: pt(t, 'ck.stop.worktree'), value: pt(t, 'ck.stop.worktreeValue') },
+    { key: 'ci', label: pt(t, 'ck.stop.ci'), value: pt(t, 'ck.stop.ciValue') },
+  ]
+  return <section className="sa-ck-stopped stop-sheet" aria-label={pt(t, 'ck.stop.title')}>
+    <div className="stop-head">
+      <span className="chip muted">{pt(t, 'ck.stop.badge')}</span>
+      <span className="stop-meta">{goal.lastActivityAt ? <When at={goal.lastActivityAt} /> : null}</span>
+    </div>
+    <h2>{pt(t, 'ck.stop.title')}</h2>
+    <p>{pt(t, 'ck.stop.lede')}</p>
+    <div className="stop-list">
+      {rows.map(row => <div key={row.key} className="stop-row">
+        <b>{row.label}</b><span className="stop-value">{row.value}</span>
+        <span className="chip muted">{pt(t, 'ck.stop.kept')}</span>
+      </div>)}
+    </div>
+    {kept.length ? <div className="stop-assets">{kept.map(id => <span key={id} className="chip outline">{id}</span>)}</div> : null}
+    {total
+      ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
+      : null}
+    {reason ? <div className="stop-note">{reason}</div> : null}
+    <div className="sa-actions sa-ck-stopped-actions">
+      {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
+      {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
+    </div>
+  </section>
+}
+
+/** A one-line state notice; most notices explain themselves without a button.
+ * @param {{ tone?: string, title: any, hint?: any, action?: any }} props */
 function Banner({ tone = 'info', title, hint, action }) {
   return <div className="sa-ck-banner" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
     <div className="sa-ck-banner-main">
@@ -1208,13 +1260,7 @@ function GoalSheet({ goal, route, queue, actions }) {
     {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
     {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
       title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
-    {state === 'stopped' ? <Banner tone="danger"
-      title={pt(t, 'ck.banner.stopped', { reason: reason || pt(t, 'ck.banner.stoppedNoReason') })}
-      hint={goal.lastActivityAt ? pt(t, 'ck.banner.stoppedAt', { at: goal.lastActivityAt }) : undefined}
-      action={<div className="sa-actions">
-        {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
-        {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
-      </div>} /> : null}
+    {state === 'stopped' ? <StoppedSheet goal={goal} reason={reason} nextAction={nextAction} actions={actions} show={show} /> : null}
     {specMissing || specParse ? <Banner tone="danger"
       title={specMissing
         ? pt(t, 'ck.banner.specMissing', { path: specError?.path ?? spec.path ?? '—' })

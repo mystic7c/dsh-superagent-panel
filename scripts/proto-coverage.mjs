@@ -106,7 +106,7 @@ const OMITTED = {
   // the member page's goal list, and the sandbox rail is the runner strip on the execution queue.
   'demo-only': ['success-mark', 'success-step', 'modal-success', 'stat-btn', 'sac-row', 'sac-head', 'ac-mini', 'ac-ev',
     'confirm-acs', 'screen-row', 'stop-row', 'member-head', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner',
-    'rail-pill', 'rail-count-btn', 'rail-empty', 'confirm-steps', 'queue-note', 'stop-sheet', 'warn-item'],
+    'rail-pill', 'rail-count-btn', 'rail-empty', 'confirm-steps', 'queue-note', 'warn-item', 'modal-probe'],
   // Same information, different shape: the panel keeps a field's control as the grid's second column (no wrapper span),
   // and its stop flow is a dialog's consequence sentence rather than a sheet of steps.
   'different-shape': ['field-control', 'modal-note', 'modal-probe', 'member-memory-head', 'pane-note', 'history-body',
@@ -117,8 +117,7 @@ const OMITTED = {
   // Prototype drawers the panel answers with its own pages: the 现象 detail drawer is the ticket drawer, the member drawer
   // panel is the whole 成员 page, and the stop sheet is the stop dialog. Their inner classes go with them.
   'drawer-inner': ['drawer-lede', 'drawer-note', 'drawer-actions', 'detail-title', 'detail-chips', 'report', 'report-row',
-    'report-top', 'report-req', 'issue-link', 'stop-head', 'stop-meta', 'stop-list', 'stop-value', 'stop-assets',
-    'stop-note', 'confirm-time', 'history-time'],
+    'report-top', 'report-req', 'issue-link', 'confirm-time', 'history-time'],
   'member-drawer-inner': ['member-list', 'member-row', 'member-row-body', 'member-row-name', 'member-row-desc',
     'member-role', 'sac-table', 'acs-label', 'ac-summary'],
   // Shapes of the loading placeholder per page; the panel has one generic skeleton.

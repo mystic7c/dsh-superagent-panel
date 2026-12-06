@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.92] — 2026-12-06
+
+### 叫停后的目标是原型那张资产清单，不再是一条红条
+
+原型的 `renderStoppedBody` 是一张 `stop-sheet`：徽标「已叫停」+ 时间、标题「目标已停，资产保留」、一句说明（停派单 /
+在跑的工单请求停止 / MR 与 CI 继续观察）、一张 `stop-list`（工单 / worktree / MR 与 CI 各自「保留」）、保留的范围
+chip，以及一句「叫停时 N 条 AC 只有 M 条有证据，其余不判失败」。我们之前只有一条红色 Banner 加两颗按钮。
+
+现在按这张卡渲染：`StoppedSheet` 从投影读进度，`stop-note` 的数字是真数，理由单独一条 note，动作仍是「沿用范围建新
+目标 / 收口归档」。`proto-coverage` 里 `stop-sheet`/`stop-head`/`stop-list`/`stop-value`/`stop-assets`/`stop-note`
+从 omission 名单移出（live 487→**501**，omission 105→98），说明它们现在真的有渲染点。
+
+验证：`proto-coverage` 665 条 / live 501 / dead 164 / **无 stale omission**；`proto-parity` 177 / 0；`proto:values` 0；
+`render-check` 429 项 / 0 失败 / 1 跳过（新增「the stopped body lists what it kept and what it left uncovered」）；
+host 873 pass；`check-keys` 1281/562/1811；types、check:js 绿；`build-client` 30 modules / 1049145 bytes。
 ## [1.5.91] — 2026-12-06
 
 ### 未渲染清单带理由与自检：过期的 omission 会报出来
