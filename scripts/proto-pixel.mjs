@@ -399,9 +399,14 @@ async function main() {
           { waitFor: `Boolean(document.querySelector('.sa-exec-queue .sa-row-open'))`, click: `document.querySelector('.sa-exec-queue .sa-row-open')?.click()` },
         ],
         wait: `Boolean(document.querySelector('.sa-ticket-drawer'))` },
+      { name: 'drawer-members',
+        proto: [`document.querySelector('.collab-flow .node, [data-node]')?.click()`],
+        panel: [{ click: `document.querySelector('.sa-ck-collab-node')?.click()` }],
+        pickGoalWithCollab: true,
+        wait: `Boolean(document.querySelector('.sa-members-drawer'))` },
     ]
-    // The members drawer is opened from a collab node, and only exists when the selected goal has participants: it is
-    // measured when the instance has one, otherwise reported as skipped (a data gap, not a styling defect).
+    // Every drawer is measured when the instance can open it; a missing trigger is reported as skipped (data gap, not a
+    // styling defect) instead of inventing a missing element.
     for (const surface of SURFACES) {
       await client.send('Page.navigate', { url: 'file://' + protoPath })
       await waitFor(client, `Boolean(document.querySelector('[data-open-queue]'))`)
@@ -417,6 +422,15 @@ async function main() {
       // The panel restores the last route; drawers live on the cockpit, so go there first.
       await client.evaluate(`(() => { const tab = [...document.querySelectorAll('.sa-topbar [role="tab"]')].find(node => (node.textContent || '').trim() === '驾驶舱'); if (tab) tab.click(); return true })()`)
       await sleep(1200)
+      if (surface.pickGoalWithCollab) {
+        // The collab strip only exists for a goal that has participants; walk the rail until one does.
+        const total = await client.evaluate(`document.querySelectorAll('.sa-ck-rail .sa-ck-goal').length`)
+        for (let index = 0; index < total; index += 1) {
+          await client.evaluate(`(() => { const item = document.querySelectorAll('.sa-ck-rail .sa-ck-goal')[${index}]; if (item) item.click(); return true })()`)
+          await sleep(900)
+          if (await client.evaluate(`Boolean(document.querySelector('.sa-ck-collab-node'))`)) break
+        }
+      }
       for (const step of surface.panel) {
         if (step.waitFor) await waitFor(client, step.waitFor).catch(() => false)
         await client.evaluate(`(() => { ${step.click}; return true })()`)
