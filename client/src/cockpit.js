@@ -864,7 +864,9 @@ function RepoProbe({ goal, onDone }) {
       {probe ? <>
         <div className="sa-hint">{pt(t, 'ck.probe.level', { level: probe.level ?? '—' })}</div>
         {Array.isArray(probe.gaps) && probe.gaps.length
-          ? <div className="sa-hint">{pt(t, 'ck.probe.gaps')}：{probe.gaps.join(' · ')}</div> : null}
+          ? <div className="warn-box">{probe.gaps.map(gap => <div key={gap} className="warn-item">
+            <Icon name="alert" size={14} /><span>{gap}</span>
+          </div>)}</div> : null}
         {probe.specsPath ? <div className="sa-hint sa-mono">{probe.specsPath}{probe.acCount !== undefined ? ` · ${probe.acCount} AC` : ''}</div> : null}
         {probe.error ? <div className="sa-hint">{probe.error.file}:{probe.error.line} {probe.error.message}</div> : null}
         {probe.nextAction ? <div className="sa-hint">{pt(t, 'ck.probe.next', { next: probe.nextAction })}</div> : null}
@@ -1021,7 +1023,10 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           </div> : null}
         {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
           ? <div className="wide"><span>{pt(t, 'ck.new.gaps')}</span>
-            <ul className="sa-ck-list">{draft.spec.gaps.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</li>)}</ul>
+            {/* §13.6: gaps are the prototype's warning list, not a neutral bullet list. */}
+            <div className="warn-box">{draft.spec.gaps.map((item, index) => <div key={index} className="warn-item">
+              <Icon name="alert" size={14} /><span>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</span>
+            </div>)}</div>
           </div> : null}
       </div>
       {Array.isArray(draft.acs) && draft.acs.length

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.94] — 2026-12-06
+
+### 规格缺口与探测缺口用原型的告警列表，不再是一条灰字
+
+原型的告警是 `warn-box` + `warn-item`（图标 + 单色等宽位置 + 说明）；我们之前把规格缺口拼成一句灰字（探测缺口）或
+一个普通 `<ul>`（确认卡的缺口）。现在两处都按告警列表渲染，每条带 `alert` 图标，`warn-box`/`warn-item` 从 omission
+名单移出。
+
+验证：`proto-coverage` 665 条 / live **511** / dead 154 / omission 93 / **桶外 0**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` 429 项 / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1280/562/1811；types、check:js 绿；
+`build-client` 30 modules / 1049508 bytes。
 ## [1.5.93] — 2026-12-06
 
 ### 加载态与变更历史也照原型：一对短条 + 一块高板

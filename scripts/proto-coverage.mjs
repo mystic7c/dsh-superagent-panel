@@ -106,10 +106,10 @@ const OMITTED = {
   // the member page's goal list, and the sandbox rail is the runner strip on the execution queue.
   'demo-only': ['success-mark', 'success-step', 'modal-success', 'stat-btn', 'sac-row', 'sac-head', 'ac-mini', 'ac-ev',
     'confirm-acs', 'screen-row', 'stop-row', 'member-head', 'node-state', 'lane-live', 'lane-output', 'dot', 'banner',
-    'rail-pill', 'rail-count-btn', 'rail-empty', 'confirm-steps', 'queue-note', 'warn-item', 'modal-probe'],
+    'rail-pill', 'rail-count-btn', 'rail-empty', 'confirm-steps', 'queue-note', 'modal-probe'],
   // Same information, different shape: the panel keeps a field's control as the grid's second column (no wrapper span),
   // and its stop flow is a dialog's consequence sentence rather than a sheet of steps.
-  'different-shape': ['field-control', 'modal-note', 'modal-probe', 'member-memory-head', 'pane-note',
+  'different-shape': ['field-control', 'modal-note', 'member-memory-head', 'pane-note',
     'btn-danger', 'btn-lg', 'detail-steps', 'crumb-sep', 'meta-sep', 'cond-warn', 'cond-success', 'cond-error',
     'delivery-evidence'],
   // Loose class names that only occur inside the prototype's own code samples (`.mjs`, `.html`, `raw` in <pre> blocks).
@@ -124,7 +124,7 @@ const OMITTED = {
   'skeleton-shapes': ['skeleton-short', 'skeleton-chain'],
   // Fixture chrome in the prototype's demo (status dots, tags, buttons that only exist on its demo cards).
   'demo-chrome': ['ticket', 'landed', 'attention', 'card-note', 'node-role', 'brand', 'status-live', 'sep', 'stat',
-    'avatar', 'proto-tag', 'hintbar', 'queue-wrap', 'stop-wrap', 'warn-box', 'repo-probe', 'repo-probe-dd', 'repo-next',
+    'avatar', 'proto-tag', 'hintbar', 'queue-wrap', 'stop-wrap', 'repo-probe', 'repo-probe-dd', 'repo-next',
     'screen-list', 'screen-empty', 'success-steps'],
 }
 const owned = new Set(Object.values(OMITTED).flat())
