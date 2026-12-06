@@ -21,6 +21,9 @@ Object.assign(PAGE_TEXT, {
   'flow.hint': ['进入目标的事实都在这里：群消息、触发方式、每轮评估。只读；要动手回到目标页。',
     'Facts that entered a goal live here: group messages, triggers, per-round evaluation. Read-only.'],
   'flow.today': ['今天 {count} 条', '{count} today'],
+  // The 事实 tab is a merged reading view, not a ledger of its own: counting messages is the only number that is true
+  // there (a sum of three ledgers counted the same message three times).
+  'flow.todayMessages': ['今天收到 {count} 条消息', '{count} messages received today'],
   'flow.factsTab': ['事实', 'Facts'],
   'ck.fact.title': ['事实', 'Facts'],
   'ck.fact.signal': ['群消息', 'Group message'],
@@ -187,7 +190,7 @@ function countsOf(data) {
     source: Number(data?.flow24h?.received ?? 0),
     trigger: Number(data?.counts?.triggers ?? 0),
     eval: Number(data?.counts?.decisions ?? 0),
-    facts: Number(data?.flow24h?.received ?? 0) + Number(data?.counts?.triggers ?? 0) + Number(data?.counts?.decisions ?? 0),
+    facts: Number(data?.flow24h?.received ?? 0),
   }
 }
 
@@ -201,7 +204,7 @@ export function FlowPage({ route }) {
   const openKind = kind => change(kind)
   return <div className="page sa-proto">
     <PageBar title={t('tab.flow')} hint={pt(t, 'flow.hint')}
-      note={pt(t, 'flow.today', { count: counts[sub] ?? counts.facts })} />
+      note={pt(t, sub === 'facts' ? 'flow.todayMessages' : 'flow.today', { count: counts[sub] })} />
     <div className="sa-filters page-tabs" role="tablist" aria-label={pt(t, 'flow.sections')}>
       {SUBS.map(value => <button key={value} type="button" role="tab" aria-selected={value === sub}
         className={value === sub ? 'is-active' : undefined} onClick={() => change(value)}>

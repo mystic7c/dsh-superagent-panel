@@ -2068,11 +2068,16 @@ const flowBar = rootElement.querySelector('.sa-pagebar')
 check('the flow page wears the prototype page bar with today\'s count',
   (flowBar?.querySelector('.sa-pagebar-title')?.textContent ?? '').trim() === '流水'
     && /进入目标的事实都在这里/.test(flowBar?.querySelector('.sa-pagebar-hint')?.textContent ?? '')
-    && /^今天 \d+ 条$/.test((flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').trim()),
+    && /^今天收到 \d+ 条消息$/.test((flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').trim()),
   flowBar?.textContent?.slice(0, 160) ?? 'no page bar')
 const flowTabLabels = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')].map(node => (node.textContent ?? '').trim())
 check('the flow sub-tabs carry their record counts', flowTabLabels.length === 4 && /^事实\d*$/.test(flowTabLabels[0])
   && flowTabLabels.slice(1).every(label => /^(来源|触发|评估)\d*$/.test(label)), JSON.stringify(flowTabLabels))
+// The 事实 tab is a merged reading view, not a fourth ledger: its number and the page's note must both count the
+// messages received today, never the sum of three ledgers (which counted one message three times).
+check('the 事实 tab and the page note count the same messages',
+  (flowTabLabels[0] ?? '').replace(/^事实/, '') === (flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').replace(/[^0-9]/g, ''),
+  `${flowTabLabels[0]} vs ${flowBar?.querySelector('.sa-pagebar-note')?.textContent}`)
 // §13.9: the flow page opens on the prototype's chronological fact table, not on a sub-ledger.
 const flowFacts = rootElement.querySelector('.sa-flow-facts')
 check('the flow page opens on the fact table with 时间/事件/目标/状态 per row',
