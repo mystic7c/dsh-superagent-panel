@@ -73,9 +73,11 @@ export function Section({ title, count, icon, hint, action, badge, id, children,
 export function Hint({ children, tone: _tone }) { return <p className="sa-hint">{children}</p> }
 
 /** @param {{ rows?: any[], className?: string }} props */
-export function KeyValues({ rows, className }) {
-  return <dl className={className ? `sa-kv ${className}` : 'sa-kv'}>
-    {rows.map(([key, value], index) => <div key={index} style={{ display: 'contents' }}>
+/** A label/value list. Each row is the prototype's `kv-row` (label column 96px, value takes the rest).
+ * @param {{ rows: any, className?: string }} props */
+export function KeyValues({ rows, className = undefined }) {
+  return <dl className={cx('sa-kv', 'kv', className)}>
+    {rows.map(([key, value], index) => <div key={index} className="kv-row">
       <dt>{key}</dt><dd>{value}</dd>
     </div>)}
   </dl>
@@ -185,7 +187,7 @@ export function ConfirmButton({ label, title, message, confirmLabel, onConfirm, 
 /** @param {{ href?: any, children?: any, icon?: any }} props */
 export function ExternalLink({ href, children, icon = 'external' }) {
   const safe = safeHttpUrl(href)
-  if (!safe) return <span className="sa-inline-link">{children}</span>
+  if (!safe) return <span className="sa-inline-link link-btn">{children}</span>
   const external = isExternal(safe)
   return <a className="sa-inline-link" href={safe} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>
     {icon ? <Icon name={icon} size={13} /> : null}{icon ? ' ' : null}{children}
@@ -216,6 +218,18 @@ export function PageHead({ title, meta, actions, showBack = true, headRef }) {
       {actions ? <div className="sa-page-head-actions">{actions}</div> : null}
     </div>
     {meta ? <div className="sa-page-head-meta">{meta}</div> : null}
+  </div>
+}
+
+/** §13.9 dual baseline: the prototype's page bar — the page's name, one sentence on what it answers, and a count
+    note on the title row. Static pages (流水 / 成员 / 设置) use it instead of a detail page head. */
+export function PageBar({ title, hint, note }) {
+  return <div className="sa-pagebar page-bar">
+    <div className="sa-pagebar-main page-bar-main">
+      <h2 className="sa-pagebar-title page-title">{title}</h2>
+      {hint ? <p className="sa-pagebar-hint page-sub">{hint}</p> : null}
+    </div>
+    {note ? <div className="sa-pagebar-note page-tools"><span className="count-note">{note}</span></div> : null}
   </div>
 }
 
@@ -258,8 +272,9 @@ export function Skeleton({ rows = 3, variant = 'section' }) {
   const { t } = usePanel()
   const count = Math.max(1, Math.min(12, Number(rows) || 3))
   return <div className={cx('sa-skeleton', `sa-skeleton-${variant}`)} role="status" aria-busy="true" aria-label={t('loading')}>
-    {variant === 'section' ? <div className="sa-skeleton-line sa-skeleton-title" style={{ width: '34%' }} /> : null}
-    {Array.from({ length: count }, (_, index) => <div key={index} className="sa-skeleton-line"
+    {variant === 'section'
+      ? <div className="sa-skeleton-line sa-skeleton-title skeleton skeleton-title" style={{ width: '34%' }} /> : null}
+    {Array.from({ length: count }, (_, index) => <div key={index} className="sa-skeleton-line skeleton skeleton-bar"
       style={{ width: SKELETON_WIDTHS[index % SKELETON_WIDTHS.length] }} />)}
   </div>
 }

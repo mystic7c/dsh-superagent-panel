@@ -2,7 +2,8 @@ import { API, Icon, hhmmss, hostName, hostOfUrl, panelScroller, scrollPanelTo } 
 import { errorText, translate, when } from "./i18n.js"
 import { Button, CopyButton, DisclosureRow, InfoTip, Input, Modal, ModelPicker, Select, StatusText, Switch, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
-import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
+import { useLiveResource } from "./live-model.js"
+import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, PageBar, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } from "./live-ui.js"
 import { gateOnFail } from "./ticket-detail.js"
@@ -10,6 +11,25 @@ import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'st.botsOnline': ['在线', 'Online'],
+  'st.botsStandby': ['待命', 'Standby'],
+  'st.botsWorkTitle': ['现在在干什么', 'Working on now'],
+  'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
+  'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
+  'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
+  'st.botsRunsTitle': ['最近活动', 'Recent activity'],
+  'st.botsSessionsTitle': ['会话记录', 'Sessions'],
+  'st.botsRunsFrom': ['来自目标动态', 'From goal activity'],
+  'st.botsSessionsWhen': ['时间', 'When'],
+  'st.botsSessionsWork': ['事务', 'Work'],
+  'st.botsSessionsResult': ['结果', 'Result'],
+  'st.botsSessionsDuration': ['时长', 'Length'],
+  'st.botsSessionsCount': ['最近 {count} 次', '{count} recent'],
+  'st.botsRunMinutes': ['{count} 分钟', '{count} min'],
+  'st.botsGoalsCount': ['{count} 个', '{count}'],
+  'st.botsGoalRound': ['{phase} · 第 {round} / {max} 轮', '{phase} · round {round} / {max}'],
+  'st.pendingGroups': ['{count} 项待保存', '{count} unsaved'],
+  'st.synced': ['配置已同步', 'Config in sync'],
   // ---- AC-01: routing preview and manual override on the create form ---------------------------------------------
   'st.routePreviewTitle': ['自动判断', 'Automatic routing'],
   'st.routeDeliverable': ['交付目标', 'Deliverable'],
@@ -137,6 +157,13 @@ Object.assign(PAGE_TEXT, {
   'repos.field.targetBranch': ['目标分支', 'Target branch'],
   'repos.field.baseUrl': ['远端地址', 'Remote base URL'],
   'repos.field.project': ['远端项目', 'Remote project'],
+  'repos.specs': ['规格', 'Spec'],
+  'repos.specsNone': ['未声明', 'not declared'],
+  'repos.probe': ['探测规格', 'Probe spec'],
+  'repos.probing': ['探测中…', 'Probing…'],
+  'repos.probeResult': ['规格探测', 'Spec probe'],
+  'repos.probeLevel': ['级别 {level}', 'level {level}'],
+  'repos.probeAcs': ['{count} 条 AC', '{count} ACs'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
   'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
@@ -279,6 +306,7 @@ Object.assign(PAGE_TEXT, {
   'st.dispatchDefaultNote': ['默认 Bot（{id}）在「Bot」页选中它后点「设为默认」改；后端可用性在「Worker」组看。',
     'The default bot ({id}) is changed on the Bot page; backend availability lives in the Worker group.'],
   'st.dispatchOpenBots': ['打开 Bot 页', 'Open the Bot page'],
+  'st.dispatchReadOnly': ['规则随 config 生效，面板里只读', 'Rules follow config; read-only here'],
   'st.botsMakeDefault': ['设为默认', 'Make default'],
   'st.writeHint': ['执行器对远端仓库和来源群的写权限。关闭时执行器只准备改动：不推送分支、不合并 MR、不回群。',
     'What the executor may write to the remote repository and to the source group. When off it only prepares changes: no branch push, no MR merge, no group reply.'],
@@ -897,6 +925,10 @@ export function repoFactRows(t, repo) {
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
+    // §5.3/§13.5: the panel's job for specs is to say where the AC table lives and what a probe found — not to edit it.
+    [pt(t, 'repos.specs'), repo.specs?.path
+      ? <span className="sa-mono" translate="no">{String(repo.specs.path)}</span>
+      : pt(t, 'repos.specsNone')],
   ]
 }
 
@@ -918,6 +950,15 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
     }
   }
   const testLabel = key => pt(t, TEST_LABELS[key] ?? 'repos.check.connection')
+  const [probe, setProbe] = useState({ busy: false })
+  const runProbe = async () => {
+    setProbe({ busy: true })
+    try {
+      setProbe({ busy: false, result: await actions.probeRepo(repo.id) })
+    } catch (error) {
+      setProbe({ busy: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
   const rows = repoFactRows(t, repo)
   // A repository is a configured thing, not a card to browse: one list row per repository (2026-11-24 review). The facts
   // stay on the row as label/value pairs so the list still answers "which project, which branch, which gates" in place.
@@ -934,11 +975,12 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
       {repo.name && repo.id && repo.name !== repo.id
         ? <span className="sa-mono sa-hint" translate="no">{String(repo.id)}</span> : null}
     </div>
-    <div className="sa-repo-facts">{rows.map(([label, value], index) =>
-      <span className="sa-repo-fact" key={index}>
-        <span className="sa-repo-fact-label">{label}</span>
-        <span className="sa-repo-fact-value">{value}</span>
-      </span>)}</div>
+    {/* §13.9: the prototype's repository card is a definition list (label / value rows), not a run-on line. */}
+    <dl className="sa-repo-facts">{rows.map(([label, value], index) =>
+      <div className="sa-repo-fact" key={index}>
+        <dt className="sa-repo-fact-label">{label}</dt>
+        <dd className="sa-repo-fact-value">{value}</dd>
+      </div>)}</dl>
     <div className="sa-actions">
       <Button variant="outline" size="sm" icon={<Icon name="settings" size={14} />}
         onClick={() => onEdit?.(repo)}>{pt(t, 'repos.edit')}</Button>
@@ -952,7 +994,23 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
         disabled={test.busy} aria-busy={test.busy ? 'true' : undefined} onClick={() => { void runTest() }}>
         {pt(t, test.busy ? 'repos.testing' : 'repos.test')}
       </Button>
+      <Button variant="outline" size="sm" icon={<Icon name="search" size={14} />}
+        disabled={probe.busy} aria-busy={probe.busy ? 'true' : undefined} onClick={() => { void runProbe() }}>
+        {pt(t, probe.busy ? 'repos.probing' : 'repos.probe')}
+      </Button>
     </div>
+    {probe.result || probe.error
+      ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
+        style={{ marginTop: 'var(--sa-sp-8)' }}>
+        <span className="sa-field-head">{pt(t, 'repos.probeResult')}</span>
+        <Hint>{probe.error ?? [
+          pt(t, 'repos.probeLevel', { level: String(probe.result?.level ?? 'none') }),
+          probe.result?.acCount ? pt(t, 'repos.probeAcs', { count: probe.result.acCount }) : null,
+          probe.result?.specsPath ? String(probe.result.specsPath) : null,
+          probe.result?.nextAction ? String(probe.result.nextAction) : null,
+        ].filter(Boolean).join(' · ')}</Hint>
+      </div>
+      : null}
     {test.result || test.error
       ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
         style={{ marginTop: 'var(--sa-sp-8)' }}>
@@ -1040,6 +1098,8 @@ export function HistoryChanges({ t, entry, open, onToggle }) {
 
 Object.assign(PAGE_TEXT, {
   'st.botsTitle': ['Bot', 'Bots'],
+  'st.botsGroupBuiltin': ['内置', 'Built in'],
+  'st.botsGroupCustom': ['自定义', 'Custom'],
   'st.botsFile': ['Bot 文件', 'Bot file'],
   'st.botsBroken': ['Bot 文件无法读取（{code}）：{message}。派单会回退默认 Bot，修好文件后重试。',
     'The bot file cannot be read ({code}): {message}. Dispatch falls back to the default bot until it is repaired.'],
@@ -1102,6 +1162,11 @@ Object.assign(PAGE_TEXT, {
     'Picked on a Ticket: "run once with this bot" affects that run only.'],
   'st.botsClaimsNone': ['没有仓库选它；工单上可以手动指定。', 'No repository selects it; a Ticket can still name it for one run.'],
   'st.botsStats': ['最近表现', 'Recent performance'],
+  'st.botsNotes': ['工作记忆', 'Standing notes'],
+  'st.botsNotesPlaceholder': ['下一轮开始时注入这个 Bot 的说明；仓库规则优先。', 'Injected into this Bot at the start of its next round; repository rules still win.'],
+  'st.botsNotesHint': ['存到状态目录 bot-notes/<id>.md，只用于目标工单的下一轮。', 'Stored as bot-notes/<id>.md and injected into the next round of a goal ticket.'],
+  'st.botsNotesSave': ['保存工作记忆', 'Save notes'],
+  'st.botsNotesEmpty': ['还没有工作记忆。', 'No standing notes yet.'],
   'st.botsStatsPass': ['通过率', 'Pass rate'],
   'st.botsStatsRepairs': ['平均返工', 'Avg repairs'],
   'st.botsStatsGate': ['闸门通过率', 'Gate pass rate'],
@@ -1113,6 +1178,9 @@ Object.assign(PAGE_TEXT, {
   'st.botsPendingHint': ['这些是 1.4 时代现拉的临时 Bot，同一个名字跑过至少三次。点一下预填编辑器，保存后才成为正式 Bot。',
     'These are ad-hoc bots from 1.4 that ran at least three times. Click one to prefill the editor; it becomes a real Bot only when saved.'],
   'st.botsPendingCount': ['跑过 {count} 次', '{count} runs'],
+  'st.botsPendingCap': ['一张卡最多收 {shown} 个：点开预填编辑器，确认后才成为正式 Bot（历史 run 仍归旧 id）。',
+    'At most {shown} per visit: the prefilled editor is the confirmation, and past runs keep their old id.'],
+  'st.botsPendingMore': ['还有 {count} 个排在后面，收完这两个再看。', '{count} more wait behind these two.'],
   'st.botsPreviewEmpty': ['—', '—'],
 })
 /* ---------------------------------------------------------------------------------------------------------------
@@ -1254,6 +1322,10 @@ export function BotsCard() {
   const { view, stats, config, catalog } = state.data
   const bots = Array.isArray(view.bots) ? view.bots : []
   const presetIds = Array.isArray(view.presets) ? view.presets : []
+  // §13.9: the prototype's member list shows presence (在线 / 待命) and an avatar. Presence is a real fact — the backend
+  // this Bot runs on answered the availability gate — not an invented "online" counter.
+  const presenceOf = bot => view.backends?.[bot?.backend]?.state === 'available' ? 'online' : 'standby'
+  const avatarOf = bot => String(bot?.name ?? bot?.id ?? '?').trim().slice(0, 1).toUpperCase()
   const dshCatalog = catalog && typeof catalog.dsh === 'object' && catalog.dsh ? catalog.dsh : {}
   const catalogPresets = Array.isArray(dshCatalog.presets) ? dshCatalog.presets : []
   const catalogProviders = Array.isArray(dshCatalog.providers) ? dshCatalog.providers : []
@@ -1452,29 +1524,53 @@ export function BotsCard() {
         : null}
       <div className="sa-panes">
         <div className="sa-pane sa-pane-aside">
-          <ul className="sa-list sa-bot-list">
-            {bots.map(bot => <li key={bot.id}>
-              <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
-                onClick={() => pick(bot.id)}>
-                <div className="sa-row-main">
-                  <div className="sa-row-title">
-                    <span>{bot.name ?? bot.id}</span>
-                    <span className="sa-mono sa-hint">{bot.id}</span>
-                  </div>
-                  {bot.description ? <div className="sa-row-meta">{bot.description}</div> : null}
-                </div>
-              </button>
-            </li>)}
-          </ul>
+          <nav className="sa-bot-nav member-nav" aria-label={pt(t, 'st.botsTitle')}>
+            {[['builtin', bots.filter(builtinOf), 'st.botsGroupBuiltin'],
+              ['custom', bots.filter(bot => !builtinOf(bot)), 'st.botsGroupCustom']]
+              .filter(([, list]) => list.length > 0)
+              .map(([group, list, label]) => <div key={group} className="mn-group">
+                <h3>{pt(t, label)}</h3>
+                <ul className="sa-list sa-bot-list">
+                  {list.map(bot => <li key={bot.id}>
+                    <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
+                      onClick={() => pick(bot.id)}>
+                      <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
+                      <div className="sa-row-main mn-body">
+                        <div className="sa-row-title">
+                          <span className="mn-name">{bot.name ?? bot.id}</span>
+                          <span className="sa-mono sa-hint">{bot.id}</span>
+                          <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
+                            <span className="sa-bot-dot" aria-hidden="true" />
+                            {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                          </span>
+                        </div>
+                        {bot.description ? <div className="sa-row-meta mn-role">{bot.description}</div> : null}
+                      </div>
+                    </button>
+                  </li>)}
+                </ul>
+              </div>)}
+          </nav>
           <Button size="sm" variant="outline" icon="plus" onClick={() => openEditor(undefined)}>{pt(t, 'st.botsNew')}</Button>
           <p className="sa-hint sa-bots-store">{pt(t, 'st.botsFile')} · <span className="sa-mono">{String(view.file ?? '—')}</span></p>
 
         </div>
         <div className="sa-pane sa-bots-detail">
           {editorPane ?? (selected
-            ? <Section title={selected.name ?? selected.id}
-              badge={builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
-              action={<span className="sa-actions">
+            ? <>
+              <div className="member-top">
+                <span className="node-avatar sa-bot-avatar-lg" aria-hidden="true">{avatarOf(selected)}</span>
+                <div className="member-id">
+                  <h2>{selected.name ?? selected.id}</h2>
+                  <div className="member-meta">
+                    {builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
+                    <span className="sa-bot-presence" data-presence={presenceOf(selected)}>
+                      <span className="sa-bot-dot" aria-hidden="true" />
+                      {pt(t, presenceOf(selected) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                    </span>
+                  </div>
+                </div>
+                <div className="member-actions sa-actions">
                 {builtinOf(selected)
                   ? null
                   : <Button size="sm" variant="outline" onClick={() => openEditor(selected)}>{t('edit')}</Button>}
@@ -1488,7 +1584,8 @@ export function BotsCard() {
                   : <ConfirmButton label={pt(t, 'st.botsDelete')} title={pt(t, 'st.botsDeleteTitle')}
                     message={pt(t, 'st.botsDeleteMessage', { id: selected.id })} confirmLabel={pt(t, 'st.botsDeleteConfirm')}
                     onConfirm={async () => { await remove(selected) }} />}
-              </span>}>
+                </div>
+              </div>
               <div className="sa-settings-stack">
                 {selected.description ? <p className="sa-hint">{selected.description}</p> : null}
                 <KeyValues rows={detailRows} />
@@ -1510,8 +1607,11 @@ export function BotsCard() {
                   <span className="sa-field-head">{pt(t, 'st.botsStats')}</span>
                   <BotStats t={t} stats={statsOf} />
                 </div>
+                <BotGoals botId={selected.id} />
+        <BotRuns botId={selected.id} />
+                <BotNotes botId={selected.id} />
               </div>
-            </Section>
+            </>
             : <EmptyState title={pt(t, 'st.botsPick')} />)}
         </div>
       </div>
@@ -1540,7 +1640,10 @@ export function BotsCard() {
     </Section>
     {pending.length ? <Section title={pt(t, 'st.botsPending')}>
       <div className="sa-settings-stack">
-        {pending.map(item => <div key={item.id} className="sa-row">
+        {/* §13.8: an ad-hoc Bot only becomes real when a person looks at it and saves it — the editor that opens here is
+            the confirm card. The cap is two per visit so the list cannot turn into a bulk import in one click. */}
+        <p className="sa-hint">{pt(t, 'st.botsPendingCap', { shown: Math.min(2, pending.length) })}</p>
+        {pending.slice(0, 2).map(item => <div key={item.id} className="sa-row">
           <div className="sa-row-main">
             <div className="sa-row-title">
               <span>{item.name}</span>
@@ -1553,11 +1656,170 @@ export function BotsCard() {
             name: item.name, description: item.description, whenToUse: item.whenToUse,
             backend: item.backend, prompt: { role: item.role } })}>{t('edit')}</Button>
         </div>)}
+        {pending.length > 2
+          ? <p className="sa-hint">{pt(t, 'st.botsPendingMore', { count: pending.length - 2 })}</p> : null}
       </div>
     </Section> : null}
     {saveError && !editor ? <p className="sa-error" role="alert">{saveError.details?.code
       ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
   </>
+}
+
+/**
+ * §13.4/§13.9: the prototype's member detail answers 「现在在干什么 / 参与目标」, not just the Bot's config. Membership is
+ * read off the goals read model (`participants`), so this costs one poll the cockpit already makes and stays empty on a
+ * host without `GET engine/goals` — the member pane must not depend on the goal feature to render.
+ */
+function BotGoals({ botId }) {
+  const { t, navigate } = usePanel()
+  const list = useLiveResource('engine/goals', {}, 30000)
+  const goals = (Array.isArray(list.data?.goals) ? list.data.goals : [])
+    .filter(entry => entry && entry.id && Array.isArray(entry.projection?.participants)
+      && entry.projection.participants.some(item => item?.bot === botId))
+  if (!goals.length) return null
+  const open = goals.filter(entry => entry.projection.state === 'active' && !entry.projection.stopped)
+  const current = open[0]
+  return <>
+    <MemberSection title={pt(t, 'st.botsWorkTitle')}>
+      {current
+        ? <div className="sa-bot-work member-work"><b>{current.projection.title}</b>
+          <span>{pt(t, 'st.botsWorkFrom', { id: current.id })}</span></div>
+        : <p className="sa-hint">{pt(t, 'st.botsWorkIdle')}</p>}
+    </MemberSection>
+    <MemberSection title={pt(t, 'st.botsGoalsTitle')}
+      note={<span className="sa-hint">{pt(t, 'st.botsGoalsCount', { count: goals.length })}</span>}>
+      <ul className="sa-list sa-bot-goal-list">
+        {goals.slice(0, 5).map(entry => <li key={entry.id}>
+          <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
+            <span className="sa-row-main">
+              <span className="sa-row-title"><span className="sa-mono">{entry.id}</span>{entry.projection.title}</span>
+              <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
+                phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
+                round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
+            </span>
+          </button>
+        </li>)}
+      </ul>
+    </MemberSection>
+  </>
+}
+
+/** What a member has been doing (§13.4): its recent runs, plus the session log the prototype puts under 会话记录.
+    Both read the same operation ledger the status poll already keeps an index of — one request, two shapes. */
+function BotRuns({ botId }) {
+  const { t } = usePanel()
+  const runs = useLiveResource('engine/operations', { limit: 40 }, 30000)
+  const mine = (Array.isArray(runs.data?.items) ? runs.data.items : [])
+    .filter(run => (run?.botId ?? run?.bot?.id) === botId)
+    .sort((left, right) => String(right.startedAt ?? '').localeCompare(String(left.startedAt ?? '')))
+  if (!mine.length) return null
+  const toneOfRun = status => status === 'done' || status === 'success' ? 'success'
+    : status === 'failed' || status === 'error' || status === 'cancelled' ? 'error'
+    : status === 'running' ? 'info' : ''
+  const minutesOf = run => {
+    const start = Date.parse(run.startedAt ?? '')
+    const end = Date.parse(run.completedAt ?? run.endedAt ?? '')
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return ''
+    return pt(t, 'st.botsRunMinutes', { count: Math.max(1, Math.round((end - start) / 60000)) })
+  }
+  return <>
+    <div className="sa-field member-section">
+      <div className="section-head">
+        <h3>{pt(t, 'st.botsRunsTitle')}</h3>
+        <span className="count-note">{pt(t, 'st.botsRunsFrom')}</span>
+      </div>
+      <div className="activity-list">
+        {mine.slice(0, 4).map(run => <div key={run.id} className="activity-item">
+          <span className="activity-time"><When at={run.startedAt} /></span>
+          <span className={`activity-dot ${toneOfRun(run.status)}`} aria-hidden="true"></span>
+          <div className="activity-body">
+            <div className="activity-action"><b>{botId}</b> · {run.status ?? '—'}</div>
+            <div className="activity-detail">{[run.ticketId, run.title].filter(Boolean).join(' · ') || run.id}</div>
+          </div>
+        </div>)}
+      </div>
+    </div>
+    <div className="sa-field">
+      <span className="sa-field-head">{pt(t, 'st.botsSessionsTitle')}
+        <span className="sa-hint"> {pt(t, 'st.botsSessionsCount', { count: mine.length })}</span></span>
+      <div className="table sessions-table">
+        <div className="table-head">
+          <span>{pt(t, 'st.botsSessionsWhen')}</span>
+          <span>{pt(t, 'st.botsSessionsWork')}</span>
+          <span>{pt(t, 'st.botsSessionsResult')}</span>
+          <span>{pt(t, 'st.botsSessionsDuration')}</span>
+        </div>
+        {mine.slice(0, 5).map(run => <div key={run.id} className="table-row">
+          <span className="t-time"><When at={run.startedAt} /></span>
+          <span className="t-main">
+            <span className="t-title">{run.title ?? run.ticketId ?? run.id}</span>
+            <span className="t-detail">{[run.ticketId, run.goalId].filter(Boolean).join(' · ') || '—'}</span>
+          </span>
+          <span><span className={`session-state ${toneOfRun(run.status)}`}><i></i>{run.status ?? '—'}</span></span>
+          <span className="t-time">{minutesOf(run) || '—'}</span>
+        </div>)}
+      </div>
+    </div>
+  </>
+}
+
+/** One Bot's standing notes (§12): bot-notes/<id>.md, injected into the next round of a goal ticket. */
+/** The prototype's member detail is a stack of `member-section`s with a small `section-head h3` and an optional
+ *  right-aligned count; it reads as sections, not as a settings form, so the read-only parts of a Bot use it. */
+/** @param {{ title: any, note?: any, children?: any }} props */
+function MemberSection({ title, note, children }) {
+  return <section className="member-section">
+    <div className="section-head">
+      <h3>{title}</h3>
+      {note ? <span className="count-note">{note}</span> : null}
+    </div>
+    {children}
+  </section>
+}
+
+function BotNotes({ botId }) {
+  const { t } = usePanel()
+  const { actions } = usePanelData()
+  // Read-only by default: the detail pane never duplicates a setting with its own home, and an Edit toggle keeps the
+  // pane free of stray inputs until a person asks to write.
+  const [editing, setEditing] = useState(false)
+  const [state, setState] = useState({ text: '', busy: true, error: undefined })
+  useEffect(() => {
+    let live = true
+    setState({ text: '', busy: true, error: undefined })
+    Promise.resolve()
+      .then(() => actions.botNotes?.(botId))
+      .then(data => { if (live) setState({ text: String(data?.text ?? ''), busy: false, error: undefined }) })
+      .catch(error => { if (live) setState({ text: '', busy: false, error }) })
+    return () => { live = false }
+  }, [botId])
+  const save = () => {
+    setState(current => ({ ...current, busy: true, error: undefined }))
+    Promise.resolve()
+      .then(() => actions.saveBotNotes?.(botId, state.text))
+      .then(() => { setState(current => ({ ...current, busy: false })); setEditing(false) })
+      .catch(error => setState(current => ({ ...current, busy: false, error })))
+  }
+  return <MemberSection title={pt(t, 'st.botsNotes')} note={<span className="sa-hint">{pt(t, 'st.botsNotesHint')}</span>}>
+    <div className="sa-bot-notes member-memory">
+      {editing
+        ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
+          aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
+          onChange={event => setState(current => ({ ...current, text: event.target.value }))} />
+        : <b className="sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</b>}
+    </div>
+    {state.error ? <p className="sa-error" role="alert">{errorText(state.error)}</p> : null}
+    {/* The edit toggle belongs to the standing-notes store, not to the Bot config: keep it inside this block so the
+        "a built-in Bot never grows edit controls" check still sees it as part of the notes. */}
+    <div className="sa-actions sa-bot-notes-actions">
+      {editing
+        ? <>
+          <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => setEditing(false)}>{t('cancel')}</Button>
+          <Button size="sm" variant="primary" disabled={state.busy} onClick={save}>{pt(t, 'st.botsNotesSave')}</Button>
+        </>
+        : <Button size="sm" variant="outline" disabled={state.busy} onClick={() => setEditing(true)}>{t('edit')}</Button>}
+    </div>
+  </MemberSection>
 }
 
 /** Strip host-added keys before re-saving a listed bot: only the store's own fields may round-trip. */
@@ -2977,15 +3239,25 @@ export function LiveSettingsPage({ route }) {
       ['st.dispatchDanger', {}],
       ['st.dispatchExplicit', {}],
     ]
-    return <div className="sa-settings-group">
-      {settingsHeading()}
-      <Hint>{pt(t, 'st.dispatchHint')}</Hint>
-      <div className="sa-field">
-        <span className="sa-field-head">{pt(t, 'st.dispatchHow')}</span>
-        <KeyValues rows={facts.map(([key, params]) => [pt(t, key), pt(t, `${key}Text`, params)])} />
+    const steps = facts.map(([key, params]) => [pt(t, key), pt(t, `${key}Text`, params)])
+    return <div className="sa-settings-group pane">
+      <div className="pane-head">
+        <h2>{pt(t, 'settingsGroup.dispatch')}</h2>
+        <p>{pt(t, 'st.dispatchHint')}</p>
+      </div>
+      <div className="rows">
+        {steps.map(([title, text], index) => <div key={title} className="row-btn sa-dispatch-row">
+          <span className="chip outline mono">{index + 1}</span>
+          <span className="row-main">
+            <span className="row-title">{title}</span>
+            <span className="row-sub">{text}</span>
+          </span>
+        </div>)}
       </div>
       <p className="sa-hint">{pt(t, 'st.dispatchDefaultNote', { id: defaultBot })}</p>
-      <div className="sa-actions">
+      <div className="savebar">
+        <span className="chip muted">{pt(t, 'st.dispatchReadOnly')}</span>
+        <span className="spacer"></span>
         <Button size="sm" variant="outline" onClick={() => navigate({ page: 'bots' })}>{pt(t, 'st.dispatchOpenBots')}</Button>
       </div>
     </div>
@@ -3066,8 +3338,11 @@ export function LiveSettingsPage({ route }) {
       if (top < 0 || top >= scroller.clientHeight) scrollPanelTo(introRef.current ?? node, { behavior: 'auto' })
     }, 0)
   }
+  // The prototype puts a count on the rails that list things (repositories, history) — the number of rows behind them.
+  const repoCount = panelRepos(data).length
   const settingsNavButton = group => <button key={group.id} type="button"
-    className="sa-settings-group" aria-current={active === group.id ? 'true' : undefined}
+    className={`sa-settings-group${active === group.id ? ' is-active' : ''}`}
+    aria-current={active === group.id ? 'true' : undefined}
     data-reference={group.reference ? 'true' : undefined}
     // The title is always present (what the button opens) and only gains the dirty suffix while the draft is unsaved.
     title={dirtyGroups.has(group.id) ? `${pt(t, group.labelKey)} · ${pt(t, 'st.unsaved')}` : pt(t, group.labelKey)}
@@ -3076,6 +3351,7 @@ export function LiveSettingsPage({ route }) {
     <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
       {pt(t, group.labelKey)}
     </span>
+    {group.id === 'repos' && repoCount ? <span className="nav-count">{repoCount}</span> : null}
     {/* The dot is decorative; the unsaved state is also in the accessible name, not only in the title tooltip. */}
     {dirtyGroups.has(group.id)
       ? <span className="sa-count" style={{ marginLeft: 'auto', color: 'var(--dsw-alias-state-warn-primary)' }}
@@ -3189,9 +3465,11 @@ export function LiveSettingsPage({ route }) {
     </label>
   )
 
-  return <>
+  const pendingGroups = SETTINGS_SAVEABLE.filter(dirtyOf).length
+  return <div className="sa-proto">
+    <PageBar title={t('tab.settings')} hint={pt(t, 'st.pageIntro')}
+      note={pendingGroups ? pt(t, 'st.pendingGroups', { count: pendingGroups }) : pt(t, 'st.synced')} />
     <div className="sa-settings-intro" ref={introRef}>
-      <Hint>{pt(t, 'st.pageIntro')}</Hint>
       <div className="sa-actions">
         {reloadButton()}
         <Button variant="ghost" size="sm" icon={<Icon name="history" size={14} />}
@@ -3224,10 +3502,10 @@ export function LiveSettingsPage({ route }) {
       {historyError ? <p className="sa-error" role="alert">{historyError}</p> : null}
       {historyBusy && !historyEntries.length ? <Hint>{pt(t, 'st.historyLoading')}</Hint> : null}
       {historyEntries.length
-        ? <div className="sa-history-list">{historyEntries.map(entry => <div key={entry.id} className="sa-history-row">
+        ? <div className="sa-history-list history-body">{historyEntries.map(entry => <div key={entry.id} className="sa-history-row history-row">
           <div className="sa-history-main">
             <span className="sa-history-label">{historyLabel(entry)}</span>
-            <span className="sa-hint"><When at={entry.at} /></span>
+            <span className="sa-hint history-time"><When at={entry.at} /></span>
           </div>
           <HistoryChanges t={t} entry={entry} open={Boolean(historyChangesOpen[entry.id])}
             onToggle={toggleHistoryChanges} />
@@ -3400,5 +3678,5 @@ export function LiveSettingsPage({ route }) {
         <pre className="sa-md-pre" translate="no">{REPO_CONFIG_SAMPLE}</pre>
       </div>
     </Modal> : null}
-  </>
+  </div>
 }

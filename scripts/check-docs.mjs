@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// docs/pages.md claims specific labels exist in the UI. Documenting a label that was renamed is how a doc starts lying,
+// so pin the claims that name a visible string: the phrase must be in the doc AND its marker in the client source.
+import { readFileSync } from 'node:fs'
+
+const pages = readFileSync(new URL('../docs/pages.md', import.meta.url), 'utf8')
+const client = ['cockpit.js', 'shell.js', 'flow.js', 'settings.js', 'members.js', 'live-model.js', 'controls.js',
+  'widgets.js', 'ticket-detail.js', 'source.js', 'trigger.js', 'eval.js']
+  .map(name => readFileSync(new URL(`../client/src/${name}`, import.meta.url), 'utf8')).join('\n')
+
+const CLAIMS = [
+  { phrase: '合格线材料', marker: "'ck.new.reportTitle'" },
+  { phrase: '面板预览 · 未发到群', marker: "'ck.new.notSent'" },
+  { phrase: '逐条 AC 的出处', marker: "'ck.package.sources'" },
+  { phrase: '本轮已用 tokens', marker: "'ck.package.usedTokens'" },
+  { phrase: '引擎 N 分钟没有轮询', marker: "'shell.pollStale'" },
+  { phrase: '今日已交付', marker: "'shell.deliveredToday'" },
+  { phrase: '事实抽屉', marker: 'sa-flow-drawer' },
+  { phrase: '保留清单', marker: 'stop-sheet' },
+]
+
+// The version lives in three places; two of them drift silently (package-lock sat at 1.1.17 while the package was 1.5.164).
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
+const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+
+const missing = []
+if (lock.version !== pkg.version) missing.push(`package-lock.json says ${lock.version}, package.json says ${pkg.version}`)
+if (!changelog.includes(`## [${pkg.version}]`)) missing.push(`CHANGELOG.md has no ## [${pkg.version}] entry`)
+for (const claim of CLAIMS) {
+  if (!pages.includes(claim.phrase)) missing.push(`docs/pages.md no longer mentions ${claim.phrase}`)
+  if (!client.includes(claim.marker)) missing.push(`client source has no ${claim.marker} (the doc claims ${claim.phrase})`)
+}
+// Docs also name panel classes (`sa-…`) to explain which block they describe. A renamed class turns that sentence into a
+// riddle, so require each class the docs mention to exist in the client source.
+const DOC_CLASSES = [...new Set((pages.match(/`(sa-[a-z0-9-]+)`/g) ?? []).map(hit => hit.slice(1, -1)))]
+for (const className of DOC_CLASSES) {
+  if (!client.includes(className)) missing.push(`docs/pages.md names ${className}, but no client source emits it`)
+}
+
+if (missing.length) {
+  for (const line of missing) console.error(`STALE ${line}`)
+  process.exit(1)
+}
+console.log(`OK: ${CLAIMS.length} documented labels still exist in the client`)

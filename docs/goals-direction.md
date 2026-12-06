@@ -324,3 +324,180 @@ L2 允许多个目标排队，全局一次只派发一张目标工单，与普�
 > - 轮次：预计 2 轮，最多 5 轮，每轮最多 8 张修复单。
 >
 > 回复「开」启动，或说明需要调整的范围。
+
+## 13. 实现契约 v0（2026-12-05 冻结）
+
+> 定位：让「本 md + `docs/prototypes/goal-cockpit.html`」可以作为唯一开发依据。
+> 与 §1–§12 冲突时以本节为准；本节没写的视觉细节以原型为准；原型里的 fixture 数据、演示按钮和前端计算都不进实现。
+
+### 13.1 目标对象（goals.json，与 live.json 同级）
+
+```jsonc
+{
+  "id": "G-000123",                    // 落盘后不复用；标题可改
+  "objective": "…",
+  "repo": "ml-ebs",
+  "env": "UAT",                        // 只用于显示，验收仍读仓库 acceptance
+  "scope": [{ "uc": "UC-AR-RCPT-001", "acIds": ["AC-AR-RCPT-001"] }],
+  "participants": [{ "bot": "ml-ebs", "role": "测试" }],
+  "doneWhen": [
+    { "id": "uat_deployed_ok", "label": "UAT 部署成功", "state": "waiting" },
+    { "id": "all_acs_verified", "label": "范围内 AC 全部有通过证据", "state": "unmet" }
+  ],
+  "policy": { "mode": "loop", "maxRounds": 5, "maxTickets": 8, "budgetTokens": null },
+  "state": "active",
+  "round": 2,
+  "phase": "fixing",
+  "issues": [
+    { "fingerprint": "list-filter-count", "acIds": ["AC-AR-RCPT-015"],
+      "ticket": "T-8F2E", "state": "fixing" }
+  ],
+  "specs": { "path": "docs/specs/use-cases/UC-AR-RCPT-001.md", "digest": "8f2a1c", "acCount": 29 },
+  "stopped": false
+}
+```
+
+- `state` ∈ `queued | active | done | blocked`；`phase` ∈ `bootstrap | testing | triage | fixing | waiting-deploy | verifying | verdict`（`queued/done/blocked` 时可为空）；`stopped` 是独立布尔，可与任意状态并存。
+- 原型 fixture 里的 `status/statusLabel/phaseLabel` 只是 `state/phase` 的展示字段，不是第二条状态源。
+- `doneWhen[].state` ∈ `met | waiting | unmet | unknown`；`unknown` 表示没有证据，不判失败。
+- 写入方只有 goal-director；面板、群回复、执行器都只能发动作，不能直接改目标。
+
+### 13.2 投影（面板只读）
+
+`GET engine/goals`（挂在现有 30s status 轮询里）返回：
+
+```jsonc
+{
+  "goals": [{
+    "id": "G-000123",
+    "projection": {
+      "title": "…", "state": "active", "nextAction": "等待 #91 部署完成，再复验关联 AC",
+      "needsHuman": true, "lastActivityAt": 1764712300,
+      "progress": {
+        "passed": 24, "total": 29,
+        "byType": { "单测": [10, 10], "契约": [5, 5], "UAT": [9, 12], "人工": [0, 2] },
+        "conditions": [{ "id": "all_acs_verified", "state": "unmet", "detail": "24/29",
+                         "evidence": [{ "type": "uat", "href": "…" }] }]
+      }
+    }
+  }],
+  "queue": [{ "ticket": "T-8F2E", "goal": "G-000123", "state": "working", "bot": "claude" }]
+}
+```
+
+- 面板不计算 `nextAction`、进度和「需要你」；这些只由后端写入（§9）。
+- 相对时间由前端按 `lastActivityAt` 渲染；分钟级文案必须能接受 30 秒轮询的跳变。
+
+### 13.3 状态机与自举归属
+
+```
+queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> done
+   |                 |                          |
+   +--取消--> 不落盘   +--叫停--> stopped        +--连续失败/上限--> blocked
+```
+
+- **自举是同一目标的阶段，不新建目标、不是新机制**（§5.3）：`mode=delivery, phase=bootstrap`；规格 MR 合入后置 `mode=loop, phase=testing, round=1`，并把 `specs{path,digest,acCount}` 写入台账。
+- 人回「不对，因为…」→ 更新确认卡再等一次；回「开」才落盘并分配编号。
+- 叫停：`stopped=true`，禁止继续派单，请求停止在跑子工单；保留工单/worktree/证据/PR；回群一份收尾清单；人可「沿用范围建新目标」或「收口归档（done）」。
+- 范围内 UC/AC 已确认后不自动扩张；新增范围走新目标并链接原目标证据（§12）。
+
+### 13.4 页面归属与执行落点
+
+四页签：驾驶舱 / 流水 / 成员 / 设置。执行页删除后的能力归属：
+
+| 能力 | 新位置 |
+| --- | --- |
+| 执行器状态、暂停 | 设置 › 运行（开关）；顶栏「队列 N」看实时 |
+| 队列 / 手工建单 | 顶栏「队列 N」→ 抽屉 |
+| 工单详情（分支、worktree、闸门、最近活动） | 现象抽屉「查看工单」、队列行、成果包 |
+| 暂停 / 停止 / 重试 | 工单详情抽屉（只发起请求，由执行器执行） |
+
+- 驾驶舱每目标常驻动作 ≤3：叫停、补充意见、否定。状态专属动作（回复「开」、改范围、取消目标、收口归档、沿用范围建新目标）不计入。
+- 旧「执行」页的队列规则仍只在设置 › 派单里只读展示。
+
+### 13.5 动作清单（UI → host）
+
+| 动作 | 入口 | 副作用 |
+| --- | --- | --- |
+| `goal.open` | 群「开」/ 确认卡按钮 | 分配编号、落盘、写流水 |
+| `goal.cancel` | queued 页「取消目标」 | 删草稿，不占编号 |
+| `goal.stop` | 页头「叫停」+ popover | `stopped=true`，请求停止子工单 |
+| `goal.close` | stopped 页「收口归档」 | `phase=done`，保留资产 |
+| `goal.range` | stopped/queued「沿用/改范围」 | 打开确认卡草稿（预填原范围） |
+| `correction.create` | 群「不对，因为…」/ 页头「否定」 | 写目标 correction，下一轮生效 |
+| `ac.confirm` | 人工 AC 行 / 群确认 | 写 AC 证据引用 |
+| `spec.ask` / `spec.nudge` / `spec.draft` | 自举页按钮 | 发群消息 / 催规格 MR / 建起草规格的工单 |
+| `notes.save` | 成员页「编辑工作记忆」 | 写 bot-notes，下一轮注入 |
+| `repo.probe` | 设置 › 仓库 | 重新解析，返回 level/gaps/next |
+| `settings.save` | 设置保存 | 草稿落盘，下一轮生效 |
+| `queue.build` / `ticket.pause` / `ticket.stop` | 队列抽屉 / 工单抽屉 | 复用现有执行器动作 |
+
+### 13.6 群指令与确认卡
+
+- 指令：`目标：…`、`开`、`停`、`不对，因为…`、`收到`；不做意图识别。
+- 确认卡必含：仓库与环境、UC 名称与 AC 摘要（前 3 条 + 共 N 条）、完成条件、预计轮次与硬上限；待补规格、人工 AC、会自动触发的合并/部署有哪项列哪项。
+- 自举卡额外写：缺哪个 UC 的 AC 表、起草后待确认的 12 条、规格合入后同一目标转收敛。
+- 群回包：成果包（要求/达成/证据）、叫停清单、24h 无进展播报（v0 文案：`#id 仍停在<阶段>，已 <N> 小时无新证据；继续观察`）。
+
+### 13.7 必须实现的状态
+
+`empty`、`loading`、`host offline`、`queued`、`bootstrap`、`blocked`、`stopped`、`spec-missing`、`spec-parse-error(file:line)`、`ac-unknown`。
+原型用 `?state=empty|offline|loading|bootstrap` 复现前几类；其余状态见对应画面与抽屉。
+
+### 13.8 v0 未定（2026-12-06 已逐条定案，见 13.10）
+
+自建 Bot 确认卡与上限（≤2）、24h 播报的频道与频控、起草合格线报告 UI、token 预算读取、深色主题 token 映射。
+
+五项都已在 v0 给出取舍（不新增数据字段、不猜频道、不假装有闸门）：自建 Bot 每张卡最多 2 个且落盘前必须改名；
+播报只在状态键变化或满 24 小时时发；合格线材料由后端统计、判断仍归人；token 预算只度量；深色主题用变量重映射。
+具体实现见 13.10 末尾五条。
+
+### 13.9 双基线规则
+
+1. md = 行为/契约/文案标准；html = 布局/间距/组件形态。
+2. 冲突以 md 为准；改原型的数据形状或动作名，必须同步本节。
+3. 原型 fixture 数据不得进实现；`?state=` / `?drawer=` / `?modal=` 只用于演示复现。
+4. 每次改动两边同提交（本仓规则：`CHANGELOG.md` + patch 版本）。
+
+### 13.10 v0 实现注记（2026-12-05，随 1.5.39 落地）
+
+实现时对上面几处做了取舍，行为以此节为准；§13.1–13.9 仍是契约本身。
+
+1. **`needsHuman` 是布尔，原因码在 `needsHumanKind`**：`none | stopped | spec-missing | spec-parse-error | round-limit | ac-confirm | ac-unknown`，
+   另带一句 `needsHumanReason`。布尔回答「要不要人」，原因码回答「为什么」——两者分开，面板与群回包都不再猜。
+2. **`spec.nudge` 不直接发群**：该路由没有群上下文，动作只记 activity 并返回文案；真正发群走 `spec.ask`（返回同一段文案，由群卡片或操作人转发）
+   与群指令 `目标：…`。v0 宁可少一条自动消息，也不猜频道。
+3. **单工单没有 pause**：执行器只有「停止」（`POST engine/ticket/:id/stop`）与引擎级暂停（设置 › 运行）。§13.5 的 `ticket.pause`
+   因此复用 stop，不新造一个半暂停态。
+4. **`queue.build` 复用 `POST engine/ticket`**：手工建单与群 `开` 后的派单都走既有注入路径，队列抽屉只换入口。
+5. **人工 AC 确认落台账并带证据**：`ac.confirm` 写 `acResults`（passed/failed/pending）与 `acEvidence[acId]`（人写的查证说明，≤1000 字，同时进 activity），不改写执行器结论；面板里点通过/未达成先弹确认卡，证据可留空但位置在那里。
+6. **同名 AC 跨规格文件不去重**：同一文件内重复编号是解析错误；跨文件重复留给 v1，v0 以用例规格（UC/AC 表）为单位。
+7. **送达/合并证据**：AC 终态只认用例规格记录的证据与 `links.acceptance`；部署终态读 `ticket.links.deployment`
+   （`status==='success' && matchesHead===true` 或 `ticket.status==='deployed'`）。没有证据的 AC 记 `unknown`，不判失败。
+8. **自举不是一轮**：`mode=delivery, phase=bootstrap` 期间 `round` 保持 0（面板读「第 0 轮 · 规格自举」），
+   规格 MR 合入转收敛后才从 1 开始；轮次只统计已派出的工单轮。
+9. **工作记忆真的会进下一轮**（1.5.40）：`bot-notes/<id>.md` 由成员页编辑，执行器在目标工单的主轮与发布返工轮把它拼进
+   `workerBrief`（在仓库规则之后，冲突仍以仓库规则为准）；读取走 `GET engine/notes/:botId`，写入走 `POST engine/notes`。
+10. **`spec.draft` 真的建单**（1.5.59）：自举卡上的「建起草工单」调 `goalAction('spec.draft')`，在目标仓库里用既有注入路径
+   （`injectTicket`）开一张起草用例规格的工单——标题、六列 AC 表格式、当前缺口、合入集成分支都写进正文，`goalId` 挂在工单上，
+   所以它排在自举目标的泳道里、也受同仓排队规则约束。v0 不在后台自动起草规格，只开单。
+11. **规格路径对外是仓库相对路径**：投影、`repo.probe` 与 `spec.ask` 文案里的 `specsPath` / 解析错误 `file` 都去掉本机
+   checkout 前缀——这些串会被贴进群或渲染在浏览器里。
+- **`spec.ask` / `spec.nudge` 都真的发群**（1.5.109–110）：目标记得 `chatId` 之后，后端在客户端可用时用 `sendGoalMessage()` 直接发催办并把
+  文案回传（`reply`），面板有 `reply` 就开复制弹窗、没有就如实提示「请把这句发到群里」。
+- 深色主题：原型样式表是纯浅色，`client/src/style.js` 在 `prefers-color-scheme: dark` 下把原型自己的变量重映射到
+  宿主 alias token（浅色不受影响），render-check 以「规则存在且重映射 `--bg`/`--text-2`/`--line`」为守卫。
+- **24h 播报**（1.5.106/1.5.113）：`goalTick()` 收尾调 `goalStallReports()`；只有「状态键」（`id|state|phase|round|stopped`）
+  变了、或同一状态满 24 小时，才会再发一句「目标 G-x 仍停在「<中文阶段>」阶段，已 N 小时无新证据；继续观察」。
+  没有 `chatId` 的目标不发（不猜频道），发出后记 `lastStallAt` + `lastStallKey`。
+- **token 预算只度量、不设限**（1.5.150）：投影带 `budget: { usedTokens, reportedRuns, budgetTokens }`，由目标工单的
+  `run.usage` 归并（`total_tokens` 优先，否则输入 + 输出）；`budgetTokens` 仍为 `null`、也**不按上限拦截**——
+  v0 不假装有一个预算闸门，只把能读到的读出来。
+- **合格线材料由后端给数、判断仍归人**（1.5.151）：`goalDraft()` 返回 `report`（`acCount` / `byType` / `manualCount` /
+  `ucs` / `scopeUcs` / `missingUcs`，按完整 AC 表统计而非卡片截断的 12 条），确认卡把它作为「合格线材料」呈现；不开
+  pass/fail、不改 `needsHuman`。
+- **自建 Bot 的上限在渲染处与措辞里**（1.5.153）：`adhoc:` 前缀不可能原样落盘（`BOT_ID = /^[a-z0-9-]{2,32}$/`），
+  所以「待沉淀」每张卡最多列 2 个，点开预填编辑器改名后保存才算正式 Bot；超出部分写「还有 N 个排在后面」。
+- **确认卡只预览、不代发**（1.5.98/1.5.151）：卡片顶部写「面板预览 · 未发到群」，`POST engine/goals` 才是落盘；
+  群里的「开」仍由人发，面板不替人按这一下。
+

@@ -158,6 +158,15 @@ node scripts/local-install.mjs --verify     # 只读核对当前安装态
 它只写 profile 目录及其包目录，**不调用面板、不重启 DSH、不改 `live.json`**，失败时保留
 `package.json.bak-local-install-*` 备份。
 
+### 边改边看：哪一半要重启
+
+`npm run dev`（`scripts/dev.mjs`）把 profile 软链到工作树，但两半的生效方式不同：
+
+- **客户端**（`client/src/*`）：`node scripts/build-client.mjs` 之后刷新页面即可。
+- **Host 半**（`index.js`、`lib/**`）：ESM 已在进程里加载过，`POST engine/reload` 不会重新求值模块——
+  必须重启 dev 实例（`pkill -f "scripts/dev.mjs --port <port>"` 再起一次），否则看到的是旧代码。
+  2026-12-06 就因此把「投影缺字段」误判成 bug：重启后 `acSources`/`budget`/`blockedBy` 全在。
+
 ### 升级边界
 
 - `develop` 分支上的工单与 6 个闸门只作用于 `~/.dsh/superagent/worktrees/` 下的工作树；合并进 `develop`

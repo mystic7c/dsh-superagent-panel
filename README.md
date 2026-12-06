@@ -6,16 +6,16 @@
 
 > DeepSeek Harness 插件：在 Web UI 里管理主动型编码智能体（Superagent）——从群消息接单，到执行、闸门、验收与发布。
 
-![执行页：工单队列与执行器](docs/images/panel-execution.png)
+![执行器队列：现位于驾驶舱的队列抽屉](docs/images/panel-execution.png)
 
 Superagent 的循环（读消息 → 判是否接单 → 开 worktree 干活 → 跑闸门 → 发 MR → 等人验收）散落在命令行、
 聊天记录和一堆台账文件里。这个面板把它收进一个页面：哪个请求被接了、为什么被忽略、哪一步卡住了、接下来该谁动手。
+面板以**目标**为中心：一个目标一轮轮把工单推进到声明的终点，工单只是它的工作单元。
 
 ## 功能
 
-- **八个页签**：概览（待办 / 系统问题 / 24 小时漏斗 / 运行质量）、来源（消息与原始信号）、触发（评估过程）、
-  评估（决定与规则命中）、Bot（Bot 定义、编辑器与后端核验）、执行（队列与工单详情）、会话（运行记录与会话跳转）、设置。
-  逐页说明见 [docs/pages.md](docs/pages.md)。
+- **四个页签**：驾驶舱（目标、完成条件与证据、执行器队列与工单抽屉）、流水（来源 / 触发 / 评估）、
+  成员（Bot / 会话）、设置。逐页说明见 [docs/pages.md](docs/pages.md)。
 - **可回放**：每条群消息的判定都留在台账里，可重放、可人工标注正确/误报/漏报。
 - **可干预**：闸门失败停在「等人放行」，运行中可停止，中断可继续，worker 提问可回答。
 - **可配置**：来源、执行器、多后端 worker 路由、写权限、仓库与闸门，全部在设置页里改，保存前看差异，自动留快照。
@@ -59,6 +59,7 @@ node scripts/check-keys.mjs            # 中英文 key 覆盖
 npm run types                          # types/dsh.d.ts 自身能否通过 tsc
 npm run check:js                       # checkJs 清单（Host 半 + 客户端入口）
 node scripts/render-check.mjs          # jsdom 渲染回归
+npm run gates                          # 上面全部 + 原型对齐/路由/状态/文档，逐项打印结果（约 2 分半）
 ```
 
 `types/dsh.d.ts` 是手写的宿主契约（Host 的 `apply` 上下文、Client 的 slots/locale、`window.__ModuleLoader__`），
@@ -72,8 +73,8 @@ node scripts/render-check.mjs          # jsdom 渲染回归
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/pages.md](docs/pages.md) | 八个页签分别能看什么、改什么 |
-| [docs/goals-direction.md](docs/goals-direction.md) | 下一版形态：目标模式的讨论稿、运行口径与落地阶梯 |
+| [docs/pages.md](docs/pages.md) | 四个页签分别能看什么、改什么 |
+| [docs/goals-direction.md](docs/goals-direction.md) | 目标模式：对象、状态机、页面归属与实现契约 v0 |
 | [docs/quickstart.md](docs/quickstart.md) | 从空状态到接单的完整配置、状态文件与排障 |
 | [docs/intake-and-eval.md](docs/intake-and-eval.md) | 评估模式、阈值、预算与 shadow 配置 |
 | [docs/feature-maturity.md](docs/feature-maturity.md) | 功能成熟度分级与已知边界 |

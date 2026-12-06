@@ -82,6 +82,9 @@ export function useEngineActions(call) {
     botCatalog: () => call('GET engine/bots/catalog'),
     config: () => call('GET engine/config'),
     saveBots: bots => call('POST engine/bots', { body: { bots } }),
+    // Standing notes for one Bot (§12): the members page edits them, the next round's brief starts from them.
+    botNotes: (botId) => call('GET engine/notes/:botId', { botId }),
+    saveBotNotes: (botId, text) => call('POST engine/notes', { body: { botId, text } }),
     verifyBotBackend: backend => call('POST engine/bots/verify', { body: { backend } }),
     publishTicket: (id, commitMessage) => call('POST engine/ticket/:id/publish', { id, body: commitMessage ? { commitMessage } : {} }),
     refreshCi: (id) => call('POST engine/ticket/:id/ci', { id }),
@@ -132,6 +135,8 @@ export function useEngineActions(call) {
     saveRepoToken: (repoId, token) => call('POST engine/repo/:id/token', { id: repoId, body: { token } }),
     // AC-11: read-only probe; the server runs no configured gate and writes nothing.
     testConfig: repoId => call('POST engine/config/test', { body: { repoId } }),
+    // §5.4/§13.5: the panel's repo.probe — read-only detection of the AC table, answered by lib/live/specs.js.
+    probeRepo: repoId => call('POST engine/repo/:repoId/probe', { repoId }),
     // Store the decision-model token in eval.decision.tokenFile; same no-echo contract as the repo token.
     saveDecisionToken: (token) => call('POST engine/eval/token', { body: { token } }),
     // One real request through the decision model; overrides let the settings page test a value before saving it.

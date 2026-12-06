@@ -179,6 +179,43 @@ export function apply(ctx, config = {}) {
           }
           return
         }
+        // §13 Goals: the cockpit read model (every open goal's projection + the convergence queue).
+        if (method === 'GET' && second === 'goals' && third === undefined) {
+          send(res, 200, engine.goalsView())
+          return
+        }
+        // Drafting allocates nothing: the card the client renders comes from here, and only POST engine/goals opens it.
+        if (method === 'POST' && second === 'goals' && third === 'draft') {
+          const draft = await engine.goalDraft(body?.draft ?? body ?? {})
+          send(res, 200, { draft })
+          return
+        }
+        if (method === 'POST' && second === 'goals' && third === undefined) {
+          const goal = await engine.openGoal({ draft: body?.draft ?? body })
+          send(res, 200, { ok: true, goal })
+          return
+        }
+        // goal.open|goal.cancel|goal.stop|goal.close|goal.range|correction.create|ac.confirm|spec.ask|spec.nudge
+        if (method === 'POST' && second === 'goal' && third && segments[3] === 'action') {
+          if (typeof body?.action !== 'string' || !body.action) throw new ActionError(400, 'action 不能为空')
+          send(res, 200, await engine.goalAction(third, body.action, body?.payload ?? {}))
+          return
+        }
+        // Standing notes for one bot, injected into the next round (the store writes bot-notes/<botId>.md).
+        if (method === 'GET' && second === 'notes' && third) {
+          send(res, 200, { botId: third, text: await engine.notesFor(third) })
+          return
+        }
+        if (method === 'POST' && second === 'notes' && third === undefined) {
+          const path = await engine.saveNotes({ botId: body?.botId, text: body?.text })
+          send(res, 200, { ok: true, path })
+          return
+        }
+        // Read-only AC-table probe for one repository (same answer the draft card's spec block shows).
+        if (method === 'POST' && second === 'repo' && third && segments[3] === 'probe') {
+          send(res, 200, await engine.probeRepo(third))
+          return
+        }
         // Actionable inbox (P0-5): persistent "needs you" items derived from tickets/runs/sources.
         if (method === 'GET' && second === 'inbox') {
           // Deriving the inbox can fail on a half-written state file; the panel still gets the last snapshot instead of

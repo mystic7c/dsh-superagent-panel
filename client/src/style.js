@@ -147,7 +147,8 @@ export const PANEL_CSS = `
   gap: var(--sa-sp-8) var(--sa-sp-16); flex-wrap: wrap; }
 .sa-head-title { min-width: 0; display: flex; align-items: baseline; gap: var(--sa-sp-12); flex-wrap: wrap; }
 .sa-title { margin: 0; font-size: var(--sa-fs-page); line-height: 1.4; font-weight: 600; color: var(--dsw-alias-label-primary); }
-.sa-head-actions, .sa-header-actions, .sa-head-tools { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-head-actions, .sa-header-actions, .sa-head-count { font-size: var(--sa-fs-sm); color: var(--dsw-alias-text-secondary); white-space: nowrap; }
+.sa-head-tools { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
 .sa-mobile-tools { display: none; }
 .sa-global-status { display: inline-flex; align-items: center; gap: var(--sa-sp-4); font-size: var(--sa-fs-meta);
   line-height: 1.4; color: var(--sa-label-tertiary); font-variant-numeric: tabular-nums; }
@@ -411,9 +412,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-more { align-self: flex-start; }
 
 /* ---------- keys/values, stats, funnel, load bar ---------- */
-.sa-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sa-sp-4) var(--sa-sp-16); margin: 0; }
-.sa-kv dt { font-size: var(--sa-fs-meta); line-height: 1.4; color: var(--dsw-alias-label-secondary); }
-.sa-kv dd { margin: 0; min-width: 0; font-size: var(--sa-fs-body); line-height: 1.5; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.sa-kv { display: flex; flex-direction: column; margin: 0; border-top: 0.5px solid var(--sa-line); }
+.sa-kv .kv-row { display: flex; align-items: baseline; gap: var(--sa-sp-12); padding: var(--sa-sp-8) 0;
+  border-bottom: 0.5px solid var(--sa-line); min-width: 0; }
+.sa-kv dt { flex: none; width: 96px; font-size: var(--sa-fs-caption); line-height: 1.4; color: var(--sa-label-tertiary); }
+.sa-kv dd { margin: 0; min-width: 0; flex: 1 1 auto; font-size: var(--sa-fs-meta); line-height: 1.5;
+  color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .sa-stats { display: flex; flex-wrap: wrap; gap: var(--sa-sp-12) var(--sa-sp-24); padding: var(--sa-sp-4) 0; }
 .sa-stat { display: flex; flex-direction: column; gap: var(--sa-sp-2); min-width: 88px; }
 .sa-stat-label { font-size: var(--sa-fs-meta); line-height: 1.4; color: var(--sa-label-tertiary); }
@@ -540,14 +544,15 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* Settings → 仓库 is a list, not a card gallery: one repository per row, its facts as wrapping label/value pairs so the
    row still answers project / branch / gates without the two-up cards' empty half. */
 .sa-repo-list { min-width: 0; }
-.sa-repo-row { padding: var(--sa-sp-16) 0; }
-.sa-repo-row:first-child { padding-top: 0; }
+.sa-repo-row { padding: var(--sa-sp-16); border: 1px solid var(--sa-line); border-radius: 10px;
+  margin-bottom: var(--sa-sp-12); }
 .sa-repo-row .sa-row-main { gap: var(--sa-sp-8); }
-.sa-repo-facts { display: flex; flex-wrap: wrap; gap: var(--sa-sp-2) var(--sa-sp-24); min-width: 0;
-  font-size: var(--sa-fs-meta); line-height: 1.6; }
-.sa-repo-fact { display: inline-flex; align-items: baseline; gap: var(--sa-sp-8); min-width: 0; max-width: 100%; }
-.sa-repo-fact-label { flex: none; color: var(--sa-label-tertiary); }
-.sa-repo-fact-value { min-width: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+/* A card reads as a definition list (原型仓库卡)：label 一列、值一列，值可以换行。 */
+.sa-repo-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sa-sp-6) var(--sa-sp-16);
+  margin: 0; min-width: 0; font-size: var(--sa-fs-meta); line-height: 1.6; }
+.sa-repo-fact { display: contents; }
+.sa-repo-fact-label { min-width: 0; color: var(--sa-label-tertiary); }
+.sa-repo-fact-value { min-width: 0; margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 /* Token editor sits on one line at the end of a repository row: [input][保存][清除]. */
 .sa-token-row { display: flex; align-items: center; gap: var(--sa-sp-8); min-width: 0; flex-wrap: wrap; margin-top: var(--sa-sp-4); }
 .sa-token-row .sa-input-full { flex: 1 1 200px; min-width: 0; }
@@ -578,14 +583,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-settings-nav { display: flex; flex-direction: column; gap: var(--sa-sp-2); min-width: 0; }
 /* Content group inside the settings body: one concept's fields, vertical rhythm (used by 60-settings). */
 .sa-settings-group { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
-/* The nav re-uses the name for its row buttons; the descendant selector keeps both meanings (critique §18). */
-.sa-settings-nav .sa-settings-group { display: flex; flex-direction: row; align-items: center; gap: var(--sa-sp-8); width: 100%;
-  min-height: 36px; padding: var(--sa-sp-8) var(--sa-sp-12); border: 0; border-radius: var(--sa-r-sm); background: transparent;
-  color: var(--dsw-alias-label-secondary); font: inherit; font-size: var(--sa-fs-body); line-height: 1.5; text-align: left; cursor: pointer; }
-.sa-settings-nav .sa-settings-group:hover { color: var(--dsw-alias-label-primary); }
-.sa-settings-nav .sa-settings-group[aria-current='true'] { color: var(--dsw-alias-label-primary);
-  font-weight: 600; background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-layer-2)); }
+/* The nav re-uses the name for its row buttons; the descendant selector keeps both meanings (critique §18).
+   Geometry comes from the prototype sheet (.settings-nav button, aliased to .sa-settings-group); what is left here is
+   only what the prototype has no opinion on — the icon stays left and the dirty dot right. */
+.sa-settings-nav .sa-settings-group { flex-direction: row; justify-content: flex-start; width: 100%; font: inherit;
+  gap: var(--sa-sp-8);
+  font-size: var(--sa-fs-body); line-height: 1.5; text-align: left; cursor: pointer; }
 .sa-settings-nav .sa-settings-group:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
+.sa-field-head { font-size: 12px; font-weight: 500; line-height: 1.45; }
 /* Reference-only groups (evaluation catalog, prompt brief) sit below a divider in the settings rail: the navigation
    promises what can be changed first, and keeps read-only context reachable. */
 .sa-settings-nav-sep { margin: var(--sa-sp-8) var(--sa-sp-12) var(--sa-sp-4); border-top: 0.5px solid var(--sa-line); }
@@ -679,7 +684,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ---------- forms ---------- */
 .sa-form { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; }
 .sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); font-size: var(--sa-fs-body); line-height: 1.5; min-width: 0; }
-.sa-field-head { display: inline-flex; align-items: center; gap: var(--sa-sp-4); color: var(--dsw-alias-label-secondary); }
+.sa-field-head { display: inline-flex; align-items: center; justify-content: flex-start; gap: var(--sa-sp-4);
+  color: var(--dsw-alias-label-secondary); }
+/* The prototype's rail button spreads its children (label left, count right); the label takes the loose space. */
+.sa-settings-nav .sa-settings-group > span { flex: 1 1 auto; min-width: 0; }
+/* Inside a field the label sits in the prototype's left column, so its parts line up on the left edge, not the middle. */
+.sa-field .sa-field-head { align-items: flex-start; }
 .sa-field small { color: var(--sa-label-tertiary); font-size: var(--sa-fs-meta); }
 /* Two-column field grid for the bot editor. The class existed in the markup with no rule behind it, so the editor
    stacked every field full width — one reason the form read as a wall of inputs. */
@@ -722,19 +732,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* A real checkbox with role="switch" under a visible track: it keeps native keyboard/screen-reader semantics and lets
    the caller wrap track + text in one <label>, so the label text and the track are a single hit target. */
 .sa-switch { position: relative; display: inline-flex; align-items: center; flex: none; padding: 0; }
-.sa-switch-input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.sa-switch-track { position: relative; display: inline-block; flex: none; width: 40px; height: 24px;
-  border-radius: var(--sa-r-pill); background: var(--dsw-alias-border-l2); transition: background 140ms ease; }
-/* The execution view bar's switch sits in a 28px control row: a smaller track keeps it from out-weighing the list, but
-   it is still 24px tall (WCAG 2.5.8 minimum). */
-.sa-switch-compact .sa-switch-track { width: 36px; }
-.sa-switch-input:checked + .sa-switch-track { background: var(--dsw-alias-label-primary); }
-.sa-switch-input:focus-visible + .sa-switch-track { outline: var(--sa-focus); outline-offset: 2px; }
+/* Geometry, track, thumb and the checked/focus states all come from the prototype's switch rules (the label also
+   carries the switch class); only the disabled affordance is ours. */
 .sa-switch-input:disabled + .sa-switch-track { opacity: 0.4; cursor: not-allowed; }
-.sa-switch-thumb { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: var(--sa-r-pill);
-  background: var(--dsw-alias-label-primary-foreground); transition: transform 140ms ease; }
-.sa-switch-input:checked + .sa-switch-track .sa-switch-thumb { transform: translateX(16px); }
-.sa-switch-compact .sa-switch-input:checked + .sa-switch-track .sa-switch-thumb { transform: translateX(12px); }
+.sa-switch-compact { width: 36px; }
 
 /* ---------- empty / error / skeleton ---------- */
 .sa-empty { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sa-sp-12); padding: var(--sa-sp-16); }
@@ -853,6 +854,38 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-page-head-top > .sa-btn { margin-left: calc(-1 * var(--sa-sp-8)); }
 .sa-page-head-main { display: flex; align-items: center; gap: var(--sa-sp-8) var(--sa-sp-16); flex-wrap: wrap; width: 100%; }
 .sa-page-head-title:focus { outline: none; }
+.sa-bot-avatar { flex: none; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center;
+  justify-content: center; font-size: var(--sa-fs-sm); font-weight: 600; color: var(--dsw-alias-text-secondary);
+  background: var(--sa-hover); }
+.sa-bot-presence { display: inline-flex; align-items: center; gap: 4px; font-size: var(--sa-fs-sm);
+  color: var(--dsw-alias-text-secondary); font-weight: 400; }
+.sa-bot-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--sa-line); }
+.sa-bot-presence[data-presence="online"] .sa-bot-dot { background: var(--dsw-alias-state-success-primary, #2f9e6a); }
+.sa-bot-run { display: flex; gap: var(--sa-sp-8); align-items: baseline; padding: var(--sa-sp-4) 0; }
+.sa-bot-run-time, .sa-bot-session-time { color: var(--dsw-alias-text-secondary); font-size: var(--sa-fs-sm); white-space: nowrap; }
+.sa-bot-session { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sa-sp-8); }
+.sa-bot-work { display: flex; flex-direction: column; gap: 2px; }
+.sa-bot-work b { color: var(--dsw-alias-text-primary); font-weight: 600; }
+.sa-bot-goal-list { margin: 0; }
+.sa-bot-goal-list .sa-row { width: 100%; text-align: left; }
+.sa-flow-facts { margin-top: var(--sa-sp-12); }
+.sa-flow-facts-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sa-sp-6) var(--sa-sp-2); color: var(--dsw-alias-text-secondary); }
+.sa-flow-facts-list { list-style: none; margin: 0; padding: 0; border: 0.5px solid var(--sa-line); border-radius: var(--sa-radius-md); overflow: hidden; }
+.sa-flow-facts-list > li + li { border-top: 0.5px solid var(--sa-line); }
+.sa-flow-fact { display: grid; grid-template-columns: 72px minmax(0, 1fr) 96px 150px; gap: var(--sa-sp-12);
+  align-items: center; width: 100%; padding: var(--sa-sp-10) var(--sa-sp-12); border: 0; background: none; text-align: left; cursor: pointer; }
+.sa-flow-fact:hover { background: var(--sa-hover); }
+.sa-flow-fact-time, .sa-flow-fact-detail, .sa-flow-fact-state .sa-hint { color: var(--dsw-alias-text-secondary); font-size: var(--sa-fs-sm); }
+.sa-flow-fact-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sa-flow-fact-title { color: var(--dsw-alias-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-flow-fact-goal { min-width: 0; }
+.sa-flow-fact-state { display: flex; align-items: center; gap: var(--sa-sp-6); }
+@media (max-width: 900px) { .sa-flow-fact { grid-template-columns: minmax(0, 1fr) 120px; } .sa-flow-fact-time, .sa-flow-fact-goal { display: none; } }
+.sa-pagebar { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 12px; }
+.sa-pagebar-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sa-pagebar-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--dsw-alias-text-primary); }
+.sa-pagebar-note { flex: none; color: var(--dsw-alias-text-tertiary); font-size: 12px; }
+.sa-pagebar-hint { margin: 0; color: var(--dsw-alias-text-secondary); font-size: 13px; line-height: 1.5; }
 .sa-page-head-title { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--sa-fs-page); line-height: 1.4; font-weight: 600;
   overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sa-page-head-actions { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; flex: none; }
@@ -937,7 +970,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 
 /* ---------- modal / tooltip / toast ---------- */
 .sa-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--sa-sp-24); }
-.sa-modal-mask { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1, color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent)); }
+/* The dialog is portalled out of the page subtree and carries sa-proto itself, so the prototype's backdrop rules now
+   apply to it too -- including its z-index of 80, which would put a dialog under the host's own chrome. Repeating the
+   class in the selector out-ranks the prototype rule (three classes beat two) and keeps the panel's stacking order. */
+.sa-modal-root.sa-proto.sa-modal-root { z-index: 1000; }
+/* Same story for the toast: it renders next to the pages, not inside one. */
+.sa-toast.sa-proto.sa-toast { z-index: 1200; }
+/* The prototype's modal-backdrop paints the dim layer; the mask stays only as the click-to-close surface. */
+.sa-modal-mask { position: absolute; inset: 0; background: transparent; }
 .sa-modal { position: relative; display: flex; flex-direction: column; gap: var(--sa-sp-12);
   width: min(560px, 100%); max-height: min(80vh, 720px); overflow: auto; overscroll-behavior: contain;
   border-radius: var(--sa-r-lg); padding: var(--sa-sp-16) var(--sa-sp-24) var(--sa-sp-16); background: var(--sa-surface-raised);
@@ -1060,8 +1100,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 
 /* Pulse/ledger key-values keep label and value on one line on medium widths: the generic .sa-kv stacks at 960,
    which turned the five-row pulse into a tall column of label/value pairs. */
-.sa-kv.sa-kv-inline { grid-template-columns: max-content minmax(0, 1fr); }
-@container (max-width: 600px) { .sa-kv.sa-kv-inline { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-2); } }
+.sa-kv.sa-kv-inline { flex-direction: row; flex-wrap: wrap; gap: 0 var(--sa-sp-16); border-top: 0; }
+.sa-kv.sa-kv-inline .kv-row { flex: 1 1 220px; border-bottom: 0; gap: var(--sa-sp-8); }
+.sa-kv.sa-kv-inline dt { width: auto; }
+@container (max-width: 600px) { .sa-kv.sa-kv-inline .kv-row { flex-basis: 100%; } }
 
 /* ---------- overview shift brief (2026-11-06): two columns when the PANEL is >=960 wide, one below ---------- */
 .sa-brief-grid { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; }
@@ -1128,8 +1170,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
     border-bottom: 0.5px solid var(--sa-line); padding-bottom: var(--sa-sp-4); scrollbar-width: thin; }
   .sa-settings-nav .sa-settings-group { width: auto; flex: none; min-height: 36px; padding: 0 var(--sa-sp-12);
     border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+  /* Narrow mode turns the rail into a horizontal tab row; the current row is marked with ink, not the tab brand
+     underline, which stays the top-level tab's alone (U-05). */
   .sa-settings-nav .sa-settings-group[aria-current='true'] { border-left-color: transparent;
-    border-bottom-color: var(--dsw-alias-brand-primary); }
+    border-bottom-color: var(--dsw-alias-label-primary); }
   .sa-settings-nav-sep { display: none; }
   /* The 参考 label used to disappear with the separator, so reference sections looked writable (ui audit B). In the
      horizontal row it becomes a small prefix instead of being hidden. */
@@ -1217,5 +1261,229 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 @container (max-width: 760px) {
   /* Once the recent-run line wraps under the load bar it is a leading label, not a right-aligned caption. */
   .sa-executor-recent { justify-content: flex-start; margin-left: 0; }
+}
+
+/* ── Goal cockpit (§13.4) ────────────────────────────────────────────────────────────────────────────────────────
+   Rail + goal sheet. Built on the existing type/space tokens; no new fonts, no new colours beyond the state aliases. */
+.sa-cockpit-page { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
+/* The prototype's base typography lives on its body rule, which the sync script deliberately does not carry (it
+   copies component rules). Without this the sheet inherits the host's text colour instead of the prototype text one,
+   and a computed-style comparison reports every text block as "not the prototype's number". */
+.sa-proto { color: var(--text); font-family: var(--sans); font-size: var(--fs-body); line-height: 1.5; }
+/* The prototype stylesheet is light-only by construction (it ships fixed hex values). In the host's dark theme those
+   hexes would paint a white page inside a dark app, so under dark we map the prototype's own variables onto the
+   harness alias tokens; the prototype's component rules keep reading them, and light mode stays byte-identical. */
+@media (prefers-color-scheme: dark) {
+  .sa-proto {
+    --bg: var(--dsw-alias-bg-base);
+    --rail: var(--dsw-alias-bg-layer-1);
+    --layer-1: var(--dsw-alias-bg-layer-1);
+    --layer-2: var(--dsw-alias-bg-layer-2);
+    --ink: var(--dsw-alias-label-primary);
+    --text: var(--dsw-alias-label-primary);
+    --text-2: var(--dsw-alias-label-secondary);
+    --text-3: var(--dsw-alias-text-tertiary);
+    --line: color-mix(in oklab, var(--dsw-alias-label-primary) 16%, transparent);
+    --line-strong: color-mix(in oklab, var(--dsw-alias-label-primary) 28%, transparent);
+    --brand: var(--dsw-alias-label-primary);
+    --info: var(--dsw-alias-brand-primary);
+    --link: var(--dsw-alias-brand-primary);
+    --success: var(--dsw-alias-state-success-primary);
+    --warn: var(--dsw-alias-state-warn-primary);
+    --error: var(--dsw-alias-state-error-primary);
+  }
+  /* The prototype paints "ink" fills (primary buttons, avatars, step dots) with white text. Under dark the ink fill itself is near white, so the text has to become the page
+     background instead — otherwise white sits on white. */
+  .sa-proto .btn-primary,
+  .sa-proto .btn-danger,
+  .sa-proto .node-avatar,
+  .sa-proto .bot-mini,
+  .sa-proto .spec-step.is-done .spec-step-no,
+  .sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
+  /* The toast paints ink with hard-coded white text, and it is outside the page subtree: scope it and out-rank it. */
+  .sa-proto .toast.is-open { color: var(--dsw-alias-bg-base); }
+}
+
+.sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
+/* The prototype narrows its rail below 1360/1180 (its app grid); the cockpit has its own grid, so mirror the numbers. */
+@media (max-width: 1360px) { .sa-cockpit { grid-template-columns: 224px minmax(0, 1fr); } }
+@media (max-width: 1180px) { .sa-cockpit { grid-template-columns: 208px minmax(0, 1fr); } }
+/* The cockpit's empty page is the prototype's empty-wrap (mark / h2 / p / empty-steps / empty-actions); only the
+   icon colour and the step chips need a local touch, everything else comes from the prototype rules. */
+.sa-ck-empty { padding-top: var(--sa-sp-32); }
+.sa-ck-empty-mark { color: var(--dsw-alias-text-tertiary); }
+.sa-ck-empty-title { letter-spacing: -0.01em; }
+.sa-ck-empty-step small { color: var(--dsw-alias-text-tertiary); }
+.sa-ck-rail { position: sticky; top: 0; align-self: start; min-width: 0; }
+/* The three rail tabs sit inside 248px; the shared tab control is sized for a page header, so it tightens up here. */
+.sa-ck-rail .sa-tabs { gap: 2px; flex-wrap: nowrap; }
+.sa-ck-rail .sa-tab { font-size: 11px; padding: 0 6px; }
+
+.sa-ck-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
+.sa-ck-rail-head .sa-count { margin-left: auto; }
+.sa-ck-rail-reset { flex: none; }
+.sa-ck-rail-title { font-size: var(--sa-fs-title); font-weight: 600; }
+.sa-ck-goals { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck-goal { display: flex; flex-direction: column; gap: var(--sa-sp-4); width: 100%; padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 0.5px solid transparent; border-radius: var(--sa-r-md); background: transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.sa-ck-goal:hover { background: var(--dsw-alias-bg-layer-2, color-mix(in srgb, currentColor 5%, transparent)); }
+.sa-ck-goal[aria-current='true'] { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, transparent); }
+.sa-ck-goal:focus-visible { outline: var(--sa-focus); outline-offset: 1px; }
+.sa-ck-goal-top { display: flex; align-items: center; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck-goal-top .sa-mono { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-ck-goal-top .sa-tag { margin-left: auto; }
+.sa-ck-goal-title { font-size: var(--sa-fs-body); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.sa-ck-goal-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
+.sa-ck-goal-state { font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); font-variant-numeric: tabular-nums; }
+.sa-ck-goal-foot { display: flex; align-items: center; gap: var(--sa-sp-8); }
+.sa-ck-goal-ac { font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); font-variant-numeric: tabular-nums; flex: none; }
+.sa-ck-bar { height: 4px; border-radius: var(--sa-r-pill); overflow: hidden; flex: 1; min-width: 24px;
+  background: color-mix(in srgb, currentColor 12%, transparent); }
+.sa-ck-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--dsw-alias-state-success-primary); transition: width 0.2s ease; }
+.sa-ck-body { min-width: 0; }
+.sa-ck-main { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; }
+
+.sa-ck-head { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
+.sa-ck-idline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); font-size: var(--sa-fs-meta); }
+.sa-ck-last { margin-left: auto; color: var(--sa-label-tertiary); font-size: var(--sa-fs-caption); }
+.sa-ck-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sa-sp-12); flex-wrap: wrap; }
+.sa-ck-title-row .sa-ck-head-actions { margin-top: 2px; }
+.sa-ck-title { margin: 0; font-size: var(--sa-fs-page); line-height: 1.3; font-weight: 600; word-break: break-word; }
+.sa-ck-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
+.sa-ck-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
+.sa-ck-next { display: flex; align-items: baseline; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12);
+  border-radius: var(--sa-r-md); background: var(--dsw-alias-bg-layer-2, color-mix(in srgb, currentColor 5%, transparent));
+  font-size: var(--sa-fs-body); line-height: 1.5; }
+.sa-ck-next-label { flex: none; color: var(--sa-label-tertiary); font-size: var(--sa-fs-caption); }
+
+.sa-ck-banner { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sa-sp-16); flex-wrap: wrap;
+  padding: var(--sa-sp-12) var(--sa-sp-16); border-radius: var(--sa-r-md); border: 0.5px solid var(--sa-line);
+  background: var(--dsw-alias-bg-layer-1, transparent); }
+.sa-ck-banner[data-tone='warning'] { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent); }
+.sa-ck-banner[data-tone='danger'] { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, transparent); }
+.sa-ck-banner-main { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 220px; flex: 1 1 320px; }
+.sa-ck-banner-main strong { font-size: var(--sa-fs-body); font-weight: 600; }
+.sa-ck-banner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
+
+.sa-ck-board { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-ck-board-head { display: flex; align-items: baseline; gap: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-ck-board-title { font-weight: 600; }
+.sa-ck-board-activity { margin-left: auto; }
+.sa-ck-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sa-sp-8); align-items: start;
+  border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); }
+.sa-ck-lane { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; padding-top: var(--sa-sp-4); }
+.sa-ck-lane[data-current='true'] { border-top: 2px solid var(--dsw-alias-brand-primary); }
+.sa-ck-lane-head { display: flex; align-items: baseline; gap: var(--sa-sp-4); min-width: 0; color: var(--sa-label-tertiary);
+  font-size: var(--sa-fs-meta); }
+.sa-ck-lane[data-current='true'] .sa-ck-lane-head { color: var(--dsw-alias-brand-primary); font-weight: 600; }
+.sa-ck-lane-no { font-size: var(--sa-fs-caption); opacity: 0.55; font-variant-numeric: tabular-nums; }
+.sa-ck-lane-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-ck-lane-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sa-ck-lane-tickets { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-ck-lane-hint { font-size: var(--sa-fs-caption); }
+
+.sa-ck-evidence { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-ck-evidence-head { display: flex; align-items: baseline; gap: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-ck-evidence-title { font-weight: 600; }
+.sa-ck-evidence-total { font-variant-numeric: tabular-nums; font-size: var(--sa-fs-meta); color: var(--dsw-alias-text-secondary); }
+.sa-ck-type i { width: 4px; height: 4px; border-radius: 50%; display: inline-block; background: var(--dsw-alias-state-success-primary); }
+.sa-ck-type i.contract { background: var(--dsw-alias-state-info-primary); }
+.sa-ck-type i.uat { background: var(--dsw-alias-state-warning-primary); }
+.sa-ck-type i.manual { background: var(--dsw-alias-state-danger-primary); }
+.sa-ck-evidence-legend { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-12); }
+.sa-ck-type { display: inline-flex; align-items: baseline; gap: var(--sa-sp-4); font-size: var(--sa-fs-caption);
+  color: var(--sa-label-tertiary); }
+.sa-ck-type-label { color: inherit; }
+.sa-ck-type-count { font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); }
+.sa-ck-evidence-bar { display: flex; gap: 2px; height: 6px; border-radius: var(--sa-r-pill); overflow: hidden; }
+.sa-ck-seg { display: block; min-width: 8px; border-radius: inherit;
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+.sa-ck-seg-fill { display: block; height: 100%; border-radius: inherit;
+  background: var(--dsw-alias-state-success-primary); }
+.sa-ck-goal-issues { font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); margin-left: auto; }
+.sa-ck-spec { display: flex; align-items: baseline; gap: var(--sa-sp-8); flex-wrap: wrap; font-size: var(--sa-fs-meta);
+  color: var(--sa-label-tertiary); }
+.sa-ck-spec-kind { font-size: var(--sa-fs-caption); padding: 0 var(--sa-sp-4); border: 0.5px solid var(--sa-line);
+  border-radius: var(--sa-r-sm); }
+.sa-ck-collab { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
+.sa-ck-collab-work { color: var(--dsw-alias-text-tertiary); font-size: var(--sa-fs-sm); }
+.sa-ck-collab-title { color: var(--sa-label-tertiary); }
+.sa-ck-collab-nodes { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-ck-collab-node { display: inline-flex; align-items: center; gap: var(--sa-sp-4); }
+.sa-ck-collab-avatar { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+  border-radius: 50%; background: color-mix(in srgb, currentColor 12%, transparent); font-size: 9px; }
+.sa-ck-manual { display: flex; flex-direction: column; gap: var(--sa-sp-4); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); }
+.sa-ck-manual-head { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); display: flex; align-items: center; gap: var(--sa-sp-4); }
+.sa-ck-manual-row { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-4) 0;
+  font-size: var(--sa-fs-meta); }
+.sa-ck-manual-title { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-ck-conditions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sa-sp-12); }
+.sa-ck-condition { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: var(--sa-sp-8);
+  padding: var(--sa-sp-12); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
+.sa-ck-condition-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sa-ck-condition-label { color: var(--dsw-alias-label-primary); }
+.sa-ck-condition-evidence { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; justify-content: flex-end; font-size: var(--sa-fs-caption); }
+.sa-ck-condition-evidence a { color: var(--sa-link-text); }
+
+.sa-ck-tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sa-sp-12); }
+.sa-ck-ticket { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-12); text-align: left;
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: transparent; color: inherit;
+  font: inherit; cursor: pointer; min-width: 0; }
+.sa-ck-ticket:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); }
+.sa-ck-ticket:focus-visible { outline: var(--sa-focus); outline-offset: 1px; }
+.sa-ck-ticket-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption); }
+.sa-ck-ticket-title { font-size: var(--sa-fs-body); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.sa-ck-ticket-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
+
+.sa-ck-ac-source { padding: 0; font-family: var(--sa-font-mono); font-size: 11px; text-align: left; }
+.sa-ck-package-bar { display: flex; align-items: center; gap: var(--sa-sp-8); margin-bottom: var(--sa-sp-8); }
+.sa-ck-package { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sa-sp-12); }
+.sa-ck-package .detail-section h3 { margin: 0 0 var(--sa-sp-4); font-size: var(--sa-fs-sm); font-weight: 600; }
+.sa-ck-package .evidence-group + .evidence-group { margin-top: var(--sa-sp-8); }
+.sa-ck-package ul { margin: 0; padding-left: 1.1em; }
+.sa-ck-package li { font-size: var(--sa-fs-sm); line-height: 1.6; }
+@media (max-width: 900px) { .sa-ck-package { grid-template-columns: minmax(0, 1fr); } }
+.sa-ck-presets { display: flex; gap: var(--sa-sp-6); flex-wrap: wrap; margin-bottom: var(--sa-sp-6); }
+.sa-ck-composer { display: flex; align-items: flex-start; gap: var(--sa-sp-8); }
+.sa-ck-composer .sa-textarea { flex: 1 1 auto; min-height: 56px; }
+.sa-ck-activity { display: flex; flex-direction: column; gap: var(--sa-sp-4); }
+.sa-ck-activity-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--sa-sp-8); font-size: var(--sa-fs-meta);
+  color: var(--sa-label-tertiary); }
+.sa-ck-activity-text { color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.sa-ck-probe { font-size: var(--sa-fs-meta); }
+.sa-ck-probe summary { cursor: pointer; color: var(--sa-label-tertiary); }
+.sa-ck-probe-body { display: flex; flex-direction: column; gap: var(--sa-sp-8); padding: var(--sa-sp-8) 0; }
+.sa-ck-draft { display: flex; flex-direction: column; gap: var(--sa-sp-8); font-size: var(--sa-fs-body); }
+.sa-ck-draft-head { font-weight: 600; }
+.sa-ck-list { margin: 0; padding-left: 1.2em; font-size: var(--sa-fs-meta); }
+
+/* Fixed overlays, still inside the page subtree so the execution queue keeps its contract markup. */
+.sa-ck-drawer { position: fixed; inset: 0; z-index: 60; }
+.sa-ck-drawer-mask { position: absolute; inset: 0; background: color-mix(in srgb, #000 30%, transparent); }
+.sa-ck-drawer-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(680px, 94vw); display: flex;
+  flex-direction: column; min-height: 0; background: var(--dsw-alias-bg-base, var(--dsw-alias-bg-layer-1));
+  border-left: 0.5px solid var(--sa-line); box-shadow: -8px 0 28px color-mix(in srgb, #000 12%, transparent); }
+.sa-ck-drawer-panel.sa-ticket-drawer { width: min(980px, 96vw); }
+.sa-ck-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8);
+  padding: var(--sa-sp-12) var(--sa-sp-16); border-bottom: 0.5px solid var(--sa-line); }
+.sa-ck-drawer-head .sa-section-title { margin: 0; }
+.sa-ck-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sa-sp-16) var(--sa-sp-24) var(--sa-sp-32); }
+
+@media (max-width: 980px) {
+  .sa-cockpit { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-16); }
+  .sa-ck-rail { position: static; padding: 0 0 var(--sa-sp-12); border-right: 0; border-bottom: 0.5px solid var(--sa-line); }
+  .sa-ck-goals { flex-direction: row; overflow-x: auto; padding-bottom: var(--sa-sp-4); scroll-snap-type: x proximity; }
+  .sa-ck-goal { flex: none; width: 240px; scroll-snap-align: start; }
+  .sa-ck-columns { grid-template-columns: minmax(0, 1fr); }
+  .sa-ck-lanes { overflow-x: auto; }
+  .sa-ck-lane { flex: 0 0 auto; min-width: 72px; }
+  .sa-ck-drawer-panel, .sa-ck-drawer-panel.sa-ticket-drawer { width: 100vw; }
 }
 `
