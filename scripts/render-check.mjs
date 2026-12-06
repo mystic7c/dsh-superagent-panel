@@ -1259,6 +1259,21 @@ check('cockpit opens on the goal that needs you',
     /另有 2 条不在卡上/.test(longHead) && (rootElement.querySelectorAll('.sa-ck-main .spec-ac-row') ?? []).length === 12,
     longHead)
   Object.assign(bootstrapSpecs, savedSpecs)
+  // §13.6: 收到 is the acknowledgment step 2 waits for — once the projection carries it, the step reads done.
+  goalsState.items[2].projection.ackedAt = 1700000000
+  await clickByText('流水')
+  await sleep(300)
+  await clickByText('驾驶舱')
+  await sleep(300)
+  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const groupStep = [...(rootElement.querySelectorAll('.sa-ck-main .spec-step') ?? [])]
+    .find(node => /群里确认 AC/.test(node.textContent ?? ''))
+  check('an acknowledged bootstrap card marks the group step done (§13.6)',
+    /is-done/.test(groupStep?.className ?? '') && /已回「收到」/.test(groupStep?.textContent ?? ''),
+    `${groupStep?.className ?? 'missing'} · ${(groupStep?.textContent ?? '').slice(0, 60)}`)
+  goalsState.items[2].projection.ackedAt = null
   // The package assertions that follow run on the closed goal, so leave the sheet where it started.
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))

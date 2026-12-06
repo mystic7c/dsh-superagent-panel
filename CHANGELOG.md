@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.231] — 2026-12-07
+
+### 群里回「收到」没有任何可见结果，自举第 2 步永远进行中
+
+§13.6 把「收到」列为确认卡的回应。宿主确实记了一条活动（「群里已确认收到」），但投影里没有它，
+自举面板第 2 步「群里确认 AC」只看「有没有起草工单」——于是群里回了多少次「收到」，那一步都停在「进行中」。
+
+投影新增 `ackedAt`（最后一条 `kind: 'ack'` 活动的时间，没有则 null）；`SpecBootSheet` 第 2 步在 `ackedAt` 存在时置
+`done`，说明改为「群里已回「收到」，内容按发出去的那版执行」（新 key `ck.boot.stepGroupDone`）。
+
+断言两处：host「收到 moves the bootstrap sheet past the group-confirmation step」（先断言投影是 null，回「收到」后非 null）；
+`render-check`「an acknowledged bootstrap card marks the group step done (§13.6)」（fixture 注入 `ackedAt`，第 2 步带 `is-done`）。
+
+验证：host 952 pass；`render-check` 467 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.230] — 2026-12-07
 
 ### 叫停清单只有张数，没有哪几张、留下了什么

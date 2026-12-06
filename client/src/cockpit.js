@@ -223,6 +223,7 @@ Object.assign(PAGE_TEXT, {
   'ck.boot.step.loop': ['转收敛 · 第 1 轮', 'Converging · round 1'],
   'ck.boot.stepDraftHint': ['还没建，点下面的「建起草工单」', 'Not created yet'],
   'ck.boot.stepGroupHint': ['把拟定的 AC 发到群里，等人回「收到」或提修改', 'Send the drafted AC to the group'],
+  'ck.boot.stepGroupDone': ['群里已回「收到」，内容按发出去的那版执行', 'The group acknowledged it'],
   'ck.boot.stepMergeHint': ['按仓库规则合入后记录路径、版本与 digest', 'Merge per the repo rules'],
   'ck.boot.stepLoopHint': ['规格合入后同一目标转收敛，范围锁定并开始测试与拆单', 'Same goal turns into convergence'],
   'ck.boot.psTitle': ['群里要确认的 {count} 条 AC', 'AC the group must confirm: {count}'],
@@ -1350,10 +1351,13 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
   const tableAcs = Array.isArray(goal.specs?.acs) ? goal.specs.acs : []
   const acs = tableAcs.length ? tableAcs : scopeIds.map(id => ({ id, title: '', type: '' }))
   const ucs = Array.isArray(goal.scope) ? goal.scope.map(item => item?.uc).filter(Boolean) : []
+  // §13.6「收到」is the acknowledgment the second step waits for; without it the step sat at 进行中 forever.
+  const acked = Boolean(goal.ackedAt)
   const steps = [
     { key: 'draft', state: drafted ? 'done' : 'doing',
       detail: drafted ? `${drafted.id} · ${drafted.bot ?? pt(t, 'ck.boot.worker')}` : pt(t, 'ck.boot.stepDraftHint') },
-    { key: 'group', state: drafted ? 'doing' : 'todo', detail: pt(t, 'ck.boot.stepGroupHint') },
+    { key: 'group', state: acked ? 'done' : drafted ? 'doing' : 'todo',
+      detail: acked ? pt(t, 'ck.boot.stepGroupDone') : pt(t, 'ck.boot.stepGroupHint') },
     { key: 'merge', state: 'todo', detail: pt(t, 'ck.boot.stepMergeHint') },
     { key: 'loop', state: 'todo', detail: pt(t, 'ck.boot.stepLoopHint') },
   ]
