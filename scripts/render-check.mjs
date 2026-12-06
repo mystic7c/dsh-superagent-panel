@@ -1068,8 +1068,10 @@ check('cockpit opens on the goal that needs you',
   check('the goal lists its Ticket with the title the queue answers',
     Boolean(card) && /tkt_demo_running/.test(card.textContent ?? '')
       && /演示：正在跑的工单流程/.test(card.textContent ?? '')
-      // §13.6/prototype: each AC is its own `.tag` chip (gap separates them), not one joined string.
-      && ['AC-1', 'AC-2'].every(id => [...card.querySelectorAll('.tag')].some(chip => (chip.textContent ?? '').trim() === id)),
+      // Prototype card-meta: the first AC then a `+N` tag, and the ticket itself as a `tag ticket`.
+      && [...card.querySelectorAll('.tag')].some(chip => (chip.textContent ?? '').trim() === 'AC-1 +1')
+      && [...card.querySelectorAll('.tag.ticket')].some(chip => (chip.textContent ?? '').trim() === 'tkt_demo_running')
+      && Boolean(card.querySelector('.card-foot .state i, .card-foot .state')),
     card?.textContent?.slice(0, 160) ?? 'no ticket card')
   const conditionsRow = main?.querySelector('.sa-ck-conditions')
   const evidence = main?.querySelector('.sa-ck-evidence')

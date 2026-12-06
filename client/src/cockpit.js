@@ -455,25 +455,36 @@ function phaseLaneTickets(goal, queue) {
   return tickets
 }
 
-function TicketCard({ ticket, onOpen }) {
+/**
+ * Prototype card: id + (member view) phase chip + bot in the top row, the first AC as a `tag` and the ticket as a
+ * `tag ticket` under the title, then the state dot and age. §13.4 wants the card to be scannable, not a full record.
+ */
+function TicketCard({ ticket, onOpen, showPhase = false }) {
   const { t } = usePanel()
+  const acIds = Array.isArray(ticket.acIds) ? ticket.acIds.filter(Boolean).map(String) : []
+  const acLabel = acIds.length > 1 ? `${acIds[0]} +${acIds.length - 1}` : acIds[0]
+  const state = String(ticket.state ?? '')
+  const tone = ['failed', 'ci-failed', 'deploy-failed', 'stopped', 'blocked'].includes(state) ? 'error'
+    : ['waiting', 'awaiting-answer', 'gate-blocked'].includes(state) ? 'warn'
+    : ['working', 'running', 'ci-pending', 'pushed', 'ready'].includes(state) ? 'info'
+    : ['done', 'deployed', 'merged', 'accepted'].includes(state) ? 'success' : ''
   return <button type="button" className="sa-ck-ticket card" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
-    <div className="sa-ck-ticket-top card-top">
+    <span className="sa-ck-ticket-top card-top">
       <span className="sa-mono card-id">{ticket.id}</span>
-      {ticket.state ? <span className="phase-chip">{String(ticket.state)}</span> : null}
-    </div>
-    <div className="sa-ck-ticket-title card-title">{ticket.title}</div>
-    <div className="sa-ck-ticket-meta card-meta">
+      {showPhase && state ? <span className={`phase-chip ${tone}`}>{state}</span> : null}
       {ticket.bot
-        ? <span className="sa-ck-ticket-bot card-bot"><span className="bot-mini" aria-hidden="true">{String(ticket.bot).slice(0, 1).toUpperCase()}</span>{ticket.bot}</span>
+        ? <span className="card-bot" title={String(ticket.bot)}><span className="bot-mini" aria-hidden="true">{String(ticket.bot).slice(0, 1).toUpperCase()}</span></span>
         : null}
-      {Array.isArray(ticket.acIds) && ticket.acIds.length
-        ? ticket.acIds.map(id => <span key={id} className="sa-tag tag">{id}</span>)
-        : null}
-    </div>
-    <div className="sa-ck-ticket-foot card-foot">
+    </span>
+    <span className="sa-ck-ticket-title card-title">{ticket.title}</span>
+    <span className="sa-ck-ticket-meta card-meta">
+      {acLabel ? <span className="tag">{acLabel}</span> : null}
+      <span className="tag ticket">{ticket.id}</span>
+    </span>
+    <span className="sa-ck-ticket-foot card-foot">
+      {state ? <span className={`state ${tone}`}><i aria-hidden="true" />{state}</span> : null}
       {ticket.updatedAt ? <span className="card-age"><When at={ticket.updatedAt} /></span> : null}
-    </div>
+    </span>
   </button>
 }
 

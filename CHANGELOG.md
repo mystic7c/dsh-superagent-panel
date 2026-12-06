@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.181] — 2026-12-07
+
+### 工单卡按原型重排：一单只露它该露的
+
+对比测到 `.tag`/`.state` 一直是「原型有、面板没有」，查下去是工单卡的信息密度不同：原型一行 AC 标签写「第一颗 +N」、
+票据 id 单独一颗 `tag ticket`、底部是状态点 + 年龄；面板则把所有 AC 全铺开、状态印成一个 `phase-chip`、机器人塞在 meta 行。
+
+现在按原型重排：`card-top`（id + 成员视图下的阶段 chip + `bot-mini`）、`card-meta`（`tag` 首 AC「AC-1 +1」+ `tag ticket`）、
+`card-foot`（`state <tone>` + `card-age`）。裸类名 `.tag`/`.state` 因此也命中了原型规则——这两条 one-sided 从清单里消失。
+
+断言同步改：不再要求「每个 AC 都是独立 chip」，改为要求 meta 里有「AC-1 +1」、有 `tag ticket`、有 `.state`。
+
+验证：`count 508 · 0 unexpected differences`；one-sided 348 → 342（其余三类已在 1.5.180 归类）；`npm run gates` 全绿。
 ## [1.5.180] — 2026-12-07
 
 ### 348 项「一侧有、一侧没有」，逐类看清是什么
