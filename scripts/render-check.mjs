@@ -493,6 +493,8 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'POST' && p === 'engine/goals/draft') {
     lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
+      // §13.3: a goal cut from an older one says so on the card.
+      ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
       spec: { level: 'L2', specsPath: 'docs/specs/uc-300.md', acCount: 5 },
       acs: [
         { id: 'AC-EXP-001', title: '合计行加在导出页末尾', type: '单测' },
@@ -1167,6 +1169,23 @@ check('cockpit opens on the goal that needs you',
   check('the stopped body lists what it kept and what it left uncovered',
     Boolean(stoppedSheet?.querySelector('.stop-list .stop-row')) && /worktree/.test(stoppedSheet?.textContent ?? '')
       && Boolean(stoppedSheet?.querySelector('.stop-note')), stoppedSheet?.textContent?.slice(0, 160) ?? 'no stop sheet')
+  // §13.3: 沿用范围建新目标 cuts a new goal from this one — its card must say whose scope it inherited.
+  const reuseButton = [...(stoppedMain?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标')
+  reuseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const reuseModal = document.querySelector('.sa-modal')
+  const reviewButton = [...(reuseModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  reviewButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const reuseCardText = document.querySelector('.sa-modal .sa-ck-draft')?.textContent ?? ''
+  check('reusing a scope cuts a card that names the goal it came from (§13.3)',
+    lastGoalDraftRequest?.from === 'G-000002' && /沿用 G-000002 的范围/.test(reuseCardText), reuseCardText.slice(0, 200))
+  // Close it the way a person does: Escape (the dialog's own key handler), so later checks see the page again.
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+  check('the reuse card closes and leaves the page', !document.querySelector('.sa-modal'), 'modal still open')
   const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
   check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
     stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')

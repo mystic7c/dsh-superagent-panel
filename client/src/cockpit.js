@@ -282,6 +282,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.drafted': ['规格草稿', 'Drafted spec'],
   'ck.new.level': ['级别：{level}', 'Level: {level}'],
   'ck.new.notSent': ['面板预览 · 未发到群', 'Panel preview · not sent to the group'],
+  'ck.new.from': ['沿用 {id} 的范围：证据可参考原目标', 'Reuses the scope of {id}: its evidence is the reference'],
   'ck.new.spec': ['用例规格', 'Use-case spec'],
   'ck.new.conditions': ['完成条件', 'Done when'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
@@ -1195,6 +1196,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: form.mode,
     maxRounds: Number(form.maxRounds) || undefined,
     maxTickets: Number(form.maxTickets) || undefined,
+    // §13.3: 「沿用范围建新目标」 — the card must say whose scope this is, or «证据可参考原目标» points nowhere.
+    ...(goal?.id ? { from: goal.id } : {}),
   })
   const makeDraft = useAction(async () => {
     const body = payload()
@@ -1275,6 +1278,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             </div>)}</div>
           </div> : null}
       </div>
+      {draft.from ? <p className="sa-hint sa-ck-reuse">{pt(t, 'ck.new.from', { id: String(draft.from) })}</p> : null}
       {Array.isArray(draft.acs) && draft.acs.length
         ? <div className="sa-ck-draft-acs">
           {/* The prototype heads its spec table with an `ac-summary` (source chip + counts) over a `sac-table`. */}
