@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs'
 
 const pages = readFileSync(new URL('../docs/pages.md', import.meta.url), 'utf8')
-const client = ['cockpit.js', 'shell.js', 'flow.js', 'settings.js', 'members.js', 'live-model.js']
+const client = ['cockpit.js', 'shell.js', 'flow.js', 'settings.js', 'members.js', 'live-model.js', 'controls.js',
+  'widgets.js', 'ticket-detail.js', 'source.js', 'trigger.js', 'eval.js']
   .map(name => readFileSync(new URL(`../client/src/${name}`, import.meta.url), 'utf8')).join('\n')
 
 const CLAIMS = [
@@ -23,6 +24,13 @@ for (const claim of CLAIMS) {
   if (!pages.includes(claim.phrase)) missing.push(`docs/pages.md no longer mentions ${claim.phrase}`)
   if (!client.includes(claim.marker)) missing.push(`client source has no ${claim.marker} (the doc claims ${claim.phrase})`)
 }
+// Docs also name panel classes (`sa-…`) to explain which block they describe. A renamed class turns that sentence into a
+// riddle, so require each class the docs mention to exist in the client source.
+const DOC_CLASSES = [...new Set((pages.match(/`(sa-[a-z0-9-]+)`/g) ?? []).map(hit => hit.slice(1, -1)))]
+for (const className of DOC_CLASSES) {
+  if (!client.includes(className)) missing.push(`docs/pages.md names ${className}, but no client source emits it`)
+}
+
 if (missing.length) {
   for (const line of missing) console.error(`STALE ${line}`)
   process.exit(1)

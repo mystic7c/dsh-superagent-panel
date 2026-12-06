@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.158] — 2026-12-06
+
+### 上一条回复里说的「写进 docs/pages.md」并没有写
+
+复查自己上一轮的说法时发现：`docs/pages.md` 里根本没有「哪一半要重启」，那条经验只写进了 CHANGELOG 的文案里。补到
+`docs/self-development.md` 的「边改边看」一节：客户端改了重建即可刷新，**Host 半改了必须重启 dev 实例**（`POST engine/reload`
+不会重新求值 ESM），并记下这次因此把「投影缺字段」误判成 bug 的经过。
+
+同时给 `check-docs.mjs` 加一条：文档里用反引号点名的 `sa-*` 类名必须在客户端源码里真实出现（此前只校验 8 个文案键），
+文档点名一个已改名的块就只能靠人肉对。验证做到变异：临时把 `sa-bogus-x` 写进 `docs/pages.md` → 报
+`STALE docs/pages.md names sa-bogus-x, but no client source emits it` 并退出 1，删掉即恢复。
+
+验证：`node scripts/check-docs.mjs` OK；host 907 pass（本轮未改 Host）。
 ## [1.5.157] — 2026-12-06
 
 ### 投影少一个字段，界面上只会空一块
