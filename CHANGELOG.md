@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.249] — 2026-12-07
+
+### 协作链只认「配置过的 Bot」，不认真正干活的 Bot
+
+§13.1 要求参与者包含「实际跑过这个目标工单的 Bot」。`participantsOf()` 读 `ticket.bot`，而这个字段没有任何代码写过
+（执行器把路由结果记在 run 上：`run.bot.id`）——所以协作链只能显示仓库配置里的 Bot，之后换 Bot 跑的单永远不会出现，
+1.5.247 修的是同一处字段的另一个读者。
+
+改成：先看工单上的 `bot`，没有就取这张工单**最近一次运行**的 `run.bot.id`（按 `startedAt` 排序取最后一条），去重后
+并入参与者。`project()` 把 `ctx.runs` 一起传给 `participantsOf()`。
+
+断言：新用例「the collab chain follows the run that actually carried the Ticket」——无 `bot` 字段的工单 + 一条带
+`bot:{id:'reviewer'}` 的运行 → 协作链出现 reviewer；同一工单再被 `claude` 重跑 → 出现 claude。
+
+验证：host 960 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.248] — 2026-12-07
 
 ### §13.8 还写着「token 预算只度量」
