@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.167] — 2026-12-06
+
+### 闸门有十三道，跑它们要靠人背
+
+改客户端时至少要跑：`node --check`、`build-client --check`、`check-keys`、`types`、`check:js`、host 测试、`render-check`、
+`proto:parity`、`proto:coverage`、`proto:values`、`check:states`、`check:routes`、`check:docs`。以前靠记忆和 `&&` 串，
+而 `&&` 串过一次事故：`npm run check:js` 失败被后面成功的步骤盖住，照样提交了。
+
+`npm run gates`（`scripts/gates.mjs`）按 CI 的顺序逐个跑，每步打印 `ok <名字> <耗时>`，第一个失败就报
+`FAIL <名字> (…s, exit N)` 并停下——不会再有「哪一步绿的盖住了哪一步红的」。全跑一遍约 2 分半，其中 render-check 占 107 秒。
+
+写好的第一次运行就抓到一次：我把版本升到 1.5.167 却没写 CHANGELOG 条目，`check:docs` 立刻 `FAIL docs`。
+另：同一份 render-check 连跑两次都是 459 项 0 失败，host 测试连跑 60 + 911 两组全绿，不是偶发绿灯。
+
+验证：`npm run gates` → 13 步（补完 CHANGELOG 后）全绿。
 ## [1.5.166] — 2026-12-06
 
 ### 装好的包里跑生成脚本，只会看到一行 ENOENT
