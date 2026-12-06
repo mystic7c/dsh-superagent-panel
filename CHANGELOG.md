@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.255] — 2026-12-07
+
+### 1.5.254 的 checkJs 红了：解构参数的默认值改变了推断
+
+`nextActionOf(goal, { … } = {})` 里给整个参数加 `= {}` 默认值后，TypeScript 不再从调用处推断属性表，只认识带默认值的
+那几个键（`tickets`/`deployWait`/`manualPending`…），`specState`/`need`/`passed` 全部报 TS2339，`checkJs` 退出码 2。
+去掉 `= {}`（函数只在这一个模块里被调用，参数必传），推断恢复。
+
+验证：`npm run check:js` 干净；host 964 pass；`npm run gates` 13 步全绿。
+
+> 教训：1.5.254 提交时 `gates` 第一步就红了，但我用 `grep -E "^(FAIL|all)"` 之后照样提交并推送了。以后提交前
+> 必须看到 `all 13 gates passed` 这一行，或直接看命令退出码。
 ## [1.5.254] — 2026-12-07
 
 ### 等验收与解析失败：下一步不点名，等于没说
