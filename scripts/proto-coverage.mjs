@@ -109,7 +109,7 @@ const OMITTED = {
     'rail-pill', 'rail-count-btn', 'rail-empty', 'confirm-steps', 'queue-note', 'warn-item', 'modal-probe'],
   // Same information, different shape: the panel keeps a field's control as the grid's second column (no wrapper span),
   // and its stop flow is a dialog's consequence sentence rather than a sheet of steps.
-  'different-shape': ['field-control', 'modal-note', 'modal-probe', 'member-memory-head', 'pane-note', 'history-body',
+  'different-shape': ['field-control', 'modal-note', 'modal-probe', 'member-memory-head', 'pane-note',
     'btn-danger', 'btn-lg', 'detail-steps', 'crumb-sep', 'meta-sep', 'cond-warn', 'cond-success', 'cond-error',
     'delivery-evidence'],
   // Loose class names that only occur inside the prototype's own code samples (`.mjs`, `.html`, `raw` in <pre> blocks).
@@ -120,8 +120,8 @@ const OMITTED = {
     'report-top', 'report-req', 'issue-link', 'confirm-time', 'history-time'],
   'member-drawer-inner': ['member-list', 'member-row', 'member-row-body', 'member-row-name', 'member-row-desc',
     'member-role', 'sac-table', 'acs-label', 'ac-summary'],
-  // Shapes of the loading placeholder per page; the panel has one generic skeleton.
-  'skeleton-shapes': ['skeleton-pair', 'skeleton-short', 'skeleton-chain', 'skeleton-board'],
+  // Shapes of the loading placeholder other pages use; the cockpit borrows the pair + board from the prototype.
+  'skeleton-shapes': ['skeleton-short', 'skeleton-chain'],
   // Fixture chrome in the prototype's demo (status dots, tags, buttons that only exist on its demo cards).
   'demo-chrome': ['ticket', 'landed', 'attention', 'card-note', 'node-role', 'brand', 'status-live', 'sep', 'stat',
     'avatar', 'proto-tag', 'hintbar', 'queue-wrap', 'stop-wrap', 'warn-box', 'repo-probe', 'repo-probe-dd', 'repo-next',

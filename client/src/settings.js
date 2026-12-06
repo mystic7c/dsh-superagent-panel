@@ -3494,7 +3494,7 @@ export function LiveSettingsPage({ route }) {
       {historyError ? <p className="sa-error" role="alert">{historyError}</p> : null}
       {historyBusy && !historyEntries.length ? <Hint>{pt(t, 'st.historyLoading')}</Hint> : null}
       {historyEntries.length
-        ? <div className="sa-history-list">{historyEntries.map(entry => <div key={entry.id} className="sa-history-row history-row">
+        ? <div className="sa-history-list history-body">{historyEntries.map(entry => <div key={entry.id} className="sa-history-row history-row">
           <div className="sa-history-main">
             <span className="sa-history-label">{historyLabel(entry)}</span>
             <span className="sa-hint"><When at={entry.at} /></span>

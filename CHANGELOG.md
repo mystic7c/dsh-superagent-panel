@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.93] — 2026-12-06
+
+### 加载态与变更历史也照原型：一对短条 + 一块高板
+
+驾驶舱加载时原来是一摞通用骨架行；原型给的是一对短条（`skeleton-pair`）压一块高板（`skeleton-board`，248px）。照此
+渲染后，加载中的骨架和原型同形，`skeleton-pair`/`skeleton-board` 也从 omission 名单里去掉（只剩另外两页专用的
+`skeleton-short`/`skeleton-chain`）。设置变更历史的外框补 `history-body`（`history-row` 上一轮已补）。
+
+验证：`proto-coverage` 665 条 / live **508** / dead 157 / omission 95 / **桶外 0 条**；`proto-parity` 177 / 0；
+`proto:values` 0；`render-check` 429 项 / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1281/562/1811；types、check:js 绿；
+`build-client` 30 modules / 1049388 bytes。
 ## [1.5.92] — 2026-12-06
 
 ### 叫停后的目标是原型那张资产清单，不再是一条红条

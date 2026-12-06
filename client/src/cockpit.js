@@ -8,7 +8,7 @@
 import { Icon, safeHttpUrl } from "./util.js"
 import { Button, CopyButton, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
-import { EmptyState, ErrorState, ExternalLink, Hint, Section, Skeleton, When } from "./widgets.js"
+import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
 import { panelDefaultRepo, panelRepos } from "./live-ui.js"
@@ -1409,7 +1409,11 @@ export function CockpitPage({ route }) {
     body = unsupported
       ? <EmptyState icon="decision" title={pt(t, 'ck.unsupported.title')} hint={pt(t, 'ck.unsupported.hint')} />
       : <ErrorState error={list.error} onRetry={() => { void reload() }} />
-  } else if (!list.data) body = <Skeleton rows={5} />
+  } else if (!list.data) body = <div className="sa-ck-skeleton" role="status" aria-busy="true" aria-label={t('loading')}>
+    {/* §13.9: the prototype's loading state is a pair of short bars over one tall block, not a stack of lines. */}
+    <div className="skeleton-pair"><div className="skeleton" /><div className="skeleton" /></div>
+    <div className="skeleton skeleton-board" />
+  </div>
   // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
   else if (!goals.length) body = <div className="sa-ck-empty empty-wrap">
     <span className="sa-ck-empty-mark empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
