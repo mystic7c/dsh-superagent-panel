@@ -6,7 +6,7 @@
    or `nextAction` itself. */
 
 import { Icon, safeHttpUrl } from "./util.js"
-import { Button, CopyButton, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
+import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
@@ -145,6 +145,7 @@ Object.assign(PAGE_TEXT, {
   'ck.tickets.open': ['打开工单 {id}', 'Open Ticket {id}'],
   // Composer / activity
   'ck.composer.human': ['人', 'You'],
+  'ck.composer.history': ['看全部修改意见', 'All corrections'],
   'ck.composer.corrections': ['已记 {count} 条 correction', '{count} corrections logged'],
   'ck.composer.empty': ['群里还没有新消息，有问题直接写在下面', 'Nothing new in the group yet — write below if something is off'],
   'ck.composer.hint': ['默认继续 · 有异议再说', 'Continue by default; speak up if it is wrong'],
@@ -892,6 +893,9 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
   // the correction field and its one button on the right. The 「成果包」 link sits in the title, not on its own row.
   const corrections = Array.isArray(goal.corrections) ? goal.corrections : []
   const latest = corrections[0]
+  const historyOpenState = useState(false)
+  const historyOpen = historyOpenState[0]
+  const setHistoryOpen = historyOpenState[1]
   const message = latest?.text ?? (Array.isArray(goal.activity) ? goal.activity[0]?.text : '') ?? ''
   return <div className="sa-ck-composer groupbar">
     <div className="group-left">
@@ -904,6 +908,16 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
           {latest?.at ? <When at={latest.at} /> : null}
           {corrections.length ? <span className="chip correction">{pt(t, 'ck.composer.corrections', { count: corrections.length })}</span> : null}
         </span> : <span className="group-msg sa-hint">{pt(t, 'ck.composer.empty')}</span>}
+        {/* §13.12: corrections are the record of how the range got where it is. The line above quotes the latest one; the
+            rest has to stay reachable, otherwise the group's earlier 「不对，因为…」 is gone from the page. */}
+        {corrections.length > 1 ? <DisclosureRow icon="list" title={pt(t, 'ck.composer.history')}
+          open={historyOpen} onToggle={() => setHistoryOpen(!historyOpen)}>
+          <ul className="sa-ck-correction-list">{corrections.map((row, index) => <li key={`${row.at ?? index}`} className="sa-ck-correction-row">
+            <span className="sa-mono">{row.kind === 'negate' ? pt(t, 'ck.action.negate') : pt(t, 'ck.action.augment')}</span>
+            <span className="sa-ck-correction-text">{row.text}</span>
+            {row.at ? <When at={row.at} /> : null}
+          </li>)}</ul>
+        </DisclosureRow> : null}
       </span>
     </div>
     <div className="group-right">

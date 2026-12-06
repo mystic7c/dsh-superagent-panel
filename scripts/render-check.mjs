@@ -355,7 +355,7 @@ const goalsState = {
         { id: 'all_acs_verified', label: '全部 AC 已验证', state: 'unmet', detail: '24/29' },
       ],
       issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
-      corrections: [], lastActivityAt: goalNow - 120,
+      corrections: [{ at: goalNow - 600, kind: 'negate', text: '范围选错了，先停一下' }, { at: goalNow - 7200, kind: 'augment', text: '把导出页也算进来' }], lastActivityAt: goalNow - 120,
       acEvidence: [{ acId: 'ac_manual_0', text: '导出合计行与页面一致', at: goalNow - 3600 }],
       specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok', gaps: ['范围里的 UC-999 在规格里找不到'],
         byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
@@ -896,7 +896,7 @@ check('cockpit opens on the goal that needs you',
   const boardHead = main?.querySelector('.sa-ck-board-head')
   check('the board reads as the prototype: title, phase count, activity count',
     /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 1 条/.test(boardHead?.textContent ?? '')
-      && /动态 0/.test(boardHead?.textContent ?? ''), boardHead?.textContent?.trim() ?? 'no board head')
+      && /动态 2/.test(boardHead?.textContent ?? ''), boardHead?.textContent?.trim() ?? 'no board head')
   // §13.4: the prototype board switches between 按阶段 and 按成员; member mode groups the same tickets by owner.
   const memberToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按成员')
   check('the board offers the member grouping', Boolean(memberToggle), boardHead?.textContent?.trim() ?? '')
@@ -965,6 +965,17 @@ check('cockpit opens on the goal that needs you',
   check('evidence rides the condition instead of a bare id',
     Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
     conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  // §13.12: the latest correction is quoted in the composer; the earlier ones stay reachable behind a disclosure.
+  const correctionToggle = [...main.querySelectorAll('.sa-disclosure-row')]
+    .find(node => (node.textContent ?? '').includes('看全部修改意见'))
+  check('the composer can unfold every correction the goal received',
+    Boolean(correctionToggle), 'no history disclosure')
+  correctionToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const correctionTexts = [...main.querySelectorAll('.sa-ck-correction-row')].map(node => node.textContent ?? '')
+  check('the unfolded history lists each correction with its kind',
+    correctionTexts.length === 2 && correctionTexts.some(text => text.includes('把导出页也算进来')),
+    correctionTexts.join(' | ').slice(0, 120))
   // §5.2: a scope that resolved to nothing must say why — a bare 0/0 reads like "nothing to do".
   const specGaps = main?.querySelector('.sa-ck-spec-gaps .warn-item')
   check('a spec gap (e.g. a range naming an unknown UC) is spelled out',
@@ -1004,7 +1015,8 @@ check('cockpit opens on the goal that needs you',
       && /规格/.test(specChip?.textContent ?? '') && /docs\/specs\/uc-100\.md/.test(specChip?.textContent ?? '')
       && /29 条 AC/.test(specChip?.textContent ?? ''),
     `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
-  check('group activity says it is empty before anything lands', /还没有动态/.test(mainText), '')
+  check('group activity lists what landed instead of an empty state',
+    /把导出页也算进来/.test(mainText) && !/还没有动态/.test(mainText), mainText.slice(0, 160))
   railTabs.find(node => /^需要你 /.test((node.textContent ?? '').trim()))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
