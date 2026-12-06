@@ -43,6 +43,7 @@ Object.assign(PAGE_TEXT, {
   'ck.lastActive': ['最后活动', 'Last activity'],
   'ck.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   'ck.roundOnly': ['第 {round} 轮', 'Round {round}'],
+  'ck.roundQueued': ['还没开始', 'Not started yet'],
   'ck.ticketsThisRound': ['本轮 {count} 单', '{count} this round'],
   'ck.next': ['下一步', 'Next'],
   // Phases
@@ -330,10 +331,13 @@ const viewOf = item => item?.projection ? { id: item.id, ...item.projection } : 
 /** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
     with a 需要你 badge instead of printing 需要你 twice. */
 const pillOf = goal => (stateOf(goal) === 'needs' ? 'active' : stateOf(goal))
-/** One round sentence: bootstrap has no round yet (§13.3), so it says 第 0 轮 · 规格自举 instead of inventing one. */
+/** One round sentence: bootstrap has no round yet (§13.3) and a queued goal has not started one (§12), so neither prints
+    "第 0 轮" as if a round had begun. */
 const roundTextOf = (t, goal) => stateOf(goal) === 'bootstrap'
   ? pt(t, 'ck.roundBootstrap')
-  : (maxRoundsOf(goal) > 0 ? pt(t, 'ck.round', { round: roundOf(goal), max: maxRoundsOf(goal) }) : pt(t, 'ck.roundOnly', { round: roundOf(goal) }))
+  : stateOf(goal) === 'queued'
+    ? pt(t, 'ck.roundQueued')
+    : (maxRoundsOf(goal) > 0 ? pt(t, 'ck.round', { round: roundOf(goal), max: maxRoundsOf(goal) }) : pt(t, 'ck.roundOnly', { round: roundOf(goal) }))
 // A bootstrap goal still needs a person (the spec is missing); its lifecycle stays 自举中, so the badge is separate.
 const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
   || (!['done', 'stopped', 'queued'].includes(stateOf(goal)) && Boolean(needKindOf(goal)) && needKindOf(goal) !== 'none')
@@ -400,7 +404,7 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
         const progress = progressOf(goal)
         const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
         const pct = total > 0 ? Math.min(100, Math.round(passed / total * 100)) : 0
-        const round = roundOf(goal), max = maxRoundsOf(goal)
+        const max = maxRoundsOf(goal)
         const selected = goal.id === selectedId
         const status = state === 'needs' ? 'blocked' : state === 'bootstrap' ? 'active' : state
         return <button key={goal.id} type="button"
@@ -807,7 +811,7 @@ function CollabStrip({ goal, queue, onOpenMembers }) {
   return <div className="sa-ck-collab collab">
     <div className="collab-head">
       <span className="sa-ck-collab-title collab-title">{pt(t, 'ck.collab.title')}</span>
-      {max ? <span className="collab-sub">{pt(t, 'ck.collab.round', { round, max })}</span> : null}
+      {max ? <span className="collab-sub">{roundTextOf(t, goal)}</span> : null}
     </div>
     <div className="sa-ck-collab-nodes collab-flow">
       {participants.map((item, index) => {

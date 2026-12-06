@@ -1109,6 +1109,9 @@ check('cockpit opens on the goal that needs you',
   check('a queued goal names the goal it waits behind instead of offering an open that would 409',
     /同仓已有 G-000001 在收敛/.test(queuedMain) && /取消目标/.test(queuedMain)
       && Boolean(queuedCard), queuedMain.slice(0, 200))
+  // A queued goal has not started a round; printing "第 0 / 5 轮" would read as if one were running.
+  check('a queued goal says it has not started a round yet',
+    /还没开始/.test(queuedMain) && !/第 0 \/ 5 轮/.test(queuedMain), queuedMain.slice(0, 200))
 }
 {
   // A stopped goal is the only state that offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
