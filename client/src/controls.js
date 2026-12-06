@@ -292,7 +292,9 @@ export function Modal({ open, onClose, title, closeLabel, description, footer, c
   if (!open) return null
   // The overlay and the card carry the prototype's own class names as well as ours: `modal-backdrop is-open` is the
   // state the prototype's CSS keys on (opacity/pointer-events), and the panel only renders a dialog while it is open.
-  return <div className="sa-modal-root modal-backdrop is-open" role="presentation">
+  // The dialog is portalled to the body, i.e. outside the page's `sa-proto` subtree, so the scope is repeated here —
+  // without it the prototype markup inside would be styled by nothing but our own fallback rules.
+  return <div className="sa-modal-root sa-proto modal-backdrop is-open" role="presentation">
     <div className="sa-modal-mask" aria-hidden="true" onClick={onClose} />
     <div ref={dialog} className={cx('sa-modal', 'modal', className)} role="dialog" aria-modal="true" aria-label={title}
       aria-describedby={description ? descId : undefined} tabIndex={-1}>

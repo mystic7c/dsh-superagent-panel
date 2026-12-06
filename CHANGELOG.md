@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.130] — 2026-12-06
+
+### 对话框长着原型的类名，却不在原型的作用域里
+
+`Modal` 的标记早就齐了：根是 `modal-backdrop is-open`，卡片是 `modal`，头是 `modal-head` 与 `modal-sub`，底是
+`modal-actions`。可是整块对话框是 portal 出去的（`document.body` 下），而原型样式表是按 `.sa-proto` 作用域注入的——
+挂在页面 div 上，管不到 body 下的节点。于是这些类名一个都没命中，对话框一直只用我们自己的 `.sa-modal-*` 兜底样式；
+`proto-coverage` 数得出这些类名在源码里存在，数不出它们在运行时根本没有样式。
+
+修法：portal 根自己带上 `sa-proto`。这会连带吃到原型 `.modal-backdrop` 的 `z-index: 80`（低于面板自己给浮层的 1000，
+对话框可能被宿主 chrome 压住），所以补一条更高优先级的规则把层级留住，注释写清为什么重复类名。
+
+验证：render-check `rc=0`、444 项 0 失败 1 跳过；`proto:values` 名单外 0 条；`build-client` 30 modules / 1 059 349 bytes。
 ## [1.5.129] — 2026-12-06
 
 ### 旧链接的翻译只测了一半

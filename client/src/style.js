@@ -970,6 +970,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 
 /* ---------- modal / tooltip / toast ---------- */
 .sa-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--sa-sp-24); }
+/* The dialog is portalled out of the page subtree and carries sa-proto itself, so the prototype's backdrop rules now
+   apply to it too -- including its z-index of 80, which would put a dialog under the host's own chrome. Repeating the
+   class in the selector out-ranks the prototype rule (three classes beat two) and keeps the panel's stacking order. */
+.sa-modal-root.sa-proto.sa-modal-root { z-index: 1000; }
 /* The prototype's modal-backdrop paints the dim layer; the mask stays only as the click-to-close surface. */
 .sa-modal-mask { position: absolute; inset: 0; background: transparent; }
 .sa-modal { position: relative; display: flex; flex-direction: column; gap: var(--sa-sp-12);
