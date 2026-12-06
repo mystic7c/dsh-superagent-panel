@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.222] — 2026-12-07
+
+### 改小范围之后，成果包里还挂着被删掉那条 AC 的依据
+
+`acEvidence` 从 `goal.acEvidence` 原样投影，而这个台账跨范围保留。于是 `goal.range` 把某条人工 AC 移出范围后，
+成果包「证据」列仍展示它、并写着「人工确认 · 原文」——对着当前范围说了一条它已经不验证的 AC。
+
+投影按当前范围过滤（`inRangeAcIds`），台账本身不动：记录还在，只是不再作为这个范围的证据展示。
+
+用例「evidence written for an AC the range no longer covers is not shown as this goal's evidence」：
+确认 AC-ORD-005 → 范围收窄到 AC-ORD-001/002 → `acEvidence` 为空、`goal.acEvidence['AC-ORD-005']` 仍在。
+
+顺带核对上一轮的疑点：`manualPending` 的过滤是「`evidence === '人工'` 且没有 passed/failed 结论」，
+已有结论的人工 AC 不会留在待确认列表里——那条不是 bug。
+
+验证：`goals.test.js` 64 pass；`npm run gates` 13 步全绿。
 ## [1.5.221] — 2026-12-07
 
 ### 用例表重新编号，页面会让人去确认 N 条「人工 AC」
