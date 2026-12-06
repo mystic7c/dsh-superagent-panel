@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.5.252] — 2026-12-07
+
+### 合入之后等部署，目标只显示「0/1 条通过」
+
+§5.1 的部署型仓库要「部署到 UAT、且部署 commit 与合并 head 一致」才算过。工单合入后如果 CI 里没有对应的部署任务，
+`matchesHead` 永远是 false，目标停在 `waiting-deploy`，而 `nextAction` 只说「第 1 轮：0/1 条 AC 有通过证据」——没有人
+知道在等什么，也没人说「部署不上不算过」。
+
+新增投影字段 `deployWait`（`[{ticket, mr, href}]`：部署型仓库里已合入、但没有匹配 head 的成功部署的工单）与对应的
+下一步：
+
+```
+等部署：tkt_1（MR !41）已合并，但还没有与合并 head 一致的成功部署——UAT 仓库按部署判定，部署不上不算过。
+```
+
+顺序上仍让「需要你」优先：轮次/工单/token 上限、`spec.*`、人工 AC 待确认都排在它前面（人是阻塞方，比等部署更该先说）。
+
+断言：新用例「a merged Ticket on a deployed repository names the missing deploy (§5.1)」——`deployWait` 列出
+`tkt_1`/MR !41、下一步含「等部署」；把部署改成 `{status:'success', matchesHead:true}` 后 `deployWait` 空、下一步不再提等部署。
+
+验证：host 962 pass；`render-check` 472 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.251] — 2026-12-07
 
 ### 设了预算却什么都不显示，读起来像「没有预算」
