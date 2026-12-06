@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.131] — 2026-12-06
+
+### 提示条也不在原型的作用域里，深色下还会白字白底
+
+上一轮修了对话框；提示条（toast）是同一个毛病：它由 `PanelProvider` 渲染在页面旁边而不是页面里面，带着
+`toast is-open` 的原型类名却拿不到 `.sa-proto` 作用域下的样式。修法相同——根节点自己带 `sa-proto`，并用重复类名的
+选择器把 `z-index` 留在面板自己的层级（原型给的是 90）。
+
+顺带修深层配色：原型给 toast 写死 `color:#fff` + `--ink` 背景，深色主题下 ink 变成近白，白字压白底。深色块里补一条
+够优先级的 `.sa-proto .toast.is-open { color: var(--dsw-alias-bg-base) }`（原型规则比同级更晚注入，少一个类名的选择器赢不了）。
+
+验证：render-check `rc=0`、444 项 0 失败 1 跳过（那条 toast 类名断言同步改成新串）；`proto:values` 名单外 0 条；
+`build-client` 30 modules / 1 059 666 bytes。
 ## [1.5.130] — 2026-12-06
 
 ### 对话框长着原型的类名，却不在原型的作用域里

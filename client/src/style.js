@@ -974,6 +974,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    apply to it too -- including its z-index of 80, which would put a dialog under the host's own chrome. Repeating the
    class in the selector out-ranks the prototype rule (three classes beat two) and keeps the panel's stacking order. */
 .sa-modal-root.sa-proto.sa-modal-root { z-index: 1000; }
+/* Same story for the toast: it renders next to the pages, not inside one. */
+.sa-toast.sa-proto.sa-toast { z-index: 1200; }
 /* The prototype's modal-backdrop paints the dim layer; the mask stays only as the click-to-close surface. */
 .sa-modal-mask { position: absolute; inset: 0; background: transparent; }
 .sa-modal { position: relative; display: flex; flex-direction: column; gap: var(--sa-sp-12);
@@ -1294,6 +1296,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-proto .bot-mini,
   .sa-proto .spec-step.is-done .spec-step-no,
   .sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
+  /* The toast paints ink with hard-coded white text, and it is outside the page subtree: scope it and out-rank it. */
+  .sa-proto .toast.is-open { color: var(--dsw-alias-bg-base); }
 }
 
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
