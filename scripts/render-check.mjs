@@ -467,6 +467,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    if (lastGoalAction?.action === 'spec.nudge') return json({ ok: true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     return json({ ok: true })
   }
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
@@ -1076,6 +1077,25 @@ check('cockpit opens on the goal that needs you',
     JSON.stringify(lastGoalAction))
   const back = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const bootstrapAgain = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  bootstrapAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '催规格 MR')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const nudgeModal = rootElement.querySelector('.sa-modal')
+  check('a nudge that was really posted comes back with the line that went out',
+    lastGoalAction?.action === 'spec.nudge' && /催一下规格 MR/.test(nudgeModal?.textContent ?? ''),
+    `${JSON.stringify(lastGoalAction)} modal=${(nudgeModal?.textContent ?? '').slice(0, 80)}`)
+  ;[...(rootElement.querySelectorAll('.sa-modal button') ?? [])]
+    .find(node => /关闭|Close/.test((node.textContent ?? '').trim()))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  // The package assertions that follow run on the closed goal, so leave the sheet where it started.
+  const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
 }
 {

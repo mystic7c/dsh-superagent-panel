@@ -95,11 +95,12 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specDrafted': ['已建起草工单，等它合入', 'Drafting ticket opened; waiting for the merge'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
   'ck.ask.title': ['在群里发一次', 'Post to the group'],
-  'ck.ask.hint': ['面板还没有群发送权限：把这句复制到群里即可。', 'The panel cannot post to the group yet: copy this into the group.'],
+  'ck.ask.hint': ['需要的话，把这段复制到群里。', 'Copy this into the group if you need to.'],
   'ck.ask.copy': ['复制这句', 'Copy this'],
   'ck.roundBootstrap': ['第 0 轮 · 规格自举', 'Round 0 · bootstrapping'],
   'ck.banner.needs': ['需要你处理', 'Needs you'],
   'ck.action.specNudged': ['已催规格 MR。', 'Nudged the spec MR.'],
+  'ck.action.specNudgeDraft': ['已记下催办。面板没有群客户端，请把这句发到群里。', 'Nudge recorded. The panel has no chat client here — post this line in the group.'],
   'ck.action.probeDone': ['仓库体检完成：{level}。', 'Repository probe done: {level}.'],
   'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
   // Range form
@@ -1503,7 +1504,15 @@ export function CockpitPage({ route }) {
         await reload()
       } catch (error) { notifyError(error) }
     },
-    specNudge: () => run.run('spec.nudge', {}, 'ck.action.specNudged'),
+    // When the goal knows its group and a client is at hand the host posts the nudge; show what went out. Otherwise the
+    // host records the nudge only, so the toast must not claim a send it did not make.
+    specNudge: async () => {
+      try {
+        const data = await act('spec.nudge')
+        if (data?.reply) { setAskReply(data.reply); return }
+        notify(pt(t, 'ck.action.specNudgeDraft'))
+      } catch (error) { notify(pt(t, 'ck.action.error', { error: error?.message ?? String(error) })) }
+    },
     // §5.3: bootstrapping is a delivery ticket, not a human writing the AC table by hand. The Ticket lands in the
     // executor queue, so refresh the status model as well as the goal list (the header 队列 number comes from it).
     specDraft: async () => {
