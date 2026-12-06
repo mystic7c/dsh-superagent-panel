@@ -12,6 +12,7 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { loadClient } from './client-exports.mjs'
+import { parityGaps } from './proto-parity.mjs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -3941,6 +3942,13 @@ console.log('STEP pure projections')
     fitted && grid.join(' | ') === 'term 200x60 | host 200x60', grid.join(' | '))
 }
 
+// The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
+// blocks we claim to render "as the prototype" (see scripts/proto-parity.mjs for the list and the deliberate omissions).
+{
+  const parity = parityGaps()
+  check('every prototype block the panel claims to render still carries its class',
+    parity.missing.length === 0, `${parity.missing.length} of ${parity.total} missing: ${parity.missing.slice(0, 6).join(' | ')}`)
+}
 check('no render/runtime errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 const failed = checks.filter(item => !item.ok)
 console.log(JSON.stringify({ ok: failed.length === 0, checks, skipped, calls: [...new Set(calls)].slice(0, 20) }, null, 2))

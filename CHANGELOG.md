@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.69] — 2026-12-06
+
+### 原型对齐检查进闸门：render-check 每次都会跑 proto-parity
+
+1.5.68 的清单检查原来只能手动跑。CI 的闸门是 `scripts/render-check.mjs`（`ci.yml` 跑的就是它），所以把它接进去：
+`proto-parity.mjs` 导出 `parityGaps()`，render-check 末尾加一条断言「every prototype block the panel claims to
+render still carries its class」，失败信息列出前 6 个缺失块。
+
+现在「照原型做的块名存实亡」会在闸门里红灯，而不是等人在截图里发现。清单检查本身有过失败态证据：
+第一次跑出 11 处缺失并退 1。
+
+验证：`render-check` **422 项 / 0 失败 / 1 跳过**（含新断言）；`proto-parity` 106 块 / 0 缺失；
+host 873 pass；`check-keys` 1262/562/1784；`npm run types`、`npm run check:js` 绿。
 ## [1.5.68] — 2026-12-06
 
 ### 把「和原型一样」变成可检查的断言：proto-parity

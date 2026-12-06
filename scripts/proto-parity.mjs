@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
+
+export function parityGaps() {
 const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui']
   .map(name => readFileSync(join(root, 'client/src', `${name}.js`), 'utf8')).join('\n')
 
@@ -64,6 +66,12 @@ for (const [page, names] of Object.entries(BLOCKS)) {
     if (!present || !styled) missing.push(`${page}: ${name}${present ? ' (rule missing)' : ' (never rendered)'}`)
   }
 }
-console.log(`parity blocks: ${Object.values(BLOCKS).flat().length}, missing: ${missing.length}`)
-if (missing.length) console.log(missing.map(line => `  ${line}`).join('\n'))
-if (missing.length) process.exitCode = 1
+return { total: Object.values(BLOCKS).flat().length, missing }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const { total, missing } = parityGaps()
+  console.log(`parity blocks: ${total}, missing: ${missing.length}`)
+  if (missing.length) console.log(missing.map(line => `  ${line}`).join('\n'))
+  if (missing.length) process.exitCode = 1
+}
