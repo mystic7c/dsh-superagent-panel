@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.139] — 2026-12-06
+
+### 规格表长了一条，目标的范围自己变大了
+
+§12 写着「范围确认后不自动扩张」，但 `acsOf()` 每次都拿**当前**规格表重新算范围：别人往同一个 UC 里加一条 AC，
+这个目标的总数就悄悄从 5 变成 6，而且没有任何记录说明它变了。§5.4 要求台账存 `{specsPath, acIds[], digest}`，
+`acIds` 这一项从来没写过——冻结范围所需的快照本来就在契约里。
+
+修法：`goal.specs.acIds` 在开单、自举转收敛时冻结；`tick()` 读到规格变化只更新 `digest`/`acCount`（记一条 `spec-changed`），
+**不动** `acIds`；`acsOf()` 以冻结的 id 为准（规格里消失的 AC 仍算范围内，标题回退成 id）；要扩张范围只有 `goal.range`
+一条路——它会按当前规格表重新冻结。投影新增 `specs.scopeAcCount`，当它和 `specs.acCount` 不一致时，规格 chip 多一颗
+「范围锁定 N 条」，让「表比范围宽」在界面上看得见。
+
+验证：`node --test lib/live/*.test.js` 896 pass；新增用例覆盖「加一条 AC 后 total 不变、acCount 变 6、scopeAcCount 仍 5」
+与「`goal.range` 后 total=6」；render-check 447 项 0 失败（规格 chip 断言加了一句「范围锁定 24 条」）。
 ## [1.5.138] — 2026-12-06
 
 ### 逐条 AC 记了「通过」，没记「凭什么通过」

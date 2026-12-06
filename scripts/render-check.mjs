@@ -365,7 +365,7 @@ const goalsState = {
         { acId: 'AC-1', kind: 'ticket', ticket: 'tkt_demo_running', at: goalNow - 600 },
         { acId: 'ac_manual_1', kind: 'manual', text: '对着导出文件核过合计行', at: goalNow - 300 },
       ],
-      specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok', gaps: ['范围里的 UC-999 在规格里找不到'],
+      specs: { path: 'docs/specs/uc-100.md', scopeAcCount: 24, acCount: 29, state: 'ok', gaps: ['范围里的 UC-999 在规格里找不到'],
         byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
       progress: {
         passed: 24, total: 29, byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] },

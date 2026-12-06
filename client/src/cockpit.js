@@ -126,6 +126,7 @@ Object.assign(PAGE_TEXT, {
   'ck.spec.kind': ['规格', 'Spec'],
   'ck.spec.gaps': ['{count} 条告警', '{count} warnings'],
   'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
+  'ck.spec.frozen': ['范围锁定 {count} 条', 'range locked to {count}'],
   'ck.collab.title': ['协作链', 'Collaboration'],
   'ck.collab.working': ['在跑 {id}', 'running {id}'],
   'ck.collab.held': ['持 {count} 单', 'holding {count}'],
@@ -734,6 +735,9 @@ function SpecBar({ goal }) {
       <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
       <span className="sa-mono">{spec.path}</span>
       {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+      {/* §12「范围确认后不自动扩张」: the spec table may be wider than the range this goal was opened against. */}
+      {spec.scopeAcCount && spec.scopeAcCount !== spec.acCount
+        ? <span className="chip muted">{pt(t, 'ck.spec.frozen', { count: spec.scopeAcCount })}</span> : null}
       {gaps.length ? <span className="chip warn">{pt(t, 'ck.spec.gaps', { count: gaps.length })}</span> : null}
       </span>
     </div>
