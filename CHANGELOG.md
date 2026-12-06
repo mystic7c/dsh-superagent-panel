@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.150] — 2026-12-06
+
+### `budgetTokens` 一直是 null，没人知道一个目标烧了多少
+
+§13.1 的 `policy.budgetTokens` 从写下那天就是 `null`：没有写入方，也没有读取方。实际数据其实一直存在——worker 每次
+执行会把 `usage` 落在 `run` 上（`lib/live/executor.js:1831`），只是从没人按目标把 run 归并过。
+
+这轮补上只做**度量**的那一半：
+- `Engine.goalContext()` 带上 `runs`（此前只有 `tickets`/`deployments`）。
+- `lib/live/goals.js` 新增 `budgetOf(goal, ctx)`：只统计 `ticket.goalId === goal.id` 的 run；优先 `total_tokens`，
+  没有则 `input_tokens + output_tokens`；没上报的一笔不计入，但计入 `reportedRuns`。
+- 投影新增 `budget: { usedTokens, reportedRuns, budgetTokens }`；成果包「达成」列多一行「本轮已用 2,000 tokens
+  （2 次执行上报）」。**上限仍然不写、也不按上限拦截**——§13.8 把「token 预算读取」列为 v0 未定，这里只把能读到
+  的读出来，不假装有了一个预算闸门。
+
+用例直接构造 `tickets`/`runs` 验归并规则：另一目标的 run 不计、`{}` 不计、`total_tokens` 优先、输入输出相加。
+
+验证：`node --test lib/live/*.test.js` 903 pass；render-check 455 项 0 失败 1 跳过；check-keys 1302/562/1833；
+check:js 0；构建产物一致（1061590 bytes）。
 ## [1.5.149] — 2026-12-06
 
 ### 「数据更新于 22:14」可以是假的
