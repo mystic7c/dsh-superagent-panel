@@ -60,3 +60,17 @@ node scripts/proto-parity.mjs
 它固定 106 个块（驾驶舱 43、流水 16、成员 16、设置 31），逐块确认「面板源码里发出了该原型类名或它的别名」且
 「原型 CSS 里确有该规则」。要新增一个照原型做的块，把它加进清单；要故意不做，就在脚本的注释里写清原因，而不是让它悄悄缺着。
 它也已经接进 `scripts/render-check.mjs`（CI 跑的那个闸门），所以清单缺块会让闸门红灯。
+
+## 原型 CSS 的覆盖率
+
+`node scripts/proto:coverage`（静态分析，不需要浏览器）回答一个比例问题：从原型复制进来的 669 条规则里，有多少条的类名
+在面板里真的有渲染点。当前 **341 / 669 条规则在命中**，其余按来源分成三类：
+
+- **面板用自己的组件渲染同一块**：`modal` / `modal-backdrop` / `toast` / `popover` / `drawer` / `switch` / `dot` / `banner` /
+  `kv-row` / `timeline-item` / `screen-row` / `stop-row` / `confirm-grid` / `mn-group` / `member-nav` / `member-head` /
+  `node-state` / `lane-live` / `lane-output` —— 这些是还没把面板组件换成原型节点的部分，也是「100% 视觉一致」剩下的那截。
+- **外壳**：`app` / `rail-note` / `top-right` / `proto-form`，原型的整页外壳，面板嵌在 DSH 里没有对应节点。
+- **别名已覆盖但原型仍按自己的类名写了一遍**：生成器会同时产出别名选择器，这部分不影响命中。
+
+这个数字是「值」层面的进度尺；像素级还需要在 1440 宽下用 `getComputedStyle` 逐块比对（`docs/goals-direction.md` §13.9
+的双基线：类名/结构靠清单，具体数值靠量）。

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.72] — 2026-12-06
+
+### 把「原型 CSS 有多少条真的在用」变成可复跑的数字
+
+此前只能靠清单说「这 121 块类名都在」，但那不等于原型 CSS 真被用上。新增 `scripts/proto-coverage.mjs`
+（`npm run proto:coverage`）：把复制进来的 669 条规则逐条拆开，取选择器里的类名，忽略修饰类（`is-*`、状态色）
+与 `.sa-proto`，只有每个类名都能在客户端源码（或别名表）里找到渲染点才算命中。
+
+当前 **341 / 669**。未命中的按来源分三类并标在输出里：面板用自己的组件渲染同一块（modal/toast/drawer/switch/dot/
+banner/kv-row/confirm-grid/member-nav …）、原型整页外壳（app/rail-note/top-right/proto-form）、以及别名已覆盖的部分。
+这个数字是「值」层面的进度尺——像素级仍要在 1440 宽下量 `getComputedStyle`，而浏览器任务空间已交还用户，
+所以这一轮没有新的真机截图，也不声称视觉已 100%。
+
+验证：`npm run proto:coverage` 341/669，输出 23 个类名标注为 known omission；`proto:parity` 121 块 / 0 缺失；
+`build-client --check` 一致（30 modules / 1043573 bytes）；`docs/prototypes/README.md` 补「原型 CSS 的覆盖率」一节。
 ## [1.5.71] — 2026-12-06
 
 ### 确认卡列出要冻结的 AC 表
