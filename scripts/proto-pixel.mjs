@@ -10,6 +10,7 @@
 // Exit: 0 no differences (or only allowed ones); 1 differences found; 2 the panel never rendered.
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { ALIASES } from './proto-aliases.mjs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -169,8 +170,11 @@ function cdp(webSocketUrl) {
  * may be showing an info one first, and comparing those two numbers is meaningless. Each instance is keyed by its class
  * list plus the modifier classes of its ancestors, so the two sides are compared variant to variant.
  */
+// Class renames (`.member` → `.sa-panes`) are matched at the CSS level by ALIASES; the measurement needs the same
+// mapping for markup, otherwise every renamed block reads as "prototype only".
 const readStyles = scoped => `(() => {
   const props = ${JSON.stringify(PROPS)}
+  const alias = ${JSON.stringify(ALIASES)}
   const MODIFIER = /^(is-|warn|info|success|error|muted|outline|mono|active|done|doing|todo|unknown|met|unmet|waiting|hot|draft|negative|primary|ghost|danger)/
   // Openness is a mounting difference, not a visual variant: the panel mounts its drawer only while it is open.
   const IGNORED = new Set(['is-open'])
@@ -178,7 +182,8 @@ const readStyles = scoped => `(() => {
   for (const name of ${JSON.stringify(CLASSES)}) {
     // Only elements the panel paints inside its own prototype scope count: the shell's buttons share the .sa-btn
     // classes but are host chrome, and the prototype has no opinion about them.
-    let nodes = [...document.querySelectorAll('.' + name)]
+    const twin = alias[name]
+    let nodes = [...document.querySelectorAll('.' + name + (twin ? ', .' + twin : ''))]
     if (${scoped}) nodes = nodes.filter(node => node.closest('.sa-proto'))
     // Hidden blocks (the prototype keeps its rail in the DOM while another page is shown) are not a surface to compare.
     nodes = nodes.filter(node => node.getClientRects().length > 0)
