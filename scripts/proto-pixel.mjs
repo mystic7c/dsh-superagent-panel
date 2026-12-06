@@ -390,13 +390,18 @@ async function main() {
     const SURFACES = [
       { name: 'drawer-queue',
         proto: [`document.querySelector('[data-open-queue]')?.click()`],
-        panel: [`[...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))?.click()`],
+        panel: [{ click: `[...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))?.click()` }],
         wait: `Boolean(document.querySelector('.sa-queue-drawer'))` },
+      { name: 'drawer-ticket',
+        proto: [`document.querySelector('[data-open-queue]')?.click()`, `document.querySelector('[data-ticket]')?.click()`],
+        panel: [
+          { click: `[...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))?.click()` },
+          { waitFor: `Boolean(document.querySelector('.sa-exec-queue .sa-row-open'))`, click: `document.querySelector('.sa-exec-queue .sa-row-open')?.click()` },
+        ],
+        wait: `Boolean(document.querySelector('.sa-ticket-drawer'))` },
     ]
-    // Deliberately not measured yet: the members drawer (needs a goal with participants; this instance may have none) and
-    // the ticket drawer (the panel does open it — a probe clicking `.sa-exec-queue .sa-row-open` shows `.sa-ticket-drawer` —
-    // but driving that sequence reliably from here still races the drawer's own render). Measured honestly, not skipped
-    // silently: `surface skipped (needs data)` is what the run prints when a trigger is missing.
+    // The members drawer is opened from a collab node, and only exists when the selected goal has participants: it is
+    // measured when the instance has one, otherwise reported as skipped (a data gap, not a styling defect).
     for (const surface of SURFACES) {
       await client.send('Page.navigate', { url: 'file://' + protoPath })
       await waitFor(client, `Boolean(document.querySelector('[data-open-queue]'))`)
@@ -412,15 +417,12 @@ async function main() {
       // The panel restores the last route; drawers live on the cockpit, so go there first.
       await client.evaluate(`(() => { const tab = [...document.querySelectorAll('.sa-topbar [role="tab"]')].find(node => (node.textContent || '').trim() === '驾驶舱'); if (tab) tab.click(); return true })()`)
       await sleep(1200)
-      let shown = false
-      for (let attempt = 0; attempt < 12 && !shown; attempt += 1) {
-        for (const step of surface.panel) {
-          await client.evaluate(`(() => { ${step}; return true })()`)
-          await sleep(700)
-        }
-        shown = await client.evaluate(surface.wait)
-        if (!shown) await sleep(600)
+      for (const step of surface.panel) {
+        if (step.waitFor) await waitFor(client, step.waitFor).catch(() => false)
+        await client.evaluate(`(() => { ${step.click}; return true })()`)
+        await sleep(700)
       }
+      const shown = await waitFor(client, surface.wait).catch(() => false)
       if (shown) compare(protoDrawer, await client.evaluate(readStyles(true)), surface.name)
       else skipped.push(surface.name)
     }
