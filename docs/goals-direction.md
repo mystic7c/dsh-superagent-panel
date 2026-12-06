@@ -465,8 +465,9 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 
 1. **`needsHuman` 是布尔，原因码在 `needsHumanKind`**：`none | stopped | spec-missing | spec-parse-error | round-limit | ac-confirm | ac-unknown`，
    另带一句 `needsHumanReason`。布尔回答「要不要人」，原因码回答「为什么」——两者分开，面板与群回包都不再猜。
-2. **`spec.nudge` 不直接发群**：该路由没有群上下文，动作只记 activity 并返回文案；真正发群走 `spec.ask`（返回同一段文案，由群卡片或操作人转发）
-   与群指令 `目标：…`。v0 宁可少一条自动消息，也不猜频道。
+2. **`spec.ask` / `spec.nudge` 都发群，但是「目标知道频道」之后**（1.5.109–110）：目标记着 `chatId` 且客户端可用时，
+   后端用 `sendGoalMessage()` 直接发并把文案回传（`reply`）；没有频道就只记 activity，面板不会替你猜频道。
+   同一份规格表一天内不重复催办（`throttled`），面板如实说「没有再发」而不是假装发过。
 3. **单工单没有 pause**：执行器只有「停止」（`POST engine/ticket/:id/stop`）与引擎级暂停（设置 › 运行）。§13.5 的 `ticket.pause`
    因此复用 stop，不新造一个半暂停态。
 4. **`queue.build` 复用 `POST engine/ticket`**：手工建单与群 `开` 后的派单都走既有注入路径，队列抽屉只换入口。
@@ -490,9 +491,10 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 - **24h 播报**（1.5.106/1.5.113）：`goalTick()` 收尾调 `goalStallReports()`；只有「状态键」（`id|state|phase|round|stopped`）
   变了、或同一状态满 24 小时，才会再发一句「目标 G-x 仍停在「<中文阶段>」阶段，已 N 小时无新证据；继续观察」。
   没有 `chatId` 的目标不发（不猜频道），发出后记 `lastStallAt` + `lastStallKey`。
-- **token 预算只度量、不设限**（1.5.150）：投影带 `budget: { usedTokens, reportedRuns, budgetTokens }`，由目标工单的
-  `run.usage` 归并（`total_tokens` 优先，否则输入 + 输出）；`budgetTokens` 仍为 `null`、也**不按上限拦截**——
-  v0 不假装有一个预算闸门，只把能读到的读出来。
+- **token 预算先只度量，再真的拦**（1.5.150 → 1.5.203）：投影带 `budget: { usedTokens, reportedRuns, budgetTokens }`，
+  由目标工单的 `run.usage` 归并（`total_tokens` 优先，否则输入 + 输出）。1.5.150 只有度量、没有闸门；
+  1.5.203 起 `addDraft`/`setRange` 收 `budgetTokens`（0 清掉），`tick()` 花完就置 `blocked`/`budget-limit`，
+  把上限调大再 tick 会回到 `active`——「放宽后可恢复」是这条的验收条件。
 - **合格线材料由后端给数、判断仍归人**（1.5.151）：`goalDraft()` 返回 `report`（`acCount` / `byType` / `manualCount` /
   `ucs` / `scopeUcs` / `missingUcs`，按完整 AC 表统计而非卡片截断的 12 条），确认卡把它作为「合格线材料」呈现；不开
   pass/fail、不改 `needsHuman`。
