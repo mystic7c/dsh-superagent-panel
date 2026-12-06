@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.242] — 2026-12-07
+
+### 规格换了版本，页面看不出来
+
+§13.2 的 `specs` 里有 `digest`，投影一直没输出它：规模条只写「docs/specs/uc-100.md · 29 条 AC」，规格 MR 合进来、
+表换了内容，这行字一模一样。人无法判断自己确认过的那张表是不是现在正在判的那张。
+
+现在 `project()` 的 `specs.digest` 取探测结果的 sha256，规模条在 AC 数旁边加一个 `v4f2a1c9` 的小药丸（前 7 位，
+`title` 是完整哈希）。
+
+断言：
+- `engine-goals.test.js`：新开目标的 `projection.specs.digest` 是 64 位十六进制（真的是表内容的哈希）。
+- `render-check`：规模条出现 `v4f2a1c9`。
+
+验证：host 954 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.241] — 2026-12-07
 
 ### 契约说「取消不占编号」，实现说编号永不复用

@@ -131,6 +131,7 @@ Object.assign(PAGE_TEXT, {
   'ck.spec.kind': ['规格', 'Spec'],
   'ck.spec.gaps': ['{count} 条告警', '{count} warnings'],
   'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
+  'ck.spec.version': ['v{version}', 'v{version}'],
   'ck.spec.frozen': ['范围锁定 {count} 条', 'range locked to {count}'],
   'ck.collab.title': ['协作链', 'Collaboration'],
   'ck.collab.working': ['在跑 {id}', 'running {id}'],
@@ -806,6 +807,9 @@ function SpecBar({ goal }) {
       <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
       <span className="sa-mono">{spec.path}</span>
       {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+      {/* §13.2: the projection carries the table's digest, so the bar can say which revision this goal is judged by. */}
+      {spec.digest ? <span className="chip muted sa-mono" title={spec.digest}>
+        {pt(t, 'ck.spec.version', { version: String(spec.digest).slice(0, 7) })}</span> : null}
       {/* §12「范围确认后不自动扩张」: the spec table may be wider than the range this goal was opened against. */}
       {spec.scopeAcCount && spec.scopeAcCount !== spec.acCount
         ? <span className="chip muted">{pt(t, 'ck.spec.frozen', { count: spec.scopeAcCount })}</span> : null}

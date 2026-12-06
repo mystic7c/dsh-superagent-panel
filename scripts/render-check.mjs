@@ -365,7 +365,8 @@ const goalsState = {
         { acId: 'AC-1', kind: 'ticket', ticket: 'tkt_demo_running', at: goalNow - 600 },
         { acId: 'ac_manual_1', kind: 'manual', text: '对着导出文件核过合计行', at: goalNow - 300 },
       ],
-      specs: { path: 'docs/specs/uc-100.md', scopeAcCount: 24, acCount: 29, state: 'ok', gaps: ['范围里的 UC-999 在规格里找不到'],
+      specs: { path: 'docs/specs/uc-100.md', scopeAcCount: 24, acCount: 29, state: 'ok', digest: '4f2a1c9be77d',
+        gaps: ['范围里的 UC-999 在规格里找不到'],
         byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
       progress: {
         passed: 24, total: 29, byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] },
@@ -1115,7 +1116,9 @@ check('cockpit opens on the goal that needs you',
       && Boolean(evidence) && Boolean(conditionsRow) && Boolean(specChip)
       && conditionsRow.compareDocumentPosition(evidence) === window.Node.DOCUMENT_POSITION_FOLLOWING
       && /规格/.test(specChip?.textContent ?? '') && /docs\/specs\/uc-100\.md/.test(specChip?.textContent ?? '')
-      && /29 条 AC/.test(specChip?.textContent ?? ''),
+      && /29 条 AC/.test(specChip?.textContent ?? '')
+      // §13.2: the digest is in the projection, so the bar can name the revision being judged.
+      && /v4f2a1c9/.test(specChip?.textContent ?? ''),
     `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
   check('group activity lists what landed instead of an empty state',
     /把导出页也算进来/.test(mainText) && !/还没有动态/.test(mainText), mainText.slice(0, 160))
