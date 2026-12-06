@@ -360,6 +360,11 @@ const goalsState = {
       issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
       corrections: [{ at: goalNow - 600, kind: 'negate', text: '范围选错了，先停一下' }, { at: goalNow - 7200, kind: 'augment', text: '把导出页也算进来' }], lastActivityAt: goalNow - 120,
       acEvidence: [{ acId: 'ac_manual_0', text: '导出合计行与页面一致', at: goalNow - 3600 }],
+      // §5.4: per-AC evidence — the Ticket that carried the pass, and the person who confirmed by hand.
+      acSources: [
+        { acId: 'AC-1', kind: 'ticket', ticket: 'tkt_demo_running', at: goalNow - 600 },
+        { acId: 'ac_manual_1', kind: 'manual', text: '对着导出文件核过合计行', at: goalNow - 300 },
+      ],
       specs: { path: 'docs/specs/uc-100.md', acCount: 29, state: 'ok', gaps: ['范围里的 UC-999 在规格里找不到'],
         byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
       progress: {
@@ -1182,6 +1187,10 @@ check('cockpit opens on the goal that needs you',
   check('the package lists each requirement as a prototype report row',
     (pkg?.querySelectorAll('.report .report-row .report-top .report-req').length ?? 0) >= 2,
     pkgText.slice(0, 200))
+  // §5.4: each AC's verdict carries its evidence — a Ticket (opens it) or the person and what they checked.
+  check('the package says what carried each AC: a ticket or a person',
+    (pkg?.querySelectorAll('.sa-ck-ac-source').length ?? 0) >= 1
+      && /AC-1 · 工单 tkt_demo_running/.test(pkgText) && /对着导出文件核过合计行/.test(pkgText), pkgText.slice(0, 240))
   // §13.6/prototype: evidence reads as `evidence-group` blocks (type on the left, count on the right), not a flat list.
   check('the package groups its evidence by type (evidence-group / evidence-group-head)',
     Boolean(pkg?.querySelector('.detail-section .evidence-group .evidence-group-head b'))

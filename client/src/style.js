@@ -1435,6 +1435,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .sa-ck-ticket-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
 
+.sa-ck-ac-source { padding: 0; font-family: var(--sa-font-mono); font-size: 11px; text-align: left; }
 .sa-ck-package-bar { display: flex; align-items: center; gap: var(--sa-sp-8); margin-bottom: var(--sa-sp-8); }
 .sa-ck-package { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sa-sp-12); }
 .sa-ck-package .detail-section h3 { margin: 0 0 var(--sa-sp-4); font-size: var(--sa-fs-sm); font-weight: 600; }

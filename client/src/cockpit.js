@@ -164,6 +164,9 @@ Object.assign(PAGE_TEXT, {
   'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
   'ck.package.other': ['其他', 'Other'],
   'ck.package.noEvidence': ['还没有证据链接。', 'No evidence links yet.'],
+  'ck.package.sources': ['逐条 AC 的出处', 'Where each AC was proven'],
+  'ck.package.sourceTicket': ['{ac} · 工单 {ticket}', '{ac} · Ticket {ticket}'],
+  'ck.package.sourceManual': ['{ac} · 人工确认', '{ac} · Confirmed by a person'],
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
   'ck.composer.negate': ['否定', 'Negate'],
@@ -821,12 +824,14 @@ function MembersDrawer({ goal, queue, open, onClose }) {
  * scope promises), 达成 (what the projection says is met, never recomputed here), 证据 (the links the conditions carry).
  * No endpoint of its own: everything is already on the projection.
  */
-function DeliverablePackage({ goal, open, onClose }) {
+function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
   const { t } = usePanel()
   if (!goal) return null
   const progress = progressOf(goal)
   const rows = (Array.isArray(goal.progress?.conditions) ? goal.progress.conditions : Array.isArray(goal.doneWhen) ? goal.doneWhen : [])
   const met = rows.filter(row => row?.state === 'met')
+  // §13.1: each AC's verdict carries the evidence that produced it (a Ticket, or a human confirming with what they checked).
+  const sources = Array.isArray(goal.acSources) ? goal.acSources : []
   // Evidence groups by type — the prototype's `evidence-group` + `evidence-group-head` (type on the left, count right).
   const evidence = (() => {
     const byType = new Map()
@@ -870,6 +875,15 @@ function DeliverablePackage({ goal, open, onClose }) {
       </div>
       <div className="detail-section">
         <h3>{pt(t, 'ck.package.evidence')}</h3>
+        {sources.length ? <div className="evidence-group">
+          <div className="evidence-group-head"><b>{pt(t, 'ck.package.sources')}</b><span>{sources.length}</span></div>
+          <ul>{sources.map(item => <li key={item.acId} className="report-ev">
+            {item.kind === 'ticket'
+              ? <button type="button" className="link-btn sa-ck-ac-source" onClick={() => onOpenTicket?.(item.ticket)}>
+                {pt(t, 'ck.package.sourceTicket', { ac: item.acId, ticket: item.ticket })}</button>
+              : <span>{pt(t, 'ck.package.sourceManual', { ac: item.acId })}{item.text ? ` · ${item.text}` : ''}</span>}
+          </li>)}</ul>
+        </div> : null}
         {evidence.length
           ? evidence.map(group => <div key={group.type} className="evidence-group">
             <div className="evidence-group-head"><b>{group.type}</b><span>{group.items.length}</span></div>
@@ -883,7 +897,7 @@ function DeliverablePackage({ goal, open, onClose }) {
   </Modal>
 }
 
-function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
+function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind, onOpenTicket }) {
   const { t } = usePanel()
   const [text, setText] = useState('')
   const [pkgOpen, setPkgOpen] = useState(false)
@@ -948,7 +962,8 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind }) {
       <Button variant="outline" size="sm" disabled={disabled || busy || !text.trim()}
         onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
     </div>
-    <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)} />
+    <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)}
+      onOpenTicket={onOpenTicket} />
     {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
   </div>
 }
@@ -1411,7 +1426,8 @@ function GoalSheet({ goal, route, queue, actions }) {
     <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />
     {phase ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}
-      busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind} />
+      busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind}
+      onOpenTicket={openTicket} />
     <ActivityBlock goal={goal} />
   </div>
 }
