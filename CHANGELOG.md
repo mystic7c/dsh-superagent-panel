@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.5.236] — 2026-12-07
+
+### 群指令是进入目标的事实，却一行流水都不留
+
+§13.4 说流水是「进入目标的事实：群消息…」。但 `目标：…`、`收到`、`不对，因为…` 这类群指令在**进 intake 之前**就被
+`handleOperatorCommand` 吃掉并 `continue`——这是对的（指令不该变成工单），代价是它们在「来源」里没有任何记录：
+一条改了范围、确认了完成条件的指令，事后只能在目标 activity 里看到，流水页完全看不到它是从哪来的。
+
+现在两条 intake 路径（sync / events）在消费指令后写入一条 `status: 'command'` 的信号：它进来源台账、进事实表，
+但 `command` 是终态——`重放` 本就拒绝非 skipped/ignored/failed；`接单` 新增拒绝（`信号 … 是一条群指令…`），
+所以指令永远不会变成工单。顺带修掉一个重复：游标回退会重读同一条消息，原来会再跑一次指令（`收到` 记两遍 activity），
+现在先按 external id 查已有信号，终态就直接跳过——`existingSignalFor()` 与 `recordSignal()` 共用 `signalKeyOf()` 算同一个键。
+
+前端：来源行新增状态词「群指令」，`接单` 菜单项对 `command` 不出现。
+
+断言：
+- `engine.test.js`「a consumed group command becomes a fact in the flow, and no action can turn it into work」——
+  `recordCommandSignal` 落一行 `command`、同消息再写仍是同一行、`acceptSignal`/`replaySignal` 都拒绝且不产生 Decision。
+- `render-check`「a group instruction shows as 群指令 with no 接单 (§13.4)」——行上显示「群指令」，菜单里没有「接单」。
+
+验证：host 953 pass；`render-check` 470 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.235] — 2026-12-07
 
 ### §13.10 里两条注记与代码对不上：预算说「不设限」、催办说「不发群」

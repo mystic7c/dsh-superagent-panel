@@ -79,6 +79,8 @@ Object.assign(PAGE_TEXT, {
   'src.signalStatus.pending': ['待处理', 'Pending'], 'src.signalStatus.processed': ['已处理', 'Processed'],
   'src.signalStatus.ignored': ['已忽略', 'Ignored'], 'src.signalStatus.skipped': ['被过滤', 'Skipped'],
   'src.signalStatus.failed': ['失败', 'Failed'],
+  // §13.4: a group instruction is a fact for the flow page, but it never becomes a candidate or a Ticket.
+  'src.signalStatus.command': ['群指令', 'Command'],
   'src.signalReplay': ['重放', 'Replay'],
   'src.signalReplayed': ['已重放（{status}）', 'Replayed ({status})'],
   'src.signalReplayTicket': ['已重放并新建工单', 'Replayed and created a Ticket'],
@@ -162,8 +164,10 @@ export function SourceStats({ rows }) {
 }
 
 /** Signal status → the shared shape vocabulary; the label always comes from `src.signalStatus.*`. */
-export const SIGNAL_SHAPE = { pending: 'ongoing', processed: 'done', ignored: 'idle', skipped: 'warning', failed: 'error' }
-export const SIGNAL_TONE = { pending: 'info', processed: 'success', ignored: 'neutral', skipped: 'warning', failed: 'danger' }
+export const SIGNAL_SHAPE = { pending: 'ongoing', processed: 'done', ignored: 'idle', skipped: 'warning', failed: 'error',
+  command: 'done' }
+export const SIGNAL_TONE = { pending: 'info', processed: 'success', ignored: 'neutral', skipped: 'warning', failed: 'danger',
+  command: 'success' }
 /** Host skip codes → human reasons. A row can carry a candidate skip (`bot-sender`, `chat-not-watched`, …) or a rule
     decision code (`sourceNotWatched`, `modelSkip`, …), so both spellings are mapped; an unknown code is labelled as
     unrecognised instead of leaking the identifier as the visible reason (U-11). */
@@ -220,7 +224,7 @@ export function RawSignalRows({ items, onReplay, onAccept, onLabel, busy, accept
     const statusLabel = pt(t, statusKey)
     const labels = Array.isArray(item?.labels) ? item.labels.filter(entry => entry && typeof entry === 'object') : []
     const menuItems = [
-      ...(!item?.ticketId && typeof onAccept === 'function'
+      ...(!item?.ticketId && status !== 'command' && typeof onAccept === 'function'
         ? [{ key: 'accept', label: pt(t, 'src.signalAccept'), icon: 'plus', disabled: acceptBusy,
           onSelect: () => onAccept(item) }]
         : []),

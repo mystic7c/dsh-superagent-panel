@@ -4284,6 +4284,30 @@ console.log('STEP pure projections')
     JSON.stringify({ accepted, trigger: Boolean(acceptTrigger), item: Boolean(acceptItem) }))
   acceptRoot.unmount()
   acceptHost.remove()
+  // §13.4: a group instruction (目标：/收到/不对…) is a fact for the flow page but never a candidate — its row says
+  // 群指令 and offers no 接单, because the host refuses to turn it into a Ticket.
+  const commandHost = document.createElement('div')
+  document.body.appendChild(commandHost)
+  const commandRoot = ReactDOM.createRoot(commandHost)
+  let commandAccepted = ''
+  commandRoot.render(React.createElement(Panel.Provider, { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(RawSignalRows, {
+      items: [{ id: 'sig_command', source: 'octo', status: 'command', receivedAt: new Date().toISOString(),
+        textPreview: '目标：把下单收敛到一个可部署版本', labels: [] }],
+      onReplay() {}, onAccept: item => { commandAccepted = item.id }, onLabel() {}, busy: false, acceptBusy: false,
+      labelBusy: false, focusId: ''
+    })))
+  await sleep(150)
+  const commandText = commandHost.textContent ?? ''
+  const commandTrigger = commandHost.querySelector('.sa-menu-trigger')
+  if (commandTrigger) commandTrigger.click()
+  await sleep(150)
+  const commandItems = [...commandHost.querySelectorAll('.sa-menu-item')].map(node => (node.textContent ?? '').trim())
+  check('a group instruction shows as 群指令 with no 接单 (§13.4)',
+    /群指令/.test(commandText) && !commandItems.includes('接单') && commandAccepted === '',
+    JSON.stringify({ text: commandText.slice(0, 60), items: commandItems }))
+  commandRoot.unmount()
+  commandHost.remove()
 }
 
 // ---- batch 3 (U-01…U-06): the contract the checks above cannot see in a DOM diff -------------------------------
