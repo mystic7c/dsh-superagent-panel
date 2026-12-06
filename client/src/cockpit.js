@@ -477,6 +477,10 @@ function TicketCard({ ticket, onOpen, showPhase = false }) {
   const acIds = Array.isArray(ticket.acIds) ? ticket.acIds.filter(Boolean).map(String) : []
   const acLabel = acIds.length > 1 ? `${acIds[0]} +${acIds.length - 1}` : acIds[0]
   const state = String(ticket.state ?? '')
+  // The shared vocabulary names every Ticket status in both languages (`live-ui.js ticketState`); printing the raw code
+  // put `merged` / `awaiting-answer` on a Chinese card.
+  const shared = state ? pt(t, `ticketState.${state}`) : ''
+  const stateLabel = shared && shared !== `ticketState.${state}` ? shared : state
   const tone = ['failed', 'ci-failed', 'deploy-failed', 'stopped', 'blocked'].includes(state) ? 'error'
     : ['waiting', 'awaiting-answer', 'gate-blocked'].includes(state) ? 'warn'
     : ['working', 'running', 'ci-pending', 'pushed', 'ready'].includes(state) ? 'info'
@@ -484,7 +488,7 @@ function TicketCard({ ticket, onOpen, showPhase = false }) {
   return <button type="button" className="sa-ck-ticket card" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
     <span className="sa-ck-ticket-top card-top">
       <span className="sa-mono card-id">{ticket.id}</span>
-      {showPhase && state ? <span className={`phase-chip ${tone}`}>{state}</span> : null}
+      {showPhase && state ? <span className={`phase-chip ${tone}`}>{stateLabel}</span> : null}
       {ticket.bot
         ? <span className="card-bot" title={String(ticket.bot)}><span className="bot-mini" aria-hidden="true">{String(ticket.bot).slice(0, 1).toUpperCase()}</span></span>
         : null}
@@ -495,7 +499,7 @@ function TicketCard({ ticket, onOpen, showPhase = false }) {
       <span className="tag ticket">{ticket.id}</span>
     </span>
     <span className="sa-ck-ticket-foot card-foot">
-      {state ? <span className={`state ${tone}`}><i aria-hidden="true" />{state}</span> : null}
+      {state ? <span className={`state ${tone}`}><i aria-hidden="true" />{stateLabel}</span> : null}
       {ticket.updatedAt ? <span className="card-age"><When at={ticket.updatedAt} /></span> : null}
     </span>
   </button>

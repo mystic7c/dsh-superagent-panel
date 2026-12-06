@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.224] — 2026-12-07
+
+### 工单卡片把状态码原文印在中文页面上
+
+`TicketCard` 的相位与底栏直接打印 `ticket.state`（`running` / `merged` / `awaiting-answer` / `dismissed`），
+而面板早有共享词表（`live-ui.js` 的 `ticketState`，队列页与工单详情都用它）。同一个状态，队列里是「运行中」，
+驾驶舱卡片上是 `running`——§13.4 的卡片本该「扫一眼就懂」。
+
+改成读共享词表（`pt(t, ticketState.<status>)`），词表没有的词仍退回原码，不凭空造词。
+顺带把「工单被忽略后仍作为 AC 出处」这条线索核完：`dismissed` 在 `ticketStage` 属 `done` 且没有 `acceptance.ok`，
+不会把 AC 判成通过，出处保留失败结论是准确的——不是 bug。
+
+断言 `render-check` 新增「the Ticket card names its state in the panel's vocabulary, not the raw status code」：
+卡片底栏状态必须含中文（fixture 的 `running` → 「执行中」）。
+
+验证：`render-check` 463 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.223] — 2026-12-07
 
 ### 失败的 AC 与通过的 AC，出处写成了同一句话

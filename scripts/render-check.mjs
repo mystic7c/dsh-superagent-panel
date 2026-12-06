@@ -1087,6 +1087,13 @@ check('cockpit opens on the goal that needs you',
       && [...card.querySelectorAll('.tag.ticket')].some(chip => (chip.textContent ?? '').trim() === 'tkt_demo_running')
       && Boolean(card.querySelector('.card-foot .state i, .card-foot .state')),
     card?.textContent?.slice(0, 160) ?? 'no ticket card')
+  // The card's state chip reads the shared vocabulary: printing `tkt_demo_running`'s raw status code put English on a
+  // Chinese card (the prototype's cards say 运行中 / 已合并).
+  const cardState = card?.querySelector('.card-foot .state')
+  check('the Ticket card names its state in the panel\'s vocabulary, not the raw status code',
+    Boolean(cardState) && /[\u4e00-\u9fa5]/.test(cardState.textContent ?? '')
+      && !/^[a-z-]+$/i.test((cardState.textContent ?? '').trim()),
+    cardState?.textContent?.trim() ?? 'no state chip')
   const conditionsRow = main?.querySelector('.sa-ck-conditions')
   const evidence = main?.querySelector('.sa-ck-evidence')
   const specChip = main?.querySelector('.sa-ck-spec')
