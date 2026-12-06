@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.173] — 2026-12-07
+
+### 抽屉里的样式，测量脚本从来没进去过
+
+`proto:pixel` 一直只比四个页面。可原型自己就开着一张队列抽屉（`renderDrawerBody`），面板的队列也长在抽屉里——
+抽屉里的块（`drawer-head`、`drawer-body`、`sa-exec-queue` 里的行）从来没进过比较范围。
+
+补第五个面：在原型上点 `[data-open-queue]`、在面板上点顶栏「队列 N」，各取一次计算样式再按签名比。
+新增 `--only <页面>`（扫单页调试用，例如 `--only drawer`）。
+
+结果：抽屉面 **118 对、0 处未放行差异**。剩下 26 项 one-sided 是面板抽屉打开时没有弹窗、没有 toast，
+以及面板抽屉的容器类名不同（`.sa-ck-drawer-panel` vs 原型的 `.drawer`）——不算缺陷，脚本如实列出。
+
+验证：`npm run gates` 全绿；`proto:pixel --only drawer` 输出 `compared 118 class/page pairs · 0 unexpected differences`。
 ## [1.5.172] — 2026-12-06
 
 ### 注释写在 @media 前面，整块窄屏规则就没生效过

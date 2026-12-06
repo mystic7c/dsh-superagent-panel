@@ -96,7 +96,8 @@ node scripts/proto-parity.mjs
 （驾驶舱 / 流水 / 成员 / 设置）各比一遍。
 
 ```bash
-npm run proto:pixel -- --url "http://127.0.0.1:5211/?token=…"   # 独立 dev 实例的地址
+npm run proto:pixel -- --url "http://127.0.0.1:5211/?token=…"            # 独立 dev 实例的地址
+npm run proto:pixel -- --url "…" --width 1280 --only cockpit          # 换视口 / 只扫一页
 ```
 
 - 宽度与高度不参与比较（面板跑真实目标，原型跑 fixture，内容长度本来就不同）。

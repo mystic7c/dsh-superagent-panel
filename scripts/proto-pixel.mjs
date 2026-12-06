@@ -23,6 +23,10 @@ const ALLOW = (() => {
   return at >= 0 && argv[at + 1] ? argv[at + 1].split(',').map(s => s.trim()).filter(Boolean) : []
 })()
 const jsonOut = argv.includes('--json')
+const widthArg = argv.indexOf('--width')
+const WIDTH = widthArg >= 0 ? Number(argv[widthArg + 1]) || 1440 : 1440
+const onlyArg = argv.indexOf('--only')
+const ONLY = onlyArg >= 0 && argv[onlyArg + 1] ? argv[onlyArg + 1].split(',').map(s => s.trim()).filter(Boolean) : null
 
 // The classes the cockpit and the shared widgets put on screen. Each is looked up on both pages; a class missing on
 // either side is reported once (and means the comparison cannot speak for it).
@@ -257,8 +261,7 @@ async function main() {
   const PROTO_STATE = { cockpit: '?state=bootstrap' }
   if (!existsSync(protoPath)) { console.error(`prototype missing: ${protoPath}`); process.exit(2) }
 
-  const widthIndex = argv.indexOf('--width')
-  const width = widthIndex >= 0 ? Number(argv[widthIndex + 1]) : 1440
+  const width = WIDTH
   if (!Number.isFinite(width) || width < 320) { console.error('--width needs a number, e.g. --width 1280'); process.exit(2) }
   const chromePort = await freePort()
   const userDataDir = path.join(process.env.TMPDIR ?? '/tmp', `proto-pixel-${Date.now()}`)
@@ -304,6 +307,34 @@ async function main() {
     const variants = []
     let compared = 0
     const perPage = []
+    const compare = (proto, panel, label) => {
+      let pageDiffs = 0
+      for (const name of CLASSES) {
+        const protoList = proto?.[name] ?? []
+        const panelList = panel?.[name] ?? []
+        if (!protoList.length && !panelList.length) continue
+        if (!protoList.length || !panelList.length) {
+          missing.push({ page: label, name, side: protoList.length ? 'prototype' : 'panel', proto: protoList.length, panel: panelList.length })
+          continue
+        }
+        const wanted = DECLARED.get(name) ?? new Map()
+        const panelBySig = new Map(panelList.map(item => [item.sig, item]))
+        let matched = false
+        for (const item of protoList) {
+          const twin = panelBySig.get(item.sig)
+          if (!twin) continue
+          matched = true
+          compared += 1
+          for (const prop of wanted.keys()) {
+            const a = item.values[prop]
+            const b = twin.values[prop]
+            if (!near(prop, a, b)) { diffs.push({ page: label, name, prop, proto: a, panel: b }); pageDiffs += 1 }
+          }
+        }
+        if (!matched) variants.push({ page: label, name })
+      }
+      perPage.push({ page: label, diffs: pageDiffs })
+    }
 
     // Read every prototype page first: one navigation, four nav clicks. Navigating back and forth mid-loop made the
     // panel snapshot land on the prototype page (the earlier "0 compared" runs).
@@ -347,35 +378,37 @@ async function main() {
     })()`)
     await sleep(1200)
     for (const page of PAGES) {
-      const proto = protoByPage[page.name]
-      const panel = await styleSnapshot(client, page.panelTab)
-      let pageDiffs = 0
-      for (const name of CLASSES) {
-        const protoList = proto?.[name] ?? []
-        const panelList = panel?.[name] ?? []
-        if (!protoList.length && !panelList.length) continue
-        if (!protoList.length || !panelList.length) {
-          missing.push({ page: page.name, name, side: protoList.length ? 'prototype' : 'panel', proto: protoList.length, panel: panelList.length })
-          continue
-        }
-        const wanted = DECLARED.get(name) ?? new Map()
-        const panelBySig = new Map(panelList.map(item => [item.sig, item]))
-        let matched = false
-        for (const item of protoList) {
-          const twin = panelBySig.get(item.sig)
-          if (!twin) continue
-          matched = true
-          compared += 1
-          for (const prop of wanted.keys()) {
-            const a = item.values[prop]
-            const b = twin.values[prop]
-            if (!near(prop, a, b)) { diffs.push({ page: page.name, name, prop, proto: a, panel: b }); pageDiffs += 1 }
-          }
-        }
-        if (!matched) variants.push({ page: page.name, name })
-      }
-      perPage.push({ page: page.name, diffs: pageDiffs })
+      if (ONLY && !ONLY.includes(page.name)) continue
+      compare(protoByPage[page.name], await styleSnapshot(client, page.panelTab), page.name)
     }
+
+    // The queue drawer exists on both sides; the prototype's own screenshot shows it open, and the panel opens it from
+    // the header. Compared as its own surface so a drawer-only block is not reported as a missing page element.
+    if (!ONLY || ONLY.includes('drawer')) {
+      await client.send('Page.navigate', { url: 'file://' + protoPath })
+      await waitFor(client, `Boolean(document.querySelector('[data-open-queue]'))`)
+      await client.evaluate(`(() => { const open = document.querySelector('[data-open-queue]'); if (open) open.click(); return Boolean(open) })()`)
+      await waitFor(client, `Boolean(document.querySelector('.drawer'))`)
+      await sleep(500)
+      const protoDrawer = await client.evaluate(readStyles(false))
+      await client.send('Page.navigate', { url })
+      let openedDrawerPanel = false
+      for (let attempt = 0; attempt < 30 && !openedDrawerPanel; attempt += 1) {
+        openedDrawerPanel = await client.evaluate(`Boolean(document.querySelector('.sa-proto'))`) || await client.evaluate(OPEN_PANEL)
+        await sleep(800)
+      }
+      await waitFor(client, `Boolean(document.querySelector('.sa-ck-rail .sa-ck-goal') || document.querySelector('.sa-ck-empty'))`)
+      await client.evaluate(`(() => {
+        const button = [...document.querySelectorAll('.sa-head-tools button, .sa-topbar button')].find(node => /队列/.test(node.textContent || ''))
+        if (!button) return false
+        button.click()
+        return true
+      })()`)
+      const drawerShown = await waitFor(client, `Boolean(document.querySelector('[role="dialog"].sa-ck-drawer-panel, .sa-ck-drawer-panel[role="dialog"], .sa-drawer[role="dialog"]'))`).catch(() => false)
+      if (drawerShown) compare(protoDrawer, await client.evaluate(readStyles(true)), 'drawer')
+      else missing.push({ page: 'drawer', name: '.drawer-panel', side: 'prototype', proto: 1, panel: 0 })
+    }
+
     const allowed = item => ALLOW.includes(`${item.name}.${item.prop}`) || ALLOW.includes(item.name)
     const unexpected = diffs.filter(item => !allowed(item))
     if (jsonOut) {
