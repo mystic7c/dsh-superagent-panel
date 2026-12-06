@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.225] — 2026-12-07
+
+### 收口之后还能改判定、加纠偏
+
+`setRange` 与 `stop` 都会拒绝对 `done` 目标动手（§12：收口是一份签过字的记录），但同一条规则的另外两个入口漏了：
+`confirmAc` 可以在收口之后翻某条 AC 的结论，`addCorrection` 可以把一条纠偏写进已经结束的台账。
+前者尤其糟——成果包会显示「通过 N/M」，而它已经签字；没有任何一轮会读那条纠偏。
+
+两处都补 409：「目标已收口：判定已随记录签字，要改判定请开新目标。」/「…纠偏只对进行中的轮次生效，要接着改请开新目标。」
+客户端本来就把这两组按钮在 `done` 时置灰，这一改是让 API 也守住同一条线（页面禁用不是根因修复）。
+
+用例「a closed goal takes no verdict flip and no new correction」：交付型目标靠部署收口后，
+`confirmAc` 与 `addCorrection` 都抛 `/已收口/`，且 `acResults['AC-ORD-005']` 仍是空、`corrections` 仍为 0。
+
+验证：`goals.test.js` 66 pass；`npm run gates` 13 步全绿。
 ## [1.5.224] — 2026-12-07
 
 ### 工单卡片把状态码原文印在中文页面上
