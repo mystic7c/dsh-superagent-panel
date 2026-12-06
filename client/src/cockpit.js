@@ -184,6 +184,8 @@ Object.assign(PAGE_TEXT, {
   'ck.activity.negate': ['否定', 'Rejected'],
   // Banners
   'ck.banner.queued': ['等待当前收敛目标', 'Waiting for the current converging goal'],
+  'ck.banner.queuedBlockedBy': ['同仓已有 {id} 在收敛：等它收尾或叫停后，这张单会自动轮到；此刻点「开」会被拒绝。',
+    'Another goal in this repository ({id}) is converging: this one starts automatically when it closes, and 开 is rejected while it runs.'],
   'ck.banner.queuedHint': ['全局一次只派发一张目标工单。轮到这个目标时才进入自举或第 1 轮。',
     'One goal Ticket is dispatched at a time; this goal starts bootstrapping or round 1 when its turn comes.'],
   'ck.banner.bootstrap': ['缺规格说明：先在群里确认 AC，再进入收敛', 'Missing spec: confirm the AC list in the group before converging'],
@@ -1426,7 +1428,8 @@ function GoalSheet({ goal, route, queue, actions }) {
       </div>
     </div>
     {nextAction ? <div className="sa-ck-next next-action"><b>{pt(t, 'ck.next')}</b><span>{nextAction}</span></div> : null}
-    {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')} hint={pt(t, 'ck.banner.queuedHint')}
+    {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')}
+      hint={goal.blockedBy ? pt(t, 'ck.banner.queuedBlockedBy', { id: goal.blockedBy }) : pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
     {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions} /> : null}
     {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}

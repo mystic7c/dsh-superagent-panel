@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.154] — 2026-12-06
+
+### 走查真实路径：排队目标在给自己递一个必然失败的按钮
+
+按 §13.8「逐条定案」之后，我拿 dev 实例（5211，状态目录 `/tmp/superagent-goals-check`）走了一遍真实路径：
+`goals/draft` → `goals` → `goal.open` → `goal.stop` → `goal.close` → `goal.cancel`。两个问题：
+
+1. **排队目标仍提供「开」**。同仓已有收敛中的目标时，`goal.open` 正确返回 409「同仓已有收敛中的目标 G-000002」，
+   但投影的 `actions` 里还写着 `goal.open`——界面上就是一颗点了必然失败的按钮。现在 `project()` 计算 `blockedBy`
+   （同仓、active、loop、未叫停的另一个目标），`:queued` 时 `actionsOf` 只给 `goal.cancel`；队列横幅改说人话：
+   「同仓已有 G-000002 在收敛：等它收尾或叫停后，这张单会自动轮到；此刻点「开」会被拒绝。」，并把 `blockedBy` 一并投影。
+2. **从没跑过的目标也会被写成「判定」阶段**。`close()` 无条件 `phase='verdict'`：一个 `round 0`、没进过任何阶段的
+   排队目标被收口后读起来像做过判定。改为只有真跑过（`round > 0` 或已有阶段）才写 `verdict`，否则留空。
+
+用例：同仓两个 loop 目标 → 第二个 `queued`、actions 只有 `goal.cancel`、`blockedBy === first`；关闭一个从未跑过的目标后
+`phase === ''`；关掉持仓者后新目标 `active`、再开的那个 `queued` 且同样只给 cancel。漂移守卫那条用例同步改成
+`['goal.cancel']` 并断言 `blockedBy`。
+
+验证：host 905 pass；render-check 457 项 0 失败 1 跳过；check:keys 1309/562/1840；check:js 0；check:docs OK；
+构建产物一致（1063378 bytes）。
 ## [1.5.153] — 2026-12-06
 
 ### §13.8 最后一项：自建 Bot 的确认与上限

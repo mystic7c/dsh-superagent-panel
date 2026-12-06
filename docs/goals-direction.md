@@ -444,9 +444,13 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 `empty`、`loading`、`host offline`、`queued`、`bootstrap`、`blocked`、`stopped`、`spec-missing`、`spec-parse-error(file:line)`、`ac-unknown`。
 原型用 `?state=empty|offline|loading|bootstrap` 复现前几类；其余状态见对应画面与抽屉。
 
-### 13.8 v0 未定（不阻塞开工，实现前需定）
+### 13.8 v0 未定（2026-12-06 已逐条定案，见 13.10）
 
 自建 Bot 确认卡与上限（≤2）、24h 播报的频道与频控、起草合格线报告 UI、token 预算读取、深色主题 token 映射。
+
+五项都已在 v0 给出取舍（不新增数据字段、不猜频道、不假装有闸门）：自建 Bot 每张卡最多 2 个且落盘前必须改名；
+播报只在状态键变化或满 24 小时时发；合格线材料由后端统计、判断仍归人；token 预算只度量；深色主题用变量重映射。
+具体实现见 13.10 末尾五条。
 
 ### 13.9 双基线规则
 
@@ -483,4 +487,17 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
   文案回传（`reply`），面板有 `reply` 就开复制弹窗、没有就如实提示「请把这句发到群里」。
 - 深色主题：原型样式表是纯浅色，`client/src/style.js` 在 `prefers-color-scheme: dark` 下把原型自己的变量重映射到
   宿主 alias token（浅色不受影响），render-check 以「规则存在且重映射 `--bg`/`--text-2`/`--line`」为守卫。
+- **24h 播报**（1.5.106/1.5.113）：`goalTick()` 收尾调 `goalStallReports()`；只有「状态键」（`id|state|phase|round|stopped`）
+  变了、或同一状态满 24 小时，才会再发一句「目标 G-x 仍停在「<中文阶段>」阶段，已 N 小时无新证据；继续观察」。
+  没有 `chatId` 的目标不发（不猜频道），发出后记 `lastStallAt` + `lastStallKey`。
+- **token 预算只度量、不设限**（1.5.150）：投影带 `budget: { usedTokens, reportedRuns, budgetTokens }`，由目标工单的
+  `run.usage` 归并（`total_tokens` 优先，否则输入 + 输出）；`budgetTokens` 仍为 `null`、也**不按上限拦截**——
+  v0 不假装有一个预算闸门，只把能读到的读出来。
+- **合格线材料由后端给数、判断仍归人**（1.5.151）：`goalDraft()` 返回 `report`（`acCount` / `byType` / `manualCount` /
+  `ucs` / `scopeUcs` / `missingUcs`，按完整 AC 表统计而非卡片截断的 12 条），确认卡把它作为「合格线材料」呈现；不开
+  pass/fail、不改 `needsHuman`。
+- **自建 Bot 的上限在渲染处与措辞里**（1.5.153）：`adhoc:` 前缀不可能原样落盘（`BOT_ID = /^[a-z0-9-]{2,32}$/`），
+  所以「待沉淀」每张卡最多列 2 个，点开预填编辑器改名后保存才算正式 Bot；超出部分写「还有 N 个排在后面」。
+- **确认卡只预览、不代发**（1.5.98/1.5.151）：卡片顶部写「面板预览 · 未发到群」，`POST engine/goals` 才是落盘；
+  群里的「开」仍由人发，面板不替人按这一下。
 
