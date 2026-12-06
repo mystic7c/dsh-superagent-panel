@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.60] — 2026-12-06
+
+### 自举目标的动作清单补上 `spec.draft`
+
+1.5.59 的按钮走的是 `goalAction('spec.draft')`，但投影里的 `actions` 还停在 `spec.ask / spec.nudge / goal.stop /
+correction.create`——面板靠固定按钮能跑，按 `actions` 渲染的客户端却看不到这条路。补上并加断言。
+
+验证：`node --test lib/live/*.test.js` 873 pass；`goals.test.js` 19 pass。
+
 ## [1.5.59] — 2026-12-06
 
 ### 目标栏只留三组筛选，「全部」回到标题行；自举目标能直接建起草工单
