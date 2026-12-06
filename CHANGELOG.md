@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.81] — 2026-12-06
+
+### 按钮与输入框带上原型的基础类（btn / btn-* / text-input / select-input）
+
+原型的按钮是 `.btn` 加变体（`btn-primary` / `btn-outline` / `btn-ghost`）与 `btn-sm`；输入框是 `.text-input`、
+下拉是 `.select-input`。面板一直只有自己的 `sa-btn-*`、`sa-input`。
+
+- `client/src/controls.js`：`Button` 在保留自有类的同时按变体补 `btn` + `btn-primary`/`btn-outline`/`btn-ghost`
+  与 `btn-sm`（`danger` 没有原型对应，仍是面板自己的实心红）。变体类写成三元链而不是查表，否则 `proto-parity`
+  的静态扫描看不到字面量。
+- `Input` 把 `text-input` 加在真正的 `<input>` 上（原型的 `.text-input` 是输入元素本身：高度、描边、聚焦环），
+  外层 wrapper 保持自己的图标布局；`Select` 补 `select-input`。
+
+验证：`proto-parity` 144 块 / 0 缺失（shared 新增 btn / btn-primary / btn-outline / btn-ghost / btn-sm /
+text-input / select-input）；`proto-coverage` **406 / 669**（+14）；`render-check` 424 项 / 0 失败 / 1 跳过；
+host 873 pass；`check-keys` 1265/562/1789；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules /
+1043571 bytes。
 ## [1.5.80] — 2026-12-06
 
 ### 驾驶舱空态换成原型 `empty-wrap`（标记 / 标题 / 三步 / 动作）

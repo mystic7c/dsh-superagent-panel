@@ -48,7 +48,13 @@ export function StatusText({ state = 'idle', children }) {
 
 /** @param {{ variant?: string, size?: string, icon?: any, className?: string, children?: any, type?: string, [attribute: string]: any }} props */
 export function Button({ variant = 'ghost', size = 'md', icon, className, children, type = 'button', ...rest }) {
-  return <button type={type} className={cx('sa-btn', `sa-btn-${variant}`, `sa-btn-${size}`, className)} {...rest}>
+  // The prototype's button is `.btn` + a variant (`btn-primary`/`btn-outline`/`btn-ghost`) + `btn-sm`; the panel's own
+  // classes stay beside them so its denser rows keep their overrides. `danger` has no prototype twin and stays ours.
+  return <button type={type}
+    className={cx('sa-btn', `sa-btn-${variant}`, `sa-btn-${size}`, 'btn',
+      variant === 'primary' ? 'btn-primary' : variant === 'outline' ? 'btn-outline' : variant === 'ghost' ? 'btn-ghost' : undefined,
+      size === 'sm' ? 'btn-sm' : undefined, className)}
+    {...rest}>
     {icon !== undefined && icon !== null ? <span className="sa-btn-icon">{controlIcon(icon, size === 'sm' ? 14 : 16)}</span> : null}
     {children !== undefined && children !== null ? children : null}
   </button>
@@ -126,15 +132,18 @@ export function SegmentedControl({ options = [], value, onChange, label, disable
     identifier fields (repo, branch, ref, path) default to spellCheck=false so the browser stops underlining them. */
 /** @param {{ icon?: any, className?: string, inputRef?: any, label?: any, spellCheck?: boolean, [attribute: string]: any }} props */
 export function Input({ icon, className, inputRef, label, spellCheck, ...rest }) {
+  // The prototype's `.text-input` is the input element itself (height/border/focus), not the wrapper, so it rides on
+  // the <input>; the wrapper keeps the panel's own icon layout.
   return <span className={cx('sa-input', className)}>
     {icon !== undefined ? <span className="sa-input-icon">{controlIcon(icon, 14)}</span> : null}
-    <input ref={inputRef} spellCheck={spellCheck ?? false} {...rest} aria-label={rest['aria-label'] ?? label} />
+    <input ref={inputRef} className="sa-input-field text-input" spellCheck={spellCheck ?? false} {...rest}
+      aria-label={rest['aria-label'] ?? label} />
   </span>
 }
 
 /** @param {{ options?: any[], value?: string, onChange?: (value: string) => void, label?: any, className?: string, disabled?: any }} props */
 export function Select({ options = [], value, onChange, label, className, disabled }) {
-  return <select className={cx('sa-select', className)} value={value ?? ''} aria-label={label} disabled={disabled}
+  return <select className={cx('sa-select', 'select-input', className)} value={value ?? ''} aria-label={label} disabled={disabled}
     onChange={event => onChange(event.target.value)}>
     {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
   </select>
