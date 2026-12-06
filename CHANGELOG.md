@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.141] — 2026-12-06
+
+### 人工改判了，证据还挂在工单上
+
+`acSources`（1.5.138）只在 `tick()` 里由验收工单写入。人工 `ac.confirm` 可以推翻那张工单——把 `passed` 判成 `failed`
+——但来源仍写着 `工单 tkt_x`：成果包里一条人工否定的 AC，看起来像「工单证出来的」。判成 `pending` 时也一样，来源还在。
+
+修法：`confirmAc` 同步维护 `acSources`——`passed`/`failed` 写成 `{kind:'manual', at}`（人就是这次的出处），`pending`
+删掉该条（待确认没有证据可指）。用例覆盖三层：工单先证 → 人工改判后来源变 `manual` → 判回 `pending` 后来源消失。
+
+验证：`node --test lib/live/*.test.js` 898 pass（新增 1 条）。
 ## [1.5.140] — 2026-12-06
 
 ### 修好了，现象还在
