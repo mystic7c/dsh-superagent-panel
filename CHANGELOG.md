@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.214] — 2026-12-07
+
+### 叫停目标，在跑的工单照跑
+
+§13.5 写的是 `goal.stop`「请求停止子工单」，实现只改了目标台账：正在跑的工单继续跑到部署，再把结果写回一个已停止的目标。
+契约里「保留 worktree/PR」说的是**不销毁**，不是「继续跑」。
+
+`goal.stop` 现在会遍历该目标下处于 `working`/`running`/`queued`/`preparing` 的工单，逐个走既有的 `requestStop`
+（worktree、PR、历史都不动），活动记「已请求停止 N 张在跑的工单」，群消息也带上这个数字；`ready` 等已结束的工单不碰，
+重复叫停不会二次请求（`wasStopped` 守住）。
+
+踩的坑：`this.goals.get(target)` 返回的是**活对象**，我在 `stop()` 之后才读 `before.stopped`，读到的永远是 `true`，
+于是整段子工单停止被静默跳过——测试里 `stoppedTickets` 为空才暴露。改成在调用前取值并注释原因。
+
+用例「stopping a goal also asks its running Tickets to stop (§13.5)」：一张 working、一张 ready，只有前者收到
+`stopRequested`，群消息带「1 张在跑的工单也收到停止请求」，再叫停一次不重复请求。
+
+验证：`engine-goals.test.js` 29 pass；`npm run gates` 13 步全绿。
 ## [1.5.213] — 2026-12-07
 
 ### 同一句纠偏说两遍，worker 会当成两条要求
