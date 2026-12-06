@@ -45,8 +45,9 @@ const specificityOf = selector => {
 const protoRules = rulesOf(proto).filter(rule => rule.selector.includes('.sa-proto'))
 const ourRules = rulesOf(ours)
 const targetOf = selector => {
-  // Last class in the selector decides which element the declaration lands on.
-  const names = selector.match(/\.(sa-[a-z0-9-]+)/g) ?? []
+  // Last class in the selector decides which element the declaration lands on — prototype classes have no `sa-` prefix,
+  // so the match cannot be limited to ours.
+  const names = selector.match(/\.([a-z0-9-]+)/g) ?? []
   return names.length ? names[names.length - 1].slice(1) : ''
 }
 
@@ -55,6 +56,10 @@ const targetOf = selector => {
 const ALLOWED = [
   { target: 'sa-row-title', property: 'font-weight',
     why: 'the selected Bot in the member rail reads bolder than the prototype prototype marks only .is-active background' },
+  ...['border-bottom', 'gap', 'flex'].map(property => ({ target: 'kv-row', property,
+    why: 'the inline key/value variant (.sa-kv-inline) is a panel shape the prototype does not have; it wraps instead of stacking, so these three declarations only ever match that variant' })),
+  { target: 'spec-step-no', property: 'color',
+    why: 'the prototype paints the running/done step number text-2 on the ink-filled circle; in dark mode ink is near-white, so the number has to take the page background colour to stay readable' },
 ]
 
 const conflicts = []

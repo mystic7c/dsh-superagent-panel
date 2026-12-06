@@ -63,14 +63,26 @@ node scripts/proto-parity.mjs
 
 ## 原型 CSS 的覆盖率
 
-`node scripts/proto:coverage`（静态分析，不需要浏览器）回答一个比例问题：从原型复制进来的 669 条规则里，有多少条的类名
-在面板里真的有渲染点。当前 **341 / 669 条规则在命中**，其余按来源分成三类：
+`npm run proto:coverage`（静态分析，不需要浏览器）回答一个比例问题：从原型复制进来的规则里，有多少条的类名在面板里
+真的有渲染点。脚本自己打印当前数字（**665 条原型规则、live 531、dead 134**，另有 74 个类落在 9 个有名字的桶里）——
+这里不写死，免得又一次落后于代码。
 
-- **面板用自己的组件渲染同一块**：`modal` / `modal-backdrop` / `toast` / `popover` / `drawer` / `switch` / `dot` / `banner` /
-  `kv-row` / `timeline-item` / `screen-row` / `stop-row` / `confirm-grid` / `mn-group` / `member-nav` / `member-head` /
-  `node-state` / `lane-live` / `lane-output` —— 这些是还没把面板组件换成原型节点的部分，也是「100% 视觉一致」剩下的那截。
-- **外壳**：`app` / `rail-note` / `top-right` / `proto-form`，原型的整页外壳，面板嵌在 DSH 里没有对应节点。
-- **别名已覆盖但原型仍按自己的类名写了一遍**：生成器会同时产出别名选择器，这部分不影响命中。
+未命中的规则分两类处理，不存在「悄悄缺着」：
 
-这个数字是「值」层面的进度尺；像素级还需要在 1440 宽下用 `getComputedStyle` 逐块比对（`docs/goals-direction.md` §13.9
-的双基线：类名/结构靠清单，具体数值靠量）。
+- **有名字的桶**：`shell` / `overlays` / `demo-only` / `different-shape` / `markup-examples` / `drawer-inner` /
+  `member-drawer-inner` / `skeleton-shapes` / `demo-chrome`，每个桶在脚本里写了理由（外壳归宿主、只有一种对话框与抽屉、
+  演示态的产物用 toast 等）。`--strict` 会在「桶外的死规则」或「桶里点的类原型已删掉（stale omission）」时红灯。
+- **还没接上的原型节点**：直接出现在死规则清单里，没有进桶，就是下一轮要做的活。
+
+## 数值层的检查
+
+`npm run proto:values`（静态分析）比较「面板自己的样式」和「从原型复制进来的样式」：因为复制进来的那份在 `PANEL_CSS`
+之后注入，同 specificity 时原型赢；所以只有**面板选择器 specificity 更高**、且同一个属性写了不同值的声明，才是
+「复制了原型 CSS 却被自己的值盖掉」的真问题。
+
+每一处这样的覆盖都要进脚本的 `ALLOWED` 并写清原因（例如深色下墨色填充圆点的文字要取页面底色、成员栏选中名加粗、
+面板独有的 `kv-row` 行内变体），`--strict` 会在名单外的覆盖上红灯。
+
+这两条静态线守的是「类名/结构/优先级」；像素级还需要在 1440 宽下用 `getComputedStyle` 逐块比对（`docs/goals-direction.md`
+§13.9 的双基线：类名/结构靠清单，具体数值靠量）。
+

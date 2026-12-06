@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.124] — 2026-12-06
+
+### 数值层检查器认不出原型类名
+
+`scripts/proto-values.mjs` 用 `/\.(sa-[a-z0-9-]+)/` 找「声明落在哪个元素上」，只匹配我们自己的 `sa-` 前缀类。
+于是原型类名结尾的选择器（`.sa-proto .spec-step.is-done .spec-step-no`）被归到 `sa-proto` 名下，那一条深色可读性
+覆盖（`color: bg-base`）一直没被认出来；改成匹配任意类名后，又浮出三行 `kv-row` 的行内变体覆盖。
+
+四处覆盖现在都进了 `ALLOWED` 并写了原因：成员栏选中名加粗、自举步骤圆点文字在深色下取页面底色、面板独有的
+`.sa-kv-inline` 行内键值行（原型只有竖排行）。`npm run proto:values --strict` 回到 0 条名单外覆盖。
+
+`docs/prototypes/README.md` 的覆盖率段落原本写死「341 / 669」且列表过时，改成让脚本自己报数（当前 665 条 / live 531 /
+dead 134 / 74 个类在 9 个桶），并补上 `proto:values` 这一节的口径与 `ALLOWED` 规则。
+
+验证：`proto:coverage --strict` 0、`proto:parity` 178 块缺 0、`proto:values --strict` 0 条。
 ## [1.5.123] — 2026-12-06
 
 ### 面板上的按钮和引擎里的分支，靠用例对上
