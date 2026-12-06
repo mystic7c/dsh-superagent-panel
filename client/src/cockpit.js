@@ -1495,10 +1495,12 @@ export function CockpitPage({ route }) {
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
     correction,
-    // §13.5 spec.ask: the host drafts the group message; the panel has no group-send right, so show it to be pasted.
+    // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
     specAsk: async () => {
       try {
         const data = await act('spec.ask')
+        // §13.6: the host posts it when the goal knows its group; the copy dialog is the fallback, not the default.
+        if (data?.sent === true) { notify(pt(t, 'ck.action.specAsked')); await reload(); return }
         if (data?.reply) setAskReply(String(data.reply))
         else notify(pt(t, 'ck.action.specAsked'))
         await reload()

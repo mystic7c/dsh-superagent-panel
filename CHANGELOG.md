@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.110] — 2026-12-06
+
+### 「在群里发一次」也走真发送：复制弹窗退回成兜底
+
+1.5.109 让「催规格 MR」能真发之后，「在群里发一次」就成了唯一还在假装的那颗按钮。同一套前提已经具备，改成同样形状：
+
+- `goalAction('spec.ask')` 先组装自举说明（`specAskText`），有群地址和客户端就直接发，并在活动里记「已在群里发出自举说明」，
+  返回 `{reply, sent}`；没有就只把文案交回。
+- 面板按 `sent` 分流：真发出去 → 提示「已在群里发一次」并刷新；否则开复制弹窗（原行为）。
+
+验证：新增用例「spec.ask posts the bootstrap note when there is a group, and hands back the text otherwise」（`sent:true` +
+消息含目标编号 + 活动记录；无客户端时 `sent:false` 且文案含「需要补用例规格」），host **882 pass / 0 fail**
+（881 → 882）；render-check 441 项 / 0 失败；keys、types、check:js 绿；产物 30 modules / 1058545 bytes。
 ## [1.5.109] — 2026-12-06
 
 ### 「催规格 MR」真的发出去了：目标记得群地址之后，这一句不必再靠人转发
