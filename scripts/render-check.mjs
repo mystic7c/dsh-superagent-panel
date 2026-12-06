@@ -954,13 +954,13 @@ check('cockpit opens on the goal that needs you',
   const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
   const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
   check('the phase lanes mark exactly the current phase',
-    lanes.length === 7 && /^04\s*修复\s*1$/.test((currentLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
+    lanes.length === 6 && /^03\s*修复\s*1$/.test((currentLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
       && /当前阶段：修复/.test(main?.querySelector('.sa-ck-lane-hint')?.textContent ?? ''),
     `${lanes.length} lanes · ${currentLane?.querySelector('.sa-ck-lane-head')?.textContent?.trim() ?? 'none'}`)
   // A Ticket already merged belongs to 部署 while the goal is still 修复: hiding it in the current lane made it invisible.
-  const deployLane = lanes.find(lane => /^05/.test((lane.querySelector('.sa-ck-lane-no')?.textContent ?? '').trim()))
+  const deployLane = lanes.find(lane => /^04/.test((lane.querySelector('.sa-ck-lane-no')?.textContent ?? '').trim()))
   check('each Ticket sits in the lane its own status points at, not the goal phase',
-    /已合并等待部署/.test(deployLane?.textContent ?? '') && /^05\s*部署\s*1$/.test((deployLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
+    /已合并等待部署/.test(deployLane?.textContent ?? '') && /^04\s*部署\s*1$/.test((deployLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
       && !/已合并等待部署/.test(currentLane?.textContent ?? ''), deployLane?.textContent?.slice(0, 160) ?? 'no deploy lane')
   const boardHead = main?.querySelector('.sa-ck-board-head')
   check('the board reads as the prototype: title, phase count, activity count',

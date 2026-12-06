@@ -262,11 +262,17 @@ async function shoot(client, dir, name) {
   writeFileSync(path.join(dir, name + '.png'), Buffer.from(data, 'base64'))
 }
 
+let GOAL_HINT = ''
+
 async function styleSnapshot(client, label) {
   if (label) {
     // Click by the tab's own label: the panel restores the last route, so an index guess lands on the wrong page.
     await client.evaluate(`(() => { const tab = [...document.querySelectorAll('.sa-topbar [role="tab"]')].find(node => (node.textContent || '').trim() === ${JSON.stringify('LABEL')}); if (tab) tab.click(); return Boolean(tab) })()`.replace('LABEL', label))
     await sleep(1500)
+  }
+  if (GOAL_HINT) {
+    await client.evaluate(`(() => { const item = [...document.querySelectorAll('.sa-ck-rail .sa-ck-goal')].find(node => (node.textContent || '').includes(${JSON.stringify('HINT')})); if (item) item.click(); return Boolean(item) })()`.replace('HINT', GOAL_HINT))
+    await sleep(900)
   }
   return client.evaluate(readStyles(true))
 }
@@ -279,6 +285,12 @@ async function main() {
   const PROTO_STATE = { cockpit: '?state=bootstrap' }
   if (!existsSync(protoPath)) { console.error(`prototype missing: ${protoPath}`); process.exit(2) }
 
+  // `--goal <text>` pins the cockpit to a goal whose rail card contains that text (the default walk picks the
+  // bootstrapping one, which is a different shape from a converging goal).
+  const goalArg = (() => {
+    const index = argv.indexOf('--goal')
+    return index < 0 ? '' : argv[index + 1]
+  })()
   const shotsDir = (() => {
     const index = argv.indexOf('--shots')
     if (index < 0) return ''
@@ -286,6 +298,7 @@ async function main() {
     mkdirSync(dir, { recursive: true })
     return dir
   })()
+  GOAL_HINT = goalArg
   const width = WIDTH
   if (!Number.isFinite(width) || width < 320) { console.error('--width needs a number, e.g. --width 1280'); process.exit(2) }
   const chromePort = await freePort()

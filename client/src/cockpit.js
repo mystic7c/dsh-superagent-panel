@@ -294,6 +294,9 @@ Object.assign(PAGE_TEXT, {
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
+// The prototype's board is the six convergence lanes; bootstrapping has its own sheet (steps + the AC to confirm) and no
+// lane of its own, so the board starts at 测试.
+const BOARD_PHASES = PHASES.filter(phase => phase !== 'bootstrap')
 const PHASE_ALIASES = { deploy: 'waiting-deploy', deploying: 'waiting-deploy', deployment: 'waiting-deploy', fix: 'fixing', verify: 'verifying', triageing: 'triage' }
 const DONE_STATES = new Set(['done', 'completed', 'archived'])
 const OPEN_STATES = new Set(['active', 'bootstrap', 'blocked', 'queued'])
@@ -511,7 +514,7 @@ function PhaseLanes({ goal, queue, onOpen }) {
     return current || 'fixing'
   }
   const lanes = group === 'phase'
-    ? PHASES.map((phase, index) => ({ key: phase, no: String(index + 1).padStart(2, '0'),
+    ? BOARD_PHASES.map((phase, index) => ({ key: phase, no: String(index + 1).padStart(2, '0'),
       label: pt(t, `ck.phase.${phase}`), tickets: tickets.filter(ticket => laneOf(ticket) === phase),
       current: phase === current }))
     : bots.map((bot, index) => ({ key: bot, no: String(index + 1).padStart(2, '0'), label: bot,
@@ -1490,8 +1493,8 @@ function GoalSheet({ goal, route, queue, actions }) {
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
-    <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />
-    {phase ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
+    {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
+    {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}
       busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind}
       onOpenTicket={openTicket} />
