@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.217] — 2026-12-07
+
+### 「本轮 2 单」数的是这个目标这辈子的单
+
+驾驶舱头部那颗「本轮 N 单」用 `ticketsOf(goal)` 的数字，而 `ticketsOf` 读的是 `goal.issues`——它跨轮累积（第 1 轮的修复、
+第 2 轮的新现象都在里面）。于是轮次越走越大，这个数字只增不减，第 2 轮开工时显示的是「本轮 5 单」。
+
+投影新增 `roundTickets`：`ctx.tickets` 里 `goalId` 相同、`round` 等于当前轮的数量（`project()` 已经能从 `tick` 拿到 tickets）。
+客户端优先用它，旧宿主没有这个字段时退回原计数。
+
+用例「“this round” counts this round, not every round the goal has ever had」：同目标第 1 轮 1 张、第 2 轮 2 张，另有别的目标的
+第 2 轮 1 张，断言 `roundTickets === 2`。
+
+验证：`goals.test.js` 60 pass；`npm run gates` 13 步全绿。
 ## [1.5.216] — 2026-12-07
 
 ### 受阻塞的目标被叫停后，恢复是死路

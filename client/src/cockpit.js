@@ -1477,7 +1477,8 @@ function GoalSheet({ goal, route, queue, actions }) {
       <div className="sa-ck-meta meta-row">
         {scopeIdsOf(goal).map(id => <span key={id} className="meta-scope"><Tag tone="outline">{id}</Tag></span>)}
         {state !== 'done' ? <span className="sa-hint meta-item">{roundTextOf(t, goal)}</span> : null}
-        {ticketsOf(goal).length ? <span className="sa-hint meta-item">{pt(t, 'ck.ticketsThisRound', { count: ticketsOf(goal).length })}</span> : null}
+        {(Number.isFinite(goal.roundTickets) ? goal.roundTickets : ticketsOf(goal).length)
+          ? <span className="sa-hint meta-item">{pt(t, 'ck.ticketsThisRound', { count: Number.isFinite(goal.roundTickets) ? goal.roundTickets : ticketsOf(goal).length })}</span> : null}
         <StatePill goal={goal} />
         {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
       </div>
