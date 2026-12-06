@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.204] — 2026-12-07
+
+### 把判定撤回成「待确认」，依据还挂在上面
+
+`confirmAc` 允许 `result: 'pending'`（页面上的「撤销」），它删掉 `acSources` 里的人工来源，却不动 `acEvidence`。
+于是成果包的「人工确认时写下的依据」继续展示一段查证文字，而那条 AC 此刻没有结论——读者会以为刚刚有人判过。
+
+`pending` 现在连同依据一起删；`passed`/`failed` 仍按原来的规则记录（空备注不覆盖旧依据，非空则覆盖）。
+
+用例「taking a verdict back also takes back the evidence it carried」：判 `failed` + 依据 → 投影 1 条；撤回 `pending` →
+投影 0 条、`acResults` 是 `pending`。
+
+验证：`goals.test.js` 53 pass；`npm run gates` 13 步全绿。
 ## [1.5.203] — 2026-12-07
 
 ### token 预算填了也没人读；上限放宽后还永远卡着
