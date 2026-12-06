@@ -222,12 +222,12 @@ export function PageHead({ title, meta, actions, showBack = true, headRef }) {
 /** §13.9 dual baseline: the prototype's page bar — the page's name, one sentence on what it answers, and a count
     note on the title row. Static pages (流水 / 成员 / 设置) use it instead of a detail page head. */
 export function PageBar({ title, hint, note }) {
-  return <div className="sa-pagebar">
-    <div className="sa-pagebar-main">
-      <h2 className="sa-pagebar-title">{title}</h2>
-      {note ? <span className="sa-pagebar-note">{note}</span> : null}
+  return <div className="sa-pagebar page-bar">
+    <div className="sa-pagebar-main page-bar-main">
+      <h2 className="sa-pagebar-title page-title">{title}</h2>
+      {hint ? <p className="sa-pagebar-hint page-sub">{hint}</p> : null}
     </div>
-    {hint ? <p className="sa-pagebar-hint">{hint}</p> : null}
+    {note ? <div className="sa-pagebar-note page-tools"><span className="count-note">{note}</span></div> : null}
   </div>
 }
 

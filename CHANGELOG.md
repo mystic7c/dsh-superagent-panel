@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.5.63] — 2026-12-06
+
+### 流水页换成原型的事实表：表头、行、状态点都是原型的类
+
+上一轮把原型 CSS 搬进来时只接上了驾驶舱。流水页仍是自绘的 `ul` 列表，行内是四个自制 span，量出来的行高、
+时间列宽度、状态点位置都与原型不同。现在按原型的 `renderFlow()` 重排：
+
+- 页根 `page sa-proto`，页头用原型 `page-bar`（`page-bar-main` + `page-title` + `page-sub` + `page-tools` 里的 `count-note`）；
+- 子页签改为原型 `page-tabs`（`button[role=tab]` + `is-active` + `tab-count`），不再用共享的 `SegmentedTabs`；
+- 事实表改 `table flow-table`：`table-head` 四列 + `button.table-row`，单元格用 `t-time` / `t-main`（`t-title`+`t-detail`）/
+  `t-goal`（`chip mono outline`）/ `t-status`（`state` 圆点 + 文案）；空态 `table-empty`。
+
+顺手修了两处数据问题：判定记录里的 `reason` 是对象，直接拼进单元格会印成 `[object Object]`，现在只接受字符串/数字
+（`textOf`）；「事实」页签原来借用来源条数，现在按三类之和计。
+
+真机（5211 独立实例）：流水页 12 条事实，表头四列与行内时间 `16:03` / 事件标题与 `accept` 说明 / `—` 目标 / `●评估`
+与原型一致；页面无 `[object Object]`。
+
+验证：`render-check` 419 项 / 0 失败 / 1 跳过（事实表断言改查 `.table`/`.table-row`/`.t-*`，页签计数断言改允许
+`来源4` 这种紧排）；host 873 pass；`check-keys` 1244/562/1760；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1033508 bytes。
 ## [1.5.62] — 2026-12-06
 
 ### 驾驶舱改用原型自己的 CSS：数值不再是「近似」，是原型的原值

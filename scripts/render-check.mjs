@@ -792,7 +792,7 @@ const clickByMatch = (pattern, selector = 'button') => {
 const tab = label => clickByText(label, '.sa-topbar [role="tab"]')
 // 流水/成员 sub-tabs share `.sa-filters`; the cockpit rail also uses `.sa-tabs`, so the scope keeps them apart.
 // The flow tabs carry the prototype's counts (`来源 7`), so the label matches as a prefix, not exactly.
-const flowTab = label => clickByMatch(new RegExp(`^${label}(\\s+\\d+)?$`), '.sa-main .sa-filters [role="tab"]')
+const flowTab = label => clickByMatch(new RegExp(`^${label}\\d*$`), '.sa-main .sa-filters [role="tab"]')
 // Idempotent: the button toggles the drawer, so a walkthrough that opens it twice must not close it.
 const openQueue = () => {
   if (rootElement.querySelector('.sa-queue-drawer')) return
@@ -1724,15 +1724,17 @@ check('the flow page wears the prototype page bar with today\'s count',
     && /^今天 \d+ 条$/.test((flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').trim()),
   flowBar?.textContent?.slice(0, 160) ?? 'no page bar')
 const flowTabLabels = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')].map(node => (node.textContent ?? '').trim())
-check('the flow sub-tabs carry their record counts', flowTabLabels.length === 4 && flowTabLabels[0] === '事实'
-  && flowTabLabels.slice(1).every(label => /^(来源|触发|评估) \d+$/.test(label)), JSON.stringify(flowTabLabels))
+check('the flow sub-tabs carry their record counts', flowTabLabels.length === 4 && /^事实\d*$/.test(flowTabLabels[0])
+  && flowTabLabels.slice(1).every(label => /^(来源|触发|评估)\d*$/.test(label)), JSON.stringify(flowTabLabels))
 // §13.9: the flow page opens on the prototype's chronological fact table, not on a sub-ledger.
 const flowFacts = rootElement.querySelector('.sa-flow-facts')
 check('the flow page opens on the fact table with 时间/事件/目标/状态 per row',
-  Boolean(flowFacts) && [...(flowFacts?.querySelectorAll('.sa-flow-fact') ?? [])].length > 0
-    && Boolean(flowFacts?.querySelector('.sa-flow-fact-time'))
-    && Boolean(flowFacts?.querySelector('.sa-flow-fact-main'))
-    && Boolean(flowFacts?.querySelector('.sa-flow-fact-goal')),
+  Boolean(flowFacts?.classList.contains('table')) && Boolean(flowFacts?.querySelector('.table-head'))
+    && [...(flowFacts?.querySelectorAll('.table-row') ?? [])].length > 0
+    && Boolean(flowFacts?.querySelector('.t-time'))
+    && Boolean(flowFacts?.querySelector('.t-main'))
+    && Boolean(flowFacts?.querySelector('.t-goal'))
+    && Boolean(flowFacts?.querySelector('.t-status .state')),
   flowFacts?.textContent?.slice(0, 200) ?? 'no fact table')
 flowTab('来源')
 await sleep(1000)

@@ -5,9 +5,8 @@
    §13.9 dual baseline: the prototype's page bar (name + one sentence + a count note) and per-tab counts come from the
    status poll the panel already makes — no extra request for a number the shell already holds. */
 
-import { SegmentedTabs, Tag } from "./controls.js"
 import { usePanel, usePanelData } from "./api.js"
-import { When, PageBar } from "./widgets.js"
+import { PageBar } from "./widgets.js"
 import { useLiveResource } from "./live-model.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { LiveSourcePage } from "./source.js"
@@ -26,6 +25,10 @@ Object.assign(PAGE_TEXT, {
   'ck.fact.thread': ['线程', 'Thread'],
   'ck.fact.decision': ['评估', 'Evaluation'],
   'ck.fact.empty': ['还没有进入目标的事实。', 'Nothing has entered a goal yet.'],
+  'ck.fact.colTime': ['时间', 'Time'],
+  'ck.fact.colEvent': ['事件', 'Event'],
+  'ck.fact.colGoal': ['关联目标', 'Goal'],
+  'ck.fact.colState': ['状态', 'State'],
 })
 
 // §13.9: the prototype's flow page is one chronological fact table. Ours keeps the three ledgers behind it — the table
@@ -37,25 +40,45 @@ const PAGES = { source: LiveSourcePage, trigger: LiveTriggerPage, eval: LiveEval
 /** Which ledger a fact belongs to, and the word the prototype's 状态 column uses for it. */
 const FACT_KIND = { signal: 'ck.fact.signal', thread: 'ck.fact.thread', decision: 'ck.fact.decision' }
 
+/** Rows carry display text, not raw records: an object leaking into a cell prints as `[object Object]`. */
+function textOf(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (typeof value === 'number') return String(value)
+  }
+  return null
+}
+
 /** One row per record, newest first; tolerant of a host whose rows carry different field names. */
 function factsOf(signals, threads, decisions) {
   const rows = []
   for (const item of Array.isArray(signals?.items) ? signals.items : []) {
     rows.push({ kind: 'signal', id: item?.id, at: item?.receivedAt ?? item?.occurredAt,
-      title: item?.candidate?.text ?? item?.textPreview ?? item?.payload?.text ?? item?.id,
-      detail: [item?.source, item?.reason, item?.skipReason].filter(Boolean).join(' · '),
+      title: textOf(item?.candidate?.text, item?.textPreview, item?.payload?.text, item?.id),
+      detail: [textOf(item?.source), textOf(item?.reason), textOf(item?.skipReason)].filter(Boolean).join(' · '),
       goal: item?.goalId ?? item?.goal, state: item?.status })
   }
   for (const item of Array.isArray(threads?.items) ? threads.items : []) {
     rows.push({ kind: 'thread', id: item?.key, at: item?.lastAt ?? item?.createdAt, title: item?.title ?? item?.key,
-      detail: [item?.source, item?.triggerCount ? `${item.triggerCount} 次触发` : null].filter(Boolean).join(' · '),
+      detail: [textOf(item?.source), item?.triggerCount ? `${item.triggerCount} 次触发` : null].filter(Boolean).join(' · '),
       goal: item?.goalId ?? item?.goal, state: item?.state })
   }
   for (const item of Array.isArray(decisions?.items) ? decisions.items : []) {
     rows.push({ kind: 'decision', id: item?.id, at: item?.at, title: item?.preview ?? item?.threadTitle ?? item?.id,
-      detail: [item?.kind, item?.reason].filter(Boolean).join(' · '), goal: item?.goalId ?? item?.goal, state: item?.kind })
+      detail: [textOf(item?.kind), textOf(item?.reason)].filter(Boolean).join(' · '),
+      goal: item?.goalId ?? item?.goal, state: textOf(item?.kind) })
   }
   return rows.filter(row => row.at && row.title).sort((left, right) => String(right.at).localeCompare(String(left.at)))
+}
+
+/** HH:MM today, MM/DD HH:MM before that — the prototype's 时间 column format. */
+function factTime(value) {
+  const at = Date.parse(value ?? '')
+  if (!Number.isFinite(at)) return '—'
+  const date = new Date(at)
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const now = new Date()
+  return date.toDateString() === now.toDateString() ? time : `${date.getMonth() + 1}/${date.getDate()} ${time}`
 }
 
 /** The prototype's fact table: 时间 / 事件 / 关联目标 / 状态, one row per fact, read-only. */
@@ -68,28 +91,27 @@ function FlowFacts({ onOpen }) {
   const decisions = useLiveResource('engine/decisions', { limit: 8 }, 30000)
   if (!signals.data && !threads.data && !decisions.data) return null
   const rows = factsOf(signals.data, threads.data, decisions.data).slice(0, 12)
-  return <section className="sa-flow-facts" aria-label={pt(t, 'ck.fact.title')}>
-    <div className="sa-flow-facts-head">
-      <span>{pt(t, 'ck.fact.title')}</span>
-      <span className="sa-count">{rows.length}</span>
+  const tones = { signal: 'muted', thread: 'info', decision: 'success' }
+  return <div className="sa-flow-facts table flow-table" role="table" aria-label={pt(t, 'ck.fact.title')}>
+    <div className="table-head" role="row">
+      <span>{pt(t, 'ck.fact.colTime')}</span>
+      <span>{pt(t, 'ck.fact.colEvent')}</span>
+      <span>{pt(t, 'ck.fact.colGoal')}</span>
+      <span>{pt(t, 'ck.fact.colState')}</span>
     </div>
-    {rows.length ? <ul className="sa-flow-facts-list">
-      {rows.map(row => <li key={`${row.kind}-${row.id}`}>
-        <button type="button" className="sa-flow-fact" onClick={() => onOpen(row.kind)}>
-          <span className="sa-flow-fact-time"><When at={row.at} /></span>
-          <span className="sa-flow-fact-main">
-            <span className="sa-flow-fact-title">{String(row.title)}</span>
-            {row.detail ? <span className="sa-flow-fact-detail">{row.detail}</span> : null}
-          </span>
-          <span className="sa-flow-fact-goal"><Tag tone="outline">{row.goal ?? '—'}</Tag></span>
-          <span className="sa-flow-fact-state">
-            <Tag tone="quiet">{pt(t, FACT_KIND[row.kind])}</Tag>
-            {row.state ? <span className="sa-hint">{String(row.state)}</span> : null}
-          </span>
-        </button>
-      </li>)}
-    </ul> : <p className="sa-hint">{pt(t, 'ck.fact.empty')}</p>}
-  </section>
+    {rows.length ? rows.map(row => <button key={`${row.kind}-${row.id}`} type="button" className="table-row" role="row"
+      onClick={() => onOpen(row.kind)}>
+      <span className="t-time">{factTime(row.at)}</span>
+      <span className="t-main">
+        <span className="t-title">{String(row.title)}</span>
+        {row.detail ? <span className="t-detail">{row.detail}</span> : null}
+      </span>
+      <span className="t-goal">{row.goal
+        ? <span className="sa-flow-fact-goal chip mono outline">{row.goal}</span>
+        : <span className="t-detail">—</span>}</span>
+      <span className="t-status"><span className={`state ${tones[row.kind] ?? 'muted'}`}><i />{pt(t, FACT_KIND[row.kind])}</span></span>
+    </button>) : <div className="table-empty">{pt(t, 'ck.fact.empty')}</div>}
+  </div>
 }
 
 /** The status poll's own numbers: signals arrived in 24h, trigger records, evaluation decisions. */
@@ -98,6 +120,7 @@ function countsOf(data) {
     source: Number(data?.flow24h?.received ?? 0),
     trigger: Number(data?.counts?.triggers ?? 0),
     eval: Number(data?.counts?.decisions ?? 0),
+    facts: Number(data?.flow24h?.received ?? 0) + Number(data?.counts?.triggers ?? 0) + Number(data?.counts?.decisions ?? 0),
   }
 }
 
@@ -109,14 +132,16 @@ export function FlowPage({ route }) {
   const counts = countsOf(data)
   const change = value => navigate({ page: 'flow', ...(value === 'facts' ? {} : { flow: value }) })
   const openKind = kind => change(kind)
-  return <>
+  return <div className="page sa-proto">
     <PageBar title={t('tab.flow')} hint={pt(t, 'flow.hint')}
-      note={pt(t, 'flow.today', { count: counts[sub] ?? counts.source })} />
-    <div className="sa-filters">
-      <SegmentedTabs items={SUBS.map(value => ({ value, label: value === 'facts'
-        ? pt(t, 'flow.factsTab') : `${t(`tab.${value}`)} ${counts[value]}` }))} value={sub}
-        onChange={change} label={pt(t, 'flow.sections')} />
+      note={pt(t, 'flow.today', { count: counts[sub] ?? counts.facts })} />
+    <div className="sa-filters page-tabs" role="tablist" aria-label={pt(t, 'flow.sections')}>
+      {SUBS.map(value => <button key={value} type="button" role="tab" aria-selected={value === sub}
+        className={value === sub ? 'is-active' : undefined} onClick={() => change(value)}>
+        {value === 'facts' ? pt(t, 'flow.factsTab') : t(`tab.${value}`)}
+        <span className="tab-count">{counts[value]}</span>
+      </button>)}
     </div>
     {sub === 'facts' ? <FlowFacts onOpen={openKind} /> : <Page route={route} />}
-  </>
+  </div>
 }
