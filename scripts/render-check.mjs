@@ -693,7 +693,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ConfirmButton, Modal, ticketVisibleJumps,
-  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
+  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   PanelProvider,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -743,6 +743,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   failureReasonTextOf: 'overview.js',
   LiveSettingsPage: 'settings.js',
   BotsCard: 'settings.js',
+  runStatusText: 'settings.js',
   botToForm: 'settings.js',
   formToBot: 'settings.js',
   applyRenderFrame: 'terminal.js',
@@ -3822,6 +3823,11 @@ console.log('STEP pure projections')
       const key = element ? Object.keys(element).find(name => name.startsWith('__reactProps$')) : undefined
       if (key) element[key].onChange?.({ target: { value } })
     }
+    // §13.4: the member page is Chinese — a session result must read 完成/失败, not the operation's raw `done`/`failed`.
+    check('a member session reads its result in the panel vocabulary, not the raw run status',
+      runStatusText(t, 'done') === '完成' && runStatusText(t, 'failed') === '失败'
+        && runStatusText(t, 'something-new') === 'something-new' && runStatusText(t, '') === '—',
+      JSON.stringify({ done: runStatusText(t, 'done'), raw: runStatusText(t, 'something-new') }))
     check('the bots group lists the store file and the saved bots',
       /Bot 文件/.test(botsText()) && /worker-bots\.json/.test(botsText())
         && /通用/.test(botsText()) && /我的 Bot/.test(botsText()), botsText().slice(0, 240))

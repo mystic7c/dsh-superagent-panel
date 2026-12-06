@@ -1704,6 +1704,15 @@ function BotGoals({ botId }) {
   </>
 }
 
+/** The member page's run result reads the panel's own vocabulary, never the operation's raw status code (§13.4). */
+export function runStatusText(t, status) {
+  const raw = String(status ?? '')
+  if (!raw) return '—'
+  const key = `runStatus.${raw}`
+  const text = pt(t, key)
+  return text === key ? raw : text
+}
+
 /** What a member has been doing (§13.4): its recent runs, plus the session log the prototype puts under 会话记录.
     Both read the same operation ledger the status poll already keeps an index of — one request, two shapes. */
 function BotRuns({ botId }) {
@@ -1733,7 +1742,7 @@ function BotRuns({ botId }) {
           <span className="activity-time"><When at={run.startedAt} /></span>
           <span className={`activity-dot ${toneOfRun(run.status)}`} aria-hidden="true"></span>
           <div className="activity-body">
-            <div className="activity-action"><b>{botId}</b> · {run.status ?? '—'}</div>
+            <div className="activity-action"><b>{botId}</b> · {runStatusText(t, run.status)}</div>
             <div className="activity-detail">{[run.ticketId, run.title].filter(Boolean).join(' · ') || run.id}</div>
           </div>
         </div>)}
@@ -1755,7 +1764,7 @@ function BotRuns({ botId }) {
             <span className="t-title">{run.title ?? run.ticketId ?? run.id}</span>
             <span className="t-detail">{[run.ticketId, run.goalId].filter(Boolean).join(' · ') || '—'}</span>
           </span>
-          <span><span className={`session-state ${toneOfRun(run.status)}`}><i></i>{run.status ?? '—'}</span></span>
+          <span><span className={`session-state ${toneOfRun(run.status)}`}><i></i>{runStatusText(t, run.status)}</span></span>
           <span className="t-time">{minutesOf(run) || '—'}</span>
         </div>)}
       </div>

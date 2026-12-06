@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.237] — 2026-12-07
+
+### 成员页把运行状态原码印在中文页面上
+
+`BotRuns`（成员 › 会话记录 / 最近活动）两处直接渲染 `run.status`：`done`、`failed`、`running` 原样出现在「结果」列与
+活动行。1.5.224 刚给工单卡修过同一个毛病，成员页这处漏了——§13.4 说成员页是「会话是成员的活动记录」，记录的第一列
+却是执行器的内部状态码。
+
+现在走面板自己的词表：`live-ui.js` 新增 `runStatus` 组（进行中 / 排队中 / 完成 / 成功 / 失败 / 出错 / 已取消），
+`settings.js` 导出 `runStatusText(t, status)`——词表没有的状态原样显示、空状态显示「—」，两处调用都换成它。
+
+断言：`render-check`「a member session reads its result in the panel vocabulary, not the raw run status」——
+`done`→完成、`failed`→失败、未收录的状态原样透出、空值→—。
+
+验证：host 953 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.236] — 2026-12-07
 
 ### 群指令是进入目标的事实，却一行流水都不留

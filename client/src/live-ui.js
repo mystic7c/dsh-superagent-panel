@@ -108,6 +108,11 @@ Object.assign(PAGE_TEXT, {
     other: ['其他原因（{reason}）', 'Other ({reason})'] },
   // A settled run keeps the Ticket phase it handed off at as history, never as a live state (see runView).
   runState: { handoff: ['交付时：{phase}', 'Handed off: {phase}'] },
+  // An operation row is the member page's 会话记录: a Chinese page must not print `done`/`running` as the result.
+  runStatus: {
+    running: ['进行中', 'Running'], queued: ['排队中', 'Queued'], done: ['完成', 'Done'],
+    success: ['成功', 'Passed'], failed: ['失败', 'Failed'], error: ['出错', 'Error'], cancelled: ['已取消', 'Cancelled'],
+  },
   problem: { engineError: ['引擎报告异常', 'The engine reported an error'], paused: ['处理已暂停', 'Processing is paused'],
     engineOff: ['自动触发未开启', 'Automatic intake is off'], sourceError: ['{name} 异常', '{name} is failing'],
     octoToken: ['Octo 令牌未配置', 'Octo token is missing'], gitlabToken: ['远端令牌未配置', 'Remote token is missing'],
@@ -321,7 +326,7 @@ Object.assign(PAGE_TEXT, {
 export const TEXT_GROUPS = ['pilotPhase', 'pilotRunStatus', 'pilotTicketStatus', 'pilotGate',
   'ticketState', 'group', 'primary', 'disposition', 'gate', 'result', 'shell', 'menu', 'row', 'flow', 'load',
   'problem', 'problemAction', 'repo', 'thread', 'ticket', 'ticket.event', 'ticket.step', 'actions', 'toast',
-  'runTrigger', 'runStop', 'runState', 'automation']
+  'runTrigger', 'runStop', 'runState', 'runStatus', 'automation']
 for (const group of TEXT_GROUPS) {
   const nested = PAGE_TEXT[group]
   if (!nested || Array.isArray(nested)) continue
