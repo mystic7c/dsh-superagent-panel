@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.202] — 2026-12-07
+
+### 工单上限只印在确认卡上，从来没有真的拦过
+
+`maxTickets` 开单时校验、写进 policy、确认卡上写着「每轮最多 8 张单」，但引擎里没有任何地方按它计数。
+一个目标可以一直开单，直到轮次上限碰巧先到——§13.1/§7 把它列为硬上限，实际上它不是。
+
+`tick()` 在轮次上限之后加一条：关联工单数达到 `maxTickets` 就把目标置 `blocked`，`blockReason: 'tickets'`，
+动态里记「达到工单硬上限（N 张）」。`needsHumanKind` 由 `blockReason` 区分 `ticket-limit` / `round-limit`，
+理由与下一步各自给出数字。`blockReason` 落在记录里，重开时不会被旧值串味。
+
+用例「the Ticket cap is a hard limit, not a number on the card」：上限 2、先一单（仍 active），第二单出现即 blocked、
+kind 为 ticket-limit、下一步提到「2 张工单硬上限」。
+
+验证：`goals.test.js` 51 pass、`engine-goals.test.js` 22 pass；`npm run gates` 13 步全绿。
 ## [1.5.201] — 2026-12-07
 
 ### 协作链只记得开单那一刻的成员
