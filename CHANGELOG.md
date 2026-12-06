@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.247] — 2026-12-07
+
+### 工作记忆写给了这个 Bot，发布复验却去读另一个 Bot 的
+
+§12 承诺「成员页写的 `bot-notes/<id>.md` 注入下一轮」。主跑那一轮读的是路由选中的 Bot（`run.bot.id`）；发布/复验的
+repair 轮读的是 `ticket.bot`，而 `ticket.bot` 从来没被任何代码写过——所以那里永远退回 `config.executor.bot`。给
+`reviewer` 写的工作记忆，在发布复验那一轮一次都没进过 brief。
+
+改成读 `runOf(engine, ticket).bot.id`（同一张工单上一次运行的 Bot），退回默认 Bot 只在没有运行记录时。
+
+断言：新用例「a publish repair reads the notes of the Bot that ran the Ticket, not the default one (§12)」——
+`notesFor` 只被 `reviewer` 问过一次。
+
+验证：host 959 pass；`render-check` 471 项 0 失败 1 跳过；`npm run gates` 13 步全绿。
 ## [1.5.246] — 2026-12-07
 
 ### 开之前说「不对，因为…」，变成了一张工单
