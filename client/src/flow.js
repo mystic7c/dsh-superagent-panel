@@ -102,7 +102,11 @@ function factTime(value) {
   const date = new Date(at)
   const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
   const now = new Date()
-  return date.toDateString() === now.toDateString() ? time : `${date.getMonth() + 1}/${date.getDate()} ${time}`
+  if (date.toDateString() === now.toDateString()) return time
+  // The prototype writes 昨天 for the previous day and only falls back to a date further back.
+  const yesterday = new Date(now.getTime() - 86_400_000)
+  if (date.toDateString() === yesterday.toDateString()) return `昨天 ${time}`
+  return `${date.getMonth() + 1}/${date.getDate()} ${time}`
 }
 
 /** One fact, opened the way the prototype opens its flow rows: chips, a title, the key/value rows, and the way out. */
