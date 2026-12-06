@@ -58,6 +58,7 @@ function textOf(...values) {
 /** One row per record, newest first; tolerant of a host whose rows carry different field names. */
 function factsOf(signals, threads, decisions) {
   const rows = []
+  const finish = list => list.map(row => ({ ...row, stateLabel: factStateOf(row) }))
   for (const item of Array.isArray(signals?.items) ? signals.items : []) {
     rows.push({ kind: 'signal', id: item?.id, at: item?.receivedAt ?? item?.occurredAt,
       title: textOf(item?.candidate?.text, item?.textPreview, item?.payload?.text, item?.id),
@@ -74,7 +75,24 @@ function factsOf(signals, threads, decisions) {
       detail: [textOf(item?.kind), textOf(item?.reason)].filter(Boolean).join(' · '),
       goal: item?.goalId ?? item?.goal, state: textOf(item?.kind) })
   }
-  return rows.filter(row => row.at && row.title).sort((left, right) => String(right.at).localeCompare(String(left.at)))
+  return finish(rows.filter(row => row.at && row.title).sort((left, right) => String(right.at).localeCompare(String(left.at))))
+}
+
+/** The prototype's 状态 column is about what happened, not which ledger the row came from. */
+function factStateOf(row) {
+  if (row.kind === 'signal') {
+    if (row.state === 'pending') return '待确认'
+    if (row.state === 'processed') return '已并入'
+    if (row.state === 'ignored') return '已忽略'
+    if (row.state === 'failed') return '处理失败'
+    return '已记录'
+  }
+  if (row.kind === 'thread') return '已记录'
+  const kind = String(row.state ?? '')
+  if (kind === 'accept' || kind === 'accepted') return '已开启'
+  if (kind === 'block' || kind === 'blocked') return '阻塞提醒'
+  if (kind === 'skip' || kind === 'skipped') return '已记录'
+  return '已记录'
 }
 
 /** HH:MM today, MM/DD HH:MM before that — the prototype's 时间 column format. */
@@ -153,7 +171,7 @@ function FlowFacts({ onOpen }) {
       <span className="t-goal">{row.goal
         ? <span className="sa-flow-fact-goal chip mono outline">{row.goal}</span>
         : <span className="t-detail">—</span>}</span>
-      <span className="t-status"><span className={`state ${tones[row.kind] ?? 'muted'}`}><i />{pt(t, FACT_KIND[row.kind])}</span></span>
+      <span className="t-status"><span className={`state ${tones[row.kind] ?? 'muted'}`}><i />{row.stateLabel ?? pt(t, FACT_KIND[row.kind])}</span></span>
     </button>) : <div className="table-empty">{pt(t, 'ck.fact.empty')}</div>}
     <FactDrawer row={picked} onClose={() => setPicked(undefined)} onOpenKind={onOpen} />
   </div>

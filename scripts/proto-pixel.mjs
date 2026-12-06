@@ -9,7 +9,7 @@
 // Usage: node scripts/proto-pixel.mjs --url "http://127.0.0.1:5211/?token=…" [--allow a,b] [--json]
 // Exit: 0 no differences (or only allowed ones); 1 differences found; 2 the panel never rendered.
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { ALIASES } from './proto-aliases.mjs'
 import net from 'node:net'
 import path from 'node:path'
@@ -255,6 +255,13 @@ async function waitFor(client, expression, tries = 30) {
   return false
 }
 
+// `--shots <dir>` saves what was measured, so a person can look at the same pixels the numbers came from.
+async function shoot(client, dir, name) {
+  if (!dir) return
+  const { data } = await client.send('Page.captureScreenshot', { format: 'png' })
+  writeFileSync(path.join(dir, name + '.png'), Buffer.from(data, 'base64'))
+}
+
 async function styleSnapshot(client, label) {
   if (label) {
     // Click by the tab's own label: the panel restores the last route, so an index guess lands on the wrong page.
@@ -272,6 +279,13 @@ async function main() {
   const PROTO_STATE = { cockpit: '?state=bootstrap' }
   if (!existsSync(protoPath)) { console.error(`prototype missing: ${protoPath}`); process.exit(2) }
 
+  const shotsDir = (() => {
+    const index = argv.indexOf('--shots')
+    if (index < 0) return ''
+    const dir = argv[index + 1]
+    mkdirSync(dir, { recursive: true })
+    return dir
+  })()
   const width = WIDTH
   if (!Number.isFinite(width) || width < 320) { console.error('--width needs a number, e.g. --width 1280'); process.exit(2) }
   const chromePort = await freePort()
@@ -357,6 +371,7 @@ async function main() {
       await client.evaluate(clickText(page.protoNav))
       await sleep(500)
       protoByPage[page.name] = await client.evaluate(readStyles(false))
+      if (shotsDir) await shoot(client, shotsDir, 'proto-' + page.name)
     }
     // The first cockpit screenshot is the bootstrapping goal; keep both states so the spec sheet has a counterpart too.
     await client.send('Page.navigate', { url: 'file://' + protoPath + PROTO_STATE.cockpit })
@@ -392,6 +407,7 @@ async function main() {
     for (const page of PAGES) {
       if (ONLY && !ONLY.includes(page.name)) continue
       compare(protoByPage[page.name], await styleSnapshot(client, page.panelTab), page.name)
+      if (shotsDir) await shoot(client, shotsDir, 'panel-' + page.name)
     }
 
     // Drawers are their own surfaces: the prototype opens them from its own buttons, the panel from the header / the
