@@ -158,32 +158,35 @@ function cdp(webSocketUrl) {
   return { ws, ready, send, evaluate }
 }
 
-/** Reads one element per class on the current page: its computed properties plus a coarse location line. */
+/**
+ * Reads every instance of every prototype class on the current page.
+ *
+ * Grouping by signature instead of taking the first match matters: the prototype shows a warn condition and the panel
+ * may be showing an info one first, and comparing those two numbers is meaningless. Each instance is keyed by its class
+ * list plus the modifier classes of its ancestors, so the two sides are compared variant to variant.
+ */
 const readStyles = scoped => `(() => {
   const props = ${JSON.stringify(PROPS)}
+  const MODIFIER = /^(is-|warn|info|success|error|muted|outline|mono|active|done|doing|todo|unknown|met|unmet|waiting|hot|draft|negative|primary|ghost|danger)/
   const out = {}
   for (const name of ${JSON.stringify(CLASSES)}) {
-    // Only elements the panel paints *inside* its own prototype scope count: the shell's buttons share the .sa-btn
+    // Only elements the panel paints inside its own prototype scope count: the shell's buttons share the .sa-btn
     // classes but are host chrome, and the prototype has no opinion about them.
-    const all = [...document.querySelectorAll('.' + name)]
-    const el = ${scoped} ? (all.find(node => node.closest('.sa-proto')) ?? null) : (all[0] ?? null)
-    if (!el) { out[name] = null; continue }
-    const cs = getComputedStyle(el)
-    const values = {}
-    for (const prop of props) values[prop] = cs[prop]
-    // The variant lives on the element AND on its ancestors (a warn condition colours its value): both sides have to be
-    // in the same state before their numbers can be compared.
-    // Only *modifier* classes from the ancestors matter: the wrapping structure differs (the panel adds its own
-    // containers), but a warn condition must still be compared against a warn condition.
-    const MODIFIER = /^(is-|warn|info|success|error|muted|outline|mono|active|done|doing|todo|unknown|met|unmet|waiting|hot|draft|negative|primary|ghost|danger)/
-    const chain = [[...el.classList].filter(item => !item.startsWith('sa-')).sort().join('.')]
-    let node = el.parentElement
-    for (let depth = 0; depth < 4 && node; depth += 1) {
-      const modifiers = [...node.classList].filter(item => !item.startsWith('sa-') && MODIFIER.test(item)).sort()
-      if (modifiers.length) chain.push(modifiers.join('.'))
-      node = node.parentElement
-    }
-    out[name] = { values, classes: [...el.classList].sort().join(' '), chain: chain.join(' > '), text: (el.textContent || '').trim().slice(0, 40) }
+    let nodes = [...document.querySelectorAll('.' + name)]
+    if (${scoped}) nodes = nodes.filter(node => node.closest('.sa-proto'))
+    out[name] = nodes.slice(0, 6).map(el => {
+      const cs = getComputedStyle(el)
+      const values = {}
+      for (const prop of props) values[prop] = cs[prop]
+      const chain = [[...el.classList].filter(item => !item.startsWith('sa-')).sort().join('.')]
+      let node = el.parentElement
+      for (let depth = 0; depth < 4 && node; depth += 1) {
+        const modifiers = [...node.classList].filter(item => !item.startsWith('sa-') && MODIFIER.test(item)).sort()
+        if (modifiers.length) chain.push(modifiers.join('.'))
+        node = node.parentElement
+      }
+      return { sig: chain.join(' > '), values }
+    })
   }
   return out
 })()`
@@ -323,21 +326,28 @@ async function main() {
       const panel = await styleSnapshot(client, page.panelTab)
       let pageDiffs = 0
       for (const name of CLASSES) {
-        if (!proto?.[name] || !panel?.[name]) { if (proto?.[name] || panel?.[name]) missing.push({ page: page.name, name, side: proto?.[name] ? 'panel' : 'prototype' }); continue }
-        // A warn chip is not an info chip: when the two pages show a different variant of the same block, the numbers
-        // are not comparable, so skip it and say so rather than reporting its colour as a defect.
-        // The panel hangs its own sa-* classes on every element; only the prototype's own classes decide whether the
-        // two elements are the same block in the same variant.
-        const protoClasses = proto[name].classes.split(' ').filter(Boolean).sort().join(' ')
-        const panelClasses = panel[name].classes.split(' ').filter(item => item && !item.startsWith('sa-')).sort().join(' ')
-        if (protoClasses !== panelClasses || proto[name].chain !== panel[name].chain) { variants.push({ page: page.name, name }); continue }
-        const wanted = DECLARED.get(name) ?? new Map()
-        compared += 1
-        for (const prop of wanted.keys()) {
-          const a = proto[name].values[prop]
-          const b = panel[name].values[prop]
-          if (!near(prop, a, b)) { diffs.push({ page: page.name, name, prop, proto: a, panel: b }); pageDiffs += 1 }
+        const protoList = proto?.[name] ?? []
+        const panelList = panel?.[name] ?? []
+        if (!protoList.length && !panelList.length) continue
+        if (!protoList.length || !panelList.length) {
+          missing.push({ page: page.name, name, side: protoList.length ? 'prototype' : 'panel', proto: protoList.length, panel: panelList.length })
+          continue
         }
+        const wanted = DECLARED.get(name) ?? new Map()
+        const panelBySig = new Map(panelList.map(item => [item.sig, item]))
+        let matched = false
+        for (const item of protoList) {
+          const twin = panelBySig.get(item.sig)
+          if (!twin) continue
+          matched = true
+          compared += 1
+          for (const prop of wanted.keys()) {
+            const a = item.values[prop]
+            const b = twin.values[prop]
+            if (!near(prop, a, b)) { diffs.push({ page: page.name, name, prop, proto: a, panel: b }); pageDiffs += 1 }
+          }
+        }
+        if (!matched) variants.push({ page: page.name, name })
       }
       perPage.push({ page: page.name, diffs: pageDiffs })
     }
@@ -347,7 +357,7 @@ async function main() {
       console.log(JSON.stringify({ diffs, missing, unexpected, variants, perPage, allowed: diffs.length - unexpected.length }, null, 2))
     } else {
       for (const item of unexpected) console.log(`diff ${item.page} ${item.name}.${item.prop}: prototype ${item.proto} · panel ${item.panel}`)
-      for (const item of missing.slice(0, 40)) console.log(`only in ${item.side} (${item.page}): .${item.name}`)
+      for (const item of missing.slice(0, 40)) console.log(`only in ${item.side} (${item.page}): .${item.name} (prototype ${item.proto}, panel ${item.panel})`)
       if (variants.length) console.log(`different variant on the page: ${variants.map(item => `${item.page}:.${item.name}`).join(', ')}`)
       console.log(`per page: ${perPage.map(item => `${item.page} ${item.diffs}`).join(' · ')}`)
       console.log(`compared ${compared} class/page pairs · ${unexpected.length} unexpected differences · ${diffs.length - unexpected.length} allowed · ${missing.length} one-sided · ${variants.length} variant-skipped`)
