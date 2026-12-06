@@ -45,6 +45,8 @@ Object.assign(PAGE_TEXT, {
   // §13.4: the queue lives in the header now that the Execution tab is gone. The count is executor load, not goals.
   'shell.deliveredToday': ['今日已交付 {count}', 'Delivered today: {count}'],
   'shell.queueCount': ['队列 {count}', 'Queue {count}'],
+  // The engine can be "running" while its poll loop stopped; lastPollAt is the only honest clock for that.
+  'shell.pollStale': ['引擎 {minutes} 分钟没有轮询', 'The engine has not polled for {minutes} min'],
 })
 
 /** The shared language for non-hook code (class components, pure helpers): pages set it from `t.lang` on render. */
@@ -96,6 +98,15 @@ export function GlobalStatus() {
   const pending = data.inbox ? (Array.isArray(data.inbox.items) ? blockingRows : Number(data.inbox.blocking ?? 0))
     : needsYouCount(data)
   const active = Number(data.load?.running ?? 0)
+  // The header is the only line a person always sees, so the one signal it was missing belongs here: the engine can be
+  // "running" while its poll loop stopped, and the status document's own clock (lastPollAt) is the only honest way to
+  // say so. Overview shows the same fact as a row, but only for people who open that page.
+  const pollPaused = data.paused === true || data.config?.paused === true || data.engine?.paused === true
+  const pollSeconds = Number(data.config?.pollSeconds) || 10
+  const lastPoll = Date.parse(data.engine?.lastPollAt ?? '')
+  const stallMinutes = !pollPaused && data.config?.enabled !== false && Number.isFinite(lastPoll)
+    ? Math.floor((Date.now() - lastPoll) / 60_000) : 0
+  const pollStale = stallMinutes >= Math.max(2, Math.ceil(pollSeconds * 3 / 60))
   const setup = setupStateOf(data)
   // When only the last switch (engine) is left, Overview owns the single "start automation" action; a second
   // "配置 3/4" chip would compete with it. Keep the chip while prerequisites or the repository step are missing.
@@ -116,6 +127,8 @@ export function GlobalStatus() {
     <span className={pending > 0 ? 'sa-status-pending' : undefined}>{pt(t, 'shell.pending', { count: pending })}</span>
     {active > 0 ? <span aria-hidden="true">·</span> : null}
     {active > 0 ? <span>{pt(t, 'shell.active', { count: active })}</span> : null}
+    {pollStale ? <span aria-hidden="true">·</span> : null}
+    {pollStale ? <span className="sa-status-pending">{pt(t, 'shell.pollStale', { minutes: stallMinutes })}</span> : null}
   </span>
   return <div className="sa-global-status" title={error ? errorText(error) : undefined}
     style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap',

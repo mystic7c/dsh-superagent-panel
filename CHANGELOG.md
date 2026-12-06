@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.149] — 2026-12-06
+
+### 「数据更新于 22:14」可以是假的
+
+顶栏那句「数据更新于 HH:mm」是**面板自己上次成功读到的时间**。引擎的轮询循环停了，只要 HTTP 还通，它就一直显示
+「刚刚」——这一页看起来一切正常，实际什么都没在跑。Overview 页有一行「轮询落后 N 分钟」，但只有打开那一页的人才看得到。
+
+这轮把这条信号移到顶栏（`client/src/shell.js` 的 `GlobalStatus`）：用状态文档自己的时钟 `engine.lastPollAt` 与
+`config.pollSeconds` 比较，超过 3 倍间隔就在状态句尾加一句「引擎 N 分钟没有轮询」（与「需要你处理」同色）；暂停、
+未启用、没读过时间都不算落后——暂停中的引擎不轮询是正常的。
+
+断言用独立挂载（`GlobalStatus` 单独渲染），不依赖 shell 的 30 秒轮询恰好再跑一次：45 分钟前的 `lastPollAt` 要出现
+「没有轮询 / 45」，刚读过的不出现，`paused: true` 且时间很旧也不出现（三种情形各一条）。
+
+验证：`node --test lib/live/*.test.js` 902 pass；`node scripts/render-check.mjs` 454 项 0 失败 1 跳过；
+`npm run check:keys` 1301/562/1832；`npm run check:js` 0；构建产物一致（1061269 bytes）。
 ## [1.5.148] — 2026-12-06
 
 ### 客户端拼错一个路由，界面只会弹一句 toast

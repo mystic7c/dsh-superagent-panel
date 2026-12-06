@@ -647,7 +647,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
 
 // ---- load the real client modules ------------------------------------------------------------------------------
 const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, PROTOTYPE_CSS, settingsPatchOf,
-  setupStateOf, globalHealth, evalEmptyState,
+  setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
   riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
@@ -672,6 +672,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   // Pure projections the checks below drive directly, without a second panel mount.
   setupStateOf: 'setup.js',
   globalHealth: 'shell.js',
+  GlobalStatus: 'shell.js',
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
   prunePageQuery: 'router.js',
@@ -839,6 +840,34 @@ check('cockpit opens on the goal that needs you',
   check('cockpit chrome shows one updated-at and no stale wording',
     (chromeText.match(/数据更新于/g) ?? []).length <= 1 && !/立即轮询|上次检查|待处理/.test(chromeText),
     chromeText.slice(0, 260))
+  {
+    // The header must tell "the data is old" apart from "the engine is stuck": the status document carries the poll
+    // loop's own clock, so a stalled loop shows up even while every read still answers. Mount the status line on its own
+    // so the check does not depend on the shell's 30s poll having run again.
+    const probeRoot = document.createElement('div')
+    document.body.appendChild(probeRoot)
+    const probe = ReactDOM.createRoot(probeRoot)
+    const mountStatus = async data => {
+      probe.render(React.createElement(Panel.Provider, { value: { t, navigate() {}, notify() {}, back() {},
+        openSession() {}, backLabel: '', route: { page: 'cockpit' }, call: async () => ({}) } },
+      React.createElement(PanelState.Provider, { value: { data, error: undefined, reload: async () => {}, updatedAt: new Date().toISOString(), actions: {} } },
+      React.createElement(GlobalStatus))))
+      await sleep(120)
+      return probeRoot.textContent ?? ''
+    }
+    const stale = await mountStatus({ ...fixtures.status, config: { ...fixtures.status.config, enabled: true, pollSeconds: 10 },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date(Date.now() - 45 * 60_000).toISOString() } })
+    check('a stalled poll loop says so in the header, not only on Overview (§13.7)',
+      /没有轮询/.test(stale) && /45/.test(stale), stale.slice(0, 200))
+    const healthy = await mountStatus({ ...fixtures.status, config: { ...fixtures.status.config, enabled: true, pollSeconds: 10 },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date().toISOString() } })
+    check('a healthy poll loop keeps the header quiet', !/没有轮询/.test(healthy), healthy.slice(0, 160))
+    const paused = await mountStatus({ ...fixtures.status, paused: true,
+      config: { ...fixtures.status.config, enabled: true, pollSeconds: 10, paused: true },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date(Date.now() - 45 * 60_000).toISOString() } })
+    check('a paused engine is not called stalled', !/没有轮询/.test(paused), paused.slice(0, 160))
+    probe.unmount(); probeRoot.remove()
+  }
   check('cockpit no longer duplicates the executor load block',
     ![...rootElement.querySelectorAll('.sa-main .sa-section-title')].some(node => (node.textContent ?? '').trim() === '执行器'),
     [...rootElement.querySelectorAll('.sa-main .sa-section-title')].map(node => (node.textContent ?? '').trim()).join(','))
