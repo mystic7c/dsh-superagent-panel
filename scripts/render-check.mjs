@@ -1125,6 +1125,15 @@ check('cockpit opens on the goal that needs you',
       && acGroups.some(group => /^单测2 条$/.test(group.replace(/\s+/g, ' ')))
       && acGroups.some(group => /^人工1 条$/.test(group.replace(/\s+/g, ' '))),
     `${acRows.length} rows · ${acGroups.join(' / ')}`)
+  // §13.6: the card is the prototype's `confirm-card`, not a bullet list — a `confirm-grid` of what is being frozen
+  // (repo/env, mode, scope, spec) plus a `confirm-foot` with the round/ticket caps.
+  const confirmGrid = draftModal?.querySelector('.confirm-grid')
+  const confirmRows = [...(confirmGrid?.querySelectorAll(':scope > div > span') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('the confirmation card reads as the prototype confirm-card (confirm-grid + confirm-foot)',
+    Boolean(confirmGrid) && ['仓库', '模式', '用例规格'].every(label => confirmRows.includes(label))
+      && confirmRows.some(label => label.startsWith('范围'))
+      && /预计 5 轮内、最多 8 单/.test(draftModal?.querySelector('.confirm-foot')?.textContent ?? ''),
+    `${confirmRows.join(' / ')}`)
   const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认启动')
   startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))

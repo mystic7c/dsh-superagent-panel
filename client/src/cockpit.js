@@ -236,6 +236,11 @@ Object.assign(PAGE_TEXT, {
   'ck.new.drafting': ['正在起草规格…', 'Drafting the spec…'],
   'ck.new.drafted': ['规格草稿', 'Drafted spec'],
   'ck.new.level': ['级别：{level}', 'Level: {level}'],
+  'ck.new.spec': ['用例规格', 'Use-case spec'],
+  'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
+  'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
+  'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
+  'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
   'ck.new.acsCount': ['{count} 条', '{count} items'],
   'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
@@ -944,12 +949,33 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       <Button variant="primary" disabled={makeDraft.busy} onClick={() => { void makeDraft.run() }}>
         {makeDraft.busy ? pt(t, 'ck.new.drafting') : pt(t, 'ck.new.draft')}</Button>
     </>}>
-    {draft ? <div className="sa-ck-draft">
-      <div className="sa-ck-draft-head">{pt(t, 'ck.new.drafted')}</div>
-      <div className="sa-hint">{draft.objective}</div>
-      <div className="sa-hint">{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</div>
-      {draft.spec?.specsPath ? <div className="sa-hint sa-mono">{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</div> : null}
-      {draft.spec?.error ? <div className="sa-hint">{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</div> : null}
+    {draft ? <div className="sa-ck-draft confirm-card">
+      <div className="confirm-head">
+        <span className="chip info">{pt(t, 'ck.new.drafted')}</span>
+      </div>
+      <h2>{draft.objective}</h2>
+      <div className="confirm-grid">
+        <div><span>{pt(t, 'ck.new.repo')}</span><b>{repos.find(item => item.id === draft.repo)?.name ?? draft.repo ?? '—'}</b><small>{draft.env}</small></div>
+        <div><span>{pt(t, 'ck.new.mode')}</span><b>{pt(t, draft.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</b>
+          <small>{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
+        <div className="wide"><span>{pt(t, 'ck.new.scope')}</span>
+          <b>{(Array.isArray(draft.scope) && draft.scope.length) ? draft.scope.join(' · ') : pt(t, 'ck.scopeNone')}</b></div>
+        <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
+          {draft.spec?.specsPath
+            ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
+            : <small>{pt(t, 'ck.new.specNone')}</small>}
+        </div>
+        {draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
+          <small>{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</small></div> : null}
+        {Array.isArray(draft.conflicts) && draft.conflicts.length
+          ? <div className="wide"><span>{pt(t, 'ck.new.conflicts')}</span>
+            <ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul>
+          </div> : null}
+        {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
+          ? <div className="wide"><span>{pt(t, 'ck.new.gaps')}</span>
+            <ul className="sa-ck-list">{draft.spec.gaps.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</li>)}</ul>
+          </div> : null}
+      </div>
       {Array.isArray(draft.acs) && draft.acs.length
         ? <div className="ac-table">
             {['单测', '契约', 'UAT', '人工'].map(type => {
@@ -968,12 +994,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         : null}
       {draft.acs && draft.spec?.acCount > draft.acs.length
         ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}
-      {Array.isArray(draft.conflicts) && draft.conflicts.length
-        ? <div><span className="sa-field-head">{pt(t, 'ck.new.conflicts')}</span><ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul></div>
-        : null}
-      {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
-        ? <div><span className="sa-field-head">{pt(t, 'ck.new.gaps')}</span><ul className="sa-ck-list">{draft.spec.gaps.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</li>)}</ul></div>
-        : null}
+      <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
     </div> : <div className="sa-field-grid">
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.objective')}</span>
         <textarea className="sa-textarea" rows={2} maxLength={500} value={form.title}

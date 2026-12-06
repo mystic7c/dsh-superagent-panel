@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.84] — 2026-12-06
+
+### 确认卡换成原型的 `confirm-card`（两列网格 + 底部上限句）
+
+原型的确认卡是一张 `confirm-card`：`confirm-head`（徽标）、`h2` 标题、`confirm-grid` 两列（每格「标签 / 值 / 说明」，
+宽项占满整行）、`ac-table` 分组 AC、`confirm-foot` 一句「预计轮次与硬上限」。面板原来是一串 hint 行。
+
+- `client/src/cockpit.js` 的确认卡重排：仓库与环境、模式与级别、范围、用例规格（`code` 显示路径 · N AC）进
+  `confirm-grid`，冲突与缺口各占一个宽格，规格解析失败单独一格；底部 `confirm-foot` 写「预计 N 轮内、最多 M 单」。
+- 新增文案键 `ck.new.spec` / `ck.new.specNone` / `ck.new.specError` / `ck.new.caps` / `ck.scopeNone`（中英各一份）。
+
+验证：`proto-parity` 144 块 / 0 缺失（cockpit 分组新增 confirm-card / confirm-grid / confirm-head / confirm-foot /
+chip）；`proto-coverage` **418 / 669**（+12）；`render-check` **426 项** / 0 失败 / 1 跳过（新增「the confirmation card
+reads as the prototype confirm-card」，断言网格里出现仓库 / 模式 / 用例规格与一行「范围…」，以及底部上限句）；
+host 873 pass；`check-keys` 1270/562/1794；`npm run types`、`npm run check:js` 绿；`build-client` 30 modules /
+1045012 bytes。
 ## [1.5.83] — 2026-12-06
 
 ### 成员详情正文改原型的 `member-section` + `section-head`
