@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.83] — 2026-12-06
+
+### 成员详情正文改原型的 `member-section` + `section-head`
+
+原型的成员详情正文是一叠 `member-section`：每节一个 `section-head` 里 11px 小标题，右侧可带 `count-note`
+（例如「3 个」）；「现在在干什么」是一块 `member-work`（浅底卡），「工作记忆」是一块 `member-memory`。
+面板原来用的是 `sa-field` 竖排加 `sa-field-head`。
+
+- `client/src/settings.js` 新增 `MemberSection({ title, note, children })`，Bot 详情里的「现在在干什么 / 参与目标 /
+  工作记忆」改用它；工作态换 `member-work`、工作记忆换 `member-memory`，参与目标的数量进 `count-note`。
+- 顺带纠正一处断言口径：Bot 的「编辑」按钮属于工作记忆（`bot-notes/<id>.md`）而不是 Bot 配置，因此它留在
+  `sa-bot-notes-actions` 里，「内置 Bot 不长编辑控件」的检查据此过滤（此前它靠 `.sa-bot-notes` 包住按钮才通过）。
+
+验证：`proto-parity` 144 块 / 0 缺失（members 分组新增 member-section / section-head / member-work / member-memory /
+count-note）；`proto-coverage` **406 / 669**；`render-check` **425 项** / 0 失败 / 1 跳过；host 873 pass；
+`check-keys` 1265/562/1789；`npm run types`、`npm run check:js` 绿（`MemberSection` 补了可选 `note` 的 JSDoc）；
+`build-client` 30 modules / 1043820 bytes。
 ## [1.5.82] — 2026-12-06
 
 ### 成员详情换成原型头：`member-top` / `member-id` / `member-meta` / `member-actions`

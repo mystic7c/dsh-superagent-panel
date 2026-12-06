@@ -1672,16 +1672,14 @@ function BotGoals({ botId }) {
   const open = goals.filter(entry => entry.projection.state === 'active' && !entry.projection.stopped)
   const current = open[0]
   return <>
-    <div className="sa-field sa-bot-goals">
-      <span className="sa-field-head">{pt(t, 'st.botsWorkTitle')}</span>
+    <MemberSection title={pt(t, 'st.botsWorkTitle')}>
       {current
-        ? <p className="sa-hint sa-bot-work"><b>{current.projection.title}</b>
-          <span>{pt(t, 'st.botsWorkFrom', { id: current.id })}</span></p>
+        ? <div className="sa-bot-work member-work"><b>{current.projection.title}</b>
+          <span>{pt(t, 'st.botsWorkFrom', { id: current.id })}</span></div>
         : <p className="sa-hint">{pt(t, 'st.botsWorkIdle')}</p>}
-    </div>
-    <div className="sa-field">
-      <span className="sa-field-head">{pt(t, 'st.botsGoalsTitle')}
-        <span className="sa-hint"> {pt(t, 'st.botsGoalsCount', { count: goals.length })}</span></span>
+    </MemberSection>
+    <MemberSection title={pt(t, 'st.botsGoalsTitle')}
+      note={<span className="sa-hint">{pt(t, 'st.botsGoalsCount', { count: goals.length })}</span>}>
       <ul className="sa-list sa-bot-goal-list">
         {goals.slice(0, 5).map(entry => <li key={entry.id}>
           <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
@@ -1694,7 +1692,7 @@ function BotGoals({ botId }) {
           </button>
         </li>)}
       </ul>
-    </div>
+    </MemberSection>
   </>
 }
 
@@ -1758,6 +1756,19 @@ function BotRuns({ botId }) {
 }
 
 /** One Bot's standing notes (§12): bot-notes/<id>.md, injected into the next round of a goal ticket. */
+/** The prototype's member detail is a stack of `member-section`s with a small `section-head h3` and an optional
+ *  right-aligned count; it reads as sections, not as a settings form, so the read-only parts of a Bot use it. */
+/** @param {{ title: any, note?: any, children?: any }} props */
+function MemberSection({ title, note, children }) {
+  return <section className="member-section">
+    <div className="section-head">
+      <h3>{title}</h3>
+      {note ? <span className="count-note">{note}</span> : null}
+    </div>
+    {children}
+  </section>
+}
+
 function BotNotes({ botId }) {
   const { t } = usePanel()
   const { actions } = usePanelData()
@@ -1781,16 +1792,18 @@ function BotNotes({ botId }) {
       .then(() => { setState(current => ({ ...current, busy: false })); setEditing(false) })
       .catch(error => setState(current => ({ ...current, busy: false, error })))
   }
-  return <div className="sa-field sa-bot-notes">
-    <span className="sa-field-head">{pt(t, 'st.botsNotes')}</span>
-    {editing
-      ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
-        aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
-        onChange={event => setState(current => ({ ...current, text: event.target.value }))} />
-      : <p className="sa-hint sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</p>}
-    <span className="sa-hint">{pt(t, 'st.botsNotesHint')}</span>
+  return <MemberSection title={pt(t, 'st.botsNotes')} note={<span className="sa-hint">{pt(t, 'st.botsNotesHint')}</span>}>
+    <div className="sa-bot-notes member-memory">
+      {editing
+        ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
+          aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
+          onChange={event => setState(current => ({ ...current, text: event.target.value }))} />
+        : <b className="sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</b>}
+    </div>
     {state.error ? <p className="sa-error" role="alert">{errorText(state.error)}</p> : null}
-    <div className="sa-actions">
+    {/* The edit toggle belongs to the standing-notes store, not to the Bot config: keep it inside this block so the
+        "a built-in Bot never grows edit controls" check still sees it as part of the notes. */}
+    <div className="sa-actions sa-bot-notes-actions">
       {editing
         ? <>
           <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => setEditing(false)}>{t('cancel')}</Button>
@@ -1798,7 +1811,7 @@ function BotNotes({ botId }) {
         </>
         : <Button size="sm" variant="outline" disabled={state.busy} onClick={() => setEditing(true)}>{t('edit')}</Button>}
     </div>
-  </div>
+  </MemberSection>
 }
 
 /** Strip host-added keys before re-saving a listed bot: only the store's own fields may round-trip. */

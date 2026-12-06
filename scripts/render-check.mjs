@@ -3399,12 +3399,12 @@ console.log('STEP pure projections')
       botGroups.length === 2 && botGroups[0] === '内置' && botGroups[1] === '自定义',
       JSON.stringify(botGroups))
     check('a built-in Bot opens read-only and offers copy but not edit or delete (§4.5/§13.2)',
-      /内置/.test(detailPane()?.querySelector('.sa-tag')?.textContent ?? '')
+      /内置/.test(detailPane()?.querySelector('.member-meta .sa-tag')?.textContent ?? '')
         && /复制为 JSON/.test(detailPane()?.textContent ?? '') && /另存为副本/.test(detailPane()?.textContent ?? '')
         && !/删除/.test(detailPane()?.textContent ?? '')
         // Standing notes are their own store (bot-notes/<id>.md), not part of the read-only Bot config.
         && [...(detailPane()?.querySelectorAll('button') ?? [])]
-          .filter(node => !node.closest('.sa-bot-notes'))
+          .filter(node => !node.closest('.sa-bot-notes-actions'))
           .every(node => (node.textContent ?? '').trim() !== '编辑'),
       detailPane()?.textContent?.slice(0, 200) ?? 'no detail pane')
     // §13.4/§13.9: a member's detail answers 「现在在干什么 / 参与目标」 off the goals read model, as the prototype's
