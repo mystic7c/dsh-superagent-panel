@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { ALIASES } from './proto-aliases.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
@@ -15,13 +16,6 @@ const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', '
   .map(name => readFileSync(join(root, 'client/src', `${name}.js`), 'utf8')).join('\n')
 
 // Prototype classes the panel emits under its own name; sync-prototype-css.mjs gives the alias the prototype rule too.
-const ALIASES = {
-  'settings': 'sa-settings', 'settings-nav': 'sa-settings-nav', 'settings-body': 'sa-settings-body',
-  'nav-item': 'sa-settings-group', 'field': 'sa-field', 'field-label': 'sa-field-head',
-  'member': 'sa-panes', 'member-detail': 'sa-bots-detail', 'mn-item': 'sa-bot-row',
-  'repo-card': 'sa-repo-row', 'repo-card-top': 'sa-repo-head',
-  'field-group-title': 'sa-settings-title', 'page-bar': 'sa-pagebar',
-}
 
 // Blocks the panel renders as the prototype renders them (markup shape included), grouped by page.
 const BLOCKS = {

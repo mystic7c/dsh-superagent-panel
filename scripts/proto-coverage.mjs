@@ -9,19 +9,13 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { ALIASES } from './proto-aliases.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const css = readFileSync(join(root, 'client/src/prototype-css.js'), 'utf8')
 const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', 'controls', 'ticket-detail', 'source', 'trigger', 'eval', 'execution', 'sessions', 'overview', 'live-ui', 'api', 'thread-detail']
   .map(name => readFileSync(join(root, 'client/src', `${name}.js`), 'utf8')).join('\n')
 
-const ALIASES = {
-  'settings': 'sa-settings', 'settings-nav': 'sa-settings-nav', 'settings-body': 'sa-settings-body',
-  'nav-item': 'sa-settings-group', 'field': 'sa-field', 'field-label': 'sa-field-head',
-  'member': 'sa-panes', 'member-detail': 'sa-bots-detail', 'mn-item': 'sa-bot-row', 'mn-name': 'sa-row-title',
-  'mn-role': 'sa-row-meta', 'repo-card': 'sa-repo-row', 'repo-card-top': 'sa-repo-head',
-  'field-group-title': 'sa-settings-title', 'page-bar': 'sa-pagebar',
-}
 
 function tokensOf(raw) {
   const out = new Set()
@@ -42,6 +36,13 @@ for (const match of sources.matchAll(/className\s*:\s*(?:`([^`]*)`|'([^']*)'|"([
 }
 for (const match of sources.matchAll(/\bcx\(([^)]*)\)/g)) {
   for (const token of tokensOf(match[1].replace(/'[^']*'|"[^"]*"/g, text => ` ${text.slice(1, -1)} `))) emitted.add(token)
+}
+// `className={on ? 'sa-x is-active' : 'sa-x'}` and `className={cx('a', 'b')}` — the literal opens inside a JSX
+// expression, so the two passes above never see them. Read every quoted string inside the braces.
+for (const match of sources.matchAll(/className=\{([^{}]*)\}/g)) {
+  for (const quoted of match[1].matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)) {
+    for (const token of tokensOf(quoted[1] ?? quoted[2] ?? quoted[3] ?? '')) emitted.add(token)
+  }
 }
 // A modifier class rides on a block class (`lane is-hot`, `chip outline`), so it never has to be emitted alone.
 const MODIFIER_PREFIX = /^(is-|has-)/

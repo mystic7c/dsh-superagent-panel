@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.125] — 2026-12-06
+
+### 同一张别名表抄了三份，已经抄歪了
+
+原型类名到面板类名的映射有三个读者：`sync-prototype-css.mjs`（给每条原型规则产出别名选择器）、
+`proto-parity.mjs`（判断面板是否发出那个类）、`proto-coverage.mjs`（判断规则是否有渲染点）。三份各写各的，
+实际已经不一致：生成器和覆盖率表里有 `.mn-name`/`.mn-role`/`.node-avatar`，parity 表里没有；parity 有 `page-bar`
+而另外两份……（各有各的缺项）。
+
+抽成一份 `scripts/proto-aliases.mjs`（`ALIAS_PAIRS` + 由它派生的 `ALIASES`），三个脚本都 import 它。生成产物逐字节不变
+（`git diff client/src/prototype-css.js` 为空），三道静态检查数字也不变（parity 178 块缺 0、coverage 665 条 live 531、
+values 0），但以后再分别加别名就不会出现「生成器加了、检查器不知道」。
+
+教训与上一轮同源：检查器的可信度取决于它的输入，三份手工维护的表就是三次走歪的机会。
 ## [1.5.124] — 2026-12-06
 
 ### 数值层检查器认不出原型类名

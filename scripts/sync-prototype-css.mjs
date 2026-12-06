@@ -85,25 +85,7 @@ function rootBlock(text) {
  * The panel's own class names, mapped onto the prototype class whose rule they should share: the prototype sheet then
  * styles our markup with the prototype's values instead of a hand-written approximation — one sheet, two vocabularies.
  */
-const ALIASES = [
-  ['.settings', '.sa-settings'],
-  ['.settings-nav', '.sa-settings-nav'],
-  ['.settings-body', '.sa-settings-body'],
-  ['.nav-item', '.sa-settings-group'],
-  ['.field', '.sa-field'],
-  ['.field-label', '.sa-field-head'],
-  ['.member', '.sa-panes'],
-  ['.member-nav', '.sa-bot-aside'],
-  ['.mn-item', '.sa-bot-row'],
-  ['.mn-name', '.sa-row-title'],
-  ['.mn-role', '.sa-row-meta'],
-  ['.member-detail', '.sa-bots-detail'],
-  ['.node-avatar', '.sa-bot-avatar'],
-  ['.repo-card', '.sa-repo-row'],
-  ['.repo-card-top', '.sa-repo-head'],
-  ['.field-group-title', '.sa-settings-title'],
-  ['.page-bar', '.sa-pagebar'],
-]
+import { ALIAS_PAIRS as ALIASES } from './proto-aliases.mjs'
 
 /** Each selector in our vocabulary too, one alias at a time — enough for `.mn-item:hover`-shaped rules. */
 function withAliases(selector) {
