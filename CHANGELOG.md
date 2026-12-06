@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.174] — 2026-12-07
+
+### 抽屉根本不在原型作用域里
+
+上一轮给 `proto:pixel` 加了抽屉面，但报出来的面板侧抽屉元素全是 0——我以为「抽屉没打开」，探针一量才发现三张抽屉
+（队列 / 成员 / 工单）都渲染在 `.sa-ck-drawer` 里，**不在 `.sa-proto` 子树内**。
+
+后果不是测量漏了，是抽屉里那批原型规则（`.drawer-head` 的 16px 边距、`.drawer-title` 的字号、`.drawer-body` 的内边距与
+滚动区）从来没作用过——抽屉的间距一直靠我们自己的 `.sa-ck-drawer-*` 近似。补法：三张抽屉的外层容器加 `sa-proto`。
+
+同时修测量本身：抽屉打开时原型容器带 `is-open`，面板只在打开时才挂载、没有这个类，签名对不上导致 `drawer-head`/
+`drawer-body` 一直被判成「不同变体」。把 `is-open` 从变体签名里剔除（开关是挂载差异，不是视觉变体）。
+
+结果：抽屉面 **123 对、0 处未放行差异**，且 `drawer-head`/`drawer-body`/`drawer-title` 第一次真正参与比较。
+
+验证：`npm run gates` 全绿；`proto:pixel --only drawer` → `compared 123 class/page pairs · 0 unexpected differences`。
 ## [1.5.173] — 2026-12-07
 
 ### 抽屉里的样式，测量脚本从来没进去过

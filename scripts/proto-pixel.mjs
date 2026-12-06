@@ -172,6 +172,8 @@ function cdp(webSocketUrl) {
 const readStyles = scoped => `(() => {
   const props = ${JSON.stringify(PROPS)}
   const MODIFIER = /^(is-|warn|info|success|error|muted|outline|mono|active|done|doing|todo|unknown|met|unmet|waiting|hot|draft|negative|primary|ghost|danger)/
+  // Openness is a mounting difference, not a visual variant: the panel mounts its drawer only while it is open.
+  const IGNORED = new Set(['is-open'])
   const out = {}
   for (const name of ${JSON.stringify(CLASSES)}) {
     // Only elements the panel paints inside its own prototype scope count: the shell's buttons share the .sa-btn
@@ -185,7 +187,7 @@ const readStyles = scoped => `(() => {
       const chain = [[...el.classList].filter(item => !item.startsWith('sa-')).sort().join('.')]
       let node = el.parentElement
       for (let depth = 0; depth < 4 && node; depth += 1) {
-        const modifiers = [...node.classList].filter(item => !item.startsWith('sa-') && MODIFIER.test(item)).sort()
+        const modifiers = [...node.classList].filter(item => !item.startsWith('sa-') && MODIFIER.test(item) && !IGNORED.has(item)).sort()
         if (modifiers.length) chain.push(modifiers.join('.'))
         node = node.parentElement
       }

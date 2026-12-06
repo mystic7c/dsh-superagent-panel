@@ -834,7 +834,7 @@ function MembersDrawer({ goal, queue, open, onClose }) {
       ? pt(t, 'ck.collab.working', { id: working.id })
       : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle') }
   }).filter(row => row.bot)
-  return <div className="sa-ck-drawer" role="presentation">
+  return <div className="sa-ck-drawer sa-proto" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
     <div className="sa-ck-drawer-panel sa-members-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.members.title')}>
       <div className="sa-ck-drawer-head drawer-head">
@@ -1274,7 +1274,7 @@ const errorTextOf = error => String(error?.message ?? error ?? '')
 function QueueDrawer({ route, onClose }) {
   const { t } = usePanel()
   // fixed overlay, but rendered inside `.sa-main`: the execution queue keeps its contract markup where it has always been.
-  return <div className="sa-ck-drawer" role="presentation">
+  return <div className="sa-ck-drawer sa-proto" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
     <div className="sa-ck-drawer-panel sa-queue-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.queue.title')}>
       <div className="sa-ck-drawer-head drawer-head">
@@ -1288,7 +1288,7 @@ function QueueDrawer({ route, onClose }) {
 
 function TicketDrawer({ id, goal, run, onClose }) {
   const { t } = usePanel()
-  return <div className="sa-ck-drawer" role="presentation">
+  return <div className="sa-ck-drawer sa-proto" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
     <div className="sa-ck-drawer-panel sa-ticket-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.tickets.title')}>
       <div className="sa-ck-drawer-head drawer-head">
