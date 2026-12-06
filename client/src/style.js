@@ -412,9 +412,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-more { align-self: flex-start; }
 
 /* ---------- keys/values, stats, funnel, load bar ---------- */
-.sa-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sa-sp-4) var(--sa-sp-16); margin: 0; }
-.sa-kv dt { font-size: var(--sa-fs-meta); line-height: 1.4; color: var(--dsw-alias-label-secondary); }
-.sa-kv dd { margin: 0; min-width: 0; font-size: var(--sa-fs-body); line-height: 1.5; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.sa-kv { display: flex; flex-direction: column; margin: 0; border-top: 0.5px solid var(--sa-line); }
+.sa-kv .kv-row { display: flex; align-items: baseline; gap: var(--sa-sp-12); padding: var(--sa-sp-8) 0;
+  border-bottom: 0.5px solid var(--sa-line); min-width: 0; }
+.sa-kv dt { flex: none; width: 96px; font-size: var(--sa-fs-caption); line-height: 1.4; color: var(--sa-label-tertiary); }
+.sa-kv dd { margin: 0; min-width: 0; flex: 1 1 auto; font-size: var(--sa-fs-meta); line-height: 1.5;
+  color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .sa-stats { display: flex; flex-wrap: wrap; gap: var(--sa-sp-12) var(--sa-sp-24); padding: var(--sa-sp-4) 0; }
 .sa-stat { display: flex; flex-direction: column; gap: var(--sa-sp-2); min-width: 88px; }
 .sa-stat-label { font-size: var(--sa-fs-meta); line-height: 1.4; color: var(--sa-label-tertiary); }
@@ -1099,8 +1102,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 
 /* Pulse/ledger key-values keep label and value on one line on medium widths: the generic .sa-kv stacks at 960,
    which turned the five-row pulse into a tall column of label/value pairs. */
-.sa-kv.sa-kv-inline { grid-template-columns: max-content minmax(0, 1fr); }
-@container (max-width: 600px) { .sa-kv.sa-kv-inline { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-2); } }
+.sa-kv.sa-kv-inline { flex-direction: row; flex-wrap: wrap; gap: 0 var(--sa-sp-16); border-top: 0; }
+.sa-kv.sa-kv-inline .kv-row { flex: 1 1 220px; border-bottom: 0; gap: var(--sa-sp-8); }
+.sa-kv.sa-kv-inline dt { width: auto; }
+@container (max-width: 600px) { .sa-kv.sa-kv-inline .kv-row { flex-basis: 100%; } }
 
 /* ---------- overview shift brief (2026-11-06): two columns when the PANEL is >=960 wide, one below ---------- */
 .sa-brief-grid { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; }

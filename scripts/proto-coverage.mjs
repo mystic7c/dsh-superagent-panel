@@ -35,6 +35,9 @@ const emitted = new Set(Object.values(ALIASES))
 for (const match of sources.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/g)) {
   for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
 }
+for (const match of sources.matchAll(/\bcx\(([^)]*)\)/g)) {
+  for (const token of tokensOf(match[1].replace(/'[^']*'|"[^"]*"/g, text => ` ${text.slice(1, -1)} `))) emitted.add(token)
+}
 // A modifier class rides on a block class (`lane is-hot`, `chip outline`), so it never has to be emitted alone.
 const MODIFIER_PREFIX = /^(is-|has-)/
 const MODIFIERS = /^(success|warn|error|info|muted|outline|mono|right|active|single|wide|system|live|hot|draft|doing|todo|done|unknown|met|unmet|waiting|filled|quiet|danger|primary|ghost)$/

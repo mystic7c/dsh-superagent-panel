@@ -73,9 +73,11 @@ export function Section({ title, count, icon, hint, action, badge, id, children,
 export function Hint({ children, tone: _tone }) { return <p className="sa-hint">{children}</p> }
 
 /** @param {{ rows?: any[], className?: string }} props */
-export function KeyValues({ rows, className }) {
-  return <dl className={className ? `sa-kv ${className}` : 'sa-kv'}>
-    {rows.map(([key, value], index) => <div key={index} style={{ display: 'contents' }}>
+/** A label/value list. Each row is the prototype's `kv-row` (label column 96px, value takes the rest).
+ * @param {{ rows: any, className?: string }} props */
+export function KeyValues({ rows, className = undefined }) {
+  return <dl className={cx('sa-kv', 'kv', className)}>
+    {rows.map(([key, value], index) => <div key={index} className="kv-row">
       <dt>{key}</dt><dd>{value}</dd>
     </div>)}
   </dl>

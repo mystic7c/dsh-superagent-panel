@@ -31,7 +31,7 @@ const BLOCKS = {
     'scope-bar', 'collab', 'collab-flow', 'node', 'node-name', 'connector',
     'board', 'board-head', 'board-title', 'board-tools', 'seg', 'lanes', 'lane', 'lane-head', 'lane-no',
     'lane-name', 'lane-count', 'lane-body', 'card', 'card-top', 'card-id', 'card-title', 'card-meta',
-    'phase-chip', 'state', 'bot-lanes', 'bot-lane', 'bot-lane-label', 'bot-label-body', 'bot-name', 'bot-role',
+    'kv', 'kv-row', 'phase-chip', 'state', 'bot-lanes', 'bot-lane', 'bot-lane-label', 'bot-label-body', 'bot-name', 'bot-role',
     'bot-lane-track', 'bot-empty', 'ac-table', 'ac-group-head', 'ac-row', 'ac-id', 'ac-main', 'ac-title',
     'ac-status', 'spec-sheet', 'spec-head', 'spec-title', 'spec-lede', 'spec-steps', 'spec-step',
     'spec-ac', 'spec-ac-row', 'spec-foot', 'groupbar', 'group-left', 'group-right', 'correction-field'],
@@ -56,6 +56,11 @@ function tokensOf(raw) {
 const emitted = new Set(Object.values(ALIASES))
 for (const match of sources.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/g)) {
   for (const token of tokensOf(match[1] ?? match[2] ?? match[3] ?? '')) emitted.add(token)
+}
+// The panel joins conditional classes through cx('a', cond && 'b'); read those literals too, or a class only used inside
+// cx() looks unrendered.
+for (const match of sources.matchAll(/\bcx\(([^)]*)\)/g)) {
+  for (const token of tokensOf(match[1].replace(/'[^']*'|"[^"]*"/g, text => ` ${text.slice(1, -1)} `))) emitted.add(token)
 }
 
 const missing = []

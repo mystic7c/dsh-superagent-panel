@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.73] — 2026-12-06
+
+### 键值对换成原型的 kv-row，顺带修了扫描器的一个盲区
+
+`KeyValues` 一直是 `dl` + `display:contents` 的网格，原型的 `.kv` 是竖排加分隔线的 `.kv-row`（标签 96px、值占余下、
+行底 0.5px 描边）。设置页的仓库/Bot 详情、工单详情都用它，所以这一处换了，几个页面的「一行行键值」同时对齐。
+
+- `client/src/widgets.js`：`KeyValues` 输出 `dl.kv.sa-kv` + `div.kv-row`（`dt` + `dd`），不再用 `display:contents` 把
+  dt/dd 摊平——原型的行容器本身是 flex 行，摊平后 `.kv-row` 的 padding/分隔线全落空。
+- `client/src/style.js`：`.sa-kv` 改竖排 + 顶部分隔线，`.kv-row` 用 `flex; align-items:baseline; gap:12px; padding:8px 0;
+  border-bottom:0.5px`，`dt` 固定 96px、`dd` 弹性；`sa-kv-inline` 变体改为横向可换行。
+- 扫描器盲区：`proto-parity` / `proto-coverage` 只认 `className="…"` 与模板字面量，认不出 `cx('sa-kv', 'kv', className)`
+  ——正是这次 `kv` 被判「never rendered」的原因。两个脚本都补了 `cx(...)` 里有引号的字面量，`kv`/`kv-row` 进清单（123 块）。
+
+验证：`proto-parity` 123 块 / 0 缺失；`proto-coverage` **346 / 669**（+5 条）：`render-check` 423 项 / 0 失败 / 1 跳过；
+host 873 pass；`check-keys` 1265/562/1787；`npm run types`、`npm run check:js` 绿（`className` 补成可选后
+`live-ui.js` 的三处 `KeyValues` 调用不再报 TS2322）；`build-client` 30 modules / 1043867 bytes。
 ## [1.5.72] — 2026-12-06
 
 ### 把「原型 CSS 有多少条真的在用」变成可复跑的数字
