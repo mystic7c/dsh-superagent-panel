@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.82] — 2026-12-06
+
+### 成员详情换成原型头：`member-top` / `member-id` / `member-meta` / `member-actions`
+
+原型的成员详情第一屏是 40px 头像 + `h2` 名字 + 一行 meta（角色 · 后端 · 在线）+ 右侧动作，然后是各个
+`member-section`。面板原来是 `<Section title=…>` 加 badge/action 三个插槽。
+
+- `client/src/settings.js`：Bot 详情改 `<div className="member-top">`，头像用 `node-avatar`，名字与在线态分别进
+  `member-id h2` / `member-meta`，动作保留原来的编辑/设默认/复制/副本/删除，容器换 `member-actions sa-actions`。
+- `scripts/render-check.mjs` 新增断言「the member detail heads itself the way the prototype does」：`.member-top`
+  下必须有 `member-id h2`、`member-meta`、且头像非空。
+
+验证：`proto-parity` 144 块 / 0 缺失（members 分组新增 member-top / member-id / member-meta / member-actions）；
+`proto-coverage` **406 / 669**（这几条规则本已因同规则里的 `node-avatar` 计为存活，故数字不变）；`render-check`
+**425 项** / 0 失败 / 1 跳过；host 873 pass；`check-keys` 1265/562/1789；`npm run types`、`npm run check:js` 绿；
+`build-client` 30 modules / 1043752 bytes。
 ## [1.5.81] — 2026-12-06
 
 ### 按钮与输入框带上原型的基础类（btn / btn-* / text-input / select-input）

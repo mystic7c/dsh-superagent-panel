@@ -3389,6 +3389,11 @@ console.log('STEP pure projections')
       /Bot 文件/.test(botsText()) && /worker-bots\.json/.test(botsText())
         && /通用/.test(botsText()) && /我的 Bot/.test(botsText()), botsText().slice(0, 240))
     // A built-in is a fixed row: it opens read-only, offers copy and duplicate, and never grows edit/delete controls.
+    const memberTop = detailPane()?.querySelector('.member-top')
+    check('the member detail heads itself the way the prototype does (member-top / member-id / member-meta)',
+      Boolean(memberTop?.querySelector('.member-id h2')) && Boolean(memberTop?.querySelector('.member-meta'))
+        && (memberTop?.querySelector('.node-avatar')?.textContent ?? '').length > 0,
+      memberTop?.className ?? 'no member-top')
     const botGroups = [...document.querySelectorAll('.sa-bot-nav .mn-group h3')].map(node => node.textContent.trim())
     check('the member rail groups bots the way the prototype does (mn-group: 内置 / 自定义)',
       botGroups.length === 2 && botGroups[0] === '内置' && botGroups[1] === '自定义',

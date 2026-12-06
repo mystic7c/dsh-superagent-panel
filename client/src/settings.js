@@ -1554,15 +1554,20 @@ export function BotsCard() {
         </div>
         <div className="sa-pane sa-bots-detail">
           {editorPane ?? (selected
-            ? <Section title={selected.name ?? selected.id}
-              badge={<>
-                {builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
-                <span className="sa-bot-presence" data-presence={presenceOf(selected)}>
-                  <span className="sa-bot-dot" aria-hidden="true" />
-                  {pt(t, presenceOf(selected) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
-                </span>
-              </>}
-              action={<span className="sa-actions">
+            ? <>
+              <div className="member-top">
+                <span className="node-avatar sa-bot-avatar-lg" aria-hidden="true">{avatarOf(selected)}</span>
+                <div className="member-id">
+                  <h2>{selected.name ?? selected.id}</h2>
+                  <div className="member-meta">
+                    {builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
+                    <span className="sa-bot-presence" data-presence={presenceOf(selected)}>
+                      <span className="sa-bot-dot" aria-hidden="true" />
+                      {pt(t, presenceOf(selected) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
+                    </span>
+                  </div>
+                </div>
+                <div className="member-actions sa-actions">
                 {builtinOf(selected)
                   ? null
                   : <Button size="sm" variant="outline" onClick={() => openEditor(selected)}>{t('edit')}</Button>}
@@ -1576,7 +1581,8 @@ export function BotsCard() {
                   : <ConfirmButton label={pt(t, 'st.botsDelete')} title={pt(t, 'st.botsDeleteTitle')}
                     message={pt(t, 'st.botsDeleteMessage', { id: selected.id })} confirmLabel={pt(t, 'st.botsDeleteConfirm')}
                     onConfirm={async () => { await remove(selected) }} />}
-              </span>}>
+                </div>
+              </div>
               <div className="sa-settings-stack">
                 {selected.description ? <p className="sa-hint">{selected.description}</p> : null}
                 <KeyValues rows={detailRows} />
@@ -1602,7 +1608,7 @@ export function BotsCard() {
         <BotRuns botId={selected.id} />
                 <BotNotes botId={selected.id} />
               </div>
-            </Section>
+            </>
             : <EmptyState title={pt(t, 'st.botsPick')} />)}
         </div>
       </div>
