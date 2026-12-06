@@ -181,12 +181,15 @@ const nowIso = new Date().toISOString()
 }
 // A working Ticket makes the "in progress" desk block and header count deterministic for this check.
 const demoWorkId = 'tkt_demo_running'
+// The demo ticket belongs to the demo goal, so the reverse link (ticket → cockpit) has something to point at.
+const demoGoalId = 'G-000001'
 engine.state.tickets[demoWorkId] = {
   id: demoWorkId, title: '演示：正在执行的工单', body: 'UC-DEMO-002：检查概览是否显示执行中的工单。',
   status: 'working', repoId: primaryRepoId, createdAt: new Date(Date.now() - 8 * 60_000).toISOString(),
   updatedAt: new Date(Date.now() - 60_000).toISOString(), runId: 'run_demo_working', assignments: [],
   origin: { threadKey: 'octo:demo', actor: 'demo' },
   links: { branch: 'feature/tkt_demo_running', mergeRequest: null, pipeline: null },
+  goalId: demoGoalId,
 }
 engine.state.state.ticketOrder.push(demoWorkId)
 engine.state.runs.unshift({ id: 'run_demo_working', ticketId: demoWorkId, status: 'running',

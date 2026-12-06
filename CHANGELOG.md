@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.117] — 2026-12-06
+
+### 目标工单在详情页也要说得出「我属于哪个目标」
+
+驾驶舱里每个工单卡都知道自己归哪个目标（`ticket.goalId`），但点进工单详情这层关系就断了：工具条上没有目标，
+想回目标得自己从驾驶舱翻。补一颗目标 chip（等宽、`chip outline`，标题「所属目标」），点了回驾驶舱并选中该目标。
+
+数据本来就在：`injectTicket` 写 `ticket.goalId`，`decorateTicket` 用扩展保留它。新增用例钉住这条链路
+（创建目标 → `spec.draft` 建单 → `ticketView` 的工单仍带 `goalId`），防止哪天 `decorateTicket` 收窄字段把它吃掉。
+
+同时给 render-check 的 fixture 工单带上 `goalId`，让 `ticketView` 之外那条链路也有数据可依。
+
+验证：host **885 pass / 0 fail**（884 → 885）；render-check 443 项 / 0 失败；keys 1296/562/1827；types、check:js 绿。
+
+说明：本来想加一条「点开队列行 → 详情页出现目标 chip」的渲染断言，试了两版都因为脚本后段页面状态被前面的用例改掉而
+拿不到 `.sa-page-head`，先删掉；这条断言需要把导航步骤重排，留到后续轮，不假装它已经守住了。
 ## [1.5.116] — 2026-12-06
 
 ### 目标栏补上最后一行：主入口在群里

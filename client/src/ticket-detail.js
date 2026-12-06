@@ -11,6 +11,7 @@ import { ThreadRuleRows } from "./thread-detail.js"
 import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'ticket.goalTitle': ['所属目标', 'Goal'],
   // §13.1: a run says which bot ran it, who chose it and what the choice was based on.
   'detail.botLabel': ['Bot', 'Bot'],
   'detail.botAdhoc': ['现拉（{id}）', 'Synthesised ({id})'],
@@ -2087,6 +2088,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         {ticket.id ? <CopyButton value={ticket.id} label={pt(t, 'detail.copyTicketId')} /> : null}
         {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
         {repoName ? <span className="sa-hint">{`${pt(t, 'repo.label')}：${repoName}`}</span> : null}
+        {/* A goal's ticket should say which goal it serves; this is the reverse of the cockpit's ticket card link. */}
+        {ticket.goalId ? <button type="button" className="chip outline mono sa-ticket-goal"
+          title={pt(t, 'ticket.goalTitle')} onClick={() => navigate({ page: 'cockpit', goal: ticket.goalId })}>{ticket.goalId}</button> : null}
       </>} />
     {error ? <ErrorState error={error} onRetry={reload} /> : null}
     {answerBanner}
