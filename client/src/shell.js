@@ -491,7 +491,7 @@ export function PanelShell({ location, openTab }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openTab])
   return <PanelState.Provider value={model}>
-    <div className="sa-page">
+    <div className={`sa-page sa-page-${location.route.page}`}>
       <div className="sa-column">
         {/* The header and the six tabs are the panel's permanent chrome: they live in a fixed topbar and only the page
             body scrolls, so the tab bar never disappears under the window edge. */}

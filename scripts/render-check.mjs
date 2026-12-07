@@ -988,6 +988,18 @@ check('cockpit opens on the goal that needs you',
       && railTabs.map(node => parseInt(node.getAttribute('title') ?? '', 10)).join('|') === '3|2|1'
       && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '5',
     railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
+  // The host sidebar can leave less than a prototype-width page. A tall goal list once flex-shrank the filter row to
+  // zero height; the responsive layout must keep the filters visible and let the list itself scroll.
+  check('the cockpit rail keeps its filters visible and adapts inside the host sidebar',
+    /\.sa-proto\.sa-cockpit \.rail-summary,[\s\S]*?\.sa-proto\.sa-cockpit \.rail-note \{ flex-shrink: 0; \}/.test(PANEL_CSS)
+      && /\.sa-proto\.sa-cockpit \.sa-ck-goals \{ min-height: 0; overflow-y: auto; \}/.test(PANEL_CSS)
+      && /@container \(max-width: 1360px\) \{[\s\S]*?\.sa-proto\.sa-cockpit \{ grid-template-columns: minmax\(0, 1fr\)/.test(PANEL_CSS)
+      && /\.sa-proto\.sa-cockpit \.sa-ck-lanes \{\s*grid-template-columns: repeat\(6, minmax\(176px, 1fr\)\)/.test(PANEL_CSS),
+    'filter stays fixed; goals and six readable stage lanes scroll when needed')
+  check('only the cockpit uses the compact page chrome',
+    rootElement.querySelector('.sa-page-cockpit .sa-topbar') !== null
+      && /\.sa-page-cockpit \.sa-topbar \{ gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\); \}/.test(PANEL_CSS),
+    rootElement.querySelector('.sa-page')?.className ?? 'no page class')
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
     Boolean(selectedRail) && /G-000001/.test(selectedRail.textContent ?? '')

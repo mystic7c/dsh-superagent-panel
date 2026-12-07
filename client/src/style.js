@@ -58,6 +58,10 @@ export const PANEL_CSS = `
 /* Permanent chrome: title/status row + six tabs. It never scrolls; only the scroll body below it does. */
 .sa-topbar { position: relative; z-index: 4; flex: 0 0 auto; display: flex; flex-direction: column;
   gap: var(--sa-sp-24); padding-top: var(--sa-sp-32); background: var(--dsw-alias-bg-base, transparent); }
+/* The cockpit already begins with a goal navigator. Its page chrome needs less blank space so the selected goal and
+   its next action remain in the first screen of an ordinary DSH window. */
+.sa-page-cockpit .sa-topbar { gap: var(--sa-sp-8); padding-top: var(--sa-sp-16); }
+.sa-page-cockpit .sa-main { padding-top: var(--sa-sp-16); }
 .sa-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scroll-padding: var(--sa-sticky-top) 0 var(--sa-sp-24); overscroll-behavior: contain;
   touch-action: pan-y; padding: 0 0 var(--sa-sp-32); }
 .sa-scroll:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
@@ -1535,5 +1539,66 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-ck-lanes { overflow-x: auto; }
   .sa-ck-lane { flex: 0 0 auto; min-width: 72px; }
   .sa-ck-drawer-panel, .sa-ck-drawer-panel.sa-ticket-drawer { width: 100vw; }
+}
+
+/* The host has its own sidebar, so viewport width is not the space available to this panel. Keep the goal filters and
+   the create action outside the scrolling goal list; otherwise flex shrink can collapse the filters to zero height. */
+.sa-proto.sa-cockpit .sa-ck-rail { overflow: hidden; }
+.sa-proto.sa-cockpit .rail-summary,
+.sa-proto.sa-cockpit .sa-ck-rail-head,
+.sa-proto.sa-cockpit .rail-new,
+.sa-proto.sa-cockpit .rail-note { flex-shrink: 0; }
+.sa-proto.sa-cockpit .sa-ck-goals { min-height: 0; overflow-y: auto; }
+.sa-proto.sa-cockpit .sa-ck-rail-reset[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+}
+
+/* In a normal DSH window the sidebar leaves about 1100px for the plugin. Give the evidence and six stage lanes that
+   width, while keeping goal switching one horizontal row above the selected goal. */
+@container (max-width: 1360px) {
+  .sa-proto.sa-cockpit { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-16); }
+  .sa-proto.sa-cockpit .sa-ck-rail {
+    position: static; max-height: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center; gap: var(--sa-sp-8) var(--sa-sp-16); padding: 0 0 var(--sa-sp-12);
+    overflow: visible; border-right: 0; border-bottom: 0.5px solid var(--sa-line);
+    background: transparent;
+  }
+  .sa-proto.sa-cockpit .sa-ck-rail-head { grid-column: 1; padding: 0; }
+  .sa-proto.sa-cockpit .rail-summary {
+    grid-column: 2; width: auto; min-height: 32px; margin: 0; padding: 0;
+    align-items: center; border: 0; overflow: visible;
+  }
+  .sa-proto.sa-cockpit .rail-summary .sa-tab {
+    height: 30px; padding: 0 var(--sa-sp-8); border: 0; border-radius: var(--sa-r-sm);
+  }
+  .sa-proto.sa-cockpit .rail-summary .sa-tab[aria-selected='true'] {
+    background: var(--dsw-alias-bg-layer-2); font-weight: 600;
+  }
+  .sa-proto.sa-cockpit .sa-ck-goals {
+    grid-column: 1 / -1; grid-row: 2; display: flex; flex-direction: row; gap: var(--sa-sp-8);
+    min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: var(--sa-sp-4);
+    scroll-snap-type: x proximity;
+  }
+  .sa-proto.sa-cockpit .sa-ck-goal { flex: 0 0 216px; width: 216px; scroll-snap-align: start; }
+  .sa-proto.sa-cockpit .rail-note {
+    grid-column: 3; grid-row: 1; min-width: 0; margin: 0; padding: 0; border: 0;
+    text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sa-proto.sa-cockpit .rail-new { grid-column: 4; grid-row: 1; width: auto; padding: 0 var(--sa-sp-12); }
+  .sa-proto.sa-cockpit .sa-ck-main { padding: 0 0 var(--sa-sp-24); }
+  .sa-proto.sa-cockpit .sa-ck-lanes {
+    grid-template-columns: repeat(6, minmax(176px, 1fr));
+    overflow-x: auto; padding-bottom: var(--sa-sp-8);
+  }
+}
+
+@container (max-width: 680px) {
+  .sa-proto.sa-cockpit .sa-ck-rail { grid-template-columns: 1fr auto; }
+  .sa-proto.sa-cockpit .rail-summary { grid-column: 1 / -1; grid-row: 2; }
+  .sa-proto.sa-cockpit .sa-ck-goals { grid-row: 3; }
+  .sa-proto.sa-cockpit .rail-note { display: none; }
+  .sa-proto.sa-cockpit .rail-new { grid-column: 2; }
+  .sa-proto.sa-cockpit .sa-ck-title-row { display: block; }
+  .sa-proto.sa-cockpit .sa-ck-head-actions { margin-top: var(--sa-sp-8); }
 }
 `
