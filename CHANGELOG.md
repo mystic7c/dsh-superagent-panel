@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.38] — 2026-12-07
+
+### Bot 编辑器：Claude CLI 的模型选择器条目进入候选
+
+根因：`lib/live/cli-catalog.js` 的 `claudeModels()` 只读 `~/.claude/settings.json` 的 `model` 与五条
+`ANTHROPIC_*_MODEL`/`CLAUDE_CODE_SUBAGENT_MODEL` 环境项——这些字段只装**当前选中**的那一个模型。用网关时
+（`ANTHROPIC_BASE_URL` 指向自建网关）其余模型写在 CLI 自己的 `modelPicker.options[]` 里，面板没有读，于是
+`mlamp/deepseek-v4.1-flash`、`mlamp/glm-5.3` 在 Bot 编辑页的模型列表里始终看不到，只剩被选中的 `mlamp/fast`。
+
+- `claudeModels()` 先取两份 `settings.json` 的 `modelPicker.options`（home 层 + 项目层），`option.model` 作 id、
+  `option.label` 作显示名；缺 id 的条目丢弃，名字与已有条目去重后以 picker 为准，其余仍回落裸 id。
+- 只读文件、不执行 CLI，目录读取仍是纯函数，Bot 页在宿主没有目录服务时照常渲染。
+
+验证：Host 测试 836 项通过（新增 picker 用例：标签保留、与 env 同名条目不重复）；`build-client --check` 未改客户端
+产物；`check-keys`、`types`、`check:js` 通过。
+
 ## [1.5.37] — 2026-12-04
 
 ### 明确目标模式的运行决策
