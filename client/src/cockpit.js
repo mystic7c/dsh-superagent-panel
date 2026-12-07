@@ -100,7 +100,8 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specDraftedReused': ['起草工单已经在队列里了', 'The drafting ticket is already in the queue'],
   'ck.action.specDraftedRevised': ['起草工单已在队列里：范围变更已追加给它', 'Drafting ticket already queued; the new range went to it as a revision'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
-  'ck.ask.title': ['在群里发一次', 'Post to the group'],
+  // The same dialog carries the bootstrap note and the spec-MR nudge, so its title cannot name one of them.
+  'ck.ask.title': ['复制到群里', 'Copy into the group'],
   'ck.ask.hint': ['需要的话，把这段复制到群里。', 'Copy this into the group if you need to.'],
   'ck.ask.copy': ['复制这句', 'Copy this'],
   'ck.roundBootstrap': ['第 0 轮 · 规格自举', 'Round 0 · bootstrapping'],
@@ -1707,7 +1708,10 @@ export function CockpitPage({ route }) {
         // The host refuses to repeat a nudge for the same spec table within a day; say that instead of showing the text
         // it did not post.
         if (data?.throttled) { notify(pt(t, 'ck.action.specNudgeThrottled')); await reloadAll(); return }
-        if (data?.reply) { setAskReply(data.reply); return }
+        // A posted nudge is done: showing the copy dialog for a line the group already read is the confusing half.
+        if (data?.sent === true) { notify(pt(t, 'ck.action.specNudged')); await reloadAll(); return }
+        // No client: say it was only recorded, then hand over the sentence the toast just referred to.
+        if (data?.reply) { notify(pt(t, 'ck.action.specNudgeDraft')); setAskReply(String(data.reply)); return }
         notify(pt(t, 'ck.action.specNudgeDraft'))
       } catch (error) { notify(pt(t, 'ck.action.error', { error: error?.message ?? String(error) })) }
     },

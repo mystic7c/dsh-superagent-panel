@@ -477,6 +477,9 @@ let lastUatBody = null
 let lastGoalDraftRequest = null
 let lastGoalStartRequest = null
 let lastGoalAction = null
+// §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
+// stand in for a goal without a chat client.
+let nudgeUnsent = false
 // AC-07 deep-link probe: set just before the source-page remount so earlier checks still see the real (empty) log.
 let signalFixture
 // §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
@@ -536,7 +539,9 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
-    if (lastGoalAction?.action === 'spec.nudge') return json({ ok: true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
+    if (lastGoalAction?.action === 'spec.nudge') {
+      return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
+    }
     if (lastGoalAction?.action === 'spec.ask') return json({ ok: true, sent: true, reply: '目标 G-000003 需要补用例规格' })
     return json({ ok: true })
   }
@@ -1340,14 +1345,28 @@ check('cockpit opens on the goal that needs you',
     .find(node => (node.textContent ?? '').trim() === '催规格 MR')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(400)
+  // A posted nudge is done: no copy dialog for a line the group already read (§13.6).
+  check('a nudge that was really posted says so instead of offering to re-post it',
+    lastGoalAction?.action === 'spec.nudge' && rootElement.querySelector('.sa-modal') === null
+      && /已催规格 MR/.test(rootElement.querySelector('.sa-toast')?.textContent ?? ''),
+    `${JSON.stringify(lastGoalAction)} toast=${(rootElement.querySelector('.sa-toast')?.textContent ?? '').slice(0, 40)}`)
+  // No chat client: the toast says it was only recorded, and the sentence it refers to is what the panel hands over —
+  // 「请把这句发到群里」 with nothing to copy was the bug (1.5.273).
+  nudgeUnsent = true
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '催规格 MR')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
   const nudgeModal = rootElement.querySelector('.sa-modal')
-  check('a nudge that was really posted comes back with the line that went out',
-    lastGoalAction?.action === 'spec.nudge' && /催一下规格 MR/.test(nudgeModal?.textContent ?? ''),
+  check('a nudge with no chat client hands over the sentence it could not post',
+    lastGoalAction?.action === 'spec.nudge' && /催一下规格 MR/.test(nudgeModal?.textContent ?? '')
+      && /已记下催办/.test(rootElement.querySelector('.sa-toast')?.textContent ?? ''),
     `${JSON.stringify(lastGoalAction)} modal=${(nudgeModal?.textContent ?? '').slice(0, 80)}`)
   ;[...(rootElement.querySelectorAll('.sa-modal button') ?? [])]
     .find(node => /关闭|Close/.test((node.textContent ?? '').trim()))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(250)
+  nudgeUnsent = false
   // §13.6/prototype `spec-ac`: the sheet lists the AC rows with their evidence type. This fixture's goal has no parsed
   // table, so put three AC on it for a moment, re-render, and read them back.
   const bootstrapSpecs = goalsState.items[2].projection.specs

@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.273] — 2026-12-07
+
+### 催规格 MR：提示「请把这句发到群里」，但没有那句
+
+§13.6 从 1.5.106 起就要求：有群客户端就真发，没有就把文案交给面板。`spec.ask` 做到了（`sent: false` 时回 `reply`，面板开复制框），
+`spec.nudge` 只写了一半——`goalAction` 里回的是 `...(sent ? { reply: text } : {})`，于是**没有群客户端时 `reply` 是 undefined**，
+面板落到 `specNudgeDraft` 提示「已记下催办。面板没有群客户端，请把这句发到群里。」，而「这句」既没显示也没有复制入口。
+反过来，有群客户端、已经发出去时，面板却弹复制框让人再发一遍。
+
+现在：`spec.nudge` 的返回值里 `reply` 恒为那句话，`sent` 单独说明群里有没有收到。面板据此分流——`sent: true` 只提示「已催规格 MR」+
+刷新（不弹框）；`throttled` 提示今天催过；否则提示「已记下催办」并打开对话框，里面就是那句要发的话。同一个对话框也承载 `spec.ask`，
+标题从「在群里发一次」改成「复制到群里」，不再假设内容是哪一种。
+
+断言：engine-goals 的「a nudge without a client stays honest」改为断言 `sent === false` 且 `reply` 里有「催一下规格 MR」；有群用例补
+`sent === true`。render-check 的假宿主按 `nudgeUnsent` 开关回两种结果，并把原来的一条断言拆成两条：真发出去时无复制框且提示「已催规格 MR」；
+无客户端时对话框里有那句且提示「已记下催办」。
+
+验证：engine-goals 46 pass；host 968 pass；render-check 486 项 0 失败 1 跳过；check-keys；`npm run gates` → all 13 gates passed。
 ## [1.5.272] — 2026-12-07
 
 ### 叫停期间：面板说「不能再补充」，宿主照收，群里还承诺下一轮
