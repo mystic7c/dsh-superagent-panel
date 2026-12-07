@@ -427,7 +427,7 @@ const goalsState = {
       specs: { path: 'docs/specs/uc-300.md', acCount: 2, state: 'ok', byType: { 单测: [0, 2] }, error: null },
       progress: { passed: 0, total: 2, byType: { 单测: [0, 2] }, manualPending: [], conditions: [] },
       nextAction: '等 G-000001 收尾后自动轮到本轮。', needsHuman: false, needsHumanKind: 'none', needsHumanReason: '',
-      actions: ['goal.cancel'],
+      actions: ['goal.range', 'goal.cancel'],
     },
   }, {
     // §12: a finished goal never reopens — the recovery from a premature「收口」is the same reuse path the stopped goals
@@ -1196,9 +1196,15 @@ check('cockpit opens on the goal that needs you',
   queuedCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
   const queuedMain = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  const queuedButtons = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .map(node => (node.textContent ?? '').trim())
   check('a queued goal names the goal it waits behind instead of offering an open that would 409',
-    /同仓已有 G-000001 在收敛/.test(queuedMain) && /取消目标/.test(queuedMain)
-      && Boolean(queuedCard), queuedMain.slice(0, 200))
+    /同仓已有 G-000001 在收敛/.test(queuedMain) && queuedButtons.includes('取消目标')
+      && !queuedButtons.includes('开') && Boolean(queuedCard), queuedButtons.join('|'))
+  // §13.5 lists `goal.range` for queued goals (「stopped/queued『沿用/改范围』」): the projection advertises it, so the sheet
+  // has to show the button that narrows a waiting range.
+  check('a queued goal can still narrow its range while it waits (§13.5)',
+    queuedButtons.includes('改范围'), queuedButtons.join('|'))
   // A queued goal has not started a round; printing "第 0 / 5 轮" would read as if one were running.
   check('a queued goal says it has not started a round yet',
     /还没开始/.test(queuedMain) && !/第 0 \/ 5 轮/.test(queuedMain), queuedMain.slice(0, 200))
@@ -1207,7 +1213,7 @@ check('cockpit opens on the goal that needs you',
   const queuedItems = goalsState.items
   goalsState.items = queuedItems.map(item => item.id !== 'G-000004' ? item : { id: item.id,
     projection: { ...item.projection, blockedBy: null, nextAction: '排在前面的目标已结束：开它，第 1 轮开始。',
-      actions: ['goal.open', 'goal.cancel'] } })
+      actions: ['goal.open', 'goal.range', 'goal.cancel'] } })
   // The goals list is a 30s poll, so the swap only shows after a remount — the tab toggle is this file's way of forcing one.
   tab('流水')
   await sleep(400)

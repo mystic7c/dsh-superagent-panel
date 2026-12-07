@@ -196,8 +196,8 @@ Object.assign(PAGE_TEXT, {
   'ck.activity.negate': ['否定', 'Rejected'],
   // Banners
   'ck.banner.queued': ['等待当前收敛目标', 'Waiting for the current converging goal'],
-  'ck.banner.queuedBlockedBy': ['同仓已有 {id} 在收敛：等它收尾或叫停后，这张单会自动轮到；此刻点「开」会被拒绝。',
-    'Another goal in this repository ({id}) is converging: this one starts automatically when it closes, and 开 is rejected while it runs.'],
+  'ck.banner.queuedBlockedBy': ['同仓已有 {id} 在收敛：等它收尾或叫停后，这张目标会自动开始；那之前页头不给「开」，免得点了被拒。',
+    'Another goal in this repository ({id}) is converging: this one starts automatically once it closes; until then there is no 开 here, because the host would reject it.'],
   'ck.banner.queuedHint': ['全局一次只派发一张目标工单。轮到这个目标时才进入自举或第 1 轮。',
     'One goal Ticket is dispatched at a time; this goal starts bootstrapping or round 1 when its turn comes.'],
   'ck.banner.bootstrap': ['缺规格说明：先在群里确认 AC，再进入收敛', 'Missing spec: confirm the AC list in the group before converging'],
@@ -1663,7 +1663,7 @@ export function CockpitPage({ route }) {
     defaults: stateOf(selected ?? {}) === 'stopped'
       ? ['reuse', 'close']
       : stateOf(selected ?? {}) === 'queued'
-        ? ['open', 'cancel']
+        ? ['open', 'range', 'cancel']
         : stateOf(selected ?? {}) === 'done'
           ? ['reuse']
           : stateOf(selected ?? {}) === 'bootstrap'

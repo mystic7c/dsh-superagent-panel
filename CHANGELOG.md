@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.271] — 2026-12-07
+
+### 排队目标没有「改范围」，横幅却还写着点「开」会被拒
+
+§13.5 把 `goal.range` 的入口写成「stopped/queued『沿用/改范围』」，`setRange`（`lib/live/goals.js`）对 queued 目标
+也没有 409 守卫，但 `actionsOf` 对 queued 只发 `goal.cancel`（被挡时）：排队目标想趁等待期收窄范围、换环境、调上限，
+面板上一个入口都没有。上一轮补上「开」之后，排队横幅的文案又落后了——写着「此刻点『开』会被拒绝」，而页头在有
+`blockedBy` 时根本不渲染「开」。
+
+现在：
+- `actionsOf` 对 queued 目标发 `['goal.range','goal.cancel']`（被挡）/ `['goal.open','goal.range','goal.cancel']`（可开）。
+- 面板排队目标的默认动作补 `range`，页头因此出现「改范围」；有 `blockedBy` 时仍然没有「开」。
+- `ck.banner.queuedBlockedBy` 改成「等它收尾或叫停后，这张目标会自动开始；那之前页头不给『开』，免得点了被拒」，中英同步。
+
+断言：host 用例（goals.test.js、engine-goals.test.js）把 queued 的 actions 期望改成含 `goal.range`，并仍断言
+「每个投影列出的动作都有 handler」（`assertKnown`）；render-check 的 G-000004 fixture 改发 `['goal.range','goal.cancel']`，
+断言排队页头有「改范围」、没有「开」，另加一条「queued 仍可收窄范围（§13.5）」。
+
+验证：goals+engine-goals 117 pass；host 968 pass；render-check 484 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.270] — 2026-12-07
 
 ### 排队目标在面板上没有「开」按钮
