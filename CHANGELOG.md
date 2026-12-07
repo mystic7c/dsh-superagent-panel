@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.263] — 2026-12-07
+
+### 改范围会把 AC 级收窄悄悄放大回整个 UC
+
+§13.1 的范围是 `[{uc, acIds}]`：`acIds` 为空表示整段 UC，非空表示只做这几条 AC。面板的范围表单只认 UC id，
+保存时重建成 `{uc, acIds: []}`——一个只收窄到 `AC-ORD-001` 的目标，点一次「改范围」（哪怕一个字都不改），
+围栏就变回整段 UC，下一轮会多做几条没人要的 AC。「沿用范围建新目标」同样只把 UC 列表带过去，走的是同一个根因。
+
+现在表单就地表达收窄：`UC-100 AC-100-7, UC-101`，UC 后面跟 AC id；预填用目标的原范围、保存按同一套语法解析回
+`[{uc, acIds}]`，不再重建空 `acIds`。新建/沿用范围也走同一对 helper，沿用过来的是原范围而不是 UC 清单。
+
+断言：render-check 夹具把 G-000001 改成 `[{uc:'UC-100',acIds:['AC-100-7']},{uc:'UC-101',acIds:[]}]`、G-000002 改成
+收窄范围；新增三条——「the range form pre-fills a narrowed UC with its AC id (§13.1)」（表单值
+`UC-100 AC-100-7, UC-101`）、「saving the range keeps the AC narrowing instead of widening it to the whole UC」
+（`goal.range` 的 payload 与原范围逐项相等）、「reusing a narrowed range carries its AC ids into the draft
+instead of widening it」（建单请求带 `acIds`）。
+
+验证：host 968 pass；`render-check` 478 项 0 失败 1 跳过；check-keys 1324 literal / 562 shared / 1869 page-local；
+gates 13 步全绿（151.5s）。
 ## [1.5.262] — 2026-12-07
 
 ### 「沿用范围建新目标」不说是沿用了谁

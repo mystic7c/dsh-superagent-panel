@@ -111,7 +111,7 @@ Object.assign(PAGE_TEXT, {
   'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
   // Range form
   'ck.range.title': ['改范围', 'Change scope'],
-  'ck.range.scope': ['范围（UC id，逗号分隔）', 'Scope (UC ids, comma separated)'],
+  'ck.range.scope': ['范围（UC id；收窄时在 UC 后写 AC id）', 'Scope (UC ids; AC ids after a UC narrow it)'],
   'ck.range.env': ['环境', 'Environment'],
   'ck.range.mode': ['模式', 'Mode'],
   'ck.range.maxRounds': ['轮次上限', 'Round cap'],
@@ -273,7 +273,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.objectivePlaceholder': ['一句话说清要达成的结果', 'One sentence on the outcome'],
   'ck.new.repo': ['仓库', 'Repository'],
   'ck.new.env': ['环境', 'Environment'],
-  'ck.new.scope': ['范围（UC id，逗号分隔）', 'Scope (UC ids, comma separated)'],
+  'ck.new.scope': ['范围（UC id；收窄时在 UC 后写 AC id）', 'Scope (UC ids; AC ids after a UC narrow it)'],
   'ck.new.mode': ['模式', 'Mode'],
   'ck.new.maxRounds': ['轮次上限', 'Round cap'],
   'ck.new.maxTickets': ['工单上限', 'Ticket cap'],
@@ -308,7 +308,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.start': ['确认启动', 'Start'],
   'ck.new.back': ['返回修改', 'Edit again'],
   'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
-  'ck.new.scopeHint': ['逗号分隔的 UC id；也可以留空，先交给规格自举。', 'Comma-separated UC ids; leave empty to bootstrap the spec.'],
+  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；也可以留空，先交给规格自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it; leave empty to bootstrap the spec.'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
 })
@@ -376,6 +376,20 @@ const progressOf = goal => goal?.projection?.progress ?? goal?.progress ?? {}
 const scopeIdsOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
   .map(entry => (typeof entry === 'string' ? entry : entry?.uc))
   .filter(Boolean)
+/** The same range as the modal edits it: a narrowed UC carries its AC ids after it (`UC-100 AC-100-1`). */
+const scopeTextOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
+  .map(entry => (typeof entry === 'string'
+    ? entry
+    : [entry?.uc, ...(Array.isArray(entry?.acIds) ? entry.acIds : [])].filter(Boolean).join(' ')))
+  .filter(Boolean)
+  .join(', ')
+/** Parse that text back into `[{uc, acIds}]`: rebuilding it as `{uc, acIds: []}` would widen an AC-narrowed range. */
+const scopeOfText = text => String(text ?? '').split(/[,，\n]/)
+  .map(raw => raw.trim().split(/\s+/).filter(Boolean))
+  .filter(tokens => tokens.length)
+  .map(tokens => (/^AC-/i.test(tokens[0])
+    ? { uc: '', acIds: tokens.map(token => token.toUpperCase()) }
+    : { uc: tokens[0], acIds: tokens.slice(1).map(token => token.toUpperCase()) }))
 
 const stateMeta = {
   queued: { tone: 'outline', icon: 'clock' },
@@ -1131,7 +1145,7 @@ function RangeModal({ goal, open, onClose, onSaved }) {
   useEffect(() => {
     if (!open || !goal) return
     setForm({
-      scope: scopeIdsOf(goal).join(', '),
+      scope: scopeTextOf(goal),
       env: goal.env ?? '',
       mode: goal.mode === 'delivery' ? 'delivery' : 'loop',
       maxRounds: maxRoundsOf(goal) || '',
@@ -1139,9 +1153,9 @@ function RangeModal({ goal, open, onClose, onSaved }) {
     })
   }, [open, goal])
   const save = useAction(async () => {
-    const scope = form.scope.split(',').map(item => item.trim()).filter(Boolean)
+    const scope = scopeOfText(form.scope)
     await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.range', payload: {
-      scope: scope.map(uc => ({ uc, acIds: [] })), env: form.env.trim(), mode: form.mode,
+      scope, env: form.env.trim(), mode: form.mode,
       maxRounds: Number(form.maxRounds) || undefined, maxTickets: Number(form.maxTickets) || undefined,
     } } })
     notify(pt(t, 'ck.action.rangeSaved'))
@@ -1179,7 +1193,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     title: goal ? titleOf(goal) ?? '' : '',
     repo: goal?.repo ?? defaultRepo,
     env: goal?.env ?? 'UAT',
-    scope: goal ? scopeIdsOf(goal).join(', ') : '',
+    scope: goal ? scopeTextOf(goal) : '',
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || 8,
@@ -1192,7 +1206,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     objective: form.title.trim(),
     repo: form.repo,
     env: form.env.trim(),
-    scope: form.scope.split(',').map(item => item.trim()).filter(Boolean),
+    scope: scopeOfText(form.scope),
     mode: form.mode,
     maxRounds: Number(form.maxRounds) || undefined,
     maxTickets: Number(form.maxTickets) || undefined,

@@ -351,7 +351,9 @@ const goalsState = {
     id: 'G-000001',
     projection: {
       title: '把报表导出的金额列补上合计行', state: 'active', stopped: false, mode: 'loop', phase: 'fixing',
-      repo: primaryRepoId, env: 'uat', round: 2, maxRounds: 5, maxTickets: 8, scope: ['UC-100', 'UC-101'],
+      repo: primaryRepoId, env: 'uat', round: 2, maxRounds: 5, maxTickets: 8,
+      // §13.1: scope entries carry the AC narrowing that a later `goal.range` must not widen.
+      scope: [{ uc: 'UC-100', acIds: ['AC-100-7'] }, { uc: 'UC-101', acIds: [] }],
       participants: [{ bot: 'generalist', role: 'worker' }], progress: { passed: 24, total: 29 },
       doneWhen: [
         { id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
@@ -387,7 +389,9 @@ const goalsState = {
     id: 'G-000002',
     projection: {
       title: '把登录页的验证码换成一次性链接', state: 'stopped', stopped: true, mode: 'delivery', phase: 'verdict',
-      repo: primaryRepoId, env: 'dev', round: 3, maxRounds: 4, maxTickets: 6, scope: ['UC-200'],
+      repo: primaryRepoId, env: 'dev', round: 3, maxRounds: 4, maxTickets: 6,
+      // A narrowed range the reuse path must inherit as-is: rebuilding it from the UC list alone widens it.
+      scope: [{ uc: 'UC-200', acIds: ['AC-200-1'] }],
       doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'unknown' }],
       issues: [], corrections: [{ at: goalNow - 600, text: '范围选错了，先停一下' }], lastActivityAt: goalNow - 600,
       specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
@@ -968,6 +972,26 @@ check('cockpit opens on the goal that needs you',
     /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
       && headActions.includes('改范围') && headActions.includes('叫停')
       && !headActions.includes('去验收'), headActions.join('|'))
+  // §13.5: the range form is the one place a person edits the fence, so it must show the AC narrowing it would otherwise
+  // save away — the old form printed only the UC and rebuilt the payload with `acIds: []`.
+  const rangeButton = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '改范围')
+  rangeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const rangeModal = document.querySelector('.sa-modal')
+  const rangeField = rangeModal?.querySelector('textarea')
+  check('the range form pre-fills a narrowed UC with its AC id (§13.1)',
+    (rangeField?.value ?? '') === 'UC-100 AC-100-7, UC-101', rangeField?.value ?? 'no range field')
+  const saveRange = [...(rangeModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '保存并重开确认卡')
+  saveRange?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  check('saving the range keeps the AC narrowing instead of widening it to the whole UC',
+    lastGoalAction?.action === 'goal.range'
+      && JSON.stringify(lastGoalAction?.payload?.scope)
+        === JSON.stringify([{ uc: 'UC-100', acIds: ['AC-100-7'] }, { uc: 'UC-101', acIds: [] }])
+      && !document.querySelector('.sa-modal'),
+    JSON.stringify(lastGoalAction?.payload?.scope ?? null))
   // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
   const titleRow = main?.querySelector('.sa-ck-title-row')
   check('the title row carries the goal title and its actions together',
@@ -1182,6 +1206,9 @@ check('cockpit opens on the goal that needs you',
   const reuseCardText = document.querySelector('.sa-modal .sa-ck-draft')?.textContent ?? ''
   check('reusing a scope cuts a card that names the goal it came from (§13.3)',
     lastGoalDraftRequest?.from === 'G-000002' && /沿用 G-000002 的范围/.test(reuseCardText), reuseCardText.slice(0, 200))
+  check('reusing a narrowed range carries its AC ids into the draft instead of widening it',
+    JSON.stringify(lastGoalDraftRequest?.scope) === JSON.stringify([{ uc: 'UC-200', acIds: ['AC-200-1'] }]),
+    JSON.stringify(lastGoalDraftRequest?.scope ?? null))
   // Close it the way a person does: Escape (the dialog's own key handler), so later checks see the page again.
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await sleep(300)
