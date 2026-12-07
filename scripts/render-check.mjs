@@ -1553,7 +1553,12 @@ check('cockpit opens on the goal that needs you',
   await sleep(150)
   check('a typed note enables 记一条', recordButton()?.disabled === false, String(recordButton()?.disabled))
   recordButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(700)
+  // The acknowledgement is a promise round-trip and then a toast; CI can take far longer than a fixed sleep, so wait for
+  // either signal instead of racing it (this assertion used to flake on the shared runner).
+  await waitFor(
+    () => text().includes('已记下，下一轮生效') || lastGoalAction?.payload?.text === '先修金额列，再补合计行',
+    { timeout: 5_000, reason: 'correction acknowledged' })
+  await waitFor(() => text().includes('已记下，下一轮生效'), { timeout: 5_000, reason: 'correction toast' })
   check('记一条 posts the goal correction action',
     lastGoalAction?.action === 'correction.create' && lastGoalAction?.payload?.kind === 'augment'
       && lastGoalAction?.payload?.text === '先修金额列，再补合计行', JSON.stringify(lastGoalAction))

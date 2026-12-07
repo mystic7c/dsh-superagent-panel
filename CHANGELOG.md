@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.292] — 2026-12-07
+
+### CI 修复：锁文件版本与渲染闸门里那处固定 sleep
+
+- **`check:docs` 报 `STALE package-lock.json says 1.5.288, package.json says 1.5.291`**：1.5.289–291 只改了
+  `package.json`，没跑 `npm install --package-lock-only`，锁文件停在 1.5.288。现在锁文件与 `package.json` 同步到
+  1.5.292；闸门要求两者一致，以后升版本要连带锁文件。
+- **`render-check` 的「the correction is acknowledged」在 CI 上偶发失败**：点「记一条」后固定 `sleep(700)` 就断言
+  toast，共享 runner 上一次 POST 往返加一次重渲染超过 700ms 就红。现在用闸门里已有的 `waitFor` 等「已记下，下一轮生效」
+  出现（5s 上限），等不到仍然失败，只是不再和机器速度赛跑。本地连跑两次通过。
+
 ## [1.5.291] — 2026-12-07
 
 ### 第四轮收口：设置弹窗字段、排队转收敛的完成条件与几处通知边界
