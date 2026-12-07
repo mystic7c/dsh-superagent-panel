@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.274] — 2026-12-07
+
+### 没发出去的消息，也被记成「刚发过」
+
+§13.8 的频控是「同一份规格表，24 小时内不重复打扰群」。`spec.ask` / `spec.nudge` 却在 `sendGoalMessage` 之后**无条件**
+`markAsk` / `markNudge`，不管有没有群客户端、消息到底发没发出去。后果：目标没有群客户端时，第一次点「在群里发一次」只是把文案交给面板
+（`sent: false`），第二次点就被判定为「刚在群里发过：规格没变…」——一句描述根本没有发生的发送的话，而且此后 24 小时内再也拿不到那段文案；
+催办同理（「刚催过」）。
+
+现在：只有 `sent === true` 才写 `ask` / `nudge` 记录、才开始 24 小时计时。没有群客户端时重复点击仍会打开复制框、仍会提示「已记下催办」；
+等真的连上群、发出去之后，频控才生效。
+
+断言：engine-goals 新增「a note that never reached the group does not start the 24h clock (§13.8)」：无客户端时 `ask` / `nudge`
+不落盘、第二次不 throttled 且带文案；接上 client 后第二次点击 `throttled === true`、只发一条。§13.10 补一条。
+
+验证：engine-goals 47 pass；host 973 pass；render-check 486 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.273] — 2026-12-07
 
 ### 催规格 MR：提示「请把这句发到群里」，但没有那句
