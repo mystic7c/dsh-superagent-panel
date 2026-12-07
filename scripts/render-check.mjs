@@ -1361,6 +1361,8 @@ check('cockpit opens on the goal that needs you',
     `${lastGoalAction?.action} toast=${(rootElement.querySelector('.sa-toast')?.textContent ?? '').slice(0, 40)}`)
   check('the missing AC table is named with the directory to fix',
     /规格文件不存在/.test(mainText) && /docs\/specs\/use-cases/.test(mainText), mainText.slice(0, 160))
+  check('the merge step waits while the projection says the table is missing',
+    !/is-done/.test(rootElement.querySelectorAll('.sa-ck-main .spec-step')[2]?.className ?? ''), 'merge step already done')
   buttons.find(node => (node.textContent ?? '').trim() === '建起草工单')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -1419,6 +1421,12 @@ check('cockpit opens on the goal that needs you',
     acRows.length === 3 && /AC-ORD-001/.test(acRows[0]?.textContent ?? '')
       && acRows.some(row => /人工/.test(row.textContent ?? '')),
     acRows.map(row => (row.textContent ?? '').trim()).join(' | '))
+  // §13.3: once the projection says the table parsed, the merge step is not「还没合入」any more — it names the digest the
+  // goal recorded, in the window before the next tick turns the goal into convergence.
+  const mergeStep = rootElement.querySelectorAll('.sa-ck-main .spec-step')[2]
+  check('a merged table moves the merge step to done and shows its digest (§13.3)',
+    /is-done/.test(mergeStep?.className ?? '') && /已合入 docs\/specs\/use-cases/.test(mergeStep?.textContent ?? ''),
+    mergeStep?.textContent ?? 'no merge step')
   // §13.6's wording: the sheet must say the SAME goal turns into convergence, and a table longer than the twelve rows the
   // card shows must admit how many are missing instead of reading as the whole list.
   const sheetText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''

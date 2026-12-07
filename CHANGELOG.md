@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.283] — 2026-12-07
+
+### 规格已经合入，自举页第三步还挂着「待合入」
+
+自举页（`SpecBootSheet`）的四步里，第 3 步「规格 MR 合入」被硬编码成 `state: 'todo'`，只看起草工单在不在——
+而投影早就有 `specs.state`（`ok` = 表已解析、正在被判定）和 `specs.digest`。合入落地到下一次 tick 之间有一段真实窗口：
+这时目标还算 bootstrap，页面却继续写「按仓库规则合入后记录路径、版本与 digest」，等于对着一张已经在数的表说还没合入。
+
+第三步改成由 `spec.state === 'ok'` 决定：完成态显示「已合入 {path}（版本 {digest 前 7 位}）」并带上 `is-done`；
+其余情况仍是原来的提示。
+
+验证：`render-check.mjs` 补两条——「the merge step waits while the projection says the table is missing」（fixture 是
+`state: 'missing'`，第三步不带 `is-done`）与「a merged table moves the merge step to done and shows its digest (§13.3)」
+（同一 block 里把 `specs` 换成 `state: 'ok'` 后重挂，第三步 `is-done` 且文本含「已合入 docs/specs/use-cases」）；
+render-check 493 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.282] — 2026-12-07
 
 ### 空范围在目标页什么都不显示，读起来像「没有范围」

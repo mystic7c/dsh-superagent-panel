@@ -237,6 +237,7 @@ Object.assign(PAGE_TEXT, {
   'ck.boot.stepGroupHint': ['把拟定的 AC 发到群里，等人回「收到」或提修改', 'Send the drafted AC to the group'],
   'ck.boot.stepGroupDone': ['群里已回「收到」，内容按发出去的那版执行', 'The group acknowledged it'],
   'ck.boot.stepMergeHint': ['按仓库规则合入后记录路径、版本与 digest', 'Merge per the repo rules'],
+  'ck.boot.stepMergeDone': ['已合入 {path}（版本 {digest}）', 'Merged: {path} ({digest})'],
   'ck.boot.stepLoopHint': ['规格合入后同一目标转收敛，范围锁定并开始测试与拆单', 'Same goal turns into convergence'],
   'ck.boot.psTitle': ['群里要确认的 {count} 条 AC', 'AC the group must confirm: {count}'],
   'ck.boot.psHint': ['只列范围里的编号；内容以起草工单为准', 'Ids from the scope only'],
@@ -1432,12 +1433,18 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
   const ucs = Array.isArray(goal.scope) ? goal.scope.map(item => item?.uc).filter(Boolean) : []
   // §13.6「收到」is the acknowledgment the second step waits for; without it the step sat at 进行中 forever.
   const acked = Boolean(goal.ackedAt)
+  // §13.3: the step that waits for the merge is decided by the projection's `specs.state` (`ok` = the table parsed and is
+  // being judged), not by a hardcoded「还没合入」. The window between the merge landing and the next tick is real: the
+  // sheet kept saying「待合入」over a table the goal already counted.
+  const merged = spec.state === 'ok'
   const steps = [
     { key: 'draft', state: drafted ? 'done' : 'doing',
       detail: drafted ? `${drafted.id} · ${drafted.bot ?? pt(t, 'ck.boot.worker')}` : pt(t, 'ck.boot.stepDraftHint') },
     { key: 'group', state: acked ? 'done' : drafted ? 'doing' : 'todo',
       detail: acked ? pt(t, 'ck.boot.stepGroupDone') : pt(t, 'ck.boot.stepGroupHint') },
-    { key: 'merge', state: 'todo', detail: pt(t, 'ck.boot.stepMergeHint') },
+    { key: 'merge', state: merged ? 'done' : 'todo',
+      detail: merged ? pt(t, 'ck.boot.stepMergeDone', { path: spec.path || pt(t, 'ck.boot.pathUnknown'),
+        digest: String(spec.digest ?? '').slice(0, 7) || '—' }) : pt(t, 'ck.boot.stepMergeHint') },
     { key: 'loop', state: 'todo', detail: pt(t, 'ck.boot.stepLoopHint') },
   ]
   return <div className="sa-ck-spec-sheet spec-sheet">
