@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.276] — 2026-12-07
+
+### 硬上限的文案让人去追加纠偏，而纠偏改变不了计数
+
+`round-limit` / `ticket-limit` / `budget-limit` 三处的 `needsHumanReason` 与 `nextAction` 都把「追加纠偏」写成了出路（`budget-limit` 还写「改预算」，
+但 1.5.275 之前面板根本没有那个字段）。代码里判断是否解除阻塞只看三件事：已跑轮次 `maxSeen + 1 > goal.maxRounds`、关联工单数
+`>= goal.maxTickets`、上报 token 是否越过 `budgetTokens`——纠偏一条都不影响，照做只会得到同一块横幅。
+
+现在三句都只指向真正能改变计数的杠杆：在「改范围」里调高轮次 / 工单 / 预算上限（三个字段都在那张表单上），或关闭目标。
+
+断言：`goals.test.js` 的 round-limit 与 ticket-limit 用例补三条——文案里出现「调高轮次上限」/「调高工单上限」、`addCorrection`
+之后仍是 `blocked`（纠偏不解除硬上限）、`setRange` 调高上限后下一次 `tick` 恢复 `active`；budget 用例补「调高预算」文案断言。
+
+验证：host 973 pass（goals 72）；render-check 487 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.275] — 2026-12-07
 
 ### 「改预算」三个字没有入口
