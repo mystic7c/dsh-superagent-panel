@@ -1016,6 +1016,17 @@ check('cockpit opens on the goal that needs you',
   const rangeField = rangeModal?.querySelector('textarea')
   check('the range form pre-fills a narrowed UC with its AC id (§13.1)',
     (rangeField?.value ?? '') === 'UC-100 AC-100-7, UC-101', rangeField?.value ?? 'no range field')
+  // §13.8: the budget-limit reason sends people to「改预算」, so the range form has to carry the cap and send it back.
+  const budgetInput = [...(rangeModal?.querySelectorAll('input[type=number]') ?? [])].at(-1)
+  check('the range form shows the goal\'s token budget, so a blocked goal can be widened from here (§13.8)',
+    (budgetInput?.value ?? '') === '30000', budgetInput?.value ?? 'no budget field')
+  if (budgetInput) {
+    // jsdom cannot type: call the controlled handler the way the rest of this file does, so the form sees the same
+    // onChange a person would trigger.
+    const propsKey = Object.keys(budgetInput).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) budgetInput[propsKey].onChange?.({ target: { value: '60000' } })
+  }
+  await sleep(150)
   const saveRange = [...(rangeModal?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '保存并重开确认卡')
   saveRange?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -1024,8 +1035,9 @@ check('cockpit opens on the goal that needs you',
     lastGoalAction?.action === 'goal.range'
       && JSON.stringify(lastGoalAction?.payload?.scope)
         === JSON.stringify([{ uc: 'UC-100', acIds: ['AC-100-7'] }, { uc: 'UC-101', acIds: [] }])
+      && lastGoalAction?.payload?.budgetTokens === 60000
       && !document.querySelector('.sa-modal'),
-    JSON.stringify(lastGoalAction?.payload?.scope ?? null))
+    JSON.stringify(lastGoalAction?.payload ?? null))
   // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
   const titleRow = main?.querySelector('.sa-ck-title-row')
   check('the title row carries the goal title and its actions together',

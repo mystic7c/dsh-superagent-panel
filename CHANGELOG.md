@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.275] — 2026-12-07
+
+### 「改预算」三个字没有入口
+
+§13.8 定的是「token 预算先度量，花完置 `blocked`/`budget-limit`，放宽上限可恢复」，宿主也确实做到了：`goals.setRange` 收
+`budgetTokens`（`0`/留空写成 `null` 表示不设），tick 里 `!blockedFor && state === 'blocked'` 会 `unblock`。但面板的「改范围」
+对话框只有范围/环境/模式/轮次/工单上限，没有预算字段——于是 `budget-limit` 的原因文案「请追加纠偏、改预算或关闭目标」中的
+「改预算」在面板上无处可点，用户只能关目标或者去改 live.json。
+
+现在：「改范围」对话框多一个预算字段（`ck.range.budget`「预算（tokens，留空表示不设）」），初值取投影的 `budget.budgetTokens`；
+保存时**只在值变化时**才把 `budgetTokens` 放进 payload——空字段不等于「清掉已有上限」，一次跟预算无关的范围调整也不会顺手把上限抹掉。
+
+断言：render-check 在既有的「改范围」块里断言预算字段初值是 fixture 的 30000；把值改成 60000 后保存，payload 里
+`budgetTokens === 60000` 且 `scope` 的 AC 收窄仍然保留（同一 payload 两件事都成立）。宿主侧 `goals.test.js` 已有「改预算后解除阻塞」用例。
+
+验证：render-check 487 项 0 失败 1 跳过；host 973 pass；`npm run gates` → all 13 gates passed。
 ## [1.5.274] — 2026-12-07
 
 ### 没发出去的消息，也被记成「刚发过」

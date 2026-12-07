@@ -119,6 +119,9 @@ Object.assign(PAGE_TEXT, {
   'ck.range.mode': ['模式', 'Mode'],
   'ck.range.maxRounds': ['轮次上限', 'Round cap'],
   'ck.range.maxTickets': ['工单上限', 'Ticket cap'],
+  // §13.8: the budget-limit copy sends people to「改预算」, and the host's goal.range already takes `budgetTokens` — this
+  // field is the entrance that makes that sentence true.
+  'ck.range.budget': ['预算（tokens，留空表示不设）', 'Budget (tokens; empty = none)'],
   'ck.range.submit': ['保存并重开确认卡', 'Save and reopen card'],
   // Progress
   'ck.progress.title': ['验收证据', 'Acceptance evidence'],
@@ -1150,7 +1153,7 @@ function StopModal({ goal, open, onClose, onStopped }) {
 
 function RangeModal({ goal, open, onClose, onSaved }) {
   const { t, call, notify } = usePanel()
-  const [form, setForm] = useState({ scope: '', env: '', mode: 'loop', maxRounds: '', maxTickets: '' })
+  const [form, setForm] = useState({ scope: '', env: '', mode: 'loop', maxRounds: '', maxTickets: '', budget: '' })
   useEffect(() => {
     if (!open || !goal) return
     setForm({
@@ -1159,13 +1162,19 @@ function RangeModal({ goal, open, onClose, onSaved }) {
       mode: goal.mode === 'delivery' ? 'delivery' : 'loop',
       maxRounds: maxRoundsOf(goal) || '',
       maxTickets: maxTicketsOf(goal) || '',
+      budget: Number(goal.budget?.budgetTokens ?? 0) > 0 ? String(goal.budget.budgetTokens) : '',
     })
   }, [open, goal])
   const save = useAction(async () => {
     const scope = scopeOfText(form.scope)
+    // Only send the budget when it changed: an untouched empty field on a goal that never had one must not read as
+    //「clear the budget」, and a goal's existing cap must survive a range edit that had nothing to do with it.
+    const wasBudget = Number(goal?.budget?.budgetTokens ?? 0)
+    const nextBudget = form.budget.trim() === '' ? 0 : Math.max(0, Number(form.budget) || 0)
     await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.range', payload: {
       scope, env: form.env.trim(), mode: form.mode,
       maxRounds: Number(form.maxRounds) || undefined, maxTickets: Number(form.maxTickets) || undefined,
+      ...(nextBudget === wasBudget ? {} : { budgetTokens: nextBudget }),
     } } })
     notify(pt(t, 'ck.action.rangeSaved'))
     onSaved?.()
@@ -1188,6 +1197,8 @@ function RangeModal({ goal, open, onClose, onSaved }) {
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.budget')}</span>
+        <Input type="number" min="0" value={form.budget} onChange={event => setForm({ ...form, budget: event.target.value })} /></label>
     </div>
   </Modal>
 }
