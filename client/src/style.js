@@ -698,6 +698,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* The prototype's .field rule (aliased onto .sa-field) lays a field out as label-column + control-column. A field
    inside the dialog grid is already the column: the prototype rule was winning and squeezing its label head to the
    widest glyph, so 负责人 / 范围 stacked one character per line. */
+/* Both consumers (cockpit dialogs and the bot editor's field grid) use the same label-above-control markup and need
+   the same stacked layout; scoping this to the settings subtree would break its editor, so the rule stays shared. */
 .sa-field-grid .sa-field.sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: 0; border-bottom: 0; }
 .sa-field-grid .sa-field .sa-field-head { display: block; min-width: 0; }
 @container (max-width: 620px) { .sa-field-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -1473,8 +1475,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-package li { font-size: var(--sa-fs-sm); line-height: 1.6; }
 @media (max-width: 900px) { .sa-ck-package { grid-template-columns: minmax(0, 1fr); } }
 .sa-ck-presets { display: flex; gap: var(--sa-sp-6); flex-wrap: wrap; margin-bottom: var(--sa-sp-6); }
-.sa-ck-composer { display: flex; align-items: flex-start; gap: var(--sa-sp-8); }
+.sa-ck-composer { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sa-sp-8); }
 .sa-ck-composer .sa-textarea { flex: 1 1 auto; min-height: 56px; }
+/* The disabled/stopped hint used to be a third flex item next to group-left/group-right and was squeezed into a 42px
+   column (CJK one character per line). It belongs on its own full-width row under the bar. */
+.sa-ck-composer-hints { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck-composer-hints .sa-hint { margin: 0; }
 .sa-ck-activity { display: flex; flex-direction: column; gap: var(--sa-sp-4); }
 .sa-ck-activity-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--sa-sp-8); font-size: var(--sa-fs-meta);
   color: var(--sa-label-tertiary); }
@@ -1485,6 +1491,19 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-draft { display: flex; flex-direction: column; gap: var(--sa-sp-8); font-size: var(--sa-fs-body); }
 .sa-ck-draft-head { font-weight: 600; }
 .sa-ck-list { margin: 0; padding-left: 1.2em; font-size: var(--sa-fs-meta); }
+
+/* 1180 narrows the main column enough that the right-aligned evidence links squeeze the label to ~94px (ellipsized
+   「范围内 AC 全…」). Put the evidence on its own row and let the label use the full body width; the 1440 equal-edge
+   layout (evidence in the third column) is unchanged. */
+@media (max-width: 1180px) {
+  .sa-ck-condition { grid-template-columns: 16px minmax(0, 1fr); }
+  .sa-ck-condition-evidence { grid-column: 2; justify-content: flex-start; }
+  .sa-ck-conditions .sa-ck-condition .cond-label { white-space: normal; overflow-wrap: anywhere; }
+}
+/* The Input wrapper already draws the field border; the prototype's .text-input drew a second one inside it, which
+   read as a doubled line in dark mode. */
+.sa-proto .sa-input .text-input { width: 100%; height: auto; border: 0; border-radius: 0; background: transparent; padding: 0; }
+.sa-proto .sa-input .text-input:hover, .sa-proto .sa-input .text-input:focus { border: 0; }
 
 /* Fixed overlays, still inside the page subtree so the execution queue keeps its contract markup. */
 .sa-ck-drawer { position: fixed; inset: 0; z-index: 60; }

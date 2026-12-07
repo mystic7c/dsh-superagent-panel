@@ -1800,6 +1800,10 @@ function BotNotes({ botId }) {
   // pane free of stray inputs until a person asks to write.
   const [editing, setEditing] = useState(false)
   const [state, setState] = useState({ text: '', busy: true, error: undefined })
+  // Cancelling must put the detail back on what the file says: keeping the edited text in `state.text` made the
+  // read-only view show a draft that was never saved (the file was still empty). Bumping the key re-reads disk.
+  const [reloadKey, setReloadKey] = useState(0)
+  const cancel = () => { setEditing(false); setReloadKey(key => key + 1) }
   useEffect(() => {
     let live = true
     setState({ text: '', busy: true, error: undefined })
@@ -1808,7 +1812,7 @@ function BotNotes({ botId }) {
       .then(data => { if (live) setState({ text: String(data?.text ?? ''), busy: false, error: undefined }) })
       .catch(error => { if (live) setState({ text: '', busy: false, error }) })
     return () => { live = false }
-  }, [botId])
+  }, [botId, reloadKey])
   const save = () => {
     setState(current => ({ ...current, busy: true, error: undefined }))
     Promise.resolve()
@@ -1821,7 +1825,8 @@ function BotNotes({ botId }) {
       {editing
         ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
           aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
-          onChange={event => setState(current => ({ ...current, text: event.target.value }))} />
+          onChange={event => setState(current => ({ ...current, text: event.target.value }))}
+          onKeyDown={event => { if (event.key === 'Escape') cancel() }} />
         : <b className="sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</b>}
     </div>
     {state.error ? <p className="sa-error" role="alert">{errorText(state.error)}</p> : null}
@@ -1830,7 +1835,7 @@ function BotNotes({ botId }) {
     <div className="sa-actions sa-bot-notes-actions">
       {editing
         ? <>
-          <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => setEditing(false)}>{t('cancel')}</Button>
+          <Button size="sm" variant="ghost" disabled={state.busy} onClick={cancel}>{t('cancel')}</Button>
           <Button size="sm" variant="primary" disabled={state.busy} onClick={save}>{pt(t, 'st.botsNotesSave')}</Button>
         </>
         : <Button size="sm" variant="outline" disabled={state.busy} onClick={() => setEditing(true)}>{t('edit')}</Button>}

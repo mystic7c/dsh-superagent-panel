@@ -14,7 +14,7 @@ import { useLiveResource } from "./live-model.js"
 import { panelDefaultRepo, panelRepos } from "./live-ui.js"
 import { TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
-import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
+import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
 /** Escape closes a modal drawer and hands focus back to whatever opened it. The mask alone only serves the pointer. */
 function useDialogKeys(open, onClose, panelRef) {
@@ -216,6 +216,7 @@ Object.assign(PAGE_TEXT, {
   'ck.composer.presetContinue': ['默认继续，有异议再说', 'Keep going unless you object'],
   'ck.composer.presetNegate': ['不对，因为…', 'No — because…'],
   'ck.composer.placeholder': ['不对，因为…（写清理由，下一轮生效）', 'No, because… (say why; it applies next round)'],
+  'ck.composer.placeholderStopped': ['不对，因为…（目标已叫停，改范围恢复后下一轮生效）', 'No, because… (the goal is stopped; it applies after 改范围 resumes it)'],
   'ck.composer.send': ['记一条', 'Record'],
   'ck.composer.disabled': ['目标已收口，不能再补充：要改就沿用范围开新目标。', 'The goal is closed; to change it, reuse the scope as a new goal.'],
   // §13.3: stopped is resumable, and the host still records corrections on a stopped goal (its projection advertises
@@ -342,6 +343,10 @@ Object.assign(PAGE_TEXT, {
   'ck.new.acsTotal': ['共 {count} 条 AC（草稿可改）', '{count} ACs in total (the draft can change)'],
   'ck.new.acsCount': ['{count} 条', '{count} items'],
   'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
+  // §13.6: the card shows the whole table as material to judge, but only the scope's rows are frozen by this goal.
+  'ck.new.acScopeHint': ['上表是整份规格；标「范围内」的才是本目标冻结判定的 AC，其余列出来供你判断规格是否够用。', 'The table is the whole spec; only rows marked 范围内 are frozen by this goal — the rest are here so you can judge whether the spec is sufficient.'],
+  'ck.new.acInScope': ['范围内', 'In scope'],
+  'ck.new.acOutScope': ['范围外', 'Not in scope'],
   'ck.new.gaps': ['缺口', 'Gaps'],
   // §13.6: a bootstrap card says what happens next, not just what is missing — the group confirms that path too.
   'ck.new.bootstrap': ['自举：缺的 AC 表由起草工单补；写出后群里先确认前 12 条 AC，规格合入集成分支后同一目标转收敛（第 1 轮开始，不新建目标）。', 'Bootstrap: a drafting ticket fills the missing table; the group confirms the first 12 ACs, and once the spec merges the same goal starts converging (round 1) — no new goal.'],
@@ -451,13 +456,19 @@ function StatePill({ goal }) {
   return <Tag tone={meta.tone} title={pt(t, `ck.state.${state}`)}><StatusIcon state={state === 'done' ? 'done' : state === 'blocked' || state === 'needs' ? 'warning' : state === 'stopped' ? 'error' : state === 'queued' ? 'queued' : 'ongoing'} size={10} />{pt(t, `ck.state.${state}`)}</Tag>
 }
 
-function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew, loading }) {
+function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew, loading, error, onRetry }) {
   const { t } = usePanel()
   // §13.7: before the first payload arrives the rail must not claim 目标 0 / 需要你 0 — that reads as "no goals" and
   // offers 新建目标 over a page that is still loading (or whose host is unreachable; the banner carries that).
   if (loading) return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')} aria-busy="true">
     <div className="sa-ck-rail-head rail-head"><span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span></div>
     <p className="sa-hint sa-ck-rail-loading" role="status">{pt(t, 'ck.railLoading')}</p>
+  </aside>
+  // A non-offline fetch error (a malformed payload, a 500) also leaves no goals. Spinning 读取中 forever next to the
+  // body's error state made the rail look like it was still waiting; show the same error and the same retry instead.
+  if (error && !goals.length) return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')}>
+    <div className="sa-ck-rail-head rail-head"><span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span></div>
+    <ErrorState error={error} onRetry={onRetry} />
   </aside>
   // §13.9: the prototype's rail filter states its count beside the word (需要你 2 · 待确认 1 · 已停止 1), because the
   // point of the filter is "how many are in this group", not the word alone.
@@ -1110,7 +1121,8 @@ function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, set
       <label className={`correction-field${kind === 'negate' ? ' is-negative' : ''}`}>
         <span className="sa-sr-only">{pt(t, 'ck.composer.title')}</span>
         <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
-          placeholder={pt(t, 'ck.composer.placeholder')} aria-label={pt(t, 'ck.composer.title')}
+          placeholder={pt(t, stopped ? 'ck.composer.placeholderStopped' : 'ck.composer.placeholder')}
+          aria-label={pt(t, 'ck.composer.title')}
           onChange={event => setText(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
           }} />
@@ -1120,8 +1132,13 @@ function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, set
     </div>
     <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)}
       onOpenTicket={onOpenTicket} />
-    {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
-    {!disabled && stopped ? <Hint>{pt(t, 'ck.composer.stopped')}</Hint> : null}
+    {/* The bar is a flex row; a hint appended as a sibling was squeezed into whatever width was left (42px at 1440,
+        CJK one character per line). Give the hints their own full-width row instead. */}
+    {disabled || stopped
+      ? <div className="sa-ck-composer-hints">
+        {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
+        {!disabled && stopped ? <Hint>{pt(t, 'ck.composer.stopped')}</Hint> : null}
+      </div> : null}
   </div>
 }
 
@@ -1232,13 +1249,17 @@ function RangeModal({ goal, open, onClose, onSaved }) {
         onClick={() => { void save.run() }}>{pt(t, 'ck.range.submit')}</Button>
     </>}>
     <div className="sa-field-grid">
-      <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.range.scope')}</span>
-        <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
+      {/* Not a <label>: the whole-repo confirmation is itself a label, and one label inside another is invalid HTML —
+          clicking the text could focus the textarea instead of toggling the checkbox. */}
+      <div className="sa-field sa-field-wide">
+        <label className="sa-field-head" htmlFor="sa-ck-range-scope">{pt(t, 'ck.range.scope')}</label>
+        <textarea id="sa-ck-range-scope" className="sa-textarea" rows={2} value={form.scope}
+          onChange={event => setForm({ ...form, scope: event.target.value })} />
         {scopeOfText(form.scope).length === 0 ? <span className="sa-ck-scope-warn" role="alert">
           <span className="warn-item"><Icon name="alert" size={14} /><span>{pt(t, 'ck.range.emptyScope')}</span></span>
           <label className="sa-check"><input type="checkbox" checked={wholeRepo}
             onChange={event => setWholeRepo(event.target.checked)} />{pt(t, 'ck.range.wholeRepoConfirm')}</label>
-        </span> : null}</label>
+        </span> : null}</div>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.env')}</span>
         <Input value={form.env} onChange={event => setForm({ ...form, env: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.mode')}</span>
@@ -1374,6 +1395,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             {draft.spec?.specsPath ? <span className="chip outline"><span className="sa-mono">{draft.spec.specsPath}</span></span> : null}
             <span className="acs-label">{pt(t, 'ck.new.acsTotal', { count: draft.acs.length })}</span>
           </div>
+          {/* The table is the whole spec; the scope freezes a subset. Without this line「范围 3 条 AC」above eight
+              unmarked rows read as if all eight were in the goal (§13.6 counts stay the table's counts). */}
+          <div className="sa-hint">{pt(t, 'ck.new.acScopeHint')}</div>
         <div className="ac-table sac-table">
             {['单测', '契约', 'UAT', '人工'].map(type => {
               const rows = draft.acs.filter(ac => ac.type === type)
@@ -1383,7 +1407,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
                 {rows.map(ac => <div key={ac.id} className="ac-row">
                   <span className="ac-id">{ac.id}</span>
                   <span className="ac-main"><span className="ac-title">{ac.title}</span></span>
-                  <span className="ac-status"><span className="chip muted">{type}</span></span>
+                  <span className="ac-status"><span className="chip muted">{type}</span>
+                    <span className={`chip ${ac.inScope ? 'outline' : 'muted'}`}
+                      title={pt(t, ac.inScope ? 'ck.new.acInScope' : 'ck.new.acOutScope')}>{pt(t, ac.inScope ? 'ck.new.acInScope' : 'ck.new.acOutScope')}</span></span>
                 </div>)}
               </React.Fragment>
             })}
@@ -1828,7 +1854,7 @@ export function CockpitPage({ route }) {
   if (!list.data && list.error) {
     body = unsupported
       ? <EmptyState icon="decision" title={pt(t, 'ck.unsupported.title')} hint={pt(t, 'ck.unsupported.hint')} />
-      : <ErrorState error={list.error} onRetry={() => { void reload() }} />
+      : <ErrorState error={list.error} onRetry={() => { void reloadAll() }} />
   } else if (!list.data) body = <div className="sa-ck-skeleton" role="status" aria-busy="true" aria-label={t('loading')}>
     {/* §13.9: the prototype's loading state is a pair of short bars over one tall block, not a stack of lines. */}
     <div className="skeleton-pair"><div className="skeleton" /><div className="skeleton" /></div>
@@ -1853,10 +1879,11 @@ export function CockpitPage({ route }) {
 
   return <div className="sa-cockpit-page">
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
-      action={<Button size="sm" variant="outline" onClick={() => { void reload() }}>{t('retry')}</Button>} /> : null}
+      action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
     <div className="sa-cockpit sa-proto">
       <Rail goals={goals} selectedId={selected?.id} filter={filter} onFilter={setFilter}
-        loading={!list.data}
+        loading={!list.data && !list.error} error={unsupported ? undefined : list.error}
+        onRetry={() => { void reloadAll() }}
         onSelect={select} onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />
       <div className="sa-ck-body">{body}</div>
     </div>
@@ -1872,7 +1899,11 @@ export function CockpitPage({ route }) {
       </div>}>
       <pre className="sa-ck-ask-text">{askReply}</pre>
     </Modal>
-    <MembersDrawer goal={selected} queue={queue} open={membersOpen} onClose={() => setMembersOpen(false)} />
+    {/* Portalled: the members drawer is opened from the collab chain inside the scrolling page, and its close button
+        at 1440 sat outside `.sa-scroll`'s clip for hit-testing even though a real mouse could reach it. */}
+    {membersOpen && typeof document !== 'undefined'
+      ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, document.body)
+      : null}
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
     <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />
   </div>

@@ -1,5 +1,68 @@
 # Changelog
 
+## [1.5.290] — 2026-12-07
+
+### 第三轮检查：收口目标的完成条件、同仓恢复/排队边界与窄屏可读性
+
+**Host 半（A）**
+
+- **已收口目标的「范围内 AC 全部有通过证据」自相矛盾**（P0，`goals.js` `project()`）：`done` 只把 `waiting` 投影成
+  `unmet`，`unknown` 原样留下；而交付型目标没有 AC 时该条件是 `unknown`，于是同一个面板里 UC 行写「0/3 未达成」、
+  AC 行写「证据不足，等待验收」，详情还固定输出「交付型：没有 AC 规格」，即使目标早就锁了规格范围。现在已收口目标
+  的这条条件与 UC 行读同一份证据：冻结了 AC 就按 `passed === total` 判 `met`/`unmet`（未达成时详情写明
+  「范围内 0/3 条 AC 有通过证据」），确实没有 AC 范围时才走「没有 AC 规格」的交付型说明；有规格时不再出现该句。
+  测试：带规格的已收口目标（AC 全过/未全过）与无规格的已收口目标各一条。
+- **受阻通知失败即丢**（P2，`engine.js`）：上一版在 tick 前快照 `blockReason` 去重并直接记录已发，`sendGoalMessage`
+  返回 false（客户端离线）时人永远收不到那条「已停在等你」。现在成功发送才写 `blockNotifiedAt`/`blockNotifiedReason`，
+  失败只记 `blockNotifyAttemptAt`，之后每拍重试且 60 秒内最多一次（离线不刷屏）；目标解除阻塞时三个标记一起清掉，
+  同一原因的再次阻塞会重新通知。`sendGoalMessage` 改为直接调 `sendText` 并返回真实结果（`notifyReply` 会吞异常，
+  之前失败也被当成已发）。测试：首次发送失败 → 退避后重试成功 → 第三次不再发。
+- **同仓两个收敛目标**（P2，`goals.js` `setRange`/`resume`）：创建时有同仓守卫，但恢复被叫停的目标不看当前占用者，
+  若排队目标已接棒，两个目标会同时切单。现在恢复（含「改范围」这条恢复路径）发现同仓已有活跃收敛目标时把目标改回
+  `queued`/`phase=''` 并写「同仓已有 G-… 在收敛：已排到它之后，它结束后自动开始」，占用者结束后照常接棒；排队期间
+  `projection.blockedBy` 与动作集合（改范围/取消）正常。接棒时不再把已跑过轮次的恢复目标重置为第 1 轮。
+- **排队目标切收敛型却永远卡在自举**（P2，`goals.js` `setRange`/`tick`）：旧校验只认 `delivery && bootstrap`，排队目标
+  （`phase=''`）写 `mode='loop'` 后再接棒变 `bootstrap`，而 tick 只把 `delivery && bootstrap` 转成 `testing`，AC 表出现
+  也永远走不出去。现在任何非收敛态目标切 `loop` 都强制刷新规格并校验 AC 表（缺失即 400，目标不变）；tick 对
+  `phase==='bootstrap'` 的收敛目标同样在表出现后进入 `testing`/第 1 轮（动态文案区分「规格已合入转收敛」与「规格已
+  就绪进入收敛」）。测试：无 AC 排队目标切 loop → 400 且未改；表 later 出现 → tick 转 testing/第 1 轮。
+- **轮次上限下调把轮次倒写**（P3）：`tick` 的 `roundLimitHit` 分支会 `goal.round = maxRounds`，把已经跑到的第 4 轮
+  改成第 2 轮，并在每次 tick 重复记一条同一原因。现在只改状态/原因，不再回写轮次，也只有阻塞原因变化时才记事件。
+- **确认卡对 merged 仓库仍承诺 UAT 部署**（P3）：`goalDraft` 的 `doneWhenFor` 现在带仓库验收方式，`merged` 仓库显示
+  「MR 合并即验收」；`goalDraft` 同时给每条 AC 标出 `inScope`（按草稿范围冻结的 id），供确认卡区分「范围内」与
+  「范围外（材料）」，总数语义（§13.6 的整表条数）不变。
+- **文案与真实动作对齐**（P3）：硬上限原因与 `nextActionOf` 不再说「关闭目标」（关闭要先叫停），改为「不做了就
+  『叫停』再『收口归档』」；`docs/pages.md` 的排队动作说明改成真实行为（占用者结束、`blockedBy` 清空到接棒之间会短暂
+  暴露「开」，其余时间只有改范围/取消）。
+
+**Client 半（B）**
+
+- **叫停后的意见提示被挤成竖排**（P2）：`.sa-ck-composer` 是单行 flex，两个 `.sa-hint` 作为额外 flex 子项被压到 42px，
+  中文一行一个字。提示移入 `.sa-ck-composer-hints`（`flex:1 0 100%`），1440 下恢复整行可读。
+- **Bot 工作记忆「取消」仍显示未保存文本**（P2，`settings.js` `BotNotes`）：取消只退出编辑态，读视图继续用 `state.text`
+  草稿。取消/Escape 现在递增 `reloadKey` 触发重新 GET `engine/notes/:id`，读视图回到磁盘内容。
+- **≤1180 条件标题被省略号截断**（P2）：1180 时标签列只有 94px（`范围内 AC 全…`、`UC-ORD 全部 AC 有通过证…`）。
+  1180 及以下把条件行改成两列（图标 + 内容）、证据换到下一行，标题换行而不是 `ellipsis`；1440 保持原三列等边布局。
+- **改范围对话框嵌套 `<label>`**（P3）：范围字段的外层改为 `div`，标题用 `<label htmlFor>` 指向 textarea，勾选框
+  `label.sa-check` 不再嵌在另一个 label 里（合法 HTML，点文案不会误聚焦 textarea）。
+- **Rail 的读取中盖住错误态**（P3）：`loading={!list.data}` 在非离线错误时永远转圈。现在无数据且有错误时 Rail 直接
+  渲染 `ErrorState`（用同一个重试），`loading` 只在无数据且无错误时成立。
+- **离线恢复后顶栏仍是「状态未知 · 队列 0」**（P3）：离线横幅/错误态的重试改为调用 `reloadAll()`（目标数据 + 顶栏
+  `panel.reload`），一次重试刷新两处。
+- **新建目标确认卡的 AC 表没有范围归属**（P3）：草稿带 `inScope` 后，每行显示「范围内 / 范围外」chip，并在表头下
+  说明「上表是整份规格；标『范围内』的才是本目标冻结判定的 AC」，不再让 3 条范围看起来像 8 条。
+- **成员抽屉关闭按钮被裁切**（P3）：成员抽屉改为 `createPortal(…, document.body)`（`react.js` 导出 `createPortal`），
+  不再受 `.sa-page{container-type}` / `.sa-scroll` 的 fixed 包含块裁剪；自动点击命中关闭按钮。
+- **深色输入框双边框**（P3）：原型 `.text-input` 自带边框叠在 `.sa-input` 外壳上；`.sa-input .text-input` 归零边框/
+  背景，深色下只剩一层。
+- **设置/对话框字段规则**（P3）：保留 `.sa-field-grid .sa-field.sa-field`（设置与对话框同为「标签在上、控件在下」，
+  不是误伤），加注释说明；`prefers-color-scheme` 深色截图核对。
+- **1024 顶栏图标换行**：宿主 shell 自有样式，非本插件控件，按约定不改（记录为跳过）。
+
+**验证**：`node --test lib/live/*.test.js` → 993 pass / 0 fail（新增 9 条：收口 AC 条件两路、同仓恢复排队两路、排队切收敛的 400 与表后转 testing、轮次不回写、确认卡 inScope/merged 标签、受阻通知重试成功后不再发）；`node scripts/render-check.mjs` → 500 项 0 失败 1 跳过（新增「取消工作记忆不留下草稿」一条）。视觉复核（ego-browser，
+1440/1180/1024，浅色+深色）截图在 `/tmp/goal-cockpit-r2/shots/fix2-*.png`：叫停意见提示整行可读、1180 条件标题换行
+不省略、改范围无嵌套 label、深色设置输入框单边框、确认卡范围 chip、成员抽屉关闭按钮可命中。
+
 ## [1.5.289] — 2026-12-07
 
 ### 两位评审的 P0/P1/P2：硬上限不吭声、深色不可读、加载态假装没目标、动作集合与文档互相打架

@@ -1525,7 +1525,8 @@ check('cockpit opens on the goal that needs you',
   check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
   collabNode?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
-  const membersDrawer = rootElement.querySelector('.sa-members-drawer')
+  // The drawer is portalled to body (its close button must not be clipped by the page scroller), so search the document.
+  const membersDrawer = window.document.querySelector('.sa-members-drawer')
   check('a collab node opens the participant drawer with member rows',
     Boolean(membersDrawer) && (membersDrawer.querySelectorAll('.member-row .member-row-name').length ?? 0) >= 1
       && Boolean(membersDrawer.querySelector('.member-row .member-row-desc')),
@@ -4218,6 +4219,19 @@ console.log('STEP pure projections')
         notesSaved.length === 1 && notesSaved[0].botId === 'generalist'
           && /合计行只加在导出页；空行显示 0/.test(notesSaved[0].text),
         JSON.stringify(notesSaved).slice(0, 160))
+    }
+    {
+      // Cancel is not save: the read-only detail must fall back to what bot-notes/<id>.md says on disk, not keep
+      // showing the discarded draft (the file was still empty while the pane displayed the typed line).
+      await clickIn(detailPane()?.querySelector('.sa-bot-notes-actions'), '编辑')
+      setValue(detailPane()?.querySelector('.sa-bot-notes textarea'), '取消不应显示这条')
+      await sleep(60)
+      await clickIn(detailPane()?.querySelector('.sa-bot-notes-actions'), '取消')
+      await sleep(180)
+      check('cancelling the notes editor shows the saved notes again, not the discarded draft',
+        !/取消不应显示这条/.test(detailPane()?.textContent ?? '')
+          && /导出页合计行只加在导出页/.test(detailPane()?.textContent ?? ''),
+        detailPane()?.querySelector('.sa-bot-notes')?.textContent?.slice(0, 160) ?? 'no notes block')
     }
     {
       // §13.9: the prototype's member list carries an avatar and a presence word derived from the backend gate, not a
