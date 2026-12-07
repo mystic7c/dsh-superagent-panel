@@ -70,6 +70,8 @@ Object.assign(PAGE_TEXT, {
   'ck.action.negate': ['否定，因为…', 'No, because…'],
   'ck.action.stop': ['叫停', 'Stop'],
   'ck.action.range': ['改范围', 'Change scope'],
+  'ck.action.open': ['开', 'Start'],
+  'ck.action.opened': ['已开始排队中的目标 {id}。', 'Started queued goal {id}.'],
   'ck.action.cancel': ['取消目标', 'Cancel goal'],
   'ck.action.close': ['收口归档', 'Close and archive'],
   'ck.action.reuse': ['沿用范围建新目标', 'Reuse scope in a new goal'],
@@ -1548,6 +1550,9 @@ function GoalSheet({ goal, route, queue, actions }) {
         {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
         {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
         {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
+        {/* §13.10「面板队列要能看见它、开它、取消它」: `goal.open` was advertised by the projection and had no button, so a
+            queued goal whose blocker had already finished could only be started from the group. */}
+        {show('open') ? <Button variant="primary" disabled={actions.busy} onClick={actions.open}>{pt(t, 'ck.action.open')}</Button> : null}
         {show('stop') ? <Button variant="ghost" className="btn-danger-ghost" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
         </div>
       </div>
@@ -1658,7 +1663,7 @@ export function CockpitPage({ route }) {
     defaults: stateOf(selected ?? {}) === 'stopped'
       ? ['reuse', 'close']
       : stateOf(selected ?? {}) === 'queued'
-        ? ['range', 'cancel']
+        ? ['open', 'cancel']
         : stateOf(selected ?? {}) === 'done'
           ? ['reuse']
           : stateOf(selected ?? {}) === 'bootstrap'
@@ -1673,6 +1678,7 @@ export function CockpitPage({ route }) {
     openStop: () => setStopOpen(true),
     openMembers: () => setMembersOpen(true),
     openReuse,
+    open: () => { void run.run('goal.open', {}, 'ck.action.opened', { id: selected?.id }) },
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,

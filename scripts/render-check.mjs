@@ -1202,6 +1202,34 @@ check('cockpit opens on the goal that needs you',
   // A queued goal has not started a round; printing "第 0 / 5 轮" would read as if one were running.
   check('a queued goal says it has not started a round yet',
     /还没开始/.test(queuedMain) && !/第 0 \/ 5 轮/.test(queuedMain), queuedMain.slice(0, 200))
+  // §13.10「面板队列要能看见它、开它、取消它」: once its blocker is gone the projection advertises `goal.open`, and the
+  // sheet has to offer that button instead of leaving the only way to start it inside the group.
+  const queuedItems = goalsState.items
+  goalsState.items = queuedItems.map(item => item.id !== 'G-000004' ? item : { id: item.id,
+    projection: { ...item.projection, blockedBy: null, nextAction: '排在前面的目标已结束：开它，第 1 轮开始。',
+      actions: ['goal.open', 'goal.cancel'] } })
+  // The goals list is a 30s poll, so the swap only shows after a remount — the tab toggle is this file's way of forcing one.
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const freeCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000004/.test(node.textContent ?? ''))
+  freeCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const headButtons = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])].map(node => (node.textContent ?? '').trim())
+  const openButton = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '开')
+  lastGoalAction = null
+  openButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('a queued goal whose blocker finished offers 开 and sends goal.open (§13.10)',
+    Boolean(openButton) && lastGoalAction?.id === 'G-000004' && lastGoalAction?.action === 'goal.open',
+    `${JSON.stringify(lastGoalAction)} buttons=${headButtons.join('|')} main=${(rootElement.querySelector('.sa-ck-main')?.textContent ?? '').slice(0, 80)}`)
+  goalsState.items = queuedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
 }
 {
   // A stopped goal offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.

@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.270] — 2026-12-07
+
+### 排队目标在面板上没有「开」按钮
+
+§13.10 写着「面板队列要能看见它、开它、取消它」，宿主也确实在投影里发 `actions: ['goal.open', 'goal.cancel']`（同仓
+没有在跑的收敛目标时，`lib/live/goals.js:1460`），但页头的按钮只认 `augment/negate/range/reuse/close/cancel/stop`，
+`goal.open` 没有渲染位：排队目标等于后面那个目标一结束、下一轮 tick 之前的窗口里，只能回群里说「开」。
+
+现在页头多一个「开」（primary），只在投影列出 `goal.open` 时出现，走 `POST engine/goal/:id/action` 的 `goal.open`，
+成功后 toast「已开始排队中的目标 G-…」并刷新驾驶舱与顶栏计数；排队中且有 `blockedBy` 的目标仍然只给「取消目标」，
+不会出现一个按下去 409 的按钮。
+
+断言：host 用例补「前面的目标收口后投影改发 goal.open」+「手动开：state=active、round=1、台账写『排队的已开始（手动开始）』」；
+render-check 新增「blocker 已结束后排队目标给『开』并发出 goal.open」——把 G-000004 的投影改成 `blockedBy: null`、
+`actions: ['goal.open','goal.cancel']`，切页签重挂后点「开」，断言请求 id 与 action。
+
+验证：goals.test.js 72 pass；host 968 pass；render-check 483 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.269] — 2026-12-07
 
 ### 「群内动态」只显示纠正意见，台账从来没上过页面
