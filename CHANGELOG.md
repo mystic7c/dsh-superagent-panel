@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.268] — 2026-12-07
+
+### 自举转收敛只锁了一半：合并那句流水和冻结的范围没人验
+
+§13.3 说规格 MR 合入后「置 `mode=loop, phase=testing, round=1`，并把 `specs{path,digest,acCount}` 写入台账」。原用例只断言
+了前四项，另两件事没锁：① 台账里那句合并事件（`spec-merged`「用例规格已合入（N 条 AC）：转为收敛目标，第 1 轮开始」）
+——面板活动区与群回包都读它；② 冻结的 `acIds` ——自举期 `acIds` 是空的，收敛那一刻按范围补齐，范围收窄过就只补那几条。
+
+现在用例补上这两条；另加一例：「自举期按 AC 收窄的目标，合入后只冻结那一条」——`specs.acCount` 5（整张表），
+`specs.acIds` 只有 `AC-ORD-002`，投影 `progress.total` 1、`specs.acs` 一条、`specs.scopeAcCount` 1。范围在 `开` 时定，
+合入只负责把它填上，不能顺手放大（同 1.5.263/1.5.266 的坑，只是这次在台账侧）。
+
+验证：`node --test lib/live/goals.test.js` 72 pass；host 968 pass；render-check 481 项 0 失败 1 跳过；
+`npm run gates` → all 13 gates passed。
 ## [1.5.267] — 2026-12-07
 
 ### 契约只列了 7 种 `needsHumanKind`，投影实际会发 12 种
