@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.277] — 2026-12-07
+
+### 确认卡说「由人在群里确认通过或不通过」，群里却没有这句指令
+
+`goalDraftCard` 在有人工 AC 时写「人工 AC N 条：由人在群里确认通过或不通过」（`engine.js` 的 `manual > 0` 那一行），§13.5 的 `ac.confirm`
+入口也写着「人工 AC 行 / 群确认」。但 `handleOperatorCommand` 只认 `目标：`、`开`、`停`、`不对，因为…`、`收到`——群里发
+`AC-ORD-005 通过` 会被当成普通工单候选，验收判定永远只能回面板点。
+
+现在群指令多一条 `AC-<id> 通过 [证据]` / `AC-<id> 不通过 <看到什么>`，走同一个 `confirmAc`（写 `acResults`、`acEvidence`、`acSources`、
+advisory activity）：`不通过` 不带现象会被拒（§13.10 #5 要的是下一轮能照着修的证据），编号不在范围里由 `confirmAc` 的 404 点名，
+裸「通过」不含编号仍落回 intake。`docs/goals-direction.md` §13.6 的指令清单补上这条。
+
+验证：`engine-goals.test.js` 新增「群里的「AC-x 通过/不通过」写的是验收判定，不是一张新工单」（不通过写失败 + 证据 + activity、
+通过写成功、两者都不建工单、无证据的「不通过」被拒、范围外编号被点名、裸「通过」不进判定）；host 973 pass（engine-goals 48）；
+render-check 487 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.276] — 2026-12-07
 
 ### 硬上限的文案让人去追加纠偏，而纠偏改变不了计数
