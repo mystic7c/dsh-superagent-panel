@@ -187,7 +187,10 @@ Object.assign(PAGE_TEXT, {
   'ck.composer.presetNegate': ['不对，因为…', 'No — because…'],
   'ck.composer.placeholder': ['不对，因为…（写清理由，下一轮生效）', 'No, because… (say why; it applies next round)'],
   'ck.composer.send': ['记一条', 'Record'],
-  'ck.composer.disabled': ['目标已停止或完成，不能再补充。', 'The goal is stopped or done; notes are closed.'],
+  'ck.composer.disabled': ['目标已收口，不能再补充：要改就沿用范围开新目标。', 'The goal is closed; to change it, reuse the scope as a new goal.'],
+  // §13.3: stopped is resumable, and the host still records corrections on a stopped goal (its projection advertises
+  // `correction.create`) — closing the composer here hid an action the group entrance kept accepting.
+  'ck.composer.stopped': ['目标已叫停：意见照记，改范围（会恢复目标）后下一轮生效。', 'The goal is stopped: notes are still recorded and apply to the next round once a range change resumes it.'],
   'ck.composer.saved': ['已记下，下一轮生效。', 'Recorded; it applies next round.'],
   'ck.composer.duplicate': ['这条刚才已经记下了，下一轮同样生效。', 'That one is already recorded and applies next round too.'],
   'ck.activity.title': ['群内动态', 'Group activity'],
@@ -1007,7 +1010,7 @@ function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
   </Modal>
 }
 
-function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind, onOpenTicket }) {
+function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, setKind, onOpenTicket }) {
   const { t } = usePanel()
   const [text, setText] = useState('')
   const [pkgOpen, setPkgOpen] = useState(false)
@@ -1075,6 +1078,7 @@ function Composer({ goal, disabled, onSubmit, busy, inputRef, kind, setKind, onO
     <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)}
       onOpenTicket={onOpenTicket} />
     {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
+    {!disabled && stopped ? <Hint>{pt(t, 'ck.composer.stopped')}</Hint> : null}
   </div>
 }
 
@@ -1589,7 +1593,7 @@ function GoalSheet({ goal, route, queue, actions }) {
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
-    <Composer goal={goal} disabled={['stopped', 'done'].includes(state)} onSubmit={actions.correction}
+    <Composer goal={goal} disabled={state === 'done'} stopped={state === 'stopped'} onSubmit={actions.correction}
       busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind}
       onOpenTicket={openTicket} />
     <ActivityBlock goal={goal} />

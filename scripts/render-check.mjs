@@ -397,7 +397,8 @@ const goalsState = {
       specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
       progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
       nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
-      actions: ['goal.close', 'correction.create'],
+      // The host's actionsOf() sends exactly this set for a stopped goal (§13.5): close, narrow, and add a correction.
+      actions: ['goal.close', 'goal.range', 'correction.create'],
     },
   }, {
     // §5.3/§13.3: a repository without an AC table never starts a convergence round — it self-bootstraps at round 0 and
@@ -1251,6 +1252,14 @@ check('cockpit opens on the goal that needs you',
       && /已叫停/.test(stoppedSheet?.textContent ?? '') && /范围选错了/.test(stoppedText)
       && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
+  // §13.3 × §13.5: a stopped goal still takes corrections (the projection advertises correction.create), so the composer
+  // must stay open and say when the note applies — it used to be disabled with「不能再补充」while the group entrance kept
+  // recording them.
+  const stoppedComposer = stoppedMain?.querySelector('.sa-ck-composer textarea')
+  check('a stopped goal still accepts a correction, and says it applies after a resume (§13.3)',
+    Boolean(stoppedComposer) && !stoppedComposer.disabled
+      && /目标已叫停：意见照记/.test(stoppedMain?.textContent ?? '')
+      && stoppedButtons.includes('改范围'), stoppedButtons.join('|'))
   // §13.9 + prototype `renderStoppedBody`: the stop keeps its rows (工单/worktree/MR) and says what it left uncovered.
   check('the stopped body lists what it kept and what it left uncovered',
     Boolean(stoppedSheet?.querySelector('.stop-list .stop-row')) && /worktree/.test(stoppedSheet?.textContent ?? '')

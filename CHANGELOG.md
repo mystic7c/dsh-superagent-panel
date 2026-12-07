@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.5.272] — 2026-12-07
+
+### 叫停期间：面板说「不能再补充」，宿主照收，群里还承诺下一轮
+
+§13.3 里 `stopped` 是可恢复的中间态，不是收口：投影对 stopped 目标仍发 `correction.create`，`addCorrection` 只拒 `done`。
+但三处对同一件事说法不同：
+
+- 面板把叫停页的输入框整个禁用，提示「目标已停止或完成，不能再补充」——页头「补充/否定」还在，点下去聚焦的是一个死输入框。
+- 群里「不对，因为…」走 `activeGoal()`，它跳过 stopped 目标，于是落进「改确认卡草稿」分支；没有草稿时 `return false`，
+  这句纠偏会变成一条**工单候选**（正是代码注释里说要避免的那件事，但只守了「开」之前的情况）。
+- 恢复有目标的那条路径，回包一律写「下一轮按这个边界收敛」——对 stopped 目标这一轮根本不会来。
+
+现在：`handleOperatorCommand` 的纠偏分支在找不到在跑目标时，按 `chatId` 的仓库（或 `defaultRepo`）找 stopped 目标，把意见记成
+correction（不改 `stopped`，不建工单），并回「目标现在没在跑：回「开」或改范围恢复后，下一轮按这个边界收敛」；面板输入框只在
+`done` 时关闭，stopped 时给一行提示「目标已叫停：意见照记，改范围（会恢复目标）后下一轮生效」。
+
+断言：engine-goals 新增「stopped 目标的『不对，因为…』记成 correction 而不是工单」；render-check 把 G-000002 的 actions 对齐宿主
+（补 `goal.range`），并断言叫停页输入框未禁用、有恢复提示、页头有「改范围」。§13.10 补一条记录这个取舍。
+
+验证：engine-goals 46 pass；host 968 pass；render-check 485 项 0 失败 1 跳过；check-keys 1327/562/1873；`npm run gates` → all 13 gates passed。
 ## [1.5.271] — 2026-12-07
 
 ### 排队目标没有「改范围」，横幅却还写着点「开」会被拒
