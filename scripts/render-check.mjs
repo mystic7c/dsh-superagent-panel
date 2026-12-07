@@ -478,6 +478,9 @@ let lastGoalStartRequest = null
 let lastGoalAction = null
 // AC-07 deep-link probe: set just before the source-page remount so earlier checks still see the real (empty) log.
 let signalFixture
+// §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
+let lastSignalReplay = null
+let lastSignalLabel = null
 window.fetch = global.fetch = async (input, init = {}) => {
   const url = new URL(String(input), 'http://127.0.0.1:1')
   const method = String(init.method ?? 'GET').toUpperCase()
@@ -555,6 +558,21 @@ window.fetch = global.fetch = async (input, init = {}) => {
     return json(signalFixture
       ? { items: [signalFixture], total: 1, counts: { all: 1, pending: 0, processed: 1, ignored: 0, skipped: 0, failed: 0 } }
       : { items: [], total: 0, counts: { all: 0, pending: 0, processed: 0, ignored: 0, skipped: 0, failed: 0 } })
+  }
+  // A replay that lands on no Ticket stays on the ledger (a Ticket sends the page to its detail), so the rewritten row
+  // is what proves the tab refreshed itself.
+  const signalReplayRoute = /^engine\/signal\/([^/]+)\/replay$/.exec(p)
+  if (method === 'POST' && signalReplayRoute) {
+    lastSignalReplay = decodeURIComponent(signalReplayRoute[1])
+    if (signalFixture) signalFixture = { ...signalFixture, status: 'processed' }
+    return json({ signal: signalFixture, ticket: null })
+  }
+  const signalLabelRoute = /^engine\/signal\/([^/]+)\/label$/.exec(p)
+  if (method === 'POST' && signalLabelRoute) {
+    const body = init.body ? JSON.parse(String(init.body)) : {}
+    lastSignalLabel = { id: decodeURIComponent(signalLabelRoute[1]), label: String(body.label ?? '') }
+    if (signalFixture) signalFixture = { ...signalFixture, labels: [{ id: 'lbl_render', label: String(body.label ?? ''), at: nowIso }] }
+    return json({ signal: signalFixture })
   }
   if (method === 'GET' && p === 'engine/metrics') return json({
     // Aligned with the deterministic failed run injected above: the quality card and the watchlist must not contradict
@@ -3304,6 +3322,43 @@ const goneText = rootElement.textContent ?? ''
 check('a cleaned-up signal says its text is unavailable',
   goneText.includes('已不在信号日志中') && goneText.includes('原文不可用'), goneText.slice(0, 400))
 goneRoot.unmount()
+
+// §13.4 ledger actions: 重放 and 标注 are taken from a row, so the tab has to show the rewritten record without a manual
+// refresh. Both handlers reload the log, but nothing asserted it — a row left saying 被过滤 after a replay looks like the
+// click did nothing and invites a second one.
+console.log('STEP signal action refresh')
+signalFixture = { id: 'sig_action', source: 'octo', status: 'skipped', skipReason: 'notText',
+  occurredAt: nowIso, receivedAt: nowIso, textPreview: '把发票合计行补上', labels: [] }
+window.sessionStorage.setItem('superagent-panel/route', JSON.stringify({ route: { page: 'source' }, stack: [] }))
+const actionRoot = ReactDOM.createRoot(rootElement)
+actionRoot.render(React.createElement(App, { openSession: async () => {}, t }))
+await sleep(900)
+const signalReads = () => calls.filter(entry => entry.startsWith('GET ') && /engine\/signals/.test(entry)).length
+const readsBeforeReplay = signalReads()
+const actionRow = () => document.getElementById('sa-signal-sig_action')
+const replayButton = [...(actionRow()?.querySelectorAll('button') ?? [])].find(node => node.textContent === '重放')
+replayButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(700)
+const replayTag = actionRow()?.querySelector('.sa-row-title .sa-tag')?.textContent ?? ''
+check('a replay re-reads the ledger and the row shows the record it became (§13.4)',
+  lastSignalReplay === 'sig_action' && signalReads() > readsBeforeReplay && replayTag === '已处理'
+    && ![...(actionRow()?.querySelectorAll('button') ?? [])].some(node => node.textContent === '重放'),
+  JSON.stringify({ replay: lastSignalReplay, reads: [readsBeforeReplay, signalReads()], tag: replayTag }))
+
+const readsBeforeLabel = signalReads()
+const labelTrigger = actionRow()?.querySelector('.sa-menu-trigger')
+labelTrigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(200)
+const correctItem = [...(actionRow()?.querySelectorAll('.sa-menu-item') ?? [])].find(node => node.textContent === '正确')
+correctItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(700)
+check('a quality label re-reads the ledger and the row carries the label it was given (§13.4)',
+  lastSignalLabel?.id === 'sig_action' && lastSignalLabel?.label === 'correct'
+    && signalReads() > readsBeforeLabel
+    && /正确/.test(actionRow()?.querySelector('.sa-row-meta .sa-tag')?.textContent ?? ''),
+  JSON.stringify({ label: lastSignalLabel, reads: [readsBeforeLabel, signalReads()],
+    tags: [...(actionRow()?.querySelectorAll('.sa-row-meta .sa-tag') ?? [])].map(node => node.textContent) }))
+actionRoot.unmount()
 
 // AC-07 return position: the Trigger list lives in the same `.sa-scroll`; opening a Thread and coming back must land
 // on the remembered row, not at the top.

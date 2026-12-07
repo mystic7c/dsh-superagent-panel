@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.264] — 2026-12-07
+
+### 台账上的「重放」「标注」有没有让这一页变新，没人验过
+
+§13.4 的来源页是事实台账，重放与质量标注都在行上发起。两个 handler 都写了 `reload()` + `signals.reload()`，但
+render-check 只验了「按钮在不在、请求带没带对 id」——没有一条断言证明动作之后**当前页签**真的重读并显示新记录。
+这条路径一旦回退（少写一个 reload），行会停在「被过滤」不动，人以为没生效就再点一次，同一信号被重放两遍。
+
+现在假 host 补上 `POST engine/signal/:id/replay`（把夹具信号改成 `processed`）与 `POST engine/signal/:id/label`
+（把标注写进夹具 `labels`），并记录 `lastSignalReplay`/`lastSignalLabel`。两条新断言：
+「a replay re-reads the ledger and the row shows the record it became (§13.4)」——点重放后 `GET engine/signals`
+次数增加、行状态变「已处理」、重放按钮消失；「a quality label re-reads the ledger and the row carries the label it
+was given (§13.4)」——点标注「正确」后请求体是 `{id:'sig_action', label:'correct'}`、台账再读一次、行 meta 出现
+「正确」标签。两条都走真实页面（`App` + 真 `LiveSourcePage`），不是组件级假渲染。
+
+验证：host 968 pass；`render-check` 480 项 0 失败 1 跳过；check-keys 1324/562/1869；gates 13 步全绿。
 ## [1.5.263] — 2026-12-07
 
 ### 改范围会把 AC 级收窄悄悄放大回整个 UC
