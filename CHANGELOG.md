@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.281] — 2026-12-07
+
+### 群里回「开」，排队的第二张目标被告知「第 1 轮按用例规格收敛」
+
+`goals.open()` 对同仓第二张 loop 目标不拒绝而是排队：`state: blocking ? 'queued' : 'active'`、`phase: ''`、`round: 0`，
+activity 写「目标已排在同仓收敛目标之后」。但群指令「开」的回包只看 `mode`/`phase`，于是排队的这张也收到
+「目标已开始：G-x。第 1 轮按用例规格收敛。」——轮次根本没起算，收敛要等前面那张结束。
+
+回包按 `state === 'queued'` 分叉：`目标 G-x 已排队：同仓还有一张在收敛的目标，它结束后这张自动开始，第一轮才起算。
+范围变了发「不对，因为…」。` 其余分支不变。
+
+验证：`engine-goals.test.js` 新增「a group「开」 that lands behind another goal says it is queued」（同仓先开一张 loop 目标，
+群里再发目标再回「开」→ 目标 state 是 queued、回包含「已排队」「第一轮才起算」、不含「第 1 轮按用例规格收敛」）；
+host 975 pass（engine-goals 49）；render-check 490 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.280] — 2026-12-07
 
 ### 群里没有「改范围」这句指令，回包却一再让人回它
