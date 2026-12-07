@@ -292,6 +292,8 @@ Object.assign(PAGE_TEXT, {
   'ck.new.level': ['级别：{level}', 'Level: {level}'],
   'ck.new.notSent': ['面板预览 · 未发到群', 'Panel preview · not sent to the group'],
   'ck.new.from': ['沿用 {id} 的范围：证据可参考原目标', 'Reuses the scope of {id}: its evidence is the reference'],
+  // §13.3: 新增范围走新目标并链接原目标证据 — after the card closes, the new goal itself has to say where it came from.
+  'ck.fromGoal': ['沿用自 {id}', 'Reused from {id}'],
   'ck.new.spec': ['用例规格', 'Use-case spec'],
   'ck.new.conditions': ['完成条件', 'Done when'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
@@ -359,6 +361,8 @@ const stateOf = goal => {
 }
 /** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
 const viewOf = item => item?.projection ? { id: item.id, ...item.projection } : item
+/** §13.3: the goal this one was cut from. `viewOf` flattens the projection, so accept either shape. */
+const originOf = goal => (typeof goal?.from === 'string' && goal.from) || (typeof goal?.projection?.from === 'string' && goal.projection.from) || ''
 /** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
     with a 需要你 badge instead of printing 需要你 twice. */
 const pillOf = goal => (stateOf(goal) === 'needs' ? 'active' : stateOf(goal))
@@ -1525,7 +1529,7 @@ function Banner({ tone = 'info', title, hint, action }) {
 }
 
 /** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
-function GoalSheet({ goal, route, queue, actions }) {
+function GoalSheet({ goal, route, queue, actions, onSelect }) {
   const { t, navigate } = usePanel()
   const state = stateOf(goal)
   const phase = phaseOf(goal)
@@ -1553,6 +1557,11 @@ function GoalSheet({ goal, route, queue, actions }) {
         <span className="sa-mono">{goal.id}</span>
         <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
         <span className="sa-hint">{[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}</span>
+        {/* §13.3: a goal cut from another one keeps that link visible — the origin's evidence is what justifies the range. */}
+        {originOf(goal)
+          ? <button type="button" className="sa-ck-from" onClick={() => onSelect?.(originOf(goal))}>
+            {pt(t, 'ck.fromGoal', { id: originOf(goal) })}</button>
+          : null}
         {goal?.projection?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.projection.lastActivityAt} /></span> : null}
       </div>
       {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
@@ -1786,7 +1795,7 @@ export function CockpitPage({ route }) {
       <Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>
     </div>
   </div>
-  else body = <GoalSheet goal={selected} route={route} queue={queue} actions={actions} />
+  else body = <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select} />
 
   return <div className="sa-cockpit-page">
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}

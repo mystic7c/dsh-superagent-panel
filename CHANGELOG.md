@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.279] — 2026-12-07
+
+### 沿用范围建出的新目标，开出来就忘了自己是从哪来的
+
+§13.3 写「新增范围走新目标并链接原目标证据」。落盘与投影都做到了：`addDraft`/`open` 收 `from`，投影带 `from`（`goals.js` 的
+`...(typeof goal.from === 'string' && goal.from ? { from: goal.from } : {})`），确认卡也写「沿用 G-x 的范围」(`ck.new.from`)。
+但卡片一关，新目标的页面从头到尾不再提这件事——`from` 在 `client/src/cockpit.js` 里没有任何读者，人看不出这张目标是哪张切出来的，
+也就找不到「原目标证据」。
+
+现在页头 id 行在 `from` 存在时渲染一个「沿用自 G-x」按钮，点它跳到原目标（`onSelect` → `navigate({ page:'cockpit', goal })`）。
+`viewOf` 会把投影摊平到顶层，所以 `originOf()` 同时接受 `goal.from` 与 `goal.projection.from`。
+
+验证：render-check 490 项 0 失败 1 跳过（fixture 给 G-000002 加 `from: 'G-000001'`，新增两条断言：按钮文案「沿用自 G-000001」、
+点击后主栏 id 行变成 G-000001）；host 974 pass；`npm run gates` → all 13 gates passed。
 ## [1.5.278] — 2026-12-07
 
 ### 台账时间是秒，`When` 按毫秒读——「最近活动」显示 1970

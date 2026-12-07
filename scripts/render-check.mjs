@@ -390,6 +390,8 @@ const goalsState = {
     projection: {
       title: '把登录页的验证码换成一次性链接', state: 'stopped', stopped: true, mode: 'delivery', phase: 'verdict',
       repo: primaryRepoId, env: 'dev', round: 3, maxRounds: 4, maxTickets: 6,
+      // §13.3: this goal was cut from G-000001, and the link has to survive after the card closes.
+      from: 'G-000001',
       // A narrowed range the reuse path must inherit as-is: rebuilding it from the UC list alone widens it.
       scope: [{ uc: 'UC-200', acIds: ['AC-200-1'] }],
       doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'unknown' }],
@@ -1304,6 +1306,15 @@ check('cockpit opens on the goal that needs you',
   const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
   check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
     stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')
+  // §13.3「新增范围走新目标并链接原目标证据」: the projection carries `from`, so the sheet has to show the origin and open it.
+  const fromChip = rootElement.querySelector('.sa-ck-from')
+  check('a goal cut from another one says so and links back to it (§13.3)',
+    Boolean(fromChip) && /沿用自 G-000001/.test(fromChip?.textContent ?? ''), fromChip?.textContent ?? 'no origin chip')
+  fromChip?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('the origin link opens the goal it came from',
+    /G-000001/.test(rootElement.querySelector('.sa-ck-main .sa-ck-idline')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck-main .sa-ck-idline')?.textContent?.slice(0, 80) ?? 'no id line')
   // §12: done is final. The sheet must not offer 叫停/改范围 on a closed goal, but the scope is still reusable.
   const doneGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000005/.test(node.textContent ?? ''))
   doneGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
