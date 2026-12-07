@@ -3000,7 +3000,7 @@ function renderStoppedBody(g) {
     <div class="stop-head"><span class="chip muted">已叫停</span>
       <span class="stop-meta">${escapeHtml(g.stopAt || "")} · ${escapeHtml(g.stopBy || "")}</span></div>
     <h2>目标已停，资产保留</h2>
-    <p>停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。恢复不续跑旧目标，按新范围重新确认。</p>
+    <p>停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。想继续就改范围：目标原地恢复、接着往下跑，不新建。</p>
     <div class="stop-list">${rows}</div>
     <div class="stop-assets">${kept}</div>
     <div class="stop-note">叫停时范围内 20 条 AC 只有 9 条有通过证据；11 条未覆盖，不判失败，留到下一个目标。</div>

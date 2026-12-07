@@ -124,7 +124,8 @@ export function GlobalStatus() {
     style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--sa-sp-8)' }}>
     <span>{pt(t, health.labelKey)}</span>
     <span aria-hidden="true">·</span>
-    <span className={pending > 0 ? 'sa-status-pending' : undefined}>{pt(t, 'shell.pending', { count: pending })}</span>
+    <span className={pending > 0 ? 'sa-status-pending' : undefined}
+      title={pt(t, 'shell.pendingTitle')}>{pt(t, 'shell.pending', { count: pending })}</span>
     {active > 0 ? <span aria-hidden="true">·</span> : null}
     {active > 0 ? <span>{pt(t, 'shell.active', { count: active })}</span> : null}
     {pollStale ? <span aria-hidden="true">·</span> : null}

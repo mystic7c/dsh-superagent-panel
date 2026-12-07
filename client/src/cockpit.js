@@ -16,6 +16,23 @@ import { TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
 import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
+/** Escape closes a modal drawer and hands focus back to whatever opened it. The mask alone only serves the pointer. */
+function useDialogKeys(open, onClose, panelRef) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (!open) return undefined
+    const previous = typeof document === 'undefined' ? null : /** @type {HTMLElement | null} */ (document.activeElement)
+    if (panelRef?.current && typeof panelRef.current.focus === 'function') panelRef.current.focus()
+    const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); closeRef.current?.() } }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (previous && typeof previous.focus === 'function') previous.focus()
+    }
+  }, [open, panelRef])
+}
+
 Object.assign(PAGE_TEXT, {
   // Rail
   'ck.railTitle': ['目标', 'Goals'],
@@ -25,11 +42,14 @@ Object.assign(PAGE_TEXT, {
   'ck.filter.active': ['进行中', 'Active'],
   'ck.filter.stopped': ['已停止', 'Stopped'],
   'ck.filter.needs': ['需要你', 'Needs you'],
+  'ck.filter.needsTitle': ['目标待你操作：等你确认、改范围或收口的目标数（顶栏的「收件箱待签」数的是工单，不是这个）。',
+    'Goals that need you: confirm, re-scope or close (the top bar counts inbox Tickets instead).'],
   'ck.needsBadge': ['需要你', 'Needs you'],
   'ck.queuedBadge': ['排队', 'Queued'],
   'ck.issues': ['{count} 现象', '{count} issues'],
   'ck.issuesTitle': ['现象', 'Issues'],
   'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
+  'ck.railLoading': ['读取中…', 'Loading…'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
   'ck.state.bootstrap': ['自举中', 'Bootstrapping'],
@@ -125,6 +145,9 @@ Object.assign(PAGE_TEXT, {
   // field is the entrance that makes that sentence true.
   'ck.range.budget': ['预算（tokens，留空表示不设）', 'Budget (tokens; empty = none)'],
   'ck.range.submit': ['保存新范围', 'Save scope'],
+  'ck.range.emptyScope': ['范围留空＝整仓：保存后这个目标会覆盖仓库里的全部 AC，不只是当前范围。',
+    'An empty scope means the whole repository: saving widens this goal to every AC in the table, not just the current range.'],
+  'ck.range.wholeRepoConfirm': ['我确认按整仓范围保存', 'Save with the whole repository in scope'],
   // Progress
   'ck.progress.title': ['验收证据', 'Acceptance evidence'],
   'ck.progress.total': ['{passed} / {total} AC', '{passed} / {total} AC'],
@@ -148,6 +171,7 @@ Object.assign(PAGE_TEXT, {
   'ck.collab.open': ['看看这个成员在干什么', 'See what this member is doing'],
   'ck.members.title': ['协作成员', 'Collaborators'],
   'ck.members.hint': ['这些成员参与了这个目标；点开是为了看它手里有什么，不是切换身份。', 'These members take part in this goal; opening this is about what they hold, not switching identity.'],
+  'ck.members.close': ['关闭成员列表', 'Close the member list'],
   'ck.collab.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   // Conditions
   'ck.conditions.title': ['完成条件', 'Done when'],
@@ -198,6 +222,7 @@ Object.assign(PAGE_TEXT, {
   // `correction.create`) — closing the composer here hid an action the group entrance kept accepting.
   'ck.composer.stopped': ['目标已叫停：意见照记，改范围（会恢复目标）后下一轮生效。', 'The goal is stopped: notes are still recorded and apply to the next round once a range change resumes it.'],
   'ck.composer.saved': ['已记下，下一轮生效。', 'Recorded; it applies next round.'],
+  'ck.composer.savedStopped': ['已记下；目标已叫停，改范围恢复后下一轮才生效。', 'Saved; the goal is stopped, so it applies to the next round after a range change resumes it.'],
   'ck.composer.duplicate': ['这条刚才已经记下了，下一轮同样生效。', 'That one is already recorded and applies next round too.'],
   'ck.activity.title': ['群内动态', 'Group activity'],
   'ck.activity.empty': ['还没有动态。', 'No activity yet.'],
@@ -215,7 +240,7 @@ Object.assign(PAGE_TEXT, {
   'ck.banner.blocked': ['需要你处理', 'You are needed'],
   'ck.stop.badge': ['已叫停', 'Stopped'],
   'ck.stop.title': ['目标已停，资产保留', 'Stopped; the assets stay'],
-  'ck.stop.lede': ['停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。恢复不续跑旧目标，按新范围重新确认。', 'No new tickets are dispatched; a running Ticket is asked to stop; open MRs and CI keep being watched. Resuming does not continue the old goal — a new range is confirmed first.'],
+  'ck.stop.lede': ['停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。想继续就改范围：目标原地恢复、接着往下跑，不新建。', 'No new tickets are dispatched; a running Ticket is asked to stop; open MRs and CI keep being watched. To continue, change the range: the same goal resumes in place instead of starting over.'],
   'ck.stop.tickets': ['工单', 'Tickets'],
   'ck.stop.ticketsValue': ['{count} 张，进程与 worktree 不动', '{count} kept, processes and worktrees untouched'],
   'ck.stop.worktree': ['worktree', 'worktree'],
@@ -426,8 +451,14 @@ function StatePill({ goal }) {
   return <Tag tone={meta.tone} title={pt(t, `ck.state.${state}`)}><StatusIcon state={state === 'done' ? 'done' : state === 'blocked' || state === 'needs' ? 'warning' : state === 'stopped' ? 'error' : state === 'queued' ? 'queued' : 'ongoing'} size={10} />{pt(t, `ck.state.${state}`)}</Tag>
 }
 
-function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
+function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew, loading }) {
   const { t } = usePanel()
+  // §13.7: before the first payload arrives the rail must not claim 目标 0 / 需要你 0 — that reads as "no goals" and
+  // offers 新建目标 over a page that is still loading (or whose host is unreachable; the banner carries that).
+  if (loading) return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')} aria-busy="true">
+    <div className="sa-ck-rail-head rail-head"><span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span></div>
+    <p className="sa-hint sa-ck-rail-loading" role="status">{pt(t, 'ck.railLoading')}</p>
+  </aside>
   // §13.9: the prototype's rail filter states its count beside the word (需要你 2 · 待确认 1 · 已停止 1), because the
   // point of the filter is "how many are in this group", not the word alone.
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
@@ -447,7 +478,7 @@ function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew }) {
     <SegmentedTabs className="rail-summary" label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
       items={[
         { value: 'active', label: `${pt(t, 'ck.filter.active')} ${counts.active}`, title: String(counts.active) },
-        { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: String(counts.needs) },
+        { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: `${counts.needs} · ${pt(t, 'ck.filter.needsTitle')}` },
         { value: 'stopped', label: `${pt(t, 'ck.filter.stopped')} ${counts.stopped}`, title: String(counts.stopped) },
       ]} />
     <div className="sa-ck-goals goal-list">
@@ -516,8 +547,8 @@ function phaseLaneTickets(goal, queue) {
 }
 
 /**
- * Prototype card: id + (member view) phase chip + bot in the top row, the first AC as a `tag` and the ticket as a
- * `tag ticket` under the title, then the state dot and age. §13.4 wants the card to be scannable, not a full record.
+ * Prototype card: id + (member view) phase chip + bot in the top row, the first AC as a `tag`, then the state dot and
+ * age. The id stays in one place — the top row — with the full value in the open button's title (§13.4).
  */
 function TicketCard({ ticket, onOpen, showPhase = false }) {
   const { t } = usePanel()
@@ -543,7 +574,6 @@ function TicketCard({ ticket, onOpen, showPhase = false }) {
     <span className="sa-ck-ticket-title card-title">{ticket.title}</span>
     <span className="sa-ck-ticket-meta card-meta">
       {acLabel ? <span className="tag">{acLabel}</span> : null}
-      <span className="tag ticket">{ticket.id}</span>
     </span>
     <span className="sa-ck-ticket-foot card-foot">
       {state ? <span className={`state ${tone}`}><i aria-hidden="true" />{stateLabel}</span> : null}
@@ -900,6 +930,8 @@ function CollabStrip({ goal, queue, onOpenMembers }) {
  *  is holding right now, and its role — instead of leaving the chain as a non-interactive strip. */
 function MembersDrawer({ goal, queue, open, onClose }) {
   const { t } = usePanel()
+  const panelRef = useRef(undefined)
+  useDialogKeys(open, onClose, panelRef)
   if (!goal || !open) return null
   const participants = Array.isArray(goal.participants) ? goal.participants.filter(Boolean) : []
   const tickets = phaseLaneTickets(goal, queue)
@@ -914,10 +946,10 @@ function MembersDrawer({ goal, queue, open, onClose }) {
   }).filter(row => row.bot)
   return <div className="sa-ck-drawer sa-proto" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
-    <div className="sa-ck-drawer-panel sa-members-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.members.title')}>
+    <div ref={panelRef} tabIndex={-1} className="sa-ck-drawer-panel sa-members-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.members.title')}>
       <div className="sa-ck-drawer-head drawer-head">
         <span className="drawer-title">{pt(t, 'ck.members.title')}</span>
-        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.members.close')} onClick={onClose} />
       </div>
       <div className="sa-ck-drawer-body drawer-body">
         <p className="sa-hint drawer-lede">{pt(t, 'ck.members.hint')}</p>
@@ -1161,8 +1193,12 @@ function StopModal({ goal, open, onClose, onStopped }) {
 function RangeModal({ goal, open, onClose, onSaved }) {
   const { t, call, notify } = usePanel()
   const [form, setForm] = useState({ scope: '', env: '', mode: 'loop', maxRounds: '', maxTickets: '', budget: '' })
+  // §13.1: an empty scope is not "no scope", it is the repository's whole AC table. Reviewed users kept widening a
+  // goal by accident here, so the dialog states that and asks for an explicit confirmation before it saves.
+  const [wholeRepo, setWholeRepo] = useState(false)
   useEffect(() => {
     if (!open || !goal) return
+    setWholeRepo(false)
     setForm({
       scope: scopeTextOf(goal),
       env: goal.env ?? '',
@@ -1192,11 +1228,17 @@ function RangeModal({ goal, open, onClose, onSaved }) {
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.range.title')}
     footer={<>
       <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-      <Button variant="primary" disabled={save.busy} onClick={() => { void save.run() }}>{pt(t, 'ck.range.submit')}</Button>
+      <Button variant="primary" disabled={save.busy || (scopeOfText(form.scope).length === 0 && !wholeRepo)}
+        onClick={() => { void save.run() }}>{pt(t, 'ck.range.submit')}</Button>
     </>}>
     <div className="sa-field-grid">
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.range.scope')}</span>
-        <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} /></label>
+        <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
+        {scopeOfText(form.scope).length === 0 ? <span className="sa-ck-scope-warn" role="alert">
+          <span className="warn-item"><Icon name="alert" size={14} /><span>{pt(t, 'ck.range.emptyScope')}</span></span>
+          <label className="sa-check"><input type="checkbox" checked={wholeRepo}
+            onChange={event => setWholeRepo(event.target.checked)} />{pt(t, 'ck.range.wholeRepoConfirm')}</label>
+        </span> : null}</label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.env')}</span>
         <Input value={form.env} onChange={event => setForm({ ...form, env: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.mode')}</span>
@@ -1520,10 +1562,6 @@ function StoppedSheet({ goal, reason, nextAction, actions, show }) {
       ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
       : null}
     {reason ? <div className="stop-note">{reason}</div> : null}
-    <div className="sa-actions sa-ck-stopped-actions">
-      {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
-      {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
-    </div>
   </section>
 }
 
@@ -1573,7 +1611,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
           ? <button type="button" className="sa-ck-from" onClick={() => onSelect?.(originOf(goal))}>
             {pt(t, 'ck.fromGoal', { id: originOf(goal) })}</button>
           : null}
-        {goal?.projection?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.projection.lastActivityAt} /></span> : null}
+        {goal?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.lastActivityAt} /></span> : null}
       </div>
       {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
           pushed the meta row and the next step a full row further down the page than the prototype. */}
@@ -1680,11 +1718,13 @@ export function CockpitPage({ route }) {
   const correction = useCallback(async (correctionKind, text) => {
     try {
       const saved = await act('correction.create', { kind: correctionKind, text })
-      notify(pt(t, saved?.duplicate ? 'ck.composer.duplicate' : 'ck.composer.saved'))
+      // A stopped goal has no next round; telling the reader it applies next round would be false until it resumes.
+      notify(pt(t, saved?.duplicate ? 'ck.composer.duplicate'
+        : stateOf(selected ?? {}) === 'stopped' ? 'ck.composer.savedStopped' : 'ck.composer.saved'))
       await reloadAll()
       return true
     } catch (error) { notifyError(error); return false }
-  }, [act, notify, reload, notifyError, t])
+  }, [act, notify, reload, notifyError, t, selected])
   const confirmAc = useCallback((acId, result, evidence) => {
     void run.run('ac.confirm', { acId, result, ...(evidence ? { evidence } : {}) }, 'ck.action.confirmed',
       { ac: acId, result: pt(t, `ck.action.${result}`) })
@@ -1816,6 +1856,7 @@ export function CockpitPage({ route }) {
       action={<Button size="sm" variant="outline" onClick={() => { void reload() }}>{t('retry')}</Button>} /> : null}
     <div className="sa-cockpit sa-proto">
       <Rail goals={goals} selectedId={selected?.id} filter={filter} onFilter={setFilter}
+        loading={!list.data}
         onSelect={select} onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />
       <div className="sa-ck-body">{body}</div>
     </div>

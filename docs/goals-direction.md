@@ -427,7 +427,7 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 | `goal.open` | 群「开」/ 确认卡按钮 | 分配编号、落盘、写流水 |
 | `goal.cancel` | queued 页「取消目标」 | 删记录，编号不回收（§13.1「落盘后不复用」优先） |
 | `goal.stop` | 页头「叫停」+ popover | `stopped=true`，请求停止子工单 |
-| `goal.close` | stopped 页「收口归档」 | `phase=done`，保留资产 |
+| `goal.close` | stopped 页「收口归档」 | `state=done`，`phase` 停在其所在阶段，保留资产 |
 | `goal.range` | stopped/queued/blocked「改范围」（表单预填原范围） | 就地改这份台账：范围/上限/预算/环境，stopped 同时恢复；不新开目标、不重开确认卡（L2 的「打开确认卡草稿」v0 未实现） |
 | `correction.create` | 群「不对，因为…」/ 页头「否定」 | 写目标 correction，下一轮生效 |
 | `ac.confirm` | 人工 AC 行 / 群确认 | 写 AC 证据引用 |

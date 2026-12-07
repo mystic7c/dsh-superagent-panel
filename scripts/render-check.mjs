@@ -383,7 +383,8 @@ const goalsState = {
       // §13.1: the one measurement the panel has is the worker-reported usage, summed per goal.
       budget: { usedTokens: 2000, reportedRuns: 2, budgetTokens: 30000 },
       needsHuman: true, needsHumanKind: 'ac-confirm', needsHumanReason: '人工 AC 待确认',
-      actions: ['goal.stop', 'goal.range', 'correction.create'],
+      // §13.5: 改范围 is a stopped/queued/blocked entry, not an active-goal verb; the host projection no longer sends it.
+      actions: ['goal.stop', 'correction.create'],
     },
   }, {
     id: 'G-000002',
@@ -395,6 +396,7 @@ const goalsState = {
       // A narrowed range the reuse path must inherit as-is: rebuilding it from the UC list alone widens it.
       scope: [{ uc: 'UC-200', acIds: ['AC-200-1'] }],
       doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'unknown' }],
+      budget: { usedTokens: 300, reportedRuns: 1, budgetTokens: 30000 },
       issues: [], corrections: [{ at: goalNow - 600, text: '范围选错了，先停一下' }], lastActivityAt: goalNow - 600,
       specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
       progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
@@ -976,7 +978,7 @@ check('cockpit opens on the goal that needs you',
     `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')} · reset=${railReset?.textContent?.trim()}`)
   check('each rail group filter carries its count',
     railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
-      && railTabs.map(node => node.getAttribute('title')).join('|') === '3|2|1'
+      && railTabs.map(node => parseInt(node.getAttribute('title') ?? '', 10)).join('|') === '3|2|1'
       && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '5',
     railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
@@ -1004,46 +1006,10 @@ check('cockpit opens on the goal that needs you',
   // why a person is needed, and the sheet offers exactly the goal-level verbs — never a Ticket verb like 去验收.
   const headActions = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
     .map(node => (node.textContent ?? '').trim())
-  check('the needs-you banner states the reason and the sheet offers only goal-level actions',
+  check('the needs-you banner states the reason and the sheet offers only the three goal-level actions',
     /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
-      && headActions.includes('改范围') && headActions.includes('叫停')
+      && headActions.includes('叫停') && headActions.length <= 3 && !headActions.includes('改范围')
       && !headActions.includes('去验收'), headActions.join('|'))
-  // §13.5: the range form is the one place a person edits the fence, so it must show the AC narrowing it would otherwise
-  // save away — the old form printed only the UC and rebuilt the payload with `acIds: []`.
-  const rangeButton = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
-    .find(node => (node.textContent ?? '').trim() === '改范围')
-  rangeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(400)
-  const rangeModal = document.querySelector('.sa-modal')
-  const rangeField = rangeModal?.querySelector('textarea')
-  check('the range form pre-fills a narrowed UC with its AC id (§13.1)',
-    (rangeField?.value ?? '') === 'UC-100 AC-100-7, UC-101', rangeField?.value ?? 'no range field')
-  // §13.8: the budget-limit reason sends people to「改预算」, so the range form has to carry the cap and send it back.
-  const budgetInput = [...(rangeModal?.querySelectorAll('input[type=number]') ?? [])].at(-1)
-  check('the range form shows the goal\'s token budget, so a blocked goal can be widened from here (§13.8)',
-    (budgetInput?.value ?? '') === '30000', budgetInput?.value ?? 'no budget field')
-  if (budgetInput) {
-    // jsdom cannot type: call the controlled handler the way the rest of this file does, so the form sees the same
-    // onChange a person would trigger.
-    const propsKey = Object.keys(budgetInput).find(key => key.startsWith('__reactProps$'))
-    if (propsKey) budgetInput[propsKey].onChange?.({ target: { value: '60000' } })
-  }
-  await sleep(150)
-  const saveRange = [...(rangeModal?.querySelectorAll('button') ?? [])]
-    .find(node => (node.textContent ?? '').trim() === '保存新范围')
-  saveRange?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(400)
-  check('saving the range keeps the AC narrowing instead of widening it to the whole UC',
-    lastGoalAction?.action === 'goal.range'
-      && JSON.stringify(lastGoalAction?.payload?.scope)
-        === JSON.stringify([{ uc: 'UC-100', acIds: ['AC-100-7'] }, { uc: 'UC-101', acIds: [] }])
-      && lastGoalAction?.payload?.budgetTokens === 60000
-      && !document.querySelector('.sa-modal'),
-    JSON.stringify(lastGoalAction?.payload ?? null))
-  // §13.5 v0 edits the goal in place and never reopens anything, so the toast must not promise a confirmation card.
-  const rangeToast = document.querySelector('.sa-toast')?.textContent ?? ''
-  check('the range toast reports the edit instead of a confirmation card that never opens (§13.5)',
-    /已按新范围生效/.test(rangeToast) && !/重开确认卡/.test(rangeToast), rangeToast.slice(0, 60) || 'no toast')
   // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
   const titleRow = main?.querySelector('.sa-ck-title-row')
   check('the title row carries the goal title and its actions together',
@@ -1173,9 +1139,9 @@ check('cockpit opens on the goal that needs you',
   check('the goal lists its Ticket with the title the queue answers',
     Boolean(card) && /tkt_demo_running/.test(card.textContent ?? '')
       && /演示：正在跑的工单流程/.test(card.textContent ?? '')
-      // Prototype card-meta: the first AC then a `+N` tag, and the ticket itself as a `tag ticket`.
+      // Prototype card-meta: the first AC then a `+N` tag. The Ticket id appears once (the top row), not again below.
       && [...card.querySelectorAll('.tag')].some(chip => (chip.textContent ?? '').trim() === 'AC-1 +1')
-      && [...card.querySelectorAll('.tag.ticket')].some(chip => (chip.textContent ?? '').trim() === 'tkt_demo_running')
+      && card.querySelectorAll('.card-id').length === 1 && !card.querySelector('.tag.ticket')
       && Boolean(card.querySelector('.card-foot .state i, .card-foot .state')),
     card?.textContent?.slice(0, 160) ?? 'no ticket card')
   // The card's state chip reads the shared vocabulary: printing `tkt_demo_running`'s raw status code put English on a
@@ -1287,6 +1253,72 @@ check('cockpit opens on the goal that needs you',
   check('the stopped body lists what it kept and what it left uncovered',
     Boolean(stoppedSheet?.querySelector('.stop-list .stop-row')) && /worktree/.test(stoppedSheet?.textContent ?? '')
       && Boolean(stoppedSheet?.querySelector('.stop-note')), stoppedSheet?.textContent?.slice(0, 160) ?? 'no stop sheet')
+  // §13.5: 改范围 is a stopped/queued/blocked entry, so a stopped goal reaches it from its page head; the form must keep
+  // the AC narrowing it would otherwise save away.
+  const stoppedRange = [...(stoppedMain?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '改范围')
+  check('a stopped goal reaches 改范围 from the page head (§13.5)', Boolean(stoppedRange), stoppedButtons.join('|'))
+  stoppedRange?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const rangeModal = document.querySelector('.sa-modal')
+  const rangeField = rangeModal?.querySelector('textarea')
+  check('the range form pre-fills a narrowed UC with its AC id (§13.1)',
+    (rangeField?.value ?? '') === 'UC-200 AC-200-1', rangeField?.value ?? 'no range field')
+  // §13.1: an empty scope is the whole repository, not "no scope". The dialog has to say that and make the reader
+  // confirm it — an accidental empty save used to widen a goal from 5 ACs to the whole table without a word.
+  if (rangeField) {
+    const propsKey = Object.keys(rangeField).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) rangeField[propsKey].onChange?.({ target: { value: '' } })
+  }
+  await sleep(150)
+  const saveRangeButton = () => [...(rangeModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '保存新范围')
+  check('an empty scope is named as the whole repository and blocks the save until confirmed (§13.1)',
+    /整仓/.test(rangeModal?.textContent ?? '') && Boolean(rangeModal?.querySelector('input[type="checkbox"]'))
+      && saveRangeButton()?.disabled === true,
+    rangeModal?.querySelector('.sa-ck-scope-warn')?.textContent?.slice(0, 120) ?? 'no warning')
+  const wholeRepoBox = rangeModal?.querySelector('input[type="checkbox"]')
+  if (wholeRepoBox) {
+    const propsKey = Object.keys(wholeRepoBox).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) wholeRepoBox[propsKey].onChange?.({ target: { checked: true } })
+  }
+  await sleep(150)
+  check('confirming 整仓 makes the range form savable again',
+    saveRangeButton()?.disabled !== true, String(saveRangeButton()?.disabled))
+  // The warning branch re-renders the field; re-query it so the handler belongs to the current fiber, or the range
+  // this test restores is written through a stale closure and the payload saves an empty scope.
+  const restoredField = rangeModal?.querySelector('textarea')
+  if (restoredField) {
+    const propsKey = Object.keys(restoredField).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) restoredField[propsKey].onChange?.({ target: { value: 'UC-200 AC-200-1' } })
+  }
+  await sleep(150)
+  // §13.8: the budget-limit reason sends people to「改预算」, so the range form has to carry the cap and send it back.
+  const budgetInput = [...(rangeModal?.querySelectorAll('input[type=number]') ?? [])].at(-1)
+  check('the range form shows the goal\'s token budget, so a blocked goal can be widened from here (§13.8)',
+    (budgetInput?.value ?? '') === '30000', budgetInput?.value ?? 'no budget field')
+  if (budgetInput) {
+    const propsKey = Object.keys(budgetInput).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) budgetInput[propsKey].onChange?.({ target: { value: '60000' } })
+  }
+  await sleep(150)
+  saveRangeButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  check('saving the range keeps the AC narrowing instead of widening it to the whole UC',
+    lastGoalAction?.action === 'goal.range'
+      && JSON.stringify(lastGoalAction?.payload?.scope) === JSON.stringify([{ uc: 'UC-200', acIds: ['AC-200-1'] }])
+      && lastGoalAction?.payload?.budgetTokens === 60000
+      && !document.querySelector('.sa-modal'),
+    JSON.stringify(lastGoalAction?.payload ?? null))
+  const rangeToast = document.querySelector('.sa-toast')?.textContent ?? ''
+  check('the range toast reports the edit instead of a confirmation card that never opens (§13.5)',
+    /已按新范围生效/.test(rangeToast) && !/重开确认卡/.test(rangeToast), rangeToast.slice(0, 60) || 'no toast')
+  // §13.5: the stopped verbs belong to the page head only; the sheet repeated both under its note.
+  const verbCount = text => [...(stoppedMain?.querySelectorAll('button') ?? [])]
+    .filter(node => (node.textContent ?? '').trim() === text).length
+  check('沿用范围建新目标 / 收口归档 appear once on a stopped goal, not twice (§13.5)',
+    verbCount('沿用范围建新目标') === 1 && verbCount('收口归档') === 1,
+    `reuse=${verbCount('沿用范围建新目标')} close=${verbCount('收口归档')}`)
   // §13.3: 沿用范围建新目标 cuts a new goal from this one — its card must say whose scope it inherited.
   const reuseButton = [...(stoppedMain?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标')
@@ -2106,7 +2138,7 @@ check('a stylesheet rule makes [hidden] beat a class that sets display',
 // The prototype stylesheet ships fixed light hexes; under dark the panel remaps the prototype's own variables onto the
 // harness alias tokens, so the same component rules paint a dark page. jsdom cannot evaluate a color-scheme media query,
 // so the guard is on the rule: the dark block must exist and must remap the surface/text variables.
-const darkBlock = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\) \{\s*\.sa-proto \{([^}]*)\}/)?.[1] ?? ''
+const darkBlock = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\) \{\s*(?:\/\*[\s\S]*?\*\/\s*)*\.sa-proto\.sa-proto \{([^}]*)\}/)?.[1] ?? ''
 check('dark mode remaps the prototype variables onto harness tokens',
   /\.sa-proto/.test(PANEL_CSS) === false || (/--bg:\s*var\(--dsw-alias-bg-base\)/.test(darkBlock)
     && /--text-2:\s*var\(--dsw-alias-label-secondary\)/.test(darkBlock)
@@ -2115,7 +2147,7 @@ check('dark mode remaps the prototype variables onto harness tokens',
 
 // Same trap one layer down: the prototype paints ink-filled buttons and avatars with a literal white, which turns into
 // white-on-white once --ink is remapped to a light label colour in dark.
-const onInk = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\)[\s\S]*?\.sa-proto \.btn-primary,[^{]*\{([^}]*)\}/)?.[1] ?? ''
+const onInk = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\)[\s\S]*?\.sa-proto\.sa-proto \.btn-primary,[^{]*\{([^}]*)\}/)?.[1] ?? ''
 check('dark mode turns the on-ink white text into the page background',
   !/\.sa-proto/.test(PANEL_CSS) || /color:\s*var\(--dsw-alias-bg-base\)/.test(onInk),
   onInk.trim().slice(0, 120) || 'no on-ink override')
@@ -3117,10 +3149,31 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   host.remove()
 }
 {
+  // §13.7 `loading`: before the first goals payload the rail must say it is reading, not present an empty board —
+  // 目标 0 / 没有目标 / 新建目标 used to flash for the whole first round trip.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (route) => {
+    if (/engine\/goals/.test(String(route))) return new Promise(() => {})
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'cockpit' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
+  await sleep(400)
+  const railText = host.querySelector('.sa-ck-rail')?.textContent ?? ''
+  check('a rail without a goals payload says it is reading instead of claiming zero goals (§13.7)',
+    /读取中/.test(railText) && !/目标 0/.test(railText) && !/这个筛选下没有目标/.test(railText)
+      && !/新建目标/.test(railText) && Boolean(host.querySelector('.sa-ck-skeleton')),
+    railText.slice(0, 160) || 'no rail')
+  root.unmount()
+  host.remove()
+}
+{
   // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client
   // used to keep its own copy of the host's kind list; a kind added on the host would have shown as 进行中.
-  const needed = () => Number([...(rootElement.querySelector('.sa-main .sa-ck-rail')?.querySelectorAll('[role="tab"]') ?? [])]
-    .find(node => /需要你/.test(node.textContent ?? ''))?.getAttribute('title') || 0)
+  const needed = () => Number.parseInt([...(rootElement.querySelector('.sa-main .sa-ck-rail')?.querySelectorAll('[role="tab"]') ?? [])]
+    .find(node => /需要你/.test(node.textContent ?? ''))?.getAttribute('title') ?? '')
   const saved = goalsState.items
   const target = saved.find(item => item.id === 'G-000004') ?? saved[0]
   const savedProjection = target.projection

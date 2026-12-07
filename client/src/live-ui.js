@@ -70,7 +70,11 @@ Object.assign(PAGE_TEXT, {
     // `starting` is its own state: an engine that is still coming up (or whose start threw) is not running yet.
     starting: ['启动中', 'Starting'],
     error: ['异常', 'Error'], blocked: ['被阻塞', 'Blocked'], unknown: ['状态未知', 'Status unknown'],
-    loading: ['读取中…', 'Loading…'], pending: ['需要你处理 {count} 件', '{count} need you'],
+    loading: ['读取中…', 'Loading…'], pending: ['收件箱待签 {count} 件', 'Inbox: {count} waiting'],
+    // The rail's「需要你」 counts goals that need an action; this line counts Tickets in the inbox. Same words, two
+    // ledgers — the tooltip is what keeps a reader from reading 0 here and 3 there as a contradiction.
+    pendingTitle: ['收件箱里等你签收的工单数；目标栏的「需要你」是目标级提醒，两者不是同一个数。',
+      'Tickets in the inbox waiting for your sign-off; the rail’s “Needs you” counts goals, so the two numbers differ by design.'],
     active: ['执行中 {count}', '{count} running'],
     // R2-11: setup progress is a countdown ("N left"), not a fraction a reader has to invert. Shared by the header
     // chip and AutomationBar so the two surfaces cannot drift apart.

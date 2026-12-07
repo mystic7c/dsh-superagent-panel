@@ -1,5 +1,70 @@
 # Changelog
 
+## [1.5.289] — 2026-12-07
+
+### 两位评审的 P0/P1/P2：硬上限不吭声、深色不可读、加载态假装没目标、动作集合与文档互相打架
+
+**Host 半（A）**
+
+- **到硬上限进 `blocked` 却不发群消息**（§13.1/§13.8）。`goals.tick()` 只在台账里 `push('round-limit'|'ticket-limit'|'budget-limit')`，而
+  `engine.js` 的停摆播报只挑 `active && !stopped`，`goalTick` 又跳过 blocked——结果「群里叫人」这一步永远不发生。
+  现在 `goalTick` 在 tick 前快照每个目标的 `blockReason`，tick 后只对「这一拍新进 blocked」的目标发一条
+  `sendGoalMessage`，写明卡在哪个上限、两条真实杠杆（改范围=抬上限/缩范围，或收口归档）；同一原因下不重复发。
+- **工单上限按全部轮次算**：`linked.filter(t => t?.id).length >= maxTickets` 会把上一轮结清的工单也记进来，§13.1 说的是
+  「每轮」。改为只数 `Number(ticket.round) === goal.round`（自举期仍豁免）。
+- **活跃目标还挂着 `goal.range`**：`actionsOf` 给 active 的集合是 `['goal.stop','goal.range','correction.create']`，页头因此
+  出现 4 个动作，违反 §13.4 ≤3 与 §13.5「改范围入口只在叫停/排队/阻塞」。active 集合去掉 `goal.range`（叫停、排队、阻塞三处保留）。
+- **`setRange({mode:'loop'})` 让自举目标卡死**：只把 `mode` 改成 loop，`phase` 留 `bootstrap`，于是 `bootstrappingNow` 变假、
+  头图仍写「第 0 轮·规格自举」、`needsHumanKind` 永远 `spec-incomplete`。现在切 loop 前强制刷新规格：仓库里没有可解析的
+  AC 表就 400 告知（不静默剥掉自举）；有就执行与 tick 相同的迁移（phase `testing`、round 1、冻结新范围的 `acIds`、
+  `doneWhen` 重算、写 `spec-merged` 动态）。`engine.js` 的 `goal.range` 分发把 config 传进去。
+- **§13.5 的副作用写错**：表格写 `phase=done`，§13.1 的 phase 枚举里没有 `done`，实现对的是保留 phase + `state='done'`。
+  改表（契约不自相矛盾，只改错的一行）。
+- **完成条件标签跟仓库验收方式脱节**：`doneWhenFor` 固定「UAT 部署成功」，`merged` 仓库的详情又说按 MR 合并判。现在
+  projection 里 `merged` 仓库把条件标签写成「MR 合并即验收」；`state=done` 的目标把仍 `waiting` 的条件投影成 `unmet` +
+  「收口时未达成」，不再给已收口的目标挂「进行中」。
+- **流水行 `—`**：`decisionsView` / `threadsView` 的行没带 goalId，而 `factsOf` 只认条目的 goalId。两处投影都补上
+  （从条目自身或 ticket 回查），流水「目标」列不再空。
+
+**Client 半（B）**
+
+- **深色主题整页发白（P1）**：`api.js` 先注入 `PANEL_CSS` 再注入 `PROTOTYPE_CSS`，原型 `.sa-proto{--bg:#fff;…}` 同权重靠后，
+  把 dark remap 全压掉。dark 块选择器提到 `.sa-proto.sa-proto`（连同 on-ink 与 toast 两条），与注入顺序无关；浅色渲染逐字节不变。
+- **加载/离线渲染成空目标板（P1）**：goal 载荷是 `undefined` 时 Rail 照样画「目标 0 / 这个筛选下没有目标 / 新建目标」。现在
+  Rail 在无数据时只给标题 +「读取中…」，棋盘是 §13.7 骨架；离线保留宿主断开横幅 + 重试。`render-check` 新增一条「无载荷时
+  Rail 说读取中而不是零目标」。
+- **页头「最后活动」永远是空**：读了已被 `viewOf` 压平的 `goal.projection.lastActivityAt`，改成 `goal.lastActivityAt`。
+  **叫停页两组动作各出现两次**：页头和 `StoppedSheet` 都画「沿用范围建新目标/收口归档」，删掉 sheet 里那份（原型也只有页头）。
+- **改范围/新建目标字段列塌成 10px（P2）**：原型 `.sa-field{display:grid;grid-template-columns:…248px}` 同权重覆盖了面板的
+  flex 列；给 `.sa-field-grid` 内的字段加 `.sa-field.sa-field` 覆盖，标签列恢复 max-content 语义、不再竖排。
+- **空范围静默按整仓保存（P2）**：改范围对话框在范围为空时明确提示「留空=仓库全部规格范围」，并要求勾选「我确认按整仓范围保存」
+  才可保存（服务端语义不变）。
+- **顶栏与左栏的「需要你」不是一回事（P2）**：顶栏改成「收件箱待签 N 件」（数的是工单），左栏 tab 的 `title` 写成带计数的
+  「目标待你操作：…（顶栏的『收件箱待签』数的是工单，不是这个）」，两个数不合并。
+- **叫停文案自相矛盾（P2）**：`ck.stop.lede` 仍说「恢复不续跑旧目标，按新范围重新确认」，而 §13.10 的改范围是原地恢复。
+  改成原地恢复的说法（原型同句同步）；叫停中记下意见的 toast 改为「恢复后生效」。
+- **成员页还指向已删除的执行页（P2）**：`st.botsClaimsTicket` 改为「在队列或工单抽屉里选『用这个 Bot 跑一次』」。
+- **1024 宽标题被挤成 4 行（P2）**：原型 `.sa-proto .page-title{flex:1;min-width:0}` 同权重靠后压过 `.sa-ck-title`；用
+  `.sa-proto .sa-ck-title-row .sa-ck-title` 提到 0,3,0，标题保持 ≥260px 一列，动作换到下一行。
+- **左栏滚走、泳道溢出（P2）**：`.sa-ck-rail` 改 `top: var(--sa-sticky-top)` + 自身 `max-height/overflow-y`；`.sa-ck-lanes` 自带
+  横向滚动容器，页面不再出横向滚动条；工单卡只保留顶部一处 id（完整值在按钮 title 里），不再重复。
+- **协作抽屉（P2）**：关闭按钮的 aria-label 从「关闭工单详情」改为「关闭成员列表」；新增 `useDialogKeys`（Escape 关闭 + 焦点
+  回到打开它的节点 + 打开时焦点进面板）。评审里「element is not visible，必须 JS 点」是宿主 onboarding 弹窗的透明 mask
+  （`.LNHDiW_mask`，文案「开始使用」）盖住了面板——不是本插件的控件；关掉该弹窗后普通 click/Escape 均可用（见验证）。
+- **排队目标的动作集合**：保持不变（`goal.open` 在仓库被占时回 409，且目标会自动接棒），把 `docs/pages.md` 改成「排队中只有
+  改范围/取消目标，占用方结束后自动开始」并记在这里，而不是渲染一个注定 409 的「开」。
+- **`收到`（ACK）**：§13.6 只定义群命令；投影把 `goal.ackedAt` 交给面板（`SpecBootSheet` 用它跨过群确认步），面板不另设按钮。
+  按「已验证、非缺口」处理，未加 UI。
+
+**验证**：`node --test lib/live/*.test.js` → 984 pass / 0 fail（新增 5 条：硬上限播报只发一次、工单上限只数本轮、自举切收敛的
+400 与成功两路、merged 仓库条件标签 + 收口未达成、流水 goal 关联）；`node scripts/render-check.mjs` → 499 项 0 失败 1 跳过
+（新增/改写：活跃目标 ≤3 动作且无「改范围」、叫停页动作各一次、改范围预填/整仓确认/预算回传、无载荷说读取中、深色块与浅色
+回归靠 CSS 断言）；`node --check index.js`、`build-client --check`、`check-keys`、`types`、`check:js` 全绿。浏览器实测
+（127.0.0.1:51789，dark + 1440/1024）：`/tmp/goal-cockpit/shots/fix-dark-1440.png`（`--bg=#151517`）、`fix-light-1440.png`
+（`#fff`，无回归）、`fix-loading-dark.png`（Rail「读取中…」+ 骨架，无「没有目标」）、`fix-offline-dark.png`（宿主断开 + 重试）、
+`fix-1024-dark.png`（标题一行 467px，动作下一行）、`fix-dark-bottom-1440.png`（左栏 sticky、页面无横向滚动）、
+`fix-members-drawer-dark.png`（抽屉 `#151517`，普通点击/Escape 关闭、焦点回按钮）。
+
 ## [1.5.288] — 2026-12-07
 
 ### 「改范围」的按钮说会重开确认卡，其实什么都没重开

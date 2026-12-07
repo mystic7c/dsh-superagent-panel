@@ -695,6 +695,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    stacked every field full width — one reason the form read as a wall of inputs. */
 .sa-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sa-sp-12); align-items: start; }
 .sa-field-grid .sa-field-wide { grid-column: 1 / -1; }
+/* The prototype's .field rule (aliased onto .sa-field) lays a field out as label-column + control-column. A field
+   inside the dialog grid is already the column: the prototype rule was winning and squeezing its label head to the
+   widest glyph, so 负责人 / 范围 stacked one character per line. */
+.sa-field-grid .sa-field.sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: 0; border-bottom: 0; }
+.sa-field-grid .sa-field .sa-field-head { display: block; min-width: 0; }
 @container (max-width: 620px) { .sa-field-grid { grid-template-columns: minmax(0, 1fr); } }
 .sa-settings-stack { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
 .sa-route-controls { display: flex; flex-wrap: wrap; gap: var(--sa-sp-8); }
@@ -1275,7 +1280,10 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    hexes would paint a white page inside a dark app, so under dark we map the prototype's own variables onto the
    harness alias tokens; the prototype's component rules keep reading them, and light mode stays byte-identical. */
 @media (prefers-color-scheme: dark) {
-  .sa-proto {
+  /* Specificity, not order: the prototype stylesheet ships .sa-proto{--bg:#fff;…} and the panel injects it after this
+     one, so an equal-specificity dark block lost and the sheet stayed a white page on a dark host. .sa-proto.sa-proto
+     out-ranks it while leaving the light rendering byte-identical. */
+  .sa-proto.sa-proto {
     --bg: var(--dsw-alias-bg-base);
     --rail: var(--dsw-alias-bg-layer-1);
     --layer-1: var(--dsw-alias-bg-layer-1);
@@ -1295,14 +1303,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   }
   /* The prototype paints "ink" fills (primary buttons, avatars, step dots) with white text. Under dark the ink fill itself is near white, so the text has to become the page
      background instead — otherwise white sits on white. */
-  .sa-proto .btn-primary,
-  .sa-proto .btn-danger,
-  .sa-proto .node-avatar,
-  .sa-proto .bot-mini,
-  .sa-proto .spec-step.is-done .spec-step-no,
-  .sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
+  .sa-proto.sa-proto .btn-primary,
+  .sa-proto.sa-proto .btn-danger,
+  .sa-proto.sa-proto .node-avatar,
+  .sa-proto.sa-proto .bot-mini,
+  .sa-proto.sa-proto .spec-step.is-done .spec-step-no,
+  .sa-proto.sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
   /* The toast paints ink with hard-coded white text, and it is outside the page subtree: scope it and out-rank it. */
-  .sa-proto .toast.is-open { color: var(--dsw-alias-bg-base); }
+  .sa-proto.sa-proto .toast.is-open { color: var(--dsw-alias-bg-base); }
 }
 
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
@@ -1315,7 +1323,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-empty-mark { color: var(--dsw-alias-text-tertiary); }
 .sa-ck-empty-title { letter-spacing: -0.01em; }
 .sa-ck-empty-step small { color: var(--dsw-alias-text-tertiary); }
-.sa-ck-rail { position: sticky; top: 0; align-self: start; min-width: 0; }
+.sa-ck-rail { position: sticky; top: var(--sa-sticky-top); align-self: start; min-width: 0;
+  max-height: calc(100dvh - var(--sa-sticky-top) - var(--sa-sp-24)); overflow-y: auto; overscroll-behavior: contain; }
 /* The three rail tabs sit inside 248px; the shared tab control is sized for a page header, so it tightens up here. */
 .sa-ck-rail .sa-tabs { gap: 2px; flex-wrap: nowrap; }
 .sa-ck-rail .sa-tab { font-size: 11px; padding: 0 6px; }
@@ -1353,6 +1362,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sa-sp-12); flex-wrap: wrap; }
 .sa-ck-title-row .sa-ck-head-actions { margin-top: 2px; }
 .sa-ck-title { margin: 0; font-size: var(--sa-fs-page); line-height: 1.3; font-weight: 600; word-break: break-word; }
+/* Specificity, not order: prototype-css ships .sa-proto .page-title{flex:1;min-width:0} after this file and the heading
+   carries both classes, which squeezed the title to one character per line at 1024 and let the verbs keep the row. */
+.sa-proto .sa-ck-title-row .sa-ck-title { flex: 1 1 260px; min-width: min(100%, 260px); }
 .sa-ck-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
 .sa-ck-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
 .sa-ck-next { display: flex; align-items: baseline; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12);
@@ -1376,7 +1388,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-board-title { font-weight: 600; }
 .sa-ck-board-activity { margin-left: auto; }
 .sa-ck-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sa-sp-8); align-items: start;
-  border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); }
+  border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); min-width: 0; overflow-x: auto; }
 .sa-ck-lane { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; padding-top: var(--sa-sp-4); }
 .sa-ck-lane[data-current='true'] { border-top: 2px solid var(--dsw-alias-brand-primary); }
 .sa-ck-lane-head { display: flex; align-items: baseline; gap: var(--sa-sp-4); min-width: 0; color: var(--sa-label-tertiary);
@@ -1411,6 +1423,13 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   color: var(--sa-label-tertiary); }
 .sa-ck-spec-kind { font-size: var(--sa-fs-caption); padding: 0 var(--sa-sp-4); border: 0.5px solid var(--sa-line);
   border-radius: var(--sa-r-sm); }
+/* The range dialog warns before an empty scope widens the goal to the whole repository; the prototype's .warn-item
+   only paints inside .sa-proto, and a modal is a sibling of that subtree. */
+.sa-ck-scope-warn { display: flex; flex-direction: column; gap: var(--sa-sp-4); margin-top: var(--sa-sp-4); }
+.sa-ck-scope-warn .warn-item { display: flex; gap: var(--sa-sp-6); align-items: flex-start; padding: var(--sa-sp-6) var(--sa-sp-8);
+  border-left: 2px solid var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent);
+  border-radius: 0 var(--sa-r-sm) var(--sa-r-sm) 0; font-size: var(--sa-fs-meta); line-height: 1.55; color: var(--sa-warn-text); }
+.sa-ck-scope-warn .warn-item svg { flex: none; margin-top: 1px; color: var(--dsw-alias-state-warn-primary); }
 .sa-ck-collab { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-8) var(--sa-sp-12);
   border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
 .sa-ck-collab-work { color: var(--dsw-alias-text-tertiary); font-size: var(--sa-fs-sm); }
@@ -1438,7 +1457,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   font: inherit; cursor: pointer; min-width: 0; }
 .sa-ck-ticket:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); }
 .sa-ck-ticket:focus-visible { outline: var(--sa-focus); outline-offset: 1px; }
-.sa-ck-ticket-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption); }
+.sa-ck-ticket-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8);
+  font-size: var(--sa-fs-caption); min-width: 0; }
+.sa-ck-ticket-top .sa-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sa-ck-ticket-title { font-size: var(--sa-fs-body); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .sa-ck-ticket-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
