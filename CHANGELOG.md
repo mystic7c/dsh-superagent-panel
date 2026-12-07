@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.282] — 2026-12-07
+
+### 空范围在目标页什么都不显示，读起来像「没有范围」
+
+`scopeAcs()` 的契约是「empty scope = all ACs」（lib/live/goals.js:76 `if (!Array.isArray(scope) || !scope.length) return acs.slice()`），
+投影也照此把整张表算进范围；但目标页的元信息行只渲染 `scopeIdsOf(goal)`——空范围时一个 chip 都不画，读者只能猜是没范围、
+还是没读到。确认卡里有 `ck.scopeNone`「沿用仓库的规格范围」，目标页没有。
+
+元信息行改成二选一：有范围画 chip，没有就画 `沿用仓库的规格范围`（`ck.scopeNone`，`sa-ck-scope-none`）。
+
+验证：`render-check.mjs` 新增「an empty scope says it follows the whole table instead of showing nothing (§13.1)」
+（把 `goalsState.items` 换成 `scope: []` 的活动目标，切页签重挂后断言 `.sa-ck-meta .sa-ck-scope-none` 文本，再恢复）；
+render-check 491 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.281] — 2026-12-07
 
 ### 群里回「开」，排队的第二张目标被告知「第 1 轮按用例规格收敛」

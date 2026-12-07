@@ -1327,6 +1327,15 @@ check('cockpit opens on the goal that needs you',
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
+  // §13.1: an empty `scope` means the whole table, so the sheet must say that instead of showing no scope at all.
+  const savedScopeItems = goalsState.items
+  goalsState.items = [{ id: savedScopeItems[0].id, projection: { ...savedScopeItems[0].projection, scope: [] } }]
+  tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
+  const scopeNone = rootElement.querySelector('.sa-ck-meta .sa-ck-scope-none')
+  check('an empty scope says it follows the whole table instead of showing nothing (§13.1)',
+    /沿用仓库的规格范围/.test(scopeNone?.textContent ?? ''), scopeNone?.textContent ?? 'no scope hint')
+  goalsState.items = savedScopeItems
+  tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
 }
 {
   // §5.3/§13.5: a self-bootstrapping goal offers the drafting ticket, the group nudge and the MR chase — and round 0,

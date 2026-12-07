@@ -1582,7 +1582,10 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
         </div>
       </div>
       <div className="sa-ck-meta meta-row">
-        {scopeIdsOf(goal).map(id => <span key={id} className="meta-scope"><Tag tone="outline">{id}</Tag></span>)}
+        {/* §13.1: an empty scope means the whole table the spec has, not "no scope" — saying nothing reads as the latter. */}
+        {scopeIdsOf(goal).length
+          ? scopeIdsOf(goal).map(id => <span key={id} className="meta-scope"><Tag tone="outline">{id}</Tag></span>)
+          : <span className="sa-hint meta-item sa-ck-scope-none">{pt(t, 'ck.scopeNone')}</span>}
         {state !== 'done' ? <span className="sa-hint meta-item">{roundTextOf(t, goal)}</span> : null}
         {(Number.isFinite(goal.roundTickets) ? goal.roundTickets : ticketsOf(goal).length)
           ? <span className="sa-hint meta-item">{pt(t, 'ck.ticketsThisRound', { count: Number.isFinite(goal.roundTickets) ? goal.roundTickets : ticketsOf(goal).length })}</span> : null}
