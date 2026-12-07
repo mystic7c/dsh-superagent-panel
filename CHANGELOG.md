@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.286] — 2026-12-07
+
+### 成果包只列前 5 条未通过 AC，不说还有几条
+
+`goalPackageText()` 取 `acResults` 里 `failed` 的编号 `slice(0, 5)`，之后没有任何「另 N 条」——收口目标如果 8 条没过，
+群里只看到 5 个编号，会当成总共就这 5 条（§8 里「未决项」正是人 30 秒内要判断的那部分）。
+
+改成先算全量 `failedAll`、展示前 5 条、多出来的写「另 N 条」。
+
+验证：`engine-goals.test.js` 新增「the package admits how many failing AC it did not name (§8)」（8 条 `failed` 后收口 →
+含「未通过 AC-ORD-001、…、AC-ORD-005、另 3 条」）；host 978 pass（engine-goals 52）；`npm run gates` → all 13 gates passed。
 ## [1.5.285] — 2026-12-07
 
 ### 目标没写 UC 时，成果包少了「要求」这一行
