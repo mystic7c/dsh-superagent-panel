@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.267] — 2026-12-07
+
+### 契约只列了 7 种 `needsHumanKind`，投影实际会发 12 种
+
+§13.10 #1 把 `needsHumanKind` 写成 `none | stopped | spec-missing | spec-parse-error | round-limit | ac-confirm |
+ac-unknown` 七种，但 `project()` 早就在发另外五种：`repo-missing`（仓库被从配置里删了）、`spec-incomplete`（交付型目标仍停在
+自举）、`ticket-limit` / `budget-limit`（另外两种硬上限）、`spec-drift`（冻结范围里的 AC 整批离表）。文档比实现少说五种，
+读契约的人会以为「需要你」只有七种原因。
+
+现在契约按实现补齐（12 种，各一行含义），并把清单做成机器读的一份：`lib/live/goals.js` 导出 `NEEDS_HUMAN_KINDS`，
+`scripts/check-states.mjs` 除了原来的 §13.7 状态标记，再解析 §13.10 #1 那份列表与 `NEEDS_HUMAN_KINDS` 互比——只改一处
+会直接让闸门失败（已用删掉 `budget-limit` 的方式验过：exit 1 并打印 `MISMATCH §13.10 #1 needsHumanKind: doc-only budget-limit`）。
+没有改任何行为：`kind` 分支与 `reasons` 文案原样。
+
+验证：`node scripts/check-states.mjs` → 10 个状态 + 12 个原因码两行 OK；host 968 pass；render-check 481 项 0 失败 1 跳过；
+`npm run gates` → all 13 gates passed。
 ## [1.5.266] — 2026-12-07
 
 ### 收窄范围的目标，起草工单却说「规格里有的 AC 就是本轮范围」
