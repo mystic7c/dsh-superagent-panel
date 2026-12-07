@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.285] — 2026-12-07
+
+### 目标没写 UC 时，成果包少了「要求」这一行
+
+§8 把成果包定成「要求 / 达成 / 证据」三列对照表，`goalPackageText()` 却按 `scope.length` 决定要不要输出「要求」——
+而空 `scope` 的语义是「整张规格」（§13.1，`scopeAcs()` 同一条规则），于是这类目标的成果包只剩两列，读的人
+不知道要求是什么。
+
+「要求」改成永远输出：有范围列范围，没有就写「整张规格（范围没写 UC）」。「达成」「证据」依赖
+`doneWhen` 与 `byType`，两者在投影里始终有内容（没有 AC 时是四条 `0/0`），不会缺行，保持原样不加兜底。
+
+验证：`engine-goals.test.js` 新增「the package keeps its 要求 line when the goal never named a use case (§8)」
+（不带 scope 开目标再收口 → 含「- 要求：整张规格（范围没写 UC）」以及原有达成/证据行）；
+host 977 pass（engine-goals 51）；`npm run gates` → all 13 gates passed。
 ## [1.5.284] — 2026-12-07
 
 ### 没有阶段的目标，24h 播报写成「仍停在阶段」
