@@ -57,16 +57,12 @@ export const PANEL_CSS = `
   min-height: 0; padding: 0 var(--sa-sp-32); display: flex; flex-direction: column; gap: 0; }
 /* Permanent chrome: title/status row + six tabs. It never scrolls; only the scroll body below it does. */
 .sa-topbar { position: relative; z-index: 4; flex: 0 0 auto; display: flex; flex-direction: column;
-  gap: var(--sa-sp-24); padding-top: var(--sa-sp-32); background: var(--dsw-alias-bg-base, transparent); }
-/* The cockpit already begins with a goal navigator. Its page chrome needs less blank space so the selected goal and
-   its next action remain in the first screen of an ordinary DSH window. */
-.sa-page-cockpit .sa-topbar { gap: var(--sa-sp-8); padding-top: var(--sa-sp-16); }
-.sa-page-cockpit .sa-main { padding-top: var(--sa-sp-16); }
+  gap: var(--sa-sp-8); padding-top: var(--sa-sp-16); background: var(--dsw-alias-bg-base, transparent); }
 .sa-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scroll-padding: var(--sa-sticky-top) 0 var(--sa-sp-24); overscroll-behavior: contain;
   touch-action: pan-y; padding: 0 0 var(--sa-sp-32); }
 .sa-scroll:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
 .sa-main { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; min-height: 320px;
-  padding-top: var(--sa-sp-24); }
+  padding-top: var(--sa-sp-16); }
 .sa-section { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
 .sa-section { scroll-margin-top: calc(var(--sa-sticky-top) + var(--sa-sp-16)); }
 .sa-detail-nav { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap;
@@ -608,6 +604,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ---------- settings intro + Octo group picker ---------- */
 .sa-settings-intro { display: flex; align-items: flex-start; gap: var(--sa-sp-8); flex-wrap: wrap; min-width: 0; }
 .sa-settings-intro .sa-hint { flex: 1 1 320px; }
+.sa-settings-sync { margin-left: auto; align-self: center; font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); white-space: nowrap; }
 .sa-group-picker { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0;
   padding: var(--sa-sp-8) 0; }
 .sa-group-picker-head { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
@@ -896,11 +893,6 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-flow-fact-goal { min-width: 0; }
 .sa-flow-fact-state { display: flex; align-items: center; gap: var(--sa-sp-6); }
 @media (max-width: 900px) { .sa-flow-fact { grid-template-columns: minmax(0, 1fr) 120px; } .sa-flow-fact-time, .sa-flow-fact-goal { display: none; } }
-.sa-pagebar { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 12px; }
-.sa-pagebar-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.sa-pagebar-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--dsw-alias-text-primary); }
-.sa-pagebar-note { flex: none; color: var(--dsw-alias-text-tertiary); font-size: 12px; }
-.sa-pagebar-hint { margin: 0; color: var(--dsw-alias-text-secondary); font-size: 13px; line-height: 1.5; }
 .sa-page-head-title { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--sa-fs-page); line-height: 1.4; font-weight: 600;
   overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sa-page-head-actions { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; flex: none; }
@@ -1483,8 +1475,25 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-package li { font-size: var(--sa-fs-sm); line-height: 1.6; }
 @media (max-width: 900px) { .sa-ck-package { grid-template-columns: minmax(0, 1fr); } }
 .sa-ck-presets { display: flex; gap: var(--sa-sp-6); flex-wrap: wrap; margin-bottom: var(--sa-sp-6); }
-.sa-ck-composer { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sa-sp-8); }
-.sa-ck-composer .sa-textarea { flex: 1 1 auto; min-height: 56px; }
+.sa-proto.sa-cockpit .sa-ck-composer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start; gap: var(--sa-sp-12); padding: var(--sa-sp-12); }
+.sa-proto.sa-cockpit .group-left { width: 100%; min-width: 0; }
+.sa-proto.sa-cockpit .group-msg { display: block; white-space: normal; overflow-wrap: anywhere; }
+.sa-proto.sa-cockpit .group-right { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-self: stretch; width: 100%; min-width: 0; gap: var(--sa-sp-8); }
+.sa-proto.sa-cockpit .group-hint, .sa-proto.sa-cockpit .sa-ck-presets { grid-column: 1 / -1; }
+.sa-proto.sa-cockpit .sa-ck-presets { margin: 0; }
+.sa-proto.sa-cockpit .correction-field { display: flex; align-items: stretch; width: auto; height: auto;
+  min-width: 0; min-height: 56px; padding: 0; border: 0; background: transparent; }
+.sa-proto.sa-cockpit .correction-field:focus-within { border: 0; outline: 0; }
+.sa-proto.sa-cockpit .correction-field .sa-textarea { display: block; width: 100%; min-height: 56px;
+  box-sizing: border-box; margin: 0; }
+.sa-proto.sa-cockpit .group-right > .sa-btn { align-self: end; }
+@container (max-width: 900px) {
+  .sa-proto.sa-cockpit .sa-ck-composer { grid-template-columns: minmax(0, 1fr); }
+  .sa-proto.sa-cockpit .sa-ck-board { min-height: 0; flex: none; }
+  .sa-proto.sa-cockpit .lane-body { min-height: 0; }
+}
 /* The disabled/stopped hint used to be a third flex item next to group-left/group-right and was squeezed into a 42px
    column (CJK one character per line). It belongs on its own full-width row under the bar. */
 .sa-ck-composer-hints { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }

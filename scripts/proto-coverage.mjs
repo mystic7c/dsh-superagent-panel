@@ -97,7 +97,9 @@ for (const rule of all) {
 const OMITTED = {
   // Owned by the shell around the panel: the prototype's top bar, app frame and overlays belong to whatever hosts the
   // page. The panel is a tab inside DSH's own chrome, so it styles its own `.sa-topbar` / `.sa-tabs` instead.
-  shell: ['app', 'nav', 'topbar', 'backdrop', 'main-inner', 'rail-note', 'top-right', 'proto-form'],
+  shell: ['app', 'nav', 'topbar', 'backdrop', 'main-inner', 'rail-note', 'top-right', 'proto-form',
+    // The shared DSH header and its four tabs already name the page; a second page title consumed 105px on three tabs.
+    'page-bar', 'page-bar-main', 'page-sub', 'page-tools'],
   // Overlays the panel builds differently. `.modal` matches the prototype; `.popover` does not, on purpose: the panel's
   // menu is anchored by its own measurement (it picks the side with room and sets top/left inline), while the prototype
   // pins `top/right` — the surface values it would contribute (0.5px border, 8px radius, overlay shadow) are already in

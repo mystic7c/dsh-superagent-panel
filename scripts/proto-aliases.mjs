@@ -18,7 +18,6 @@ export const ALIAS_PAIRS = [
   ['.repo-card', '.sa-repo-row'],
   ['.repo-card-top', '.sa-repo-head'],
   ['.field-group-title', '.sa-settings-title'],
-  ['.page-bar', '.sa-pagebar'],
 ]
 
 /** The same table keyed by bare class names, for the checks that scan sources rather than selectors. */

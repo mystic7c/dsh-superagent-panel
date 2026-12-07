@@ -6,7 +6,6 @@
    status poll the panel already makes — no extra request for a number the shell already holds. */
 
 import { usePanel, usePanelData } from "./api.js"
-import { PageBar } from "./widgets.js"
 import { IconButton, Tag } from "./controls.js"
 import { Icon } from "./util.js"
 import { useLiveResource } from "./live-model.js"
@@ -203,8 +202,6 @@ export function FlowPage({ route }) {
   const change = value => navigate({ page: 'flow', ...(value === 'facts' ? {} : { flow: value }) })
   const openKind = kind => change(kind)
   return <div className="page sa-proto">
-    <PageBar title={t('tab.flow')} hint={pt(t, 'flow.hint')}
-      note={pt(t, sub === 'facts' ? 'flow.todayMessages' : 'flow.today', { count: counts[sub] })} />
     <div className="sa-filters page-tabs" role="tablist" aria-label={pt(t, 'flow.sections')}>
       {SUBS.map(value => <button key={value} type="button" role="tab" aria-selected={value === sub}
         className={value === sub ? 'is-active' : undefined} onClick={() => change(value)}>

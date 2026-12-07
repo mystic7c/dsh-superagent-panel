@@ -2,16 +2,14 @@
    Sessions page keeps its route (a session id deep link still works). Switching views drops the id: a session id is not
    a bot.
 
-   §13.9 dual baseline: the prototype's page bar names the page, says what it answers, and counts the roster — one
-   `GET engine/bots` the card already needs, fetched here so the number is on the title row like the prototype. */
+   The top-level tab already names this page. BotsCard owns the roster request; this wrapper only switches views. */
 
 import { SegmentedTabs } from "./controls.js"
-import { usePanel, usePanelData } from "./api.js"
-import { PageBar } from "./widgets.js"
+import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { BotsCard } from "./settings.js"
 import { LiveSessionsPage } from "./sessions.js"
-import { React, h, useEffect, useState } from "./react.js"
+import { React, h } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
   'members.sections': ['成员分页', 'Member sections'],
@@ -24,18 +22,8 @@ const SUBS = ['bots', 'sessions']
 
 export function MembersPage({ route }) {
   const { t, navigate } = usePanel()
-  const { actions } = usePanelData()
   const sub = SUBS.includes(route.member) ? route.member : 'bots'
-  const [count, setCount] = useState(0)
-  useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => actions.bots?.()).then(value => {
-      if (active && Array.isArray(value?.bots)) setCount(value.bots.length)
-    }).catch(() => {})
-    return () => { active = false }
-  }, [])
   return <div className="sa-proto">
-    <PageBar title={t('tab.members')} hint={pt(t, 'members.hint')} note={pt(t, 'members.count', { count })} />
     <div className="sa-filters">
       <SegmentedTabs items={SUBS.map(value => ({ value, label: t(`tab.${value}`) }))} value={sub}
         onChange={value => navigate({ page: 'members', ...(value === 'bots' ? {} : { member: value }) })}

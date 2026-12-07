@@ -33,10 +33,11 @@ const BLOCKS = {
     'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step', 'empty-actions', 'rail-note',
     'confirm-card', 'confirm-grid', 'confirm-head', 'confirm-foot', 'chip',
     'detail-section', 'evidence-group', 'evidence-group-head', 'report-ev'],
-  flow: ['page-bar', 'page-title', 'page-sub', 'count-note', 'page-tabs', 'tab-count', 'table', 'table-head',
+  // The DSH shell already names each page. The prototype's second page-bar is deliberately absent from these tabs.
+  flow: ['page-tabs', 'tab-count', 'table', 'table-head',
     'table-row', 't-time', 't-main', 't-title', 't-detail', 't-goal', 't-status', 'table-empty',
     'timeline', 'timeline-item', 'timeline-time', 'timeline-text'],
-  members: ['page-bar', 'member', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'node-avatar',
+  members: ['member', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'node-avatar',
     'section-head', 'activity-list', 'activity-item', 'activity-time', 'activity-dot', 'activity-body',
     'activity-action', 'activity-detail', 'sessions-table', 'session-state',
     'member-nav', 'mn-group', 'mn-body', 'member-top', 'member-id', 'member-meta', 'member-actions',
@@ -45,7 +46,7 @@ const BLOCKS = {
     'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn', 'toast', 'switch',
     'skeleton', 'skeleton-title', 'skeleton-bar', 'btn', 'btn-primary', 'btn-outline', 'btn-ghost', 'btn-sm',
     'text-input', 'select-input'],
-  settings: ['page-bar', 'settings', 'settings-nav', 'settings-body', 'pane-head', 'field',
+  settings: ['settings', 'settings-nav', 'settings-body', 'pane-head', 'field',
     'field-label', 'field-group-title', 'repo-card', 'repo-card-top', 'rows', 'row-btn',
     'row-main', 'row-title', 'row-sub', 'savebar'],
 }

@@ -43,7 +43,7 @@ const CLASSES = [
   'collab', 'collab-head', 'collab-title', 'collab-flow', 'node', 'node-avatar', 'node-name',
   'scope-bar', 'scope-item', 'spec-sheet', 'spec-head', 'spec-title', 'spec-lede', 'spec-steps', 'spec-step', 'spec-ac',
   'stop-sheet', 'stop-list', 'warn-box', 'warn-item', 'empty-wrap', 'empty-mark', 'empty-steps', 'empty-step',
-  'page-bar', 'page-title', 'page-sub', 'page-tabs', 'count-note', 'table', 'table-head', 'table-row', 't-time',
+  'page-title', 'page-tabs', 'count-note', 'table', 'table-head', 'table-row', 't-time',
   't-main', 't-title', 't-detail', 't-goal', 't-status', 'drawer-head', 'drawer-title', 'drawer-body',
   'member', 'member-nav', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'member-top', 'member-meta',
   'settings', 'settings-nav', 'settings-body', 'nav-item', 'field', 'field-label', 'field-control', 'repo-card',

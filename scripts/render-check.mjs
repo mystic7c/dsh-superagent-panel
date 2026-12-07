@@ -996,9 +996,10 @@ check('cockpit opens on the goal that needs you',
       && /@container \(max-width: 1360px\) \{[\s\S]*?\.sa-proto\.sa-cockpit \{ grid-template-columns: minmax\(0, 1fr\)/.test(PANEL_CSS)
       && /\.sa-proto\.sa-cockpit \.sa-ck-lanes \{\s*grid-template-columns: repeat\(6, minmax\(176px, 1fr\)\)/.test(PANEL_CSS),
     'filter stays fixed; goals and six readable stage lanes scroll when needed')
-  check('only the cockpit uses the compact page chrome',
+  check('all four pages share the same compact topbar rule',
     rootElement.querySelector('.sa-page-cockpit .sa-topbar') !== null
-      && /\.sa-page-cockpit \.sa-topbar \{ gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\); \}/.test(PANEL_CSS),
+      && /\.sa-topbar \{[^}]*gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\)/.test(PANEL_CSS)
+      && !/\.sa-page-cockpit \.sa-topbar \{/.test(PANEL_CSS),
     rootElement.querySelector('.sa-page')?.className ?? 'no page class')
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
@@ -1539,6 +1540,14 @@ check('cockpit opens on the goal that needs you',
   presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
   const composer = rootElement.querySelector('.sa-ck-composer textarea')
+  const composerBar = rootElement.querySelector('.sa-ck-composer')
+  check('the goal composer keeps its message and correction controls in separate regions',
+    Boolean(composerBar?.querySelector('.group-left .group-msg'))
+      && Boolean(composerBar?.querySelector('.group-right .sa-ck-presets'))
+      && Boolean(composerBar?.querySelector('.group-right .correction-field textarea'))
+      && Boolean(composerBar?.querySelector('.group-right > button'))
+      && /\.sa-proto\.sa-cockpit \.correction-field \{[^}]*height: auto;/.test(PANEL_CSS),
+    composerBar?.textContent?.slice(0, 160) ?? 'no composer')
   // §13.9/prototype: the collab chain is interactive — a node opens a drawer listing the participants as member rows.
   const collabNode = rootElement.querySelector('.sa-main .collab .node')
   check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
@@ -2329,21 +2338,13 @@ check('header poll action reports a dry-run check', /检查完成/.test(text()) 
 // 流水 › 来源: the three record feeds share one tab now (§13.4), so the old top-level click becomes tab + sub-tab.
 tab('流水')
 await sleep(700)
-// §13.9: the static pages wear the prototype's page bar — name, one sentence, and a count on the title row.
-const flowBar = rootElement.querySelector('.sa-pagebar')
-check('the flow page wears the prototype page bar with today\'s count',
-  (flowBar?.querySelector('.sa-pagebar-title')?.textContent ?? '').trim() === '流水'
-    && /进入目标的事实都在这里/.test(flowBar?.querySelector('.sa-pagebar-hint')?.textContent ?? '')
-    && /^今天收到 \d+ 条消息$/.test((flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').trim()),
-  flowBar?.textContent?.slice(0, 160) ?? 'no page bar')
+check('the flow page starts with its sub-tabs instead of a repeated page title',
+  !rootElement.querySelector('.sa-pagebar')
+    && Boolean(rootElement.querySelector('.sa-main .page-tabs')),
+  rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no flow page')
 const flowTabLabels = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')].map(node => (node.textContent ?? '').trim())
 check('the flow sub-tabs carry their record counts', flowTabLabels.length === 4 && /^事实\d*$/.test(flowTabLabels[0])
   && flowTabLabels.slice(1).every(label => /^(来源|触发|评估)\d*$/.test(label)), JSON.stringify(flowTabLabels))
-// The 事实 tab is a merged reading view, not a fourth ledger: its number and the page's note must both count the
-// messages received today, never the sum of three ledgers (which counted one message three times).
-check('the 事实 tab and the page note count the same messages',
-  (flowTabLabels[0] ?? '').replace(/^事实/, '') === (flowBar?.querySelector('.sa-pagebar-note')?.textContent ?? '').replace(/[^0-9]/g, ''),
-  `${flowTabLabels[0]} vs ${flowBar?.querySelector('.sa-pagebar-note')?.textContent}`)
 // §13.9: the flow page opens on the prototype's chronological fact table, not on a sub-ledger.
 const flowFacts = rootElement.querySelector('.sa-flow-facts')
 check('the flow page opens on the fact table with 时间/事件/目标/状态 per row',
@@ -3363,12 +3364,10 @@ check('legacy route names resolve onto the four pages',
   JSON.stringify(legacyRoutes))
 tab('成员')
 await sleep(700)
-const membersBar = rootElement.querySelector('.sa-pagebar')
-check('the members page wears the prototype page bar with the roster count',
-  (membersBar?.querySelector('.sa-pagebar-title')?.textContent ?? '').trim() === '成员'
-    && /谁在干/.test(membersBar?.querySelector('.sa-pagebar-hint')?.textContent ?? '')
-    && /\d+ 名成员/.test((membersBar?.querySelector('.sa-pagebar-note')?.textContent ?? '')),
-  membersBar?.textContent?.slice(0, 160) ?? 'no page bar')
+check('the members page starts with Bot and sessions without a repeated page title',
+  !rootElement.querySelector('.sa-pagebar')
+    && rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]').length === 2,
+  rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page')
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
 // backend card per CLI and the pending section — this walkthrough only proves the surface is mounted, since the fetch
@@ -3386,6 +3385,11 @@ const selectedTopTab = () => [...rootElement.querySelectorAll('.sa-topbar [role=
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '4', altKey: true, bubbles: true }))
 await sleep(700)
 check('Alt+4 switches to the 设置 tab', selectedTopTab() === '设置', String(selectedTopTab()))
+check('settings starts with actions and keeps its save status without a repeated page title',
+  !rootElement.querySelector('.sa-pagebar')
+    && Boolean(rootElement.querySelector('.sa-settings-intro .sa-actions'))
+    && /配置已同步|项待保存/.test(rootElement.querySelector('.sa-settings-sync')?.textContent ?? ''),
+  rootElement.querySelector('.sa-settings-intro')?.textContent?.slice(0, 100) ?? 'no settings actions')
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '1', altKey: true, bubbles: true }))
 await sleep(700)
 check('Alt+1 returns to the 驾驶舱 tab', selectedTopTab() === '驾驶舱', String(selectedTopTab()))

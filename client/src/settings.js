@@ -3,7 +3,7 @@ import { errorText, translate, when } from "./i18n.js"
 import { Button, CopyButton, DisclosureRow, InfoTip, Input, Modal, ModelPicker, Select, StatusText, Switch, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
 import { useLiveResource } from "./live-model.js"
-import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, PageBar, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
+import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, RawValue, SaveBar, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } from "./live-ui.js"
 import { gateOnFail } from "./ticket-detail.js"
@@ -3488,8 +3488,6 @@ export function LiveSettingsPage({ route }) {
 
   const pendingGroups = SETTINGS_SAVEABLE.filter(dirtyOf).length
   return <div className="sa-proto">
-    <PageBar title={t('tab.settings')} hint={pt(t, 'st.pageIntro')}
-      note={pendingGroups ? pt(t, 'st.pendingGroups', { count: pendingGroups }) : pt(t, 'st.synced')} />
     <div className="sa-settings-intro" ref={introRef}>
       <div className="sa-actions">
         {reloadButton()}
@@ -3497,6 +3495,8 @@ export function LiveSettingsPage({ route }) {
           onClick={() => { void openHistory() }}>{pt(t, 'st.history')}</Button>
         {config.file ? <CopyButton value={config.file} label={pt(t, 'st.copyConfigPath')} /> : null}
       </div>
+      <span className="sa-settings-sync" role="status">{pendingGroups
+        ? pt(t, 'st.pendingGroups', { count: pendingGroups }) : pt(t, 'st.synced')}</span>
       <SettingsStatusLine view={reloadView} busy={reloadState.busy} />
     </div>
     <div className="sa-settings">

@@ -615,9 +615,9 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .proto-form input,.sa-proto .proto-form select,.sa-proto .proto-form textarea{font:inherit;color:inherit;background:var(--bg);border:.5px solid var(--line-strong);border-radius:var(--r-sm);min-height:var(--size-md);padding:var(--sp-4) var(--sp-8)}
 .sa-proto .proto-form textarea{min-height:112px;resize:vertical;line-height:1.6}
 .sa-proto .page{width:min(100%,var(--content-width));margin:0 auto;padding-bottom:var(--sp-24);display:flex;flex-direction:column;gap:var(--sp-12);min-width:0}
-.sa-proto .page-bar,.sa-proto .sa-pagebar{display:flex;align-items:flex-start;gap:var(--sp-16);min-width:0}
-.sa-proto .page-bar-main,.sa-proto .sa-pagebar-main{display:flex;flex-direction:column;min-width:0}
-.sa-proto .page-bar .page-title,.sa-proto .sa-pagebar .page-title{margin:0;font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.015em}
+.sa-proto .page-bar{display:flex;align-items:flex-start;gap:var(--sp-16);min-width:0}
+.sa-proto .page-bar-main{display:flex;flex-direction:column;min-width:0}
+.sa-proto .page-bar .page-title{margin:0;font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.015em}
 .sa-proto .page-sub{margin:0;font-size:12px;line-height:1.55;color:var(--text-2);max-width:76ch}
 .sa-proto .page-tools{margin-left:auto;display:flex;align-items:center;gap:var(--sp-8);flex:none}
 .sa-proto .count-note{font-size:11px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -932,7 +932,7 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .correction-field{flex:1;width:auto;min-width:0}
 .sa-proto .drawer.is-wide{width:100vw}
 .sa-proto .screen-row{padding-inline:var(--sp-8)}
-.sa-proto .page-bar,.sa-proto .sa-pagebar{flex-wrap:wrap;gap:var(--sp-8)}
+.sa-proto .page-bar{flex-wrap:wrap;gap:var(--sp-8)}
 .sa-proto .page-tools{margin-left:0}
 .sa-proto .field,.sa-proto .sa-field{grid-template-columns:minmax(0,1fr);gap:var(--sp-4);padding:var(--sp-8) 0}
 .sa-proto .field-control,.sa-proto .sa-field-control{justify-content:flex-start}
