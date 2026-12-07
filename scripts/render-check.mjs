@@ -1030,7 +1030,7 @@ check('cockpit opens on the goal that needs you',
   }
   await sleep(150)
   const saveRange = [...(rangeModal?.querySelectorAll('button') ?? [])]
-    .find(node => (node.textContent ?? '').trim() === '保存并重开确认卡')
+    .find(node => (node.textContent ?? '').trim() === '保存新范围')
   saveRange?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(400)
   check('saving the range keeps the AC narrowing instead of widening it to the whole UC',
@@ -1040,6 +1040,10 @@ check('cockpit opens on the goal that needs you',
       && lastGoalAction?.payload?.budgetTokens === 60000
       && !document.querySelector('.sa-modal'),
     JSON.stringify(lastGoalAction?.payload ?? null))
+  // §13.5 v0 edits the goal in place and never reopens anything, so the toast must not promise a confirmation card.
+  const rangeToast = document.querySelector('.sa-toast')?.textContent ?? ''
+  check('the range toast reports the edit instead of a confirmation card that never opens (§13.5)',
+    /已按新范围生效/.test(rangeToast) && !/重开确认卡/.test(rangeToast), rangeToast.slice(0, 60) || 'no toast')
   // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
   const titleRow = main?.querySelector('.sa-ck-title-row')
   check('the title row carries the goal title and its actions together',

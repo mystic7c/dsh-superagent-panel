@@ -83,7 +83,9 @@ Object.assign(PAGE_TEXT, {
   'ck.action.stopped': ['已叫停目标 {id}。', 'Stopped goal {id}.'],
   'ck.action.cancelled': ['已取消目标 {id}。', 'Cancelled goal {id}.'],
   'ck.action.closed': ['已收口归档目标 {id}。', 'Closed goal {id}.'],
-  'ck.action.rangeSaved': ['已按新范围重开确认卡。', 'Reopened the confirmation card with the new scope.'],
+  'ck.action.rangeSaved': ['已按新范围生效。', 'Saved the new scope.'],
+  // Stopped goals resume through a range change (the stop notice points here), and saying so is the whole point of it.
+  'ck.action.rangeResumed': ['已按新范围生效，目标继续跑。', 'Saved the new scope; the goal is running again.'],
   'ck.action.confirmed': ['已记录 {ac}：{result}。', 'Recorded {ac}: {result}.'],
   'ck.confirm.title': ['人工 AC 确认', 'Confirm a human AC'],
   'ck.confirm.hint': ['{ac} 判为{result}。写下你查了什么，下一轮会读它。', '{ac} reads as {result}. Say what you checked — the next round reads it.'],
@@ -122,7 +124,7 @@ Object.assign(PAGE_TEXT, {
   // §13.8: the budget-limit copy sends people to「改预算」, and the host's goal.range already takes `budgetTokens` — this
   // field is the entrance that makes that sentence true.
   'ck.range.budget': ['预算（tokens，留空表示不设）', 'Budget (tokens; empty = none)'],
-  'ck.range.submit': ['保存并重开确认卡', 'Save and reopen card'],
+  'ck.range.submit': ['保存新范围', 'Save scope'],
   // Progress
   'ck.progress.title': ['验收证据', 'Acceptance evidence'],
   'ck.progress.total': ['{passed} / {total} AC', '{passed} / {total} AC'],
@@ -1181,7 +1183,9 @@ function RangeModal({ goal, open, onClose, onSaved }) {
       maxRounds: Number(form.maxRounds) || undefined, maxTickets: Number(form.maxTickets) || undefined,
       ...(nextBudget === wasBudget ? {} : { budgetTokens: nextBudget }),
     } } })
-    notify(pt(t, 'ck.action.rangeSaved'))
+    // §13.5 v0: this edits the goal in place (a stopped goal resumes); nothing reopens, so the toast says that. The
+    // 「打开确认卡草稿」form of `goal.range` is not implemented in v0 and the doc says so.
+    notify(pt(t, goal?.stopped ? 'ck.action.rangeResumed' : 'ck.action.rangeSaved'))
     onSaved?.()
     onClose()
   })
