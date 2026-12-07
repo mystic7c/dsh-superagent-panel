@@ -499,10 +499,20 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'GET' && p === 'engine/goals') return json({ goals: goalsState.items, queue: goalsState.queue })
   if (method === 'POST' && p === 'engine/goals/draft') {
     lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
+    // §13.6: a goal whose repo has no AC table gets the bootstrap card, which must say what follows the drafting ticket.
+    if (String(lastGoalDraftRequest.objective ?? '').includes('没写')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective,
+        spec: { level: 'none', acCount: 0, acs: [], uses: [], gaps: ['UC-BOOT 还没有 AC 表'] },
+        acs: [], scope: [{ uc: 'UC-BOOT', acIds: [] }], conflicts: [], gaps: ['UC-BOOT 还没有 AC 表'],
+        doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        report: { acCount: 0, byType: {}, manualCount: 0, ucs: [{ uc: 'UC-BOOT', acCount: 0 }], scopeUcs: ['UC-BOOT'], missingUcs: ['UC-BOOT'] },
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
-      spec: { level: 'L2', specsPath: 'docs/specs/uc-300.md', acCount: 5 },
+      // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
+      spec: { level: 'complete', specsPath: 'docs/specs/uc-300.md', acCount: 5 },
       acs: [
         { id: 'AC-EXP-001', title: '合计行加在导出页末尾', type: '单测' },
         { id: 'AC-EXP-002', title: '金额保留两位小数', type: '单测' },
@@ -1463,7 +1473,9 @@ check('cockpit opens on the goal that needs you',
       // §13.6: the scope names the use case, not only its id.
       && /UC-EXP · 导出合计行 · 5 条/.test(draftModal?.textContent ?? '')
       // §13.6: the card states the automation the group agrees to (merge + acceptance), not just the caps.
-      && /合入：人工合并 · 验收：部署 UAT 后算过/.test(draftModal?.textContent ?? ''),
+      && /合入：人工合并 · 验收：部署 UAT 后算过/.test(draftModal?.textContent ?? '')
+      // A complete table is not bootstrapping: the card must not promise a drafting ticket it will never need.
+      && !/自举：/.test(draftModal?.textContent ?? ''),
     `${JSON.stringify(lastGoalDraftRequest)?.slice(0, 200)} | ${(draftModal?.textContent ?? '').slice(0, 200)}`)
   // §13.6: the card lists what is about to be frozen — grouped by evidence type, id + title per row.
   const acTable = draftModal?.querySelector('.ac-table')
@@ -1503,6 +1515,33 @@ check('cockpit opens on the goal that needs you',
   check('确认启动 posts the draft and announces the new goal',
     Boolean(lastGoalStartRequest?.draft) && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
+}
+{
+  // §13.6: the bootstrap card is not just「规格待补」— it names the drafting step, the first 12 ACs to confirm, and that
+  // the same goal converges after the merge. A card that stopped at the gap would leave the group agreeing to a blank.
+  const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (key) objective[key].onChange({ target: { value: '规格还没写的目标' } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const bootCard = rootElement.querySelector('.sa-modal')?.textContent ?? ''
+  check('a bootstrap card says what follows the drafting ticket (§13.6)',
+    /自举：/.test(bootCard) && /前 12 条 AC/.test(bootCard) && /同一目标转收敛/.test(bootCard),
+    bootCard.slice(0, 300))
+  const backButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '返回修改')
+  backButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  rootElement.querySelector('.sa-modal')?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
 }
 // §13.4: the header queue button opens the old Execution page as a drawer. Its pending-acceptance row is the 去工单 the
 // desk used to offer, so the Ticket-detail walkthrough below starts from the same place.

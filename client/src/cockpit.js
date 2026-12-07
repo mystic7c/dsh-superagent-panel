@@ -304,6 +304,8 @@ Object.assign(PAGE_TEXT, {
   'ck.new.acsCount': ['{count} 条', '{count} items'],
   'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
   'ck.new.gaps': ['缺口', 'Gaps'],
+  // §13.6: a bootstrap card says what happens next, not just what is missing — the group confirms that path too.
+  'ck.new.bootstrap': ['自举：缺的 AC 表由起草工单补；写出后群里先确认前 12 条 AC，规格合入集成分支后同一目标转收敛（第 1 轮开始，不新建目标）。', 'Bootstrap: a drafting ticket fills the missing table; the group confirms the first 12 ACs, and once the spec merges the same goal starts converging (round 1) — no new goal.'],
   'ck.new.none': ['无', 'none'],
   'ck.new.start': ['确认启动', 'Start'],
   'ck.new.back': ['返回修改', 'Edit again'],
@@ -1284,6 +1286,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           ? <div className="wide"><span>{pt(t, 'ck.new.conflicts')}</span>
             <ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul>
           </div> : null}
+        {draft.spec?.error || (draft.spec && draft.spec.level !== 'complete')
+          ? <div className="wide"><div className="sa-hint sa-ck-bootstrap">{pt(t, 'ck.new.bootstrap')}</div></div>
+          : null}
         {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
           ? <div className="wide"><span>{pt(t, 'ck.new.gaps')}</span>
             {/* §13.6: gaps are the prototype's warning list, not a neutral bullet list. */}
