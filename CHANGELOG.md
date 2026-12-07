@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.278] — 2026-12-07
+
+### 台账时间是秒，`When` 按毫秒读——「最近活动」显示 1970
+
+`lib/live/goals.js` 的 `seconds()` 是 `Math.floor(Date.now() / 1000)`：投影的 `lastActivityAt`、`activity[].at`、`acEvidence[].at`
+都是 epoch 秒（§13.2 的示例也写 `1764712300`）。客户端 `when()` / `fullTime()` 直接 `new Date(value)`，秒被当成毫秒读，于是
+页头「最近活动」、群内动态每一行、叫停页的时间都渲染成 1970-01-21（`node -e "new Date(1765000000)"` 就是 `1970-01-21T10:16:40Z`），
+相对时间永远走不到「几分钟前」。
+
+修在唯一的格式化入口：`client/src/i18n.js` 新增 `toDate()`，有限数字且 `|value| < 1e11`（1973 之前的毫秒不可能出现在台账里）
+按秒乘 1000，其余（ISO 字符串、毫秒）原样交给 `Date`。`when` 与 `fullTime` 都改走它，所以所有读秒的调用点一起修好，不必逐处乘 1000。
+
+验证：`render-check` 的群内动态用例把 `activity[].at` 改成 `Date.now()/1000 - 600 / -300`，并加断言「时间显示为分钟前/小时前，
+且没有 1970」；render-check 488 项 0 失败 1 跳过；host 974 pass；`npm run gates` → all 13 gates passed。
 ## [1.5.277] — 2026-12-07
 
 ### 确认卡说「由人在群里确认通过或不通过」，群里却没有这句指令

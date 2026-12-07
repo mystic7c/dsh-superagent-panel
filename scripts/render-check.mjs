@@ -3146,8 +3146,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   // plenty but collected no corrections used to read「还没有动态」.
   goalsState.items = [{ id: 'G-000009', projection: { ...base.projection, round: 1,
     corrections: [],
-    activity: [{ at: 1765000000, kind: 'open', text: '目标已创建' },
-      { at: 1765000100, kind: 'spec-merged', text: '用例规格已合入（5 条 AC）：转为收敛目标，第 1 轮开始' }] } }]
+    // §13.2: the ledger's `at` is epoch SECONDS — five minutes ago here, so a units bug reads as 1970 or as a wrong day.
+    activity: [{ at: Math.round(Date.now() / 1000) - 600, kind: 'open', text: '目标已创建' },
+      { at: Math.round(Date.now() / 1000) - 300, kind: 'spec-merged', text: '用例规格已合入（5 条 AC）：转为收敛目标，第 1 轮开始' }] } }]
   tab('流水')
   await sleep(400)
   tab('驾驶舱')
@@ -3156,6 +3157,10 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   check('the group activity section lists the goal ledger when there are no corrections (§13.2)',
     /目标已创建/.test(ledgerText) && /用例规格已合入（5 条 AC）/.test(ledgerText) && !/还没有动态/.test(ledgerText),
     ledgerText.slice(0, 160))
+  const ledgerTimes = [...rootElement.querySelectorAll('.sa-ck-activity-row time')].map(node => node.textContent ?? '')
+  check('a ledger timestamp in seconds renders as a recent time, not 1970 (§13.2)',
+    ledgerTimes.length >= 2 && ledgerTimes.every(text => /分钟前|小时前|刚刚/.test(text)) && !ledgerTimes.some(text => /1970/.test(text)),
+    JSON.stringify(ledgerTimes))
   goalsState.items = savedItems
   tab('流水')
   await sleep(400)
