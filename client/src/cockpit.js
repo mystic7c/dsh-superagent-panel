@@ -62,6 +62,9 @@ Object.assign(PAGE_TEXT, {
   'ck.mode.delivery': ['交付型', 'Delivery'],
   'ck.lastActive': ['最后活动', 'Last activity'],
   'ck.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
+  // Lowering `maxRounds` below the round the goal already reached made「第 4 / 2 轮」read like a typo: the cap is
+  // reported beside the round instead of pretending the round was rewound.
+  'ck.roundCapped': ['第 {round} 轮 · 上限 {max}', 'Round {round} · cap {max}'],
   'ck.roundOnly': ['第 {round} 轮', 'Round {round}'],
   'ck.roundQueued': ['还没开始', 'Not started yet'],
   'ck.ticketsThisRound': ['本轮 {count} 单', '{count} this round'],
@@ -401,11 +404,16 @@ const originOf = goal => (typeof goal?.from === 'string' && goal.from) || (typeo
 const pillOf = goal => (stateOf(goal) === 'needs' ? 'active' : stateOf(goal))
 /** One round sentence: bootstrap has no round yet (§13.3) and a queued goal has not started one (§12), so neither prints
     "第 0 轮" as if a round had begun. */
-const roundTextOf = (t, goal) => stateOf(goal) === 'bootstrap'
-  ? pt(t, 'ck.roundBootstrap')
-  : stateOf(goal) === 'queued'
-    ? pt(t, 'ck.roundQueued')
-    : (maxRoundsOf(goal) > 0 ? pt(t, 'ck.round', { round: roundOf(goal), max: maxRoundsOf(goal) }) : pt(t, 'ck.roundOnly', { round: roundOf(goal) }))
+const roundTextOf = (t, goal) => {
+  const state = stateOf(goal)
+  if (state === 'bootstrap') return pt(t, 'ck.roundBootstrap')
+  if (state === 'queued') return pt(t, 'ck.roundQueued')
+  const round = roundOf(goal)
+  const max = maxRoundsOf(goal)
+  if (!(max > 0)) return pt(t, 'ck.roundOnly', { round })
+  // The ledger round is the truth; a cap lowered under it is stated beside the round, never by rewinding the number.
+  return round > max ? pt(t, 'ck.roundCapped', { round, max }) : pt(t, 'ck.round', { round, max })
+}
 // A bootstrap goal still needs a person (the spec is missing); its lifecycle stays 自举中, so the badge is separate.
 const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
   || (!['done', 'stopped', 'queued'].includes(stateOf(goal)) && Boolean(needKindOf(goal)) && needKindOf(goal) !== 'none')

@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.5.291] — 2026-12-07
+
+### 第四轮收口：设置弹窗字段、排队转收敛的完成条件与几处通知边界
+
+**Client 半（A）**
+
+- **设置 → 仓库 → 编辑的字段标签被挤成竖排**（P2）：仓库弹窗的 `.sa-form-grid` 与驾驶舱的字段网格是同一套
+  「标签在上、控件在下」的 markup，但堆叠规则只写了 `.sa-field-grid`，原型 `.field` 的 `label | 248px` 网格仍压在这
+  个容器上——四个字的标签头被算成 5.5×69.6，1440 浅色/深色都出现横向滚动条。现在 `.sa-form-grid .sa-field.sa-field`
+  与 `.sa-form-grid .sa-field .sa-field-head` 共用同一组堆叠规则（`style.js:706-708`），两处外观保持一致。1440 实测：
+  标签头 49×17（单行），弹窗 `scrollWidth == clientWidth == 592`，页面无横向滚动；浅色/深色截图已回读。
+- **轮次上限下调后显示「第 4 / 2 轮」**（P3，`cockpit.js:415`）：`maxRounds` 可以改到低于已跑的轮次，旧文案把两个数字直接
+  拼在一起，读起来像计数器坏了。现在 `round > max` 渲染「第 4 轮 · 上限 2」（`ck.roundCapped`，`cockpit.js:67`），台账
+  里的 `round` 不动。render-check 固定了一条断言。
+- 渲染闸门新增「设置表单网格也是一行一个标签」（CSS 规则存在）与「上限下调说人话」两条断言。
+
+**Host 半（B）**
+
+- **排队目标从交付型改为收敛型时 `doneWhen` 不重算**（P2，`goals.js:570`）：`setRange` 的 `toLoop` 分支排除了 `queued`
+  目标，于是排队中的交付记录切到 `loop` 后仍带着「交付型：没有 AC 规格」——接棒（`promote` 把 `phase` 置为 `testing`）
+  后与 UC 行列的 AC 自相矛盾。现在 `needsAc && !toLoop` 时用同一份 `doneWhenFor('loop', acCount, acceptance)` 重写条件
+  （验收方式按仓库读，不再固定 `deployed`），`promote` 兜底再检查一次。测试：排队交付 + AC 表 → `setRange loop` →
+  `promote` 后条件是范围证据（`0/5 条通过…`），不再是交付句。
+- **有规格的交付型目标显示「没有 AC 规格」**（P3，`goals.js:1226`）：G-000005（受阻、8 条 AC、范围 5 条）条件是
+  `unknown`，`showDetail` 只认 `entry.detail`，于是写「交付型：没有 AC 规格，按合并+部署判定」，与规格页的「范围锁定 5 条」
+  打架。现在带冻结 AC 的目标这条条件读与 UC 行同一份证据（「0/5 条有通过证据」），只有真正没有范围时才保留交付句。
+  测试：带规格的受阻/进行中交付目标、无规格仓库各一条。
+- **叫停/恢复后再次受阻不通知**（P3，`goals.js:663/985/1148`）：`resume()`/`promote`/tick 的接棒都只清 `stopped`，
+  `blockNotifiedAt/blockNotifiedReason/blockNotifyAttemptAt` 留到下一次 tick 的自动解阻分支才清——叫停再恢复后同一原因
+  再次受阻，面板安静如鸡。现在任何一次离开 `blocked`/`stopped` 的转换都走 `clearBlockNotice()`（`goals.js:1459`）。测试：
+  受阻并已通知 → 叫停 → 恢复 → 再次受阻 → 通知照发。
+- **没有群的目标每 60 秒重写 goals.json**（P3，`engine.js:2830`）：`goalBlockedNotices()` 对没有 `chatId` 的目标也写
+  `blockNotifyAttemptAt` 节流，可它永远发不出去，于是每拍 `save()` 一次、日志里反复「发送失败」。现在没有群的目标直接
+  `continue`（它们本来就在面板里以 `needsHumanReason` 露出）。测试断言这类目标不写 `blockNotifyAttemptAt`。
+- **转收敛的台账先说「第 1 轮开始」再说「排到它之后」**（P3，`goals.js:574-591`）：排队中切 `loop` 且同仓已有占用者时，
+  `spec-merged` 那行仍写「第 1 轮开始」，随后 `resume-queued` 才补「已排到它之后」。现在占用者先算出来，`spec-merged`
+  直接写「转为收敛目标，同仓已有 G-… 在收敛，排到它之后」，后续恢复分支不再重复同一句。测试：叫停的交付目标切 loop
+  排在占用者之后，台账只有一句排队说明、没有「第 1 轮开始」。
+
+闸门：`node --check index.js`、`build-client.mjs --check`、`check-keys.mjs`、`npm run types`、`npm run check:js`、
+`node --test lib/live/*.test.js`（999 条）、`render-check.mjs`（全部通过，1 条 fixture 自带 SKIP）全绿。
+
 ## [1.5.290] — 2026-12-07
 
 ### 第三轮检查：收口目标的完成条件、同仓恢复/排队边界与窄屏可读性

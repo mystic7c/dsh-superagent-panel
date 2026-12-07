@@ -965,6 +965,13 @@ check('cockpit opens on the goal that needs you',
   check('the mobile action group reserves the trigger width (U-01)',
     /\.sa-head-tools \{[^}]*padding-right:\s*calc\(40px \+ var\(--sa-sp-4\)\)/.test(PANEL_CSS),
     PANEL_CSS.match(/\.sa-head-tools \{[^}]*\}/)?.[0] ?? 'no rule')
+  // §13.2/设置: the repo edit dialog reuses `.sa-form-grid`, whose fields were still on the prototype grid
+  // (label | 248px control) — a four-character label head collapsed to 5.5px and the modal scrolled sideways. The
+  // stacked treatment the cockpit field grid got must cover this container too.
+  check('the settings form grid stacks its label head like the cockpit field grid',
+    /\.sa-form-grid \.sa-field\.sa-field \{[^}]*flex-direction:\s*column/.test(PANEL_CSS)
+      && /\.sa-form-grid \.sa-field \.sa-field-head \{[^}]*display:\s*block/.test(PANEL_CSS),
+    PANEL_CSS.match(/\.sa-form-grid \.sa-field[^{]*\{[^}]*\}/g)?.join('\n') ?? 'no rule')
 }
 {
   const rail = rootElement.querySelector('.sa-main .sa-ck-rail')
@@ -3247,6 +3254,25 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   check('a ledger timestamp in seconds renders as a recent time, not 1970 (§13.2)',
     ledgerTimes.length >= 2 && ledgerTimes.every(text => /分钟前|小时前|刚刚/.test(text)) && !ledgerTimes.some(text => /1970/.test(text)),
     JSON.stringify(ledgerTimes))
+  goalsState.items = savedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+{
+  // §13.3/§12: lowering maxRounds below the round already run is a real edit — the sheet must not print「第 4 / 2 轮」,
+  // which reads like a broken counter. The ledger round stays 4; only the cap is news.
+  const savedItems = goalsState.items
+  const base = savedItems.find(item => item.id === 'G-000001')
+  goalsState.items = [{ id: 'G-000010', projection: { ...base.projection, round: 4, maxRounds: 2 } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const capText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a lowered round cap renders honestly instead of 第 4 / 2 轮',
+    /第 4 轮 · 上限 2/.test(capText) && !/第 4 \/ 2 轮/.test(capText), capText.slice(0, 200))
   goalsState.items = savedItems
   tab('流水')
   await sleep(400)

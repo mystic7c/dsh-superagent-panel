@@ -699,9 +699,13 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    inside the dialog grid is already the column: the prototype rule was winning and squeezing its label head to the
    widest glyph, so 负责人 / 范围 stacked one character per line. */
 /* Both consumers (cockpit dialogs and the bot editor's field grid) use the same label-above-control markup and need
-   the same stacked layout; scoping this to the settings subtree would break its editor, so the rule stays shared. */
-.sa-field-grid .sa-field.sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: 0; border-bottom: 0; }
-.sa-field-grid .sa-field .sa-field-head { display: block; min-width: 0; }
+   the same stacked layout; scoping this to the settings subtree would break its editor, so the rule stays shared.
+   The settings form grid is the same markup in the repository dialogs: the prototype field rule squeezed its label
+   head into its left column (5.5px), clipping「仓库」「分支」vertically and widening the modal. */
+.sa-field-grid .sa-field.sa-field,
+.sa-form-grid .sa-field.sa-field { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: 0; border-bottom: 0; }
+.sa-field-grid .sa-field .sa-field-head,
+.sa-form-grid .sa-field .sa-field-head { display: block; min-width: 0; }
 @container (max-width: 620px) { .sa-field-grid { grid-template-columns: minmax(0, 1fr); } }
 .sa-settings-stack { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
 .sa-route-controls { display: flex; flex-wrap: wrap; gap: var(--sa-sp-8); }
