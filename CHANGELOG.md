@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.269] — 2026-12-07
+
+### 「群内动态」只显示纠正意见，台账从来没上过页面
+
+页面侧写着「群内动态」一块、看板头还数「动态 N 条」，读的是 `goal.activity`；而 `project()` 从来没把它放进投影——面板拿到的
+目标只有 `{id, projection}`，于是那一块永远退到 `corrections` 兜底：一个刚打开、还没人评论的目标，明明台账里有
+「目标已创建」「用例规格已合入（5 条 AC）：转为收敛目标，第 1 轮开始」「已派单 T-…」，页面却写「还没有动态」。
+台账每一类事件（`open` / `stop` / `range` / `spec-merged` / `spec-changed` / `spec-delivered` / `ask` / `issue` / `verdict`）
+都是为给人看而写的，没有一条能到页面上。
+
+现在 `project()` 带 `activity`：末 8 条 `{at, kind, text}`，前端不再拼事件（§13.2 补了这一行）。页面本就会渲染它，
+无需改客户端。
+
+断言：host 用例断言自举转收敛后投影的 `activity` 是 `['open','spec-merged']`、合并那句在末条、每行都有时间与文案；
+`render-check` 新增「没有纠正意见时，群内动态列出台账」——把目标换成 `corrections: []` + 两条台账，页面必须写出
+「目标已创建」「用例规格已合入（5 条 AC）」，且不再出现「还没有动态」。
+
+验证：goals.test.js 72 pass；host 968 pass；render-check 482 项 0 失败 1 跳过；`npm run gates` → all 13 gates passed。
 ## [1.5.268] — 2026-12-07
 
 ### 自举转收敛只锁了一半：合并那句流水和冻结的范围没人验

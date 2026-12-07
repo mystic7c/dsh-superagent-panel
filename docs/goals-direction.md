@@ -386,6 +386,9 @@ L2 允许多个目标排队，全局一次只派发一张目标工单，与普�
 ```
 
 - 面板不计算 `nextAction`、进度和「需要你」；这些只由后端写入（§9）。
+- `activity` 是目标的台账末 8 条（`{at, kind, text}`）：`open` / `stop` / `range` / `spec-merged` / `spec-changed` /
+  `spec-delivered` / `ask` / `issue` / `verdict` 等，页面「群内动态」直接渲染它，不在前端拼接事件。没有台账条目才退到
+  `corrections`。
 - 相对时间由前端按 `lastActivityAt` 渲染；分钟级文案必须能接受 30 秒轮询的跳变。
 
 ### 13.3 状态机与自举归属

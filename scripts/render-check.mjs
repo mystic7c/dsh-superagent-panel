@@ -3068,6 +3068,20 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   const unknownText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
   check('a range with no parseable AC says so instead of showing 0/0 (§13.7)',
     /没有可解析的 AC|范围内没有 AC/.test(unknownText), unknownText.slice(0, 160))
+  // §13.2「群内动态」: the section renders the projection's ledger (`activity`), not just corrections. A goal that has done
+  // plenty but collected no corrections used to read「还没有动态」.
+  goalsState.items = [{ id: 'G-000009', projection: { ...base.projection, round: 1,
+    corrections: [],
+    activity: [{ at: 1765000000, kind: 'open', text: '目标已创建' },
+      { at: 1765000100, kind: 'spec-merged', text: '用例规格已合入（5 条 AC）：转为收敛目标，第 1 轮开始' }] } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const ledgerText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('the group activity section lists the goal ledger when there are no corrections (§13.2)',
+    /目标已创建/.test(ledgerText) && /用例规格已合入（5 条 AC）/.test(ledgerText) && !/还没有动态/.test(ledgerText),
+    ledgerText.slice(0, 160))
   goalsState.items = savedItems
   tab('流水')
   await sleep(400)
