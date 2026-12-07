@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.284] — 2026-12-07
+
+### 没有阶段的目标，24h 播报写成「仍停在阶段」
+
+`goalStallReports()` 的句子是 `目标 ${id} 仍停在${phase}阶段`，`phase` 只在有阶段时填「「测试」」——没有阶段时整句变成
+「目标 G-x 仍停在阶段，已 24 小时无新证据」，读起来像漏词。而 §13.2 明确 `phase` 在 `queued/done/blocked` 时可为空。
+台账里还有 `round`，没有阶段时它才是有意义的那句话。
+
+改成先组 `stage`：有阶段 → `仍停在「测试」阶段`；没有阶段但有轮次 → `仍停在「第 2 轮」`；两者都没有 → `仍没有进入第 1 轮`。
+
+验证：`engine-goals.test.js` 新增「a stalled goal with no phase names the round it is stuck in instead of an empty stage
+(§13.2)」（把目标 `phase` 置空、`round` 置 2、activity 清空、`updatedAt` 推回两天前 → 播报含「仍停在「第 2 轮」」，
+不含「仍停在阶段」）；host 976 pass（engine-goals 50）；`npm run gates` → all 13 gates passed。
 ## [1.5.283] — 2026-12-07
 
 ### 规格已经合入，自举页第三步还挂着「待合入」
