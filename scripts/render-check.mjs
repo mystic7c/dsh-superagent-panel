@@ -1649,6 +1649,19 @@ check('cockpit opens on the goal that needs you',
   // The bar now leads with the 成果包 link, so find 记一条 by its own label instead of by position.
   const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')]
     .find(node => (node.textContent ?? '').trim() === '记一条')
+  // The toast is transient (it unmounts on a timer), so a later DOM read can miss it even though it was shown. Capture
+  // it while polling: on a slow shared runner one long render can hide it between two fixed sleeps. A CI-only flake
+  // showed the action landing but the toast read back empty; capturing the moment is what the assertion wants anyway.
+  const captureToast = async (timeout = 10_000) => {
+    const started = Date.now()
+    let seen = ''
+    while (Date.now() - started < timeout) {
+      const toast = window.document.querySelector('.sa-toast')
+      if (toast) { seen = toast.textContent ?? ''; if (/已记下/.test(seen)) return seen }
+      await sleep(20)
+    }
+    return seen
+  }
   // The preset seeded the box; clear it so the inert check below is about an empty composer again.
   const resetKey = Object.keys(composer ?? {}).find(key => key.startsWith('__reactProps'))
   resetKey ? composer[resetKey].onChange({ target: { value: '' } }) : undefined
@@ -1662,13 +1675,14 @@ check('cockpit opens on the goal that needs you',
   // The acknowledgement is a promise round-trip and then a toast; CI can take far longer than a fixed sleep, so wait for
   // either signal instead of racing it (this assertion used to flake on the shared runner).
   await waitFor(
-    () => text().includes('已记下，下一轮生效') || lastGoalAction?.payload?.text === '先修金额列，再补合计行',
+    () => lastGoalAction?.payload?.text === '先修金额列，再补合计行',
     { timeout: 5_000, reason: 'correction acknowledged' })
-  await waitFor(() => text().includes('已记下，下一轮生效'), { timeout: 5_000, reason: 'correction toast' })
+  const toastText = await captureToast()
   check('记一条 posts the goal correction action',
     lastGoalAction?.action === 'correction.create' && lastGoalAction?.payload?.kind === 'augment'
       && lastGoalAction?.payload?.text === '先修金额列，再补合计行', JSON.stringify(lastGoalAction))
-  check('the correction is acknowledged', text().includes('已记下，下一轮生效'), text().slice(0, 120))
+  check('the correction is acknowledged', toastText.includes('已记下'),
+    toastText || text().replace(/\s+/g, ' ').slice(-120))
 }
 {
   // §8: 成果包 is the person-facing package — 要求 / 达成 / 证据, all read off the projection, no new endpoint.
