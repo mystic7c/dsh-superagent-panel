@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.5.311] - 2026-12-08
+
+### T06 受控缺陷：deliver 节点发布失败归类为环境等待且不自动重试；顺手修掉基线假红
+
+**根因**：`lib/live/workflow-run.js` 的 deliver 程序节点直接 `await publish(...)`，发布抛错（凭据、分支保护、网络）会冒出
+`advanceWorkflow`，只被 `goals.tick` 的兜底 catch 记一行日志，节点保持 `pending`、`lastError` 为空，下一次 tick 又派同一个
+发布动作——失败既不可见也无法按类别处理（违反设计 §8 的失败路由）。本基线另有 §3.5「waiting-external 程序节点每轮重读」：
+只把节点置为 `waiting-external` 还不够，下一次 tick 的重读仍会再 publish 一次，所以「发布已失败」必须落到节点上。另有基线
+假红：`lib/live/api.test.js` 的「revision 拒绝并发操作」用例依赖本机全局 git 身份与固定 120ms sleep，CI 机器上 publish 在慢
+闸门之前就失败、claim 早已释放（同一个矩阵 job 曾红）；`lib/live/workflow-run.js` 的 `log` 类型问题让 `npm run check:js` 在
+基线上就红（4 个错误）；`package-lock.json` 停在 1.5.308 而 `package.json` 是 1.5.310，`check:docs` 报版本不一致。
+
+**修改点**
+- `lib/live/workflow-run.js`：给 deliver 的 `publish` 调用加 `try/catch`，异常翻译成
+  `{state:'failed', failureClass:'environment', code:'publish-failed', reason:'发布失败：…'}`，走既有环境失败路由置
+  `waiting-external` 并写 `lastError.{class,code,reason}`（AC-T06-01）；deliver 分支在 `lastError.code='publish-failed'` 时只重述
+  等待、不再 publish，人工 `workflow.retry` 清掉 `lastError` 后下一次 tick 才再次发布（AC-T06-02）。`deliveryHold` 的外等不带
+  code，仍按原语义每轮重读，绑定候选后照常自动发布。发布成功判定与工单状态对账不变。顺带补齐 `applyRework` 的 `log` 类型注解
+  与 §3.5 的 `runProgramNode`/`applyRework` 调用参数，使基线恢复 `check:js` 绿灯（行为不变）。
+- 测试：`lib/live/workflow-run.test.js` 补 3 条（发布抛错→环境等待且不冒泡；无人工动作不重发、retry 后才重发；成功路径回归），
+  `lib/live/goals.test.js` 补 1 条（`workflow.retry` 可把停在 waiting-external 的 deliver 放回 pending）。
+- `lib/live/api.test.js`：并发 revision 用例补仓库级 git 身份与 `refs/remotes/origin/main`，并把固定 120ms sleep 换成等 publish
+  claim 真正在飞（断言后再等它结束），让用例在 CI 与本地同语义、不再靠机器慢来通过。只改测试，不改产品行为。
+- `package.json` / `package-lock.json`：1.5.310 → 1.5.311；锁文件此前停在 1.5.308，一并同步（`check:docs` 的版本一致性）。
+
+**验证**：`node --check index.js` 通过；`node --test lib/live/workflow-run.test.js` **16/16**（基线 13 + 新增 3）；`goals.test.js`
+**95/95**；CI 式无全局 git 身份环境（空 `HOME` + `GIT_CONFIG_NOSYSTEM=1`）下 `api.test.js` **57/57**、`workflow-run.test.js`
+16/16；`node --test lib/live/*.test.js` **1085/1085**；`node scripts/gates.mjs` 的 CI 同款 13 步全绿。红检：同一组 AC 测试放到
+基线 4423003 上 **2 条失败**（publish 异常从 deliver 分支冒出）；只加 `try/catch`、去掉 `publish-failed` 守卫的变体 AC-T06-02
+**失败 `2 !== 1`**，证明守卫必填。已知边界：真实 `publishHeld` 在置 `working` 之后失败（`assertReleasedCandidate` /
+`finishPipeline`）时工单已不在 `workflow-held`，人工 retry 只能把节点放回 pending 而不会再次发布；工单级恢复/重新 hold 不在本缺陷
+范围（上游需求结论 §5.2）。
+
 ## [1.5.310] - 2026-12-08
 
 ### 修复
