@@ -1001,6 +1001,30 @@ check('cockpit opens on the goal that needs you',
       && /\.sa-topbar \{[^}]*gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\)/.test(PANEL_CSS)
       && !/\.sa-page-cockpit \.sa-topbar \{/.test(PANEL_CSS),
     rootElement.querySelector('.sa-page')?.className ?? 'no page class')
+  // The two stylesheets are both active in the panel. Layout lengths are on the 4px grid; border strokes, optical
+  // offsets and the accessibility-only sr-only margin are deliberately outside this layout check.
+  const scaleCss = [PANEL_CSS.replace(/\.sa-sr-only\s*\{[^}]*\}/, ''), PROTOTYPE_CSS]
+  const layoutProps = new Set(['gap', 'row-gap', 'column-gap', 'padding', 'padding-top', 'padding-right',
+    'padding-bottom', 'padding-left', 'padding-inline', 'margin', 'margin-top', 'margin-right',
+    'margin-bottom', 'margin-left', 'margin-inline', 'border-radius'])
+  const offGrid = scaleCss.flatMap(css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([\w-]+)\s*:\s*([^;{}]+)/g)]
+    .flatMap(([, property, value]) => layoutProps.has(property)
+      ? [...value.matchAll(/(?<![\w.-])(-?\d+(?:\.\d+)?)px\b/g)]
+        .filter(([, number]) => Number(number) !== 0 && Math.abs(Number(number)) !== 999 && Number(number) % 4 !== 0)
+        .map(([, number]) => `${property}:${number}px`)
+      : []))
+  check('panel and prototype use the shared 4px layout grid', offGrid.length === 0, offGrid.join(', '))
+  check('same-kind controls use the 16/24/32/40 size scale',
+    ['16', '24', '32', '40'].every(size => PANEL_CSS.includes(`--sa-size-${size}: ${size}px`))
+      && /\.sa-icon-btn \{[^}]*width: var\(--sa-size-32\); height: var\(--sa-size-32\)/.test(PANEL_CSS)
+      && /\.sa-bot-avatar \{[^}]*width: var\(--sa-size-24\); height: var\(--sa-size-24\)/.test(PANEL_CSS)
+      && /\.sa-ck-condition \{[^}]*grid-template-columns: var\(--sa-size-24\)/.test(PANEL_CSS),
+    'icon buttons 32px, list avatars 24px, condition icon column 24px')
+  check('nested rounded controls derive their radius from outer radius minus inset',
+    /\.sa-menu-pop \{[^}]*--sa-r-inset: max\(0px, calc\(var\(--sa-r-outer\) - var\(--sa-inset\)\)\)/.test(PANEL_CSS)
+      && /\.sa-menu-item \{[^}]*border-radius: var\(--sa-r-inset\)/.test(PANEL_CSS)
+      && /\.sa-proto \.spec-step\s*\{[^}]*border-radius:max\(0px, calc\(var\(--outer-radius\) - var\(--inset\)\)\)/.test(PROTOTYPE_CSS),
+    'menu and spec step nested radii')
   const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
   check('the rail marks the selected goal and states its round, mode and repo',
     Boolean(selectedRail) && /G-000001/.test(selectedRail.textContent ?? '')
@@ -3503,7 +3527,7 @@ check('the sessions page no longer floats a terminal over the ticket',
 // border on the edge of an overflow:hidden box). jsdom paints nothing, so the guard is the rule itself plus the class
 // the page root has to carry for it to apply.
 check('the sessions page does not clip its composer, and keeps it off the page edge',
-  /\n\.sa-page-sessions\s*\{[^}]*overflow:\s*visible[^}]*padding:\s*0\s+var\(--sa-sp-2\)\s+var\(--sa-sp-2\)/.test(PANEL_CSS)
+  /\n\.sa-page-sessions\s*\{[^}]*overflow:\s*visible[^}]*padding:\s*0\s+var\(--sa-sp-4\)\s+var\(--sa-sp-4\)/.test(PANEL_CSS)
     && Boolean(rootElement.querySelector('.sa-page.sa-page-sessions > .sa-sessions')),
   PANEL_CSS.match(/\.sa-page-sessions[^}]*\}/)?.[0] ?? 'no .sa-page-sessions rule')
 sessionsRoot.unmount()
