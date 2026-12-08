@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.308]
+
+### 复验第三轮：重启接管、代次原子提交、放行不交付未验证内容、CLI 附件边界、证据字节、T04 纯函数
+
+**根因**：验收团队以 707fddd 为基线复验，仍有 4 项 P1、2 项残留与 T04 纯函数 4 个缺陷：只有新建目标才 claim，重启后已有目标一律 409；代次围栏只在 mutate 前检查，在途旧事务恢复写入会覆盖新代次；release 放行直接用旧 `run.candidate`，停放期间被改的工作树照样提交推送；CLI 附件写在工作树外来目录，持久化仍按 worktree 边界解析，1 个附件变 0 个；`evidenceBytes` 从不校验（28 字节截成 1 字节仍通过）；崩溃遗留的 `owner.lock` 无人回收；模板 `dependsOn` 是浅拷贝，调用者改动会污染全局；waiting-human/waiting-external 节点被当成完成；人工节点重开返回 dispatch；依赖成环只 wait 不 stop。
+
+**修改点**
+- `lib/live/goals.js`：新增 `workflowFor(goal)`，首次使用/重启后自动 `claim` 已有台账；所有写入口改走它。
+- `lib/live/workflow-store.js`：写入改为 `writeFenced()`（锁内复核实例与代次后才落盘，atomic/appendRecord 索引共用）；`recover()` 在锁内判代次并交出新一代；`acquireLock` 对超过 10 秒的 `owner.lock` 视为崩溃遗留并回收。
+- `lib/live/executor.js`：放行闸门进入交付前用 `assertReleasedCandidate` 复核当前树与受许可候选一致，不一致即 `candidate_failed` 不提交不推送；publish 闸门轮次结束后再用冻结候选调 `assertDeliveryAllowed`；`run.resultDir` 记录 CLI 结果目录并作为附件来源边界。
+- `lib/live/attachments.js`：`persistRunAttachments` 接受 `roots`，来源按 `[cwd, ...roots]` 解析。
+- `lib/live/goals.js`：证据文件声明了 `evidenceBytes` 就必须与磁盘大小一致。
+- `lib/live/workflow.js`：`templateOf` 复制每个节点的 `dependsOn`（不污染全局模板）；等待人工/外部的节点返回 wait；人工节点重开（输入变化或显式 retry）返回 wait；依赖成环直接 stop 并给出环路径。
+- 测试：`workflow-store.test.js` 补「在途旧事务写入不覆盖新代次」「重启后会回收陈旧锁」；`goals.test.js` 补「重启后的 GoalStore 能接管已有台账」与字节截断反例；`executor.test.js` 补「放行闸门不交付冻结后被改过的树」；`workflow.test.js` 补等待节点、依赖环、模板隔离与人工重开改判。
+
+**验证**：`node --test lib/live/*.test.js` 1060/1060；`npm run verify` 13 项全绿（见下）；未做真实后端全链路与业务 UAT。
 ## [1.5.307]
 
 ### T01–T03 复验返工：候选稳定、证据边界与所有权代次（12 项 R01–R12）
