@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.299] — 2026-12-08
+
+### M1 第一块：目标级工作流台账与逐项验证记录底座
+
+- **根因**：目标收敛的判定仍由 `goals.js` 的 tick 从工单验收（`ticket.links.acceptance.ok`）反推，一张工单提及两个 AC 就会把两个都写成通过；验证结论只存在 `acResults` 单值字段里，没有绑定契约版本、目标版本与证据，运行窗口与工作树清空后不可追溯（设计 B03/B04；需求 AC-SDLC-001/002/003/010/030）。
+- 新增 `lib/live/workflow-store.js`（N02）：每个目标一个目录 `<stateDir>/workflow/<goalId>/`，`state.json` 原子索引加 `records/<id>.json` 不可变记录；记录先落盘再写索引，索引丢失时 `listRecords` 从目录恢复孤儿记录，无法解析的文件回报 `unreadable` 而不是悄悄消失；写入所有权按进程存活判断（活进程拒绝、死 pid 可接管、释放后可再取）。
+- 新增 `lib/live/verification.js`（N03）：`buildContract` 冻结 AC 文本摘要与证据类型；`validateVerification` 逐字段校验 AC 范围、契约版本、规格摘要、AC 摘要、目标版本、环境、验证者身份、观察与证据引用；`importVerifications` 先全量校验再写入，任一条不合格整批拒绝且不动已有记录；`evaluateAcs` 只消费验证记录（工单验收不再是输入），对未验证、旧契约/旧目标、证据不足、同尝试冲突、最新尝试失败分别给出 `unverified`/`stale`/`missing-evidence`/`conflict`/`failed`，人工 AC 只接受 `verifier.kind === 'human'` 的记录；`toGoalAcResults` 映射回面板现有的 passed/failed/pending 词汇。
+- 验证：新增 15 条 Host 单测（AC-SDLC-001/002/003/010/030 各一条，另有陈旧、冲突、失败不被旧通过掩盖、人工 AC、损坏台账、所有权交接），Host 测试 1014/1014；两个新文件纳入 `tsconfig.check.json`，`npm run types` 与 `check:js` 通过。项目闸门 13/13 通过（169.6 秒）。本轮只落存储与求值底座，不接引擎、API 与界面，运行行为不变；渲染回归保留 1 条既有 UAT fixture 缺省项跳过。
+
 ## [1.5.298] — 2026-12-08
 
 ### 按当前代码重整工作流设计：复用、改造与新增
