@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.310]
+
+### T06 受控缺陷：deliver 节点 publish 失败归类为环境等待且不自动重试
+
+**根因**：`lib/live/workflow-run.js` 的 deliver 程序节点直接 `await publish(...)`，发布抛错会冒出 `advanceWorkflow`，只被 `goals.tick` 的 try/catch 记一行日志：节点保持 `pending`、`lastError` 为空，下一次 tick 又派同一个发布动作。失败不可见，也无法按环境类失败让人处理（违反设计 §8 的失败路由）。
+
+**修改点**
+- `lib/live/workflow-run.js`：给 deliver 的 `publish` 调用加 `try/catch`，把异常翻译成 `{state:'failed', failureClass:'environment', reason:'发布失败：…'}`，交给既有环境失败路由置 `waiting-external` 并写 `lastError.{class,reason}`；planner 对 `waiting-external` 返回 wait，因此没有人工动作时下一次 tick 不会再次发布，只有 `workflow.retry` 把节点放回 pending 后才允许重发（AC-T06-01/02）。发布成功判定与工单状态对账保持不变。
+- 测试：`workflow-run.test.js` 补 2 条（发布抛错→环境等待且不冒泡；无人工动作不重发、retry 后才重发），`goals.test.js` 补 1 条（`workflow.retry` 重开 waiting-external 的 deliver 节点）。
+- `package.json` / `package-lock.json`：1.5.309 → 1.5.310（锁文件版本此前停在 1.5.308，`check:docs` 的版本一致性一并修正）。
+
+**验证**：`node --check index.js` 通过；`node --test lib/live/workflow-run.test.js` 11/11；`node --test lib/live/*.test.js` 1078/1078；`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 全绿。已知边界：真实 `publishHeld` 在置 `working` 之后失败（`assertReleasedCandidate` 失败留 `working`，`finishPipeline` 失败经 `failRun` 置 `failed`）后，工单已不在 `workflow-held`，人工 retry 只能把节点放回 pending 而不会再次发布；工单级恢复/重新 hold 不在本缺陷范围（上游需求结论 §5.2）。
+
 ## [1.5.309]
 
 ### T04 节点接力 + T05 PR 终点：意图/预算/动作键、节点选人与改派、冻结候选 hold/publish、check-runs 收口
