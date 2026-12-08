@@ -1,3 +1,24 @@
+# Changelog
+
+## [1.5.307]
+
+### T01–T03 复验返工：候选稳定、证据边界与所有权代次（12 项 R01–R12）
+
+**根因**：复验报告（`verification/t01-t03-reacceptance-1.5.305.md`）证明上一轮只堵住了原反例的入口：外部导入仍自动补齐版本身份（R01）；证据按「路径存在」判定，空文件/替换文件也算通过（R02）；retry 仍以 `fatal:false` 跑候选检查、缺基线直接跳过冻结（R03），且重试丢失后处理（R04）；同 PID 的新实例夺回写权、并发 claim 双成功（R05）；台账损坏时投影为 null，交付许可把它当成「没有限制」（R06）；交付许可只看目标 outcome，A 的通过能放行 B 候选（R07）；附件 ref/sha256 在归一化时被丢弃（R08）；CLI 把报告写进工作树必然触发候选守卫（R09）；验证现场把清单写进现场内部、重复创建会删掉已有现场（R10/R11）；附件路径只看词法、符号链接可绕过（R12）。
+
+**修改点**
+- `lib/live/goals.js`：外部导入必须自带被测身份（acDigest/contractRevision/specDigest/target），服务端不再补齐；`evidenceAvailable(ref, record)` 校验文件类型、非空、sha256 一致，`manual:` 只认人工验证者；投影补 `acs[].digest`。
+- `lib/live/verification.js`：`normalizeVerification` 保留 `evidenceSha256`/`evidenceBytes`；求值把「读不到/被替换/为空」的引用聚合成 `missing-evidence`。
+- `lib/live/workflow-store.js`：所有权改为「实例 + 代次」围栏，claim 用目录锁原子获取并递增代次，旧实例写入一律 409；`recover()` 恢复时接管新代次；关闭的实例不能 load；Engine.stop 关闭所有台账。
+- `lib/live/executor.js`：缺基线即 `candidate_failed`，retry 也 fatal；retry 在闸门前跑 `prepareDelivery`；publish 基线可注入；`normalizeReport` 保留 `ref/sha256/bytes`；每次运行分配工作树外的 `worker-results/<runId>` 作为 CLI 报告目录。
+- `lib/live/worker-cli.js`：`resultDir` 注入 `SUPERAGENT_RESULT_DIR`，报告从该目录读取，不再写工作树内。
+- `lib/live/candidate.js`：验证清单写到现场之外；现场按 attempt 唯一命名、已存在返回 409 且不删除；检出后 `status --porcelain` 必须为空。
+- `lib/live/attachments.js`：realpath 边界校验、只持久化校验过的字节。
+- `lib/live/engine.js`：`deliveryHold` 对「无投影/blocked/缺契约」一律 hold（R06），并把本次 `run.candidate` 与契约 target 比对（R07）；executor 的 `assertDeliveryAllowed` 传候选。
+- 测试：`goals.test.js` 补 R01/R02 反例（空证据、摘要被换、缺绑定）；`workflow-store.test.js` 补同 PID 接管与并发 claim；`engine-goals.test.js` 补 R06/R07（不可读/阻塞/候选不匹配）；`executor.test.js` 补 retry fatal、retry 后处理顺序、附件元数据；`candidate.test.js` 补清单在外、重复请求 409 且不删现场；`worker-cli.test.js` 改用工作树外结果目录并断言 env；`api.test.js` 清理改为重试在途写入。
+
+**验证**：`node --test lib/live/*.test.js` 1055/1055；`npm run verify` 13 项全绿（见下）；反例仍为「安全拒绝/正确失效」，未做真实后端全链路与业务 UAT。
+
 ## [1.5.306]
 
 ### N01 起步：版本化工作流模板与纯函数 next-action（T04 前置）
@@ -27,7 +48,6 @@
 
 **验证**：`node --test lib/live/*.test.js` 1040/1040；`npm run verify` 13 项全绿（171.6 秒）；新增反例测试把 9 条缺陷变成「安全拒绝/正确失效」。
 
-# Changelog
 
 ## [1.5.304] — 2026-12-08
 
