@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.300] — 2026-12-08
+
+### M1 第二块：目标与人工验收接入（validation-only）
+
+- **根因**：T01 只落了台账与求值底座，目标的 open/tick、人工判定、面板接口都还走旧路径——工单验收仍会写 `acResults`，人工判定仍是单值覆盖，新的逐项验证记录没人能写入或读取（设计 B05/B06/B09/B12；需求 AC-SDLC-004–009、026、027）。
+- 仓库配置（M09）：`repo.workflow` 新增 `enabled`（缺省关闭）、`template`（未知值回退 `validation-only`）、按节点/阶段选 Bot、必需 CI 清单与预算默认值；归一化只接受规划值，非法项截断或回退而不拒绝整份配置；`repoSummary` 暴露该字段，否则设置页看不到也无法启用。
+- 目标（M01/M02/M06）：仅当仓库启用工作流、规格可读且有 AC 时，新目标才挂 `workflowRef` 建台账；台账契约按目标冻结的 AC 范围生成，目标版本先为空、需人工确认；`tick` 对这类目标只刷新投影，不再从工单验收写 `acResults`、不再自动收口；人工判定改写成 `verifier.kind='human'` 的验证记录，通过记录在无附件时把人工说明作为证据引用，目标/契约版本切换后旧记录自动降级为过期而不是继续支持通过；失败项的例外另存 `exception` 记录，保留原始失败、理由、版本、范围与操作者，硬规则在写入前拒绝；同一 `requestId` 重放同一批导入复用原记录，不产生第二条事实。
+- 接口（M12）：`GET engine/goals` 的每个目标增加 `workflow` 投影（旧目标显式 `legacy: true`，不补造逐 AC 记录）；新增 `GET engine/goal/:id/validations` 返回投影背后的记录；`POST engine/goal/:id/action` 新增 `workflow.confirm`、`workflow.validation.import`、`workflow.decide`，`ac.confirm` 记录服务端身份（面板为 `local-operator`，不采信 body.actor），非工作流目标返回 409 并说明如何启用。
+- 验证：Host 测试 1020/1020（新增 6 条，覆盖启用/未启用分流、人工 AC 只认人、目标切换后的过期、例外与硬规则、幂等重放、API 路由端到端）；`check:js`、`types`、客户端产物与 key 覆盖不变；渲染回归保留 1 条既有 UAT fixture 缺省项跳过。本轮只接主机侧与 API，驾驶舱仍显示旧面板，下一块接界面。
+
 ## [1.5.299] — 2026-12-08
 
 ### M1 第一块：目标级工作流台账与逐项验证记录底座

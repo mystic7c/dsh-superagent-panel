@@ -196,9 +196,15 @@ export function apply(ctx, config = {}) {
           return
         }
         // goal.open|goal.cancel|goal.stop|goal.close|goal.range|correction.create|ac.confirm|spec.ask|spec.nudge
+        // + M12 workflow.confirm|workflow.validation.import|workflow.decide（payload 支持 expectedRevision/requestId）
         if (method === 'POST' && second === 'goal' && third && segments[3] === 'action') {
           if (typeof body?.action !== 'string' || !body.action) throw new ActionError(400, 'action 不能为空')
           send(res, 200, await engine.goalAction(third, body.action, body?.payload ?? {}))
+          return
+        }
+        // M12：验证台账记录（投影背后的原始记录，含被拒/过期/例外）。
+        if (method === 'GET' && second === 'goal' && third && segments[3] === 'validations') {
+          send(res, 200, await engine.workflowValidations(third))
           return
         }
         // Standing notes for one bot, injected into the next round (the store writes bot-notes/<botId>.md).
