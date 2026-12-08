@@ -234,6 +234,14 @@ engine.state.tickets[demoFailedId] = {
   origin: { threadKey: 'octo:demo', actor: 'demo' }, links: {},
 }
 engine.state.state.ticketOrder.push(demoFailedId)
+engine.state.tickets[demoFailedId].runId = 'run_demo_candidate'
+engine.state.runs.unshift({ id: 'run_demo_candidate', ticketId: demoFailedId, status: 'failed', startedAt: failedAt,
+  completedAt: failedAt, endedAt: failedAt, error: fixtureFailure, stopReason: 'gate-failed',
+  steps: [{ name: 'candidate', state: 'ok', id: 'cand_demo1', commit: 'abc1234', files: 2, at: failedAt },
+    { name: 'gate:standards', state: 'failed', at: failedAt, exitCode: 1 }],
+  candidate: { id: 'cand_demo1', commit: 'abc1234', tree: 'tree_demo1', baseSha: 'base_demo1', files: 2,
+    drift: { same: false, changed: [{ status: 'M', path: 'demo/File.java' }] } },
+  worker: { text: '闸门 standards 未通过' } })
 const demoDismissedId = 'tkt_demo_dismissed'
 engine.state.tickets[demoDismissedId] = {
   id: demoDismissedId, title: '演示：失败后被忽略的工单', body: 'UC-DEMO-004：失败后由人放弃，检查执行页的已忽略切片。',
@@ -491,6 +499,8 @@ const calls = []
 // Captured by the mock so AC-01 (manual override submit) and AC-03 (stop UI) can assert the actual request.
 let lastCreateRequest = null
 let lastStopId = null
+// T03/N04: the candidate-restore write is asserted by route, because the worktree itself is not the panel's.
+let lastCandidateRestore = null
 // U-06 (N3): the confirmation must send the draft it re-reads, so the check asserts the patch body itself.
 let lastSettingsBody = null
 // C-13: the UAT check is per repository, so both the request body and the answer are asserted.
@@ -698,6 +708,10 @@ window.fetch = global.fetch = async (input, init = {}) => {
     }
     fixtures.status.inbox = { ...fixtures.inbox.counts }
     return json({ ticket: engine.state.tickets[id] })
+  }
+  if (method === 'POST' && /^engine\/ticket\/[^/]+\/candidate\/restore$/.test(p)) {
+    lastCandidateRestore = p
+    return json({ ticketId: p.split('/')[2], candidate: 'cand_demo1', head: 'abc1234', tree: 'tree_demo1' })
   }
   if (method === 'POST' && p === 'engine/ticket') {
     lastCreateRequest = init.body ? JSON.parse(String(init.body)) : {}
@@ -1818,6 +1832,17 @@ check('a failed Ticket still offers 忽略并清理 from its queue drawer',
   /忽略并清理/.test(rootElement.querySelector('.sa-menu-pop')?.textContent ?? ''),
   rootElement.querySelector('.sa-menu-pop')?.textContent ?? 'no menu')
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+{
+  // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
+  const restore = [...rootElement.querySelectorAll('button')]
+    .find(node => (node.textContent ?? '').trim() === '回到候选版本')
+  check('a frozen candidate offers 回到候选版本 on the failed Ticket', Boolean(restore),
+    [...rootElement.querySelectorAll('.sa-page-head button, .sa-main button')].map(node => (node.textContent ?? '').trim()).join(' | '))
+  restore?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  check('回到候选版本 posts the candidate restore for this Ticket',
+    lastCandidateRestore === 'engine/ticket/tkt_demo_failed/candidate/restore', String(lastCandidateRestore))
+}
 await sleep(400)
 openQueue()
 await sleep(1000)

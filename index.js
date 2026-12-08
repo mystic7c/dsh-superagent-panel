@@ -13,7 +13,7 @@ import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-
 import { DELIVERABLES, enabledBackends } from './lib/live/routing.js'
 import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, verifyTicket, resumeTicket,
   resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage,
-  PUBLISHABLE_STATUSES } from './lib/live/executor.js'
+  restoreTicketCandidate, PUBLISHABLE_STATUSES } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
 
@@ -668,6 +668,15 @@ export function apply(ctx, config = {}) {
           // P1 §4.2: a successful deployment/merge completes the latest verifying acceptance round.
           if (result?.status === 'deployed' || result?.status === 'merged') await engine.markAcceptanceDelivered?.(third)
           send(res, 200, result)
+          return
+        }
+        // T03/N04 AC-SDLC-015: continue rework from the frozen candidate a reviewer read, discarding post-freeze edits.
+        if (method === 'POST' && second === 'ticket' && third && segments[3] === 'candidate' && segments[4] === 'restore') {
+          const live = engine.state?.tickets?.[third]
+          if (!live) throw new ActionError(404, `未知工单：${third}`)
+          if (live.status === 'working') throw new ActionError(409, '工单正在运行：先停止再回到候选')
+          send(res, 200, await restoreTicketCandidate({ engine, ticketId: third,
+            log: line => ctx.logger?.info?.('superagent candidate: %s', line) }))
           return
         }
         // Human decision on a parked gate (P0-3): release = skip this gate and deliver, retry = re-run the gates,

@@ -172,6 +172,8 @@ Object.assign(PAGE_TEXT, {
   'detail.gateReleased': ['闸门已放行，继续执行。', 'Gate released; the run continues.'],
   'detail.gateRetried': ['闸门重跑完成，结果见运行记录。', 'Gates re-run; see Run records.'],
   'detail.gateStopped': ['工单已终止。', 'Ticket stopped.'],
+  'detail.restoreCandidate': ['回到候选版本', 'Rework from candidate'],
+  'detail.candidateRestored': ['已回到候选版本，冻结后的修改已丢弃。', 'Back on the candidate; later edits were discarded.'],
   'detail.gatePendingTag': ['未通过 · 待处理', 'Failed · pending'],
   'detail.gatePolicy': ['失败策略：{policy}', 'Failure policy: {policy}'],
   'detail.gatePolicyMixed': ['失败策略按闸门不同', 'Failure policy differs per gate'],
@@ -1526,6 +1528,10 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     { reload: refreshAll })
   // P1-5: resume an interrupted run from its checkpoint (the host falls back to re-running the whole Ticket).
   const resume = useAction(async () => { await act.resumeTicket(id); notify(pt(t, 'detail.resumed')) }, { reload: refreshAll })
+  // T03/N04 AC-SDLC-015: rework continues from the frozen candidate the run verified, not from whatever the worktree
+  // looks like now; the button only exists while a run really froze one.
+  const restoreCandidate = useAction(async () => { await act.restoreCandidate(id); notify(pt(t, 'detail.candidateRestored')) },
+    { reload: refreshAll })
   // §7.6: rerun under another bot is a new run with an explicit override; the Ticket keeps its own fields.
   const rerunBot = useAction(async bot => {
     await act.runTicket(id, { dryRun: false, wait: false, bot })
@@ -1624,6 +1630,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     || (Array.isArray(acceptanceChecks) && acceptanceChecks.length > 0)
   // P1: the newest operation decides whether the run can be resumed; the parked question decides the answer banner.
   const latestRun = latestRunFor(ticket, runs)
+  const frozenCandidate = latestRun?.candidate?.commit && !latestRun.candidate.error ? latestRun.candidate : undefined
   // AC-04: a stopped run keeps its checkpoint too, so the same resume action serves interrupted and stopped runs.
   const interrupted = latestRun?.status === 'interrupted' || latestRun?.status === 'stopped'
   // A run in flight has nothing to launch: the dry-run action belongs to the ⋯ menu, not the primary slot (T3).
@@ -1743,15 +1750,23 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     ? <Button variant="primary" size="sm" onClick={() =>
       scrollPanelTo('sa-answer', { behavior: ticketReduceMotion() ? 'auto' : 'smooth' })}>{pt(t, 'primary.answer')}</Button>
     : failed
-    ? canRun
-      ? <ConfirmButton label={pt(t, 'ticket.retry')} title={pt(t, 'retryTitle')}
-        message={pt(t, 'retryConfirm', { title: ticket.title ?? ticket.id })} variant="primary" icon="refresh"
-        confirmLabel={pt(t, 'detail.confirmRetry')} onConfirm={async () => { await retry.run() }} />
-      // A disabled control still has to say why; the reason is a focusable InfoTip next to it, not a title tooltip.
-      : <>
-        <Button variant="primary" size="sm" disabled>{pt(t, 'ticket.retry')}</Button>
-        <InfoTip text={pt(t, 'ticket.retryUnavailable')} warn />
-      </>
+    ? <>
+      {canRun
+        ? <ConfirmButton label={pt(t, 'ticket.retry')} title={pt(t, 'retryTitle')}
+          message={pt(t, 'retryConfirm', { title: ticket.title ?? ticket.id })} variant="primary" icon="refresh"
+          confirmLabel={pt(t, 'detail.confirmRetry')} onConfirm={async () => { await retry.run() }} />
+        // A disabled control still has to say why; the reason is a focusable InfoTip next to it, not a title tooltip.
+        : <>
+          <Button variant="primary" size="sm" disabled>{pt(t, 'ticket.retry')}</Button>
+          <InfoTip text={pt(t, 'ticket.retryUnavailable')} warn />
+        </>}
+      {/* T03/N04 AC-SDLC-015: a failed run keeps its frozen candidate, so rework can continue from what was verified
+          instead of from whatever the worktree holds now. */}
+      {frozenCandidate
+        ? <Button variant="outline" size="sm" icon="refresh" disabled={restoreCandidate.busy || running}
+          onClick={() => { void restoreCandidate.run() }}>{pt(t, 'detail.restoreCandidate')}</Button>
+        : null}
+    </>
     : accepted
       // An accepted Ticket has nothing left to run: the merged MR is a real link, otherwise only the ⋯ menu stays.
       ? (safeHttpUrl(mrUrl) ? <a className="sa-btn sa-btn-primary sa-btn-sm"

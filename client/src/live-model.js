@@ -34,6 +34,7 @@ import { React, h, useCallback, useMemo } from "./react.js"
  *   resolveInbox: (id: string, options?: any) => Promise<any>,
  *   loadInbox: () => Promise<any>,
  *   gateAction: (id: string, action: string, note?: string) => Promise<any>,
+ *   restoreCandidate: (id: string) => Promise<any>,
  *   dismissTicket: (id: string, note?: string) => Promise<any>,
  *   patchSettings: (patch: any) => Promise<any>,
  *   saveRepoToken: (repoId: string, token: string) => Promise<any>,
@@ -128,6 +129,8 @@ export function useEngineActions(call) {
     // Release runs the gates, the commit, the push and the MR in one request — minutes, not seconds.
     gateAction: (id, action, note) => call('POST engine/ticket/:id/gate',
       { id, body: { action, ...(note === undefined ? {} : { note }) }, timeoutMs: 0 }),
+    // T03/N04 AC-SDLC-015: put the worktree back on the frozen candidate the run verified (discards later edits).
+    restoreCandidate: (id) => call('POST engine/ticket/:id/candidate/restore', { id }),
     // Hide a failed/unused Ticket and clean its local worktree + branch (host does the cleanup before dismissing).
     dismissTicket: (id, note) => call('POST engine/ticket/:id/dismiss', { id, body: note ? { note } : {} }),
     patchSettings: (patch) => call('POST engine/settings', { body: patch }),
