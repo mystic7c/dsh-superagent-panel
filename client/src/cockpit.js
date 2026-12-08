@@ -360,6 +360,43 @@ Object.assign(PAGE_TEXT, {
   'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；也可以留空，先交给规格自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it; leave empty to bootstrap the spec.'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
+  // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
+  'ck.wf.title': ['验证台账', 'Verification ledger'],
+  'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
+  'ck.wf.legacy': ['这是旧口径目标：只按工单验收记录，不生成逐 AC 实测记录。', 'This goal predates per-AC verification: only the Ticket acceptance is recorded; no per-AC evidence is invented.'],
+  'ck.wf.noTarget': ['未确认候选版本', 'No candidate confirmed'],
+  'ck.wf.target': ['{target} · 修订 {revision}', '{target} · r{revision}'],
+  'ck.wf.confirmed': ['已确认 {target}（{env}）· {at}', 'Confirmed {target} ({env}) · {at}'],
+  'ck.wf.never': ['未确认', 'Not confirmed'],
+  'ck.wf.drift': ['规格已变，待确认', 'Spec changed — confirm again'],
+  'ck.wf.confirm': ['确认候选版本', 'Confirm candidate'],
+  'ck.wf.exception': ['接受例外', 'Accept risk'],
+  'ck.wf.exceptedTag': ['例外', 'Excepted'],
+  'ck.wf.confirmTitle': ['确认候选版本', 'Confirm candidate'],
+  'ck.wf.confirmHint': ['填这次要验的提交或部署。确认后，绑定别的版本的记录会被标为过期，需要重验。', 'Name the commit or deploy under test. Records bound to another version become stale and must be re-verified.'],
+  'ck.wf.exceptionTitle': ['接受例外', 'Accept an exception'],
+  'ck.wf.exceptionHint': ['这个 AC 仍然算失败；例外只记下谁在什么理由下接受了风险。不可豁免的硬规则不能在这里放行。', 'The AC stays failed; the exception only records who accepted the risk and why. Non-waivable hard rules cannot be waived here.'],
+  'ck.wf.targetLabel': ['候选版本（提交或部署）', 'Candidate (commit or deploy)'],
+  'ck.wf.reasonLabel': ['接受风险的理由', 'Why the risk is accepted'],
+  'ck.wf.submit': ['确认', 'Confirm'],
+  'ck.wf.cancel': ['取消', 'Cancel'],
+  'ck.wf.confirmedToast': ['已确认候选版本 {target}', 'Candidate {target} confirmed'],
+  'ck.wf.exceptedToast': ['已记录 {ac} 的例外', 'Exception recorded for {ac}'],
+  'ck.wf.outcome.passed': ['全部通过', 'All passed'],
+  'ck.wf.outcome.failed': ['未通过', 'Failed'],
+  'ck.wf.outcome.acceptedwithexceptions': ['带例外验收', 'Accepted with exceptions'],
+  'ck.wf.outcome.incomplete': ['未完成', 'Incomplete'],
+  'ck.wf.outcome.conflict': ['结果冲突', 'Conflicting results'],
+  'ck.wf.outcome.blocked': ['被阻塞', 'Blocked'],
+  'ck.wf.state.passed': ['通过', 'Passed'],
+  'ck.wf.state.failed': ['失败', 'Failed'],
+  'ck.wf.state.blocked': ['阻塞', 'Blocked'],
+  'ck.wf.state.notrun': ['未运行', 'Not run'],
+  'ck.wf.state.conflict': ['冲突', 'Conflict'],
+  'ck.wf.state.unverified': ['未验证', 'Unverified'],
+  'ck.wf.validity.stale': ['记录已过期', 'Record is stale'],
+  'ck.wf.validity.unbound': ['未绑定版本', 'Not bound to a version'],
+  'ck.wf.validity.missingevidence': ['缺证据引用', 'Missing evidence'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -396,7 +433,9 @@ const stateOf = goal => {
   return 'active'
 }
 /** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
-const viewOf = item => item?.projection ? { id: item.id, ...item.projection } : item
+const viewOf = item => item?.projection
+  ? { id: item.id, ...item.projection, ...(item.workflow ? { workflow: item.workflow } : {}) }
+  : item
 /** §13.3: the goal this one was cut from. `viewOf` flattens the projection, so accept either shape. */
 const originOf = goal => (typeof goal?.from === 'string' && goal.from) || (typeof goal?.projection?.from === 'string' && goal.projection.from) || ''
 /** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
@@ -754,6 +793,92 @@ function ManualBlock({ goal, confirm, busy, disabled }) {
         placeholder={pt(t, 'ck.confirm.placeholder')} onChange={event => setText(event.target.value)} />
     </Modal>
   </div>
+}
+
+/**
+ * M1 目标级验证台账（T02）：逐 AC 的结论来自主机台账，界面只显示、不推导。
+ * 旧目标（`legacy`）如实标历史口径；没有 `workflow` 字段时不渲染，面板对旧版 Host 保持原样。
+ */
+function WorkflowBlock({ goal, confirmTarget, acceptException, busy, disabled }) {
+  const { t } = usePanel()
+  const wf = goal?.workflow
+  const [dialog, setDialog] = useState(undefined)
+  const [target, setTarget] = useState('')
+  const [reason, setReason] = useState('')
+  if (!wf) return null
+  if (wf.legacy) {
+    return wf.enabled
+      ? <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.legacy')}</p></section>
+      : null
+  }
+  if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
+  const contract = wf.contract ?? {}
+  const acs = Array.isArray(wf.acs) ? wf.acs : []
+  const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
+  const open = (kind, acId) => { setTarget(''); setReason(''); setDialog({ kind, acId }) }
+  const submit = () => {
+    if (!dialog) return
+    if (dialog.kind === 'confirm') confirmTarget(target.trim(), contract.environment || goal.env || 'uat')
+    else acceptException(dialog.acId, reason.trim())
+    setDialog(undefined)
+  }
+  return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+    <div className="sa-ck-manual-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
+      <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
+      <span className="sa-hint sa-mono">
+        {contract.target
+          ? pt(t, 'ck.wf.target', { target: contract.target, revision: contract.revision ?? 1 })
+          : pt(t, 'ck.wf.noTarget')}
+      </span>
+      {contract.specDrift ? <Tag tone="warning">{pt(t, 'ck.wf.drift')}</Tag> : null}
+      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open('confirm')}>{pt(t, 'ck.wf.confirm')}</Button>
+    </div>
+    <p className="sa-hint">
+      {contract.confirmedAt
+        ? pt(t, 'ck.wf.confirmed', { target: contract.target, env: contract.environment ?? '—', at: contract.confirmedAt })
+        : pt(t, 'ck.wf.never')}
+    </p>
+    <div className="sa-ck-wf-rows">
+      {acs.map(ac => <div key={ac.id} className="sa-ck-manual-row" data-state={ac.state}>
+        <span className="sa-mono">{ac.id}</span>
+        <span className="sa-ck-manual-title">{ac.title || ''}</span>
+        <span className="sa-hint">{ac.evidence}</span>
+        <Tag tone={ac.excepted ? 'warning' : ac.state === 'passed' ? 'success' : ac.state === 'failed' ? 'danger' : 'quiet'}>
+          {ac.excepted
+            ? pt(t, 'ck.wf.exceptedTag')
+            : pt(t, `ck.wf.state.${String(ac.state ?? 'unverified').replace(/-/g, '')}`)}
+        </Tag>
+        {ac.validity && ac.validity !== 'current'
+          ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
+          : null}
+        {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{ac.reason}</span> : null}
+        {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
+          : null}
+      </div>)}
+    </div>
+    <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
+      title={pt(t, dialog?.kind === 'exception' ? 'ck.wf.exceptionTitle' : 'ck.wf.confirmTitle')}
+      closeLabel={t('cancel')}
+      footer={<>
+        <Button variant="ghost" size="sm" onClick={() => { setDialog(undefined) }}>{pt(t, 'ck.wf.cancel')}</Button>
+        <Button variant="primary" size="sm" disabled={busy || (dialog?.kind === 'confirm' ? !target.trim() : !reason.trim())}
+          onClick={submit}>{pt(t, 'ck.wf.submit')}</Button>
+      </>}>
+      {dialog?.kind === 'confirm'
+        ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.confirmHint')}</p>
+          <Input value={target} aria-label={pt(t, 'ck.wf.targetLabel')} placeholder="abc1234"
+            onChange={event => setTarget(event.target.value)} />
+        </>
+        : <>
+          <p className="sa-hint">{pt(t, 'ck.wf.exceptionHint')}</p>
+          <textarea className="sa-textarea" rows={4} value={reason} aria-label={pt(t, 'ck.wf.reasonLabel')}
+            onChange={event => setReason(event.target.value)} />
+        </>}
+    </Modal>
+  </section>
 }
 
 /** Prototype's evidence bar: one segment per evidence type, a legend on the same line, the human queue underneath. */
@@ -1696,6 +1821,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
     <ConditionsBlock goal={goal} />
     <IssuesBlock goal={goal} onOpen={openTicket} />
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
+      busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
@@ -1795,6 +1922,13 @@ export function CockpitPage({ route }) {
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
+    // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
+    confirmTarget: (target, environment) => {
+      void run.run('workflow.confirm', { target, environment }, 'ck.wf.confirmedToast', { target })
+    },
+    acceptException: (acId, reason) => {
+      void run.run('workflow.decide', { acId, reason }, 'ck.wf.exceptedToast', { ac: acId })
+    },
     correction,
     // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
     specAsk: async () => {

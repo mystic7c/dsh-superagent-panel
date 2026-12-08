@@ -386,6 +386,24 @@ const goalsState = {
       // §13.5: 改范围 is a stopped/queued/blocked entry, not an active-goal verb; the host projection no longer sends it.
       actions: ['goal.stop', 'correction.create'],
     },
+    // M1 目标级验证台账：一台启用了 workflow 的仓库上的目标，宿主投影里带 workflow 摘要。
+    // 一条通过、一条带例外的失败（失败仍保留）、一条绑旧版本的过期记录、一条待人工接受的失败。
+    workflow: {
+      enabled: true, legacy: false, pending: false,
+      template: { id: 'validation-only', version: 1 },
+      contract: { revision: 2, specDigest: '4f2a1c9be77d', target: 'abc1234', environment: 'uat',
+        confirmedAt: nowIso, acIds: ['AC-1', 'AC-2', 'AC-3', 'AC-4'], specDrift: false },
+      outcome: 'accepted-with-exceptions',
+      counts: { passed: 1, failed: 1, excepted: 1, pending: 1 },
+      acs: [
+        { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '' },
+        { id: 'AC-2', title: 'UAT 走查导出', evidence: 'UAT', state: 'failed', validity: 'current', excepted: true,
+          reason: '导出按钮偶发无响应，下一版修' },
+        { id: 'AC-3', title: '财务核对合计行', evidence: '人工', state: 'unverified', validity: 'stale',
+          reason: '验证绑定的版本已变' },
+        { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页' },
+      ],
+    },
   }, {
     id: 'G-000002',
     projection: {
@@ -1144,6 +1162,35 @@ check('cockpit opens on the goal that needs you',
   check('a goal action refetches the status the top bar counts from',
     calls.filter(entry => entry.includes('/engine/status')).length > statusCallsBefore,
     `${statusCallsBefore} status reads before the verdict`)
+  const wf = main?.querySelector('.sa-ck-wf')
+  check('M1 验证台账 shows per-AC state, the stale record and the accepted exception without claiming all passed',
+    /验证台账/.test(wf?.textContent ?? '') && /带例外验收/.test(wf?.textContent ?? '')
+      && /abc1234 · 修订 2/.test(wf?.textContent ?? '') && /记录已过期/.test(wf?.textContent ?? '')
+      && /例外/.test(wf?.textContent ?? '') && !/全部通过/.test(wf?.textContent ?? ''),
+    (wf?.textContent ?? 'no workflow block').slice(0, 220))
+  const exceptionButton = [...(wf?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '接受例外')
+  check('a current failure offers an exception, an excepted one does not repeat the offer',
+    (wf?.querySelectorAll('button') ?? []).length > 0 && [...(wf?.querySelectorAll('button') ?? [])]
+      .filter(node => (node.textContent ?? '').trim() === '接受例外').length === 1,
+    exceptionButton?.textContent ?? 'no exception button')
+  exceptionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const exceptionCard = rootElement.querySelector('.sa-modal')
+  check('the exception card says the AC stays failed and asks why',
+    Boolean(exceptionCard) && /接受例外/.test(exceptionCard.textContent ?? '')
+      && /仍然算失败/.test(exceptionCard.textContent ?? ''),
+    (exceptionCard?.textContent ?? '').slice(0, 160))
+  const exceptionNote = exceptionCard?.querySelector('textarea')
+  const exceptionKey = exceptionNote ? Object.keys(exceptionNote).find(name => name.startsWith('__reactProps')) : undefined
+  exceptionKey ? exceptionNote[exceptionKey].onChange({ target: { value: '分页缺陷下一版修，本次带例外验收' } }) : undefined
+  await sleep(150)
+  const recordException = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认')
+  recordException?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('the exception posts workflow.decide for that AC with the reason',
+    lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
+      && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',

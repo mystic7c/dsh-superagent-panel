@@ -1469,6 +1469,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-collab-node { display: inline-flex; align-items: center; gap: var(--sa-sp-4); }
 .sa-ck-collab-avatar { display: inline-flex; align-items: center; justify-content: center; width: var(--sa-size-24); height: var(--sa-size-24);
   border-radius: 50%; background: color-mix(in srgb, currentColor 12%, transparent); font-size: 9px; }
+.sa-ck-wf { display: flex; flex-direction: column; gap: var(--sa-sp-8); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-12); }
+.sa-ck-wf-rows { display: flex; flex-direction: column; gap: 0; }
+.sa-ck-wf-reason { flex: 1 1 200px; min-width: 0; }
 .sa-ck-manual { display: flex; flex-direction: column; gap: var(--sa-sp-4); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); }
 .sa-ck-manual-head { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); display: flex; align-items: center; gap: var(--sa-sp-4); }
 .sa-ck-manual-row { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-4) 0;

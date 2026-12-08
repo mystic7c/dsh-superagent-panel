@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.301] — 2026-12-08
+
+### M1 第三块：驾驶舱只读验证台账（T02 第二步）
+- **根因**：第一步把逐 AC 结论放进了 `GET engine/goals` 的 `workflow` 投影，但驾驶舱的 `viewOf` 只展开 `projection`，投影被整块丢掉；
+  面板上逐 AC 通过/过期/例外仍然看不见，人只能在 API 里查台账。
+- **修改**：`client/src/cockpit.js` 的 `viewOf` 保留 `workflow`；`GoalSheet` 新增 `WorkflowBlock`——结论标签（全部通过 / 未通过 /
+  带例外验收 / 未完成）、候选版本与修订号、确认时间、规格漂移提示、逐 AC 状态（通过 / 失败 / 阻塞 / 未运行 / 冲突 / 未验证）
+  与过期原因（记录已过期 / 未绑定版本 / 缺证据引用）、例外标记与理由；「确认候选版本」与「接受例外」分别发
+  `workflow.confirm` / `workflow.decide`，面板只显示主机结论，不自己算通过。旧目标（`workflow.legacy`）显示历史口径一句话，
+  没有 `workflow` 字段时整块不渲染，旧版 Host 面板行为不变。`client/src/style.js` 加三行布局。
+- **顺带补齐 AC-005**：规格预期变化此前不会让旧记录过期（`refreshWorkflow` 拿目标上的快照摘要比对自身）。现在按仓库最新探测的
+  摘要判漂移，漂移期间旧记录全部 `stale`、结论不再可能 `passed`，界面显示「规格已变，待确认」；人确认候选版本时连同当前规格快照
+  一起确认（写入 `contract.specDigest`），漂移消失但旧记录仍须按新表重验。`lib/live/goals.test.js` 新增一条 AC-005 断言。
+- **验证**：Host 测试 1021/1021；`scripts/render-check.mjs` 新增 4 条断言（台账文案与例外/过期不冒充全部通过、只有当前失败给「接受例外」、
+  例外弹层原话「仍然算失败」、提交后 `workflow.decide` 的 acId 与理由正确）；渲染闸门 513/513 通过、0 失败。
+  `build-client --check`、`check-keys`（1350/562/1925）、`types`、`check:js` 全过；Host 测试不变。
+- 跳过：逐条记录抽屉（`GET engine/goal/:id/validations` 已有接口，第二步未画）；需要时另开一步。
+
 ## [1.5.300] — 2026-12-08
 
 ### M1 第二块：目标与人工验收接入（validation-only）
