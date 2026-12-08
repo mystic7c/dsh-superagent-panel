@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.304] — 2026-12-08
+
+### M2 第三块：返工沿用原工作树、diff 读候选（T03 收口）
+- **根因**：候选冻结之后，复核页的「改动内容」仍读当前工作树——冻结后再有人改文件，评审看到的补丁和闸门验过的树就不是同一棵；
+  返工是否真的发生在原候选工作树上也只靠约定没有断言（AC-SDLC-014/039）。
+- **修改**：`engine.ticketDiff` 优先从 `run.candidate` 的提交出补丁（`candidateDiff` + `patchDiff`），返回 `source:'candidate'`
+  与 `candidate`/`candidateCommit`；候选读不出来才退回工作树或交付补丁。验收轮次（`recordAcceptanceRound`）写入
+  `candidate`/`candidateCommit`，同一 Run 的闸门证据与 diff 指向同一棵树。返工沿用工作树由 `prepareWorktree` 保证，新增测试
+  固定「同一工单再次准备 → 复用同一路径、未提交改动还在；不同工单才建新工作树」（AC-SDLC-014）。
+- **验证**：`lib/live/repo.test.js` 新增返工复用断言；`lib/live/engine.test.js` 新增 ticketDiff 读候选（冻结后再改文件，diff 仍
+  是候选补丁、不含新值）；`lib/live/executor.test.js` 断言验收轮次带候选、漂移失败不写验收轮次。Host 测试 1032/1032；渲染
+  断言 514 项；`npm run verify` 13/13。
+
 ## [1.5.303] — 2026-12-08
 
 ### M2 第二块：候选接进运行阶段（T03）
