@@ -57,6 +57,7 @@
     "lib/live/shadow.js",
     "lib/live/workflow-store.js",
     "lib/live/verification.js",
+    "lib/live/candidate.js",
     "client/src/index.js",
     "client/src/session-open.js"
   ]
