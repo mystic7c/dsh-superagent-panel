@@ -1,3 +1,20 @@
+## [1.5.305]
+
+### M1/M2 返工：验证台账的信任边界、交付许可与独立验证现场（验收 7 P1 + 2 P2）
+
+**根因**：T01–T03 的验证台账把「记录」当成「事实」，复核与交付都没有在数据边界上把关：（1）导入入口把记录改写成当前契约的版本/摘要/target，历史通过证据能变成新候选的通过；（2）证据引用只查字符串非空，删除证据文件仍通过；（3）环境不在绑定里，uat 通过换 prod 继续有效；（4）重新确认规格只更新 specDigest、用旧 AC 摘要求值；（5）候选检查抛错被当成「没漂移」，冻结失败在非 fatal 路径继续；（6）后处理在冻结之后改文件，交付内容可能不是验证过的那棵树；（7）所有权检查拦不住写入，且每次调用新建 store 破坏串行；（8）损坏台账被重建为空 active；（9）未确认版本时人工确认也能通过。
+
+**修改点**
+- `lib/live/verification.js`：`validateVerification` 把 environment/target 纳入一致性校验；`staleReasonOf` 判环境漂移；`evaluateAcs` 接受 `evidenceAvailable`，passed 但引用不可读 → `unverified/missing-evidence`（AC-010）。
+- `lib/live/workflow-store.js`：损坏/未知 schema 落成 `blocked` 只读台账（写入 409），新增 `recover()` 作为唯一恢复入口；`atomic`/`appendRecord` 写前校验活跃 owner（F7）；`goalStores` 由 GoalStore 缓存同一 WorkflowStore 实例。
+- `lib/live/goals.js`：导入只补齐缺省绑定字段、显式不匹配交给校验整批拒绝（F1）；确认目标时重建 `contract.acs` 与逐项摘要（F4）并把 environment/specDigest 一起纳入修订（F3）；未确认 target 时人工确认 409（F9）；求值传 `evidenceAvailable`（stateDir/artifacts 或 `manual:` 前缀）。
+- `lib/live/executor.js`：`runGatesFrozen` 的 drift 抛错判 `candidate_failed` 并停止交付，所有可能提交/推送的路径 fatal（F5）；新增 `prepareDelivery` 把 postGatesCommand 前移到冻结之前，交付树=闸门验证过的候选树（F6）；新增 `assertDeliveryAllowed`（M04）在提交/推送前核对目标交付许可；publish 在任何命令前预检 gate cwd 逃逸。
+- `lib/live/engine.js`：新增 `deliveryHold(ticketId)`——工作流目标未确认版本或验证未收口（非 passed/accepted-with-exceptions）时挡住交付。
+- `lib/live/candidate.js`：新增 `createValidationScene`/`removeValidationScene`：从冻结候选建立 detached worktree 验证现场，核对树并写 `candidate-manifest.json`。
+- `lib/live/attachments.js`（新）与 `lib/live/worker-cli.js`：两个后端统一附件持久形态（复制进 `stateDir/artifacts/<runId>/`，记 sha256/字节/ref，越界与不存在直接丢弃）；CLI worker 从工作树的 `.superagent/report.jsonl` 读取同一份报告。
+
+**验证**：`node --test lib/live/*.test.js` 1040/1040；`npm run verify` 13 项全绿（171.6 秒）；新增反例测试把 9 条缺陷变成「安全拒绝/正确失效」。
+
 # Changelog
 
 ## [1.5.304] — 2026-12-08
