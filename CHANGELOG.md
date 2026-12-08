@@ -1,3 +1,15 @@
+## [1.5.306]
+
+### N01 起步：版本化工作流模板与纯函数 next-action（T04 前置）
+
+**根因**：设计 T04 需要「节点输入输出/依赖/回退裁决」，但现有 GoalStore.tick 只是汇总投影、schedule 只是时间触发，都没有「给定状态算下一步」的纯函数，恢复与对账只能依赖上一个会话的叙述。
+
+**修改点**
+- 新增 `lib/live/workflow.js`：`validation-only@1`（确认版本 → 程序逐 AC 验证 → 人工验收）与 `change@1`（需求 → 确认契约 → 实施 → 闸门 → 复核 → 验证 → 交付 → pr-ready）两份版本化模板，`templateOf/templateDigest` 固定模板身份（未知模板/版本拒绝，不回退）；`actionKeyOf` 稳定动作键绑定 goal/契约修订/节点/迭代/尝试/动作/输入摘要；`nextActionOf` 纯函数给出 dispatch/wait/stop：依赖顺序、运行中等待、人工节点等待、失败默认停车（显式 retry 才重开）、输入摘要变化让成功节点的通过失效并开新尝试、缺节点表/缺依赖不猜。
+- `tsconfig.check.json` 纳入新文件。
+
+**验证**：`node --test lib/live/workflow.test.js` 7/7；`npm run types`、`check:js` 通过；`npm run verify` 13 项全绿（171.5 秒）。
+
 ## [1.5.305]
 
 ### M1/M2 返工：验证台账的信任边界、交付许可与独立验证现场（验收 7 P1 + 2 P2）

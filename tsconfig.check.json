@@ -59,6 +59,7 @@
     "lib/live/verification.js",
     "lib/live/candidate.js",
     "lib/live/attachments.js",
+    "lib/live/workflow.js",
     "client/src/index.js",
     "client/src/session-open.js"
   ]
