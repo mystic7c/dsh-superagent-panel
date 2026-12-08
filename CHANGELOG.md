@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.309]
+
+### T04 节点接力 + T05 PR 终点：意图/预算/动作键、节点选人与改派、冻结候选 hold/publish、check-runs 收口
+
+**根因**：T04 只有 N01 纯函数与 N02 台账，没有控制器把「下一步」变成真正的节点尝试：重跑会重复建单、预算窗口（100/500/20）外无累计、显式 Bot 失效会静默回退、交付前没有独立的 hold/publish 两段。T05 没有 GitHub 必需检查读取，pr-ready 只能靠人工判断，`refreshTicketCi` 的 no-ci 分支会把「没看到」当通过。驾驶舱也看不到节点、预算与选人理由。
+
+**修改点**
+- `lib/live/workflow-store.js`：新增 `budgetOf/limitOf`、`patchNode`、`planIntention`（动作键幂等、tickets 预算）、`setIntention`、`reserveAttempt/settleAttempt`（agentRuns 预留/消费/退回）、`budgetSummary`、`setStatus`；旧台账 load 时归一化预算。
+- `lib/live/dispatch.js`：新增 `resolveNodeDispatch` 与 `NODE_DISPATCH_BLOCKED`：节点指定 → nodeBots[taskRole] → stageBots[lifecycleStage] → 仅 inheritBot 才继承 repo.bot → 模型/单候选 → 允许才用默认；显式指定不可用/越界直接 blocked，不回退。
+- `lib/live/executor.js`：`workflowHold` 停在冻结候选（`gates-passed` + `ticket.workflow-held`，不提交不推送）；新增 `publishHeld`（核对放行候选、`deliveryHold`、再走 `finishPipeline`）；工作流工单按节点派单，节点 blocked 时 `dispatch_blocked` 可见失败；独立复核节点用 `createValidationScene` 建现场并在末尾清理；`injectTicket` 支持把 `workflow` 与工单原子写盘。
+- `lib/live/workflow-run.js`（新）：`advanceWorkflow` 控制器——对账 in-flight 节点、确认契约即人工决定、输入摘要重开过期成功、按动作键建单/复用（AC-018）、失败分类路由（代码缺陷回实施、业务歧义回需求、环境等外部）、程序节点（gates/validate-acs/deliver/pr-ready）、预算停车。
+- `lib/live/goals.js`：`initWorkflowGoal` 实例化模板节点；tick 的 workflow 目标交给控制器（M01 唯一写源不变）；新增 `workflowNodeAction`（retry/assign）；投影增加 template/nodes/budget。
+- `lib/live/engine.js`：`workflow.retry` / `workflow.assign` 动作；把 engine 交给 GoalStore 供控制器读取工单。
+- `lib/live/github.js` + `lib/live/ci.js`（新）：分页读 check-runs 与 combined status；`evaluateRequiredChecks` 只认 success（skipped/neutral/缺项/失败/分页不全都不通过），`prReadyOf` 无 head 不通过。
+- `client/src/cockpit.js`：验证台账下新增节点行（状态、Bot 与来源、失败原因、重试）与预算一行；中英文键补齐；`client/index.js` 同提交重建。
+- 测试：新增 `lib/live/workflow-run.test.js`（7 个）与 `lib/live/ci.test.js`（4 个）；`executor.test.js` 补「hold 不提交不推送」；`workflow.test.js` 的摘要改用每节点 `inputDigest`（上游只认 outputDigest，避免兄弟节点级联重开）。
+
+**验证**：`node --test lib/live/*.test.js` 1072/1072；`node scripts/render-check.mjs` 通过；`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。T06 真实缺陷→PR→CI 仍待跑（需带凭据的 GitHub 收口）。
+
 ## [1.5.308]
 
 ### 复验第三轮：重启接管、代次原子提交、放行不交付未验证内容、CLI 附件边界、证据字节、T04 纯函数

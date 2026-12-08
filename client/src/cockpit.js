@@ -394,9 +394,29 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.state.notrun': ['未运行', 'Not run'],
   'ck.wf.state.conflict': ['冲突', 'Conflict'],
   'ck.wf.state.unverified': ['未验证', 'Unverified'],
+  'ck.wf.state.pending': ['待派', 'Pending'],
+  'ck.wf.state.ready': ['待派', 'Ready'],
+  'ck.wf.state.dispatching': ['派单中', 'Dispatching'],
+  'ck.wf.state.running': ['进行中', 'Running'],
+  'ck.wf.state.evaluating': ['评估中', 'Evaluating'],
+  'ck.wf.state.succeeded': ['已完成', 'Succeeded'],
+  'ck.wf.state.waitinghuman': ['等人工决定', 'Waiting for a person'],
+  'ck.wf.state.waitingexternal': ['等外部状态', 'Waiting on an external state'],
+  'ck.wf.state.stale': ['过期', 'Stale'],
+  'ck.wf.state.stopped': ['已停止', 'Stopped'],
   'ck.wf.validity.stale': ['记录已过期', 'Record is stale'],
   'ck.wf.validity.unbound': ['未绑定版本', 'Not bound to a version'],
   'ck.wf.validity.missingevidence': ['缺证据引用', 'Missing evidence'],
+  // T04：节点台账与预算——驾驶舱要看到每个节点做到哪、为什么等、谁在做、还剩多少额度。
+  'ck.wf.nodes': ['节点', 'Nodes'],
+  'ck.wf.budget': ['预算：派单 {tickets}{ticketsLimit} · 智能体运行 {runs}{runsLimit}', 'Budget: dispatches {tickets}{ticketsLimit} · agent runs {runs}{runsLimit}'],
+  'ck.wf.noBudget': ['未设上限', 'No cap'],
+  'ck.wf.node.bot': ['{bot}{source}', '{bot}{source}'],
+  'ck.wf.node.source.node': ['（节点指定）', ' (node)'],
+  'ck.wf.node.source.stage': ['（阶段分配）', ' (stage)'],
+  'ck.wf.node.source.default': ['（默认）', ' (default)'],
+  'ck.wf.node.retry': ['重试节点', 'Retry node'],
+  'ck.wf.node.retriedToast': ['已把 {id} 放回待派', 'Node {id} is pending again'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -799,7 +819,17 @@ function ManualBlock({ goal, confirm, busy, disabled }) {
  * M1 目标级验证台账（T02）：逐 AC 的结论来自主机台账，界面只显示、不推导。
  * 旧目标（`legacy`）如实标历史口径；没有 `workflow` 字段时不渲染，面板对旧版 Host 保持原样。
  */
-function WorkflowBlock({ goal, confirmTarget, acceptException, busy, disabled }) {
+/** T04 预算一行：只显示这台台账计数与上限；`null` 上限读成「未设上限」，不显示 0。 */
+function budgetText(budget) {
+  const { t } = usePanel()
+  if (!budget) return ''
+  const limit = key => budget.limits?.[key] === undefined || budget.limits[key] === null
+    ? pt(t, 'ck.wf.noBudget') : `/${budget.limits[key]}`
+  return pt(t, 'ck.wf.budget', { tickets: budget.tickets ?? 0, ticketsLimit: limit('tickets'),
+    runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
+}
+
+function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, disabled }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -839,6 +869,23 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, busy, disabled })
         ? pt(t, 'ck.wf.confirmed', { target: contract.target, env: contract.environment ?? '—', at: contract.confirmedAt })
         : pt(t, 'ck.wf.never')}
     </p>
+    {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
+      <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
+        <span className="sa-hint">{budgetText(wf.budget)}</span></div>
+      {wf.nodes.map(node => <div key={node.id} className="sa-ck-manual-row" data-state={node.status}>
+        <span className="sa-mono">{node.lifecycleStage || node.id}</span>
+        <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
+        <span className="sa-hint">{node.summary || node.lastError || ''}</span>
+        <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
+          {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
+        </Tag>
+        {node.botId ? <span className="sa-hint sa-mono">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
+          source: node.selection?.source ? pt(t, `ck.wf.node.source.${node.selection.source}`) : '' })}</span> : null}
+        {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
+          : null}
+      </div>)}
+    </div> : null}
     <div className="sa-ck-wf-rows">
       {acs.map(ac => <div key={ac.id} className="sa-ck-manual-row" data-state={ac.state}>
         <span className="sa-mono">{ac.id}</span>
@@ -1822,7 +1869,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
     <IssuesBlock goal={goal} onOpen={openTicket} />
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
-      busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+      busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
+      retryNode={actions.retryNode} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
@@ -1928,6 +1976,9 @@ export function CockpitPage({ route }) {
     },
     acceptException: (acId, reason) => {
       void run.run('workflow.decide', { acId, reason }, 'ck.wf.exceptedToast', { ac: acId })
+    },
+    retryNode: nodeId => {
+      void run.run('workflow.retry', { nodeId }, 'ck.wf.node.retriedToast', { id: nodeId })
     },
     correction,
     // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
