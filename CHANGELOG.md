@@ -15,9 +15,10 @@
 - `lib/live/engine.js`：`workflow.retry` / `workflow.assign` 动作；把 engine 交给 GoalStore 供控制器读取工单。
 - `lib/live/github.js` + `lib/live/ci.js`（新）：分页读 check-runs 与 combined status；`evaluateRequiredChecks` 只认 success（skipped/neutral/缺项/失败/分页不全都不通过），`prReadyOf` 无 head 不通过。
 - `client/src/cockpit.js`：验证台账下新增节点行（状态、Bot 与来源、失败原因、重试）与预算一行；中英文键补齐；`client/index.js` 同提交重建。
-- 测试：新增 `lib/live/workflow-run.test.js`（7 个）与 `lib/live/ci.test.js`（4 个）；`executor.test.js` 补「hold 不提交不推送」；`workflow.test.js` 的摘要改用每节点 `inputDigest`（上游只认 outputDigest，避免兄弟节点级联重开）。
+- 测试：新增 `lib/live/workflow-run.test.js`（8 个）与 `lib/live/ci.test.js`（4 个）；`executor.test.js` 补「hold 不提交不推送」；`workflow.test.js` 的摘要改用每节点 `inputDigest`（上游只认 outputDigest，避免兄弟节点级联重开）。
+- T06 绑定候选：`change@2` 给 review/validate-acs/deliver/pr-ready 标 `bindsTarget`，只有它们把 `contract.target` 计入输入摘要；`goals.bindWorkflowCandidate` + `workflow.bind-candidate` 把冻结候选收到 target 上且**不升契约修订**（只追加 decision 记录）。否则「确认目标版本」在实现之前拿不到候选，绑定候选又会重开实现本身。
 
-**验证**：`node --test lib/live/*.test.js` 1072/1072；`node scripts/render-check.mjs` 通过；`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。T06 真实缺陷→PR→CI 仍待跑（需带凭据的 GitHub 收口）。
+**验证**：`node --test lib/live/*.test.js` 1074/1074；`node scripts/render-check.mjs` 通过；`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。T06 真实缺陷→PR→CI 仍待跑（需带凭据的 GitHub 收口）。
 
 ## [1.5.308]
 
