@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.310]
+
+### T06 受控缺陷：deliver 节点发布失败归类为环境等待且不自动重试；并发用例不再靠机器慢通过
+
+**根因**：`lib/live/workflow-run.js` 的 deliver 程序节点直接 `await publish(...)`：发布抛错（凭据、分支保护、网络）会冒出 `advanceWorkflow`，只被 `goals.tick` 的兜底 catch 记一行日志，节点保持 `pending`、`lastError` 为空，下一次 tick 又派同一个发布动作——失败既不可见也无法按类别处理（违反设计 §8 的失败路由）。另一处是 `lib/live/api.test.js` 的「revision 拒绝并发操作」用例依赖本机全局 git 身份与固定 120ms sleep：CI 机器没有全局 git 身份、仓库也没有 `origin/main`，publish 会在慢闸门之前就失败，claim 早已释放，于是两个 matrix job 都红（与 T06 改动无关，基线 77ac7ef / 501b864 同样红）。
+
+**修改点**
+- `lib/live/workflow-run.js`：给 deliver 的 `publish` 调用加 `try/catch`，异常翻译成 `{state:'failed', failureClass:'environment', reason:'发布失败：…'}`，走既有环境失败路由置 `waiting-external` 并写 `lastError.{class,reason}`；planner 对 `waiting-external` 返回 wait，没有人工动作不会重试，只有 `workflow.retry` 把节点放回 pending 后才再次发布（AC-T06-01/02）。发布成功判定与工单状态对账不变。
+- 测试：`workflow-run.test.js` 补 3 条（发布抛错→环境等待且不冒泡；无人工动作不重发、retry 后才重发；成功路径回归），`goals.test.js` 补 1 条（`workflow.retry` 重开 waiting-external 的 deliver 节点）。
+- `lib/live/api.test.js`：并发 revision 用例补仓库级 git 身份与 `refs/remotes/origin/main`，并把固定 120ms sleep 换成等 publish claim 真正在飞（断言后再等它结束），让用例在 CI 与本地同语义、不再靠机器慢来通过。
+- `package.json` / `package-lock.json`：1.5.309 → 1.5.310（锁文件此前停在 1.5.308）。
+
+**验证**：`node --check index.js` 通过；`node --test lib/live/workflow-run.test.js` 12/12；`node --test lib/live/*.test.js` 1079/1079；`node scripts/render-check.mjs`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-docs.mjs` 全绿；`node scripts/gates.mjs` 13/13。CI 无全局 git 身份环境（空 `HOME` + `GIT_CONFIG_NOSYSTEM=1`）下并发用例单独跑通过。已知边界：真实 `publishHeld` 在置 `working` 之后失败（`assertReleasedCandidate` / `finishPipeline`）后，工单已不在 `workflow-held`，人工 retry 只能把节点放回 pending 而不会再次发布；工单级恢复/重新 hold 不在本缺陷范围（上游需求结论 §5.2）。
+
 ## [1.5.309]
 
 ### T04 节点接力 + T05 PR 终点：意图/预算/动作键、节点选人与改派、冻结候选 hold/publish、check-runs 收口
