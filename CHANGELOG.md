@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.326] — 2026-12-09
+
+### T07 converge：同一份报告不重复归并
+
+**根因**：人工处理环境 finding 后唤醒 `merge-findings`，重跑的节点读的还是同一张测试报告；再次归并把刚收口的 finding 重新打开、occurrences 重复计数，人处理完仍然卡住。
+
+**修改点**
+
+- `findings.js mergeFindings` 带报告来源：同一来源的重放不计数、不改状态；新一轮报告（新工单）才视为复发重开。
+- `workflow-run.js` 的 `merge-findings` / `final-check` 分别以测试/复验工单 id 作为来源。
+
+**验证**：Host 1123/1123（新增重放断言与「人工处理→重试归并→继续派实施」集成断言）。
+
 ## [1.5.325] — 2026-12-09
 
 ### T07 converge：非代码故障的人工处理结论
