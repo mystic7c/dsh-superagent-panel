@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.323] — 2026-12-09
+
+### T07 Converge 模板与节点接力
+
+**修改点**
+
+- `workflow.js`：新增 `converge@1`（确认范围 → 测试 → 归并发现 → 实施 → 闸门 → 复核 → AC 验证 → 交付 → 等准确部署 → 定向复验 → 同版本终检）。
+- `workflow-run.js`：`merge-findings` 解析测试报告里的结构化 findings、合并去重并路由（代码→实施、环境→外部等待、业务歧义→人工）；`await-deploy` 按仓库验收方式等待合并/部署；`final-check` 在同一个 target 上收口 findings 并校验 AC。测试节点任务包要求输出 ```json findings 块，`re-verify` 任务包携带待复核 finding。
+- `workflow-store.js`：台账新增 `findings`；投影带出 findings 计数与条目。
+- 回归：converge 归并/环境停车、await-deploy、final-check 与投影计数。
+
+**验证**：Host 1119/1119；`npm run gates` 13/13。AC-025 改 ✅；AC-024 的真实部署环境 UAT 仍未跑（记为 ◐，不以模拟代替）。
+
 ## [1.5.322] — 2026-12-09
 
 ### T07 Converge 核心：发现归一与非代码故障路由
