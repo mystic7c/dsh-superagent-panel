@@ -473,12 +473,13 @@ queued --开--> bootstrap(交付型) --规格合入--> loop 第 1 轮 --…--> d
 
 实现时对上面几处做了取舍，行为以此节为准；§13.1–13.9 仍是契约本身。
 
-1. **`needsHuman` 是布尔，原因码在 `needsHumanKind`**，共 12 种：
-   `none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown`，
+1. **`needsHuman` 是布尔，原因码在 `needsHumanKind`**，共 13 种：
+   `none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown | workflow-human`，
    另带一句 `needsHumanReason`。布尔回答「要不要人」，原因码回答「为什么」——两者分开，面板与群回包都不再猜。
    各自的含义：`repo-missing` 仓库已不在配置里；`spec-incomplete` 交付型目标仍停在自举；`ticket-limit` /`budget-limit`
    是另外两种硬上限（§13.1 的 `blocked`）；`spec-drift` 是冻结范围里的 AC 整批不在表里；`ac-confirm` 是人工 AC 等判定
-   （部分 AC 离表时也落在这里，原因句点名是哪几条）。
+   （部分 AC 离表时也落在这里，原因句点名是哪几条）；`workflow-human` 是工作流节点在等人工决定（确认候选版本、
+   人工验收）——它和 `ac-confirm` 一样必须进入「需要你」，不能只显示「进行中」。
    `lib/live/goals.js` 的 `NEEDS_HUMAN_KINDS` 是这份清单的机器读版本，`scripts/check-states.mjs` 会比对两处，改一处不改另一处会失败。
 2. **`spec.ask` / `spec.nudge` 都发群，但是「目标知道频道」之后**（1.5.109–110）：目标记着 `chatId` 且客户端可用时，
    后端用 `sendGoalMessage()` 直接发并把文案回传（`reply`）；没有频道就只记 activity，面板不会替你猜频道。

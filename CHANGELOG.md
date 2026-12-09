@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.319] — 2026-12-09
+
+### 工作流人工节点进入「需要你」，下一步指向真实动作
+
+**根因**：工作流的 `waiting-human` 节点（确认候选版本、人工验收）没有进入目标投影的 `needsHuman`；目标在左栏仍是「进行中」、不进「需要你」筛选，最显眼的「下一步」还提示“先去队列建单”，与验证台账要求的“确认候选版本”矛盾（AC-029 首次 UI 走查发现）。
+
+**修改点**
+
+- `lib/live/goals.js`：新增 `needsHumanKind: workflow-human`；等待人工的工作流节点让 `needsHuman=true`，原因句点名节点与动作；`nextActionOf` 优先返回该动作，不再被旧的建单提示抢先。
+- `docs/goals-direction.md` §13.10：kind 清单 12→13，补 `workflow-human` 说明；`check-states` 通过。
+- 回归：`goals.test.js` 工作流人工节点投影用例。
+- AC-029：ego-browser 复走通过（「需要你 1」、卡片徽标、下一步/横幅一致，无控制台错误）；人工签字仍按 `verification/ac-029-ui-walkthrough-2026-12-09.md`。
+
+**验证**：Host 1107/1107；`npm run gates` 13/13。
+
 ## [1.5.318] — 2026-12-09
 
 ### 群内 AC 判定绑定消息写时的版本
