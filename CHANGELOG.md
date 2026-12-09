@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.312] — 2026-12-09
+
+### Feature 分支整合与版本冲突处理
+
+- 多个 T06 交付尝试保留了重复修复，功能线与 develop 又分别推进到 1.5.311 和发布线 1.5.38，导致 PR 冲突。整合分支保留各 feature 的提交历史，重叠内容采用最终候选 `c6a2c382`，保留发布失败等待/人工重试及配套测试。
+- 合入 develop 的 Claude CLI 模型选择修复：读取 `modelPicker.options` 的模型与显示名，并保留去重和对应回归用例。
+- `package.json`、锁文件根版本与根包版本统一为 1.5.312；CHANGELOG 的同号 1.5.38 历史按来源归并，两条开发线的记录均保留。
+- 本次只整合分支及处理交付冲突。T06 复验发现的候选 outputs 交接、成功节点输入失效、Goal 完成投影三项问题仍待修复，自动化检查通过不代表 T01–T06 整体验收通过。
+
+验证：`npm run gates` 13/13（174.0 秒），Host 1086/1086；保留 1 项既有 UAT 夹具跳过。CLI 模型选择新增回归在整合结果中通过；核心工作流源码与最终 T06 候选保持一致。
+
 ## [1.5.311] - 2026-12-08
 
 ### T06 受控缺陷：deliver 节点发布失败归类为环境等待且不自动重试；顺手修掉基线假红
@@ -4210,16 +4221,36 @@ Bot 名，看不出谁在跑、谁闲着。
 `build-client --check`（29 modules / 929412 bytes）、`check-keys`（1161 literal / 562 shared / 1670 page-local）、
 `npm run types`、`npm run check:js` 均通过。
 
-## [1.5.38] — 2026-12-05
+## [1.5.38] — 发布线 2026-12-07 / 功能线历史 2026-12-05
 
-### 统一目标驾驶舱原型的布局
+两条分支曾独立使用同一版本号；此处保留各自原始变更与验证记录，当前整合版本统一为 1.5.312。
+
+### 发布线补丁（来自 develop）
+
+#### Bot 编辑器：Claude CLI 的模型选择器条目进入候选
+
+根因：`lib/live/cli-catalog.js` 的 `claudeModels()` 只读 `~/.claude/settings.json` 的 `model` 与五条
+`ANTHROPIC_*_MODEL`/`CLAUDE_CODE_SUBAGENT_MODEL` 环境项——这些字段只装**当前选中**的那一个模型。用网关时
+（`ANTHROPIC_BASE_URL` 指向自建网关）其余模型写在 CLI 自己的 `modelPicker.options[]` 里，面板没有读，于是
+`mlamp/deepseek-v4.1-flash`、`mlamp/glm-5.3` 在 Bot 编辑页的模型列表里始终看不到，只剩被选中的 `mlamp/fast`。
+
+- `claudeModels()` 先取两份 `settings.json` 的 `modelPicker.options`（home 层 + 项目层），`option.model` 作 id、
+  `option.label` 作显示名；缺 id 的条目丢弃，名字与已有条目去重后以 picker 为准，其余仍回落裸 id。
+- 只读文件、不执行 CLI，目录读取仍是纯函数，Bot 页在宿主没有目录服务时照常渲染。
+
+验证：Host 测试 836 项通过（新增 picker 用例：标签保留、与 env 同名条目不重复）；`build-client --check` 未改客户端
+产物；`check-keys`、`types`、`check:js` 通过。
+
+### 功能分支历史
+
+#### 统一目标驾驶舱原型的布局
 
 - 原型中的控件尺寸、间距和圆角原先存在相近但不同的取值。用设计变量统一尺寸档位和 4px 间距，并由外圆角和内边距计算嵌套控件的内圆角。
 - 对齐列表与泳道的文字起点，以及图标与首行文字的中心。窄屏在泳道内部横向滚动，交接标签固定在各泳道的卡片滚动区下方。连线和加载占位使用纯色。
 
 Chrome 在 320、390、768、1024、1440px 五档宽度下通过布局及原型交互检查。Host 835 项、渲染回归 370 项通过，固定夹具跳过 1 项。Host 语法、构建产物检查、语言键、类型与 checkJs 通过。
 
-### 目标驾驶舱原型与实现契约 v0
+#### 目标驾驶舱原型与实现契约 v0
 
 - `docs/goals-direction.md` 新增 §13 实现契约：`state`/`phase` 分离、投影与队列、自举在同一目标转收敛、执行页删除后的入口归属、动作表、确认卡与必做状态。
 - 原型按契约补齐六列规格 AC 表、确认卡 AC 摘要、自举同目标文案、执行队列与工单详情、启用目标模式与 Token 预算；画面重出并更新 README。
