@@ -388,6 +388,12 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.outcome.incomplete': ['未完成', 'Incomplete'],
   'ck.wf.outcome.conflict': ['结果冲突', 'Conflicting results'],
   'ck.wf.outcome.blocked': ['被阻塞', 'Blocked'],
+  // P1-3：工作流实际到达的终点，不能与 AC 判定混为一谈（PR 可审阅 ≠ 已合并 ≠ 已部署）。
+  'ck.wf.endpoint.label': ['终点：{endpoint}', 'Endpoint: {endpoint}'],
+  'ck.wf.endpoint.prready': ['PR 可审阅', 'PR ready'],
+  'ck.wf.endpoint.merged': ['已合并', 'Merged'],
+  'ck.wf.endpoint.deployed': ['已部署', 'Deployed'],
+  'ck.wf.endpoint.completed': ['验收完成', 'Accepted'],
   'ck.wf.state.passed': ['通过', 'Passed'],
   'ck.wf.state.failed': ['失败', 'Failed'],
   'ck.wf.state.blocked': ['阻塞', 'Blocked'],
@@ -845,6 +851,10 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, 
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
   const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
+  // 达到的终点（pr-ready / merged / deployed / completed）单独展示：链上收口不等于已合并或已部署。
+  const endpoint = String(wf.endpoint ?? '')
+  const endpointKey = `ck.wf.endpoint.${endpoint.replace(/-/g, '')}`
+  const endpointLabel = endpoint ? (t(endpointKey) === endpointKey ? endpoint : pt(t, endpointKey)) : ''
   const open = (kind, acId) => { setTarget(''); setReason(''); setDialog({ kind, acId }) }
   const submit = () => {
     if (!dialog) return
@@ -856,6 +866,11 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, 
     <div className="sa-ck-manual-head">
       <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
       <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
+      {endpointLabel
+        ? <Tag tone={endpoint === 'deployed' || endpoint === 'merged' ? 'success' : 'info'}>
+            {pt(t, 'ck.wf.endpoint.label', { endpoint: endpointLabel })}
+          </Tag>
+        : null}
       <span className="sa-hint sa-mono">
         {contract.target
           ? pt(t, 'ck.wf.target', { target: contract.target, revision: contract.revision ?? 1 })

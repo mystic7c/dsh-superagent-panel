@@ -1,76 +1,151 @@
-# Handoff — T01–T04（基线 `7f3263f` / 1.5.308）
+# Handoff — T01–T06 实现、验收缺口与接手顺序
 
-> 写给下一个接手的人/Agent。读完这一份就能继续，不用翻对话。日期 2026-12-08。
+> 更新：2026-12-09。代码整合基线 `2eafc69` / 1.5.312；三个 P1 已在 1.5.314 修复并有隔离回归，尚未整体复验 T01–T06。
+> 先读本文件和 `AGENTS.md`。**T01–T06 有实现、有真实交付证据；P1-1/2/3 已修，仍缺全量验收矩阵与修复后的真实模型闭环。**
 
-## 一句话状态
+## 1. 接手时先确认当前分支
 
-`feature/goal-cockpit-contract` 本地有 8 个提交（均未推送、未开 PR）；T01–T03 已按三轮复验逐项返工完，**最后一轮验收尚未复核**；T04 只有 N01 纯函数（含本轮修的 4 个缺陷），接入项未做。
-
-```text
-7f3263f fix(1.5.308)  复验第三轮：重启接管、代次原子提交、放行候选核对、CLI 附件边界与 T04 纯函数
-707fddd fix(1.5.307)  候选稳定、证据边界与所有权代次（复验 R01–R12）
-31f999f feat(1.5.306) 版本化工作流模板与 next-action 纯函数（N01）
-aaf3d8c feat(1.5.304) T03 剩余：diff 读冻结候选 + 返工复用工作树（AC-014/039）
-a827518 feat(1.5.303) T03：执行器冻结候选、回到候选版本入口
-72b2dc3 feat(1.5.302) T03：N04 候选冻结与验证现场
-85e991b feat(1.5.301) T02 面板 + AC-005 规格漂移失效
-7ceeefc feat(1.5.300) T02 主机侧：目标与人工验收接入（validation-only）
-fd9415f feat(1.5.299) T01：工作流台账与逐项验证底座
-```
-
-分支从 `develop` 开出；`origin` 停在 `f0bbb7b`（旧版）。**不要推 `main`/`develop`，不要强推**。
-
-## 已经完成什么
-
-| 切片 | 内容 | 关键文件 |
-| --- | --- | --- |
-| T01 | N02 台账（`workflow/<goalId>/state.json` + `records/`，幂等写入、损坏备份+阻塞、所有权锁），N03 逐项验证（契约摘要、四类结果、求值/失效） | `lib/live/workflow-store.js`、`lib/live/verification.js` |
-| T02 | `repo.workflow`（默认关闭）、`goal.workflowRef`、M01 唯一写源（workflow 目标旧 tick 不写 acResults）、候选确认/逐 AC 人工确认/验证导入/例外（hard rule 拒绝）、`legacy` 历史口径、驾驶舱只读台账+确认/例外入口 | `lib/live/goals.js`、`lib/live/engine.js`、`lib/live/repos.js`、`lib/live/live-json.js`、`index.js`、`client/src/cockpit.js`、`scripts/render-check.mjs` |
-| T03 | N04 候选（整树冻结含新文件、`cand_` 摘要、漂移检测、恢复、独立验证现场 `createValidationScene`）；执行器在每轮闸门前后冻结/检查、失败即停、后处理前移、交付树=已验证候选、放行复核候选、diff 读候选提交；`restoreCandidate` 路由与按钮；M05 附件持久化（DSH/CLI 同一 schema，CLI 走工作树外 `worker-results/<runId>`） | `lib/live/candidate.js`、`lib/live/executor.js`、`lib/live/attachments.js`、`lib/live/worker-cli.js`、`index.js`、`client/src/ticket-detail.js`、`client/src/live-model.js` |
-| T04 前置 | N01 模板（validation-only@1 / change@1）、模板摘要、稳定动作键、`nextActionOf` 纯函数 | `lib/live/workflow.js` |
-
-## 最后一轮修了什么（1.5.308，验收方 4 P1 + 2 残留 + T04 纯函数 4 缺陷）
-
-1. **重启接管**：`GoalStore.workflowFor(goal)` 首次写入前 `claim` 已有台账；所有写入口改走它。
-2. **代次原子提交**：`WorkflowStore.writeFenced()`（锁内读 owner→核实例+代次→写）；`recover()` 锁内交接新一代；陈旧 `owner.lock`（>10s）回收。
-3. **放行不交付未验证内容**：`assertReleasedCandidate`（release 分支交付前核对树=受许可候选，不一致 `candidate_failed`，不提交不推送）；publish 闸门轮后 `assertDeliveryAllowed` 用冻结候选。
-4. **CLI 附件边界**：`persistRunAttachments({roots})` 接受 `run.resultDir`。
-5. **残留**：`evidenceBytes` 与磁盘大小比对；锁回收。
-6. **T04 纯函数**：模板 `dependsOn` 逐节点复制；`waiting-human/waiting-external` 返回 `wait`；人工节点重开返回 `waiting-human`；依赖成环 `stop` 带环路径。
-
-## 验证证据（本轮实测）
+- 主工作目录：`/Users/mlamp/Documents/workspace/private/dsh-plugins/dsh-superagent-panel`。
+- 唯一活动 feature：`feature/tkt_205e437cc80948c4`；[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)，目标 `develop`。
+- 已推送的整合提交：`2eafc69f74268ec53871d6f628e9eb5e63c3cec3`。它包含最终 T06 实现 `c6a2c382`、其他原 feature 提交与 `develop@9dde543`。
+- 整合时 PR 为 OPEN / MERGEABLE / CLEAN，push 与 pull_request 两套 Node 22/24 检查及 open-pr 共 5 项成功。后续 head 改变时必须重新看 CI。
+- 旧 `feature/goal-cockpit-contract` 与两个早期 T06 远端分支已清理，不要按旧交接重建或继续向它们推送。继续本轮修复时沿用当前交付分支。
+- 先检查 `git status` / `git log`，保留交接文档及其他尚未提交的改动。不要把旧状态目录中的 completed 当作本次验收签字。
 
 ```bash
-node --test --test-timeout=40000 lib/live/*.test.js   # 1060/1060
-npm run verify                                        # 13/13, 171.1s
+git status --short --branch
+git log -5 --oneline
+gh pr view 165 --repo mystic7c/dsh-superagent-panel \
+  --json state,headRefOid,baseRefName,mergeable,mergeStateStatus,statusCheckRollup
 ```
 
-演示实例（独立端口/状态目录，仍在跑）：`http://127.0.0.1:50098/?token=…`（token 见对话；状态 `/tmp/sa-wf-demo3`；演示仓库 `/tmp/dsh-wf-demo-repo`，目标 G-000001，target def5678 r2，含一条例外）。
+## 2. 三个 P1：已修复（1.5.314）
 
-## 下一步（优先级从上到下）
+三个问题在 `c6a2c382` 独立复验中发现。1.5.314 已修复并补隔离回归；下面保留原根因与最低回归供验收对照，修复后的**真实模型闭环与全量 AC 矩阵仍须重跑**（§4）。
 
-1. **等验收**：把 `7f3263f` 交给验收方复核；若再出反例，先按「安全拒绝/正确失效」加 owning test 再改实现。
-2. **T04 接入**（设计 §10 T04：N01 已就绪）：
-   - 节点实例状态台账（`state.json` 的 nodes）+ 意图与预算预留、动作键原子落工单；
-   - 节点级 per-run 参数、选人模型与失效策略；
-   - 结构化产物求值、失败分类路由、重启与未知动作对账。
-   入口：`lib/live/workflow.js` 纯函数只算下一步；写路径归 `engine.js`（goalTick）与 `executor.js`。
-3. **N04 补齐**：M04 的 hold/许可检查在 T03 已落（`deliveryHold`），但“独立验证运行”仍只有 `createValidationScene` 建现场，未接真实验证执行。
-4. **客户端**：T04 页面投影（节点状态/阻塞原因/许可入口）尚未做，目前只有 T02 的 AC 台账。
-5. **收尾**：全部完成后跑 gates → 开 PR（base `develop`）→ 人评审合并；**别直推**。
+### P1-1：候选 outputs 丢失，独立复核退回普通工作树
 
-## 硬约束与坑
+入口：`lib/live/workflow-run.js` 的 `advanceWorkflow`、`nodeOutcomeOf`、`runProgramNode`；`lib/live/executor.js` 的独立验证现场分支。
 
-- 本地提交不推送（用户要求）；分支交付走 PR。
-- 实测必须独立端口 + `DSH_SUPERAGENT_STATE_DIR=/tmp/...`，禁 desktop profile，测完 `pkill -f "scripts/dev.mjs"`。
-- 改客户端必须同提交 `client/index.js`（`node scripts/build-client.mjs`）；Host 改要重载插件。
-- 改行为必须补断言（`lib/live/*.test.js` 或 `render-check.mjs`）+ CHANGELOG + patch 版本。
-- `workflow-store` 所有权是「实例+代次」：任何绕过 `writeFenced/atomic` 的直接 `write()` 都会破坏围栏。
-- `goals.js` 的旧 tick 对 workflow 目标只 `refreshWorkflow`，不要再往里加 AC/终点写逻辑（M01 唯一写源）。
-- 验收材料在 `verification/`（gitignore，不进仓库）：三轮报告与复现脚本，修复后对应断言应失败。
+- 节点求值返回 `outputs.candidate`，但 Bot 成功与首次 program 成功的 `patchNode` 分支只存摘要、正文摘要和引用，没有存 `outputs`。
+- 派 review 时从 `nodes[].outputs.candidate` 取候选，得到空值；执行器只在 `independent && candidate.commit` 时建现场，缺候选没有阻塞。
+- 真实最终 review Run `run_4a8fc957626a4037` 的 `validationScene` 为空，工单 `tkt_ea266f1b79dd45d2` 的 `workflow.candidate` 为空。独立 session 存在，但普通 worktree 并非准确候选现场；reviewer 自行定位候选补做的检查不能代替可靠交接。
 
-## 文档索引
+修复顺序：持久化结构化 outputs → 用明确候选引用构造 review 输入 → 必需独立复核缺候选时停车 → executor 创建并记录准确现场。
 
-- `docs/development-workflow-requirements.md`（v1.1，43 条 AC）
-- `docs/development-workflow-design.md`（v2.0，M01–M12/N01–N04/T01–T08/§9 验收/§10 任务表）
-- `docs/pages.md`、`docs/quickstart.md`、`CHANGELOG.md`（1.5.299–1.5.308 逐节有根因/修改点/验证数字）
+最低回归：从 implement 的 held candidate C，经 gates 到 review，完整证明工单携带 C、新 Run/session 使用 C 的 validationScene，含新增文件；缺候选拒绝，复核前后漂移使结果失效。不能只测试建现场 helper。
+
+**修复结果（1.5.314）**：成功节点持久化 `outputs`（候选、结论及其绑定的候选）；复核只从上游节点输出取候选，缺候选停在 `waiting-human` 且不建单；执行器对独立复核强制要求候选，把 commit/tree 记入 `run.validationScene`，复核后现场树漂移则结论作废。回归：`workflow-run.test.js` 的 P1-1 两条与 `executor.test.js` 的三条。
+
+### P1-2：旧成功结论被重标为新输入，无需重验
+
+入口：`lib/live/workflow-run.js` 的 `inputDigestsOf` / `advanceWorkflow`，以及 `lib/live/workflow.js` 的 `nextActionOf`。
+
+- 控制器在 planner 判断 stale 之前，把 `succeeded` 节点的 `inputDigest` 直接写成新摘要。
+- `absorbed` 只控制日志，没有限制更新。换 target 后，旧 review 保持 succeeded，旧 outputDigest 不变，inputDigest 却已经是新的。
+- 真实台账中 gates 仍保留旧候选摘要 `cand_c9d884…`，最终 implement 已是 `cand_829f17…`。
+
+修复要求：保留每次尝试原始输入，先比较再失效/开新尝试；只有持久复核结果明确绑定同一 candidate/tree 且核对通过，才能保留同候选复核。不要普遍改写成功节点的输入身份。
+
+最低回归：复核 C1 成功后切 C2，原结论不能支持 C2，复核/验证/交付按依赖重新求值且共享预算；确认同一个已复核 C1 可以保留有效复核，不能因此重做实施。
+
+`workflow.bind-candidate` 已实现，区分“确认需求范围”和“绑定冻结候选”的方向可保留；问题不只是多重开一次，错误吸收摘要会跳过本应发生的重验。
+
+**修复结果（1.5.314）**：输入摘要重算不再改写成功节点；只有复核自身 `outputs.candidate.commit === contract.target` 时才吸收新摘要；重开尝试在派单时记录新摘要，下游按依赖重新求值并共用预算。回归：`workflow-run.test.js`「换 target 后旧复核不再算数…」。
+
+### P1-3：工作流完成，Goal 仍显示进行中
+
+入口：`lib/live/workflow-run.js` 的完成分支；`lib/live/goals.js` 的 `tick`、`refreshWorkflow`、`project`、活动目标查询及队列；必要时同步驾驶舱。
+
+- `/tmp/t06-state2/workflow/G-000001/state.json` 为 completed/passed，pr-ready succeeded；`goals.json` 同一目标仍为 active/testing。
+- 复制状态到临时目录调用实际 GoalStore，投影也是 active/testing，目标仍在活动集合；工作流投影没有向外提供完整终态。
+
+修复要求：用工作流权威状态派生一致的目标终态、投影与活动集合，按既有 Goal 契约正确表达已完成，处理相关队列语义；保持单一写源，不能维护两份竞争的“已完成”。
+
+最低回归：pr-ready 达成后目标头部/筛选/活动集合一致；保留 PR-ready、merged、deployed 的终点区别，不能把 PR 可审阅显示成已合并或已部署。旧目标行为保持兼容。
+
+**修复结果（1.5.314）**：台账 `endpoint` 与 AC 评估 `outcome` 分列；tick 以 completed/endpoint 派生目标 `done/verdict/endpoint`、投影与活动集合并释放同仓队列；投影读取台账逐 AC 状态，完成目标的部署条件区分 PR 可审阅/已合并/已部署。回归：`goals.test.js` 的 P1-3 用例；驾驶舱显示实际终点。
+
+## 3. 已实现到哪里（不等于逐项验收通过）
+
+| 任务 | 当前实现 | 主要代码 | 验收状态 |
+| --- | --- | --- | --- |
+| T01 记录底座 | 持久契约/记录、校验求值、所有权代次与锁、意图/预算、证据可读性/摘要/大小检查 | `workflow-store.js`、`verification.js`、`attachments.js` | 已实现并多轮返工；仍需纳入 T01–T06 全量 AC 复验 |
+| T02 目标与人工验收 | 显式 repo.workflow、Goal 引用、确认版本、逐 AC 人工/导入/例外、规格与环境失效、legacy 兼容；新增候选绑定/节点重试改派入口 | `goals.js`、`engine.js`、`index.js`、`repos.js`、`live-json.js` | P1-3 已修（1.5.314）；整体未签收 |
+| T03 候选与执行器 | 完整冻结/漂移/恢复/diff、detached 验证现场、外部结果目录及持久附件；后处理→冻结→检查、hold、许可与候选树核对 | `candidate.js`、`executor.js`、`worker-cli.js`、`worker-tools.js`、`attachments.js` | P1-1 已修（1.5.314）；真实独立复核链路待闭环复验 |
+| T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修（1.5.314）；恢复/预算/授权各 AC 尚未完整复验 |
+| T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；完整终点/UI 验收待闭合 |
+| T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修（1.5.314）；修复后的独立验收待重跑 |
+| T07 / T08 | 调查收敛模板、全范围真实复验、完整运营指标属于后续范围，旧能力可复用 | 见设计 §10 | 尚未按该设计完整实施/验收，当前先不要扩展 |
+
+表中未带目录的模块均在 `lib/live/`。T04 已有 per-run 参数与选人/对账接入，不能再按旧文档从零重写；应核对其契约与实际副作用是否一致。
+
+关键调用链：
+
+```text
+Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
+  → nextActionOf → 意图/预算预留 → 按 workflow.key 找回或创建 Ticket
+  → resolveNodeDispatch / executeTicket → report 或 workflow-held 候选
+  → gates → 独立 review → validate-acs → publishHeld → pr-ready
+```
+
+`goals.js` 另有同名私有 nextActionOf 用于旧目标展示，不是 `workflow.js` 的节点决策函数。`change@2` 已把 review/validate/deliver/pr-ready 标记为 bindsTarget，实施与需求确认不随候选命名重复启动。
+
+## 4. 修复后怎么验收
+
+1. 三个 P1 的隔离回归已随 1.5.314 落地（`workflow-run.test.js`、`executor.test.js`、`goals.test.js`）；复核时先确认它们在当前代码上通过，再看是否还有反例。
+2. 跑完整 gates，并重新执行准确候选→独立现场→逐 AC 证据→真实 PR/当前 head CI 的最短闭环。不要只在历史台账里把状态改成 completed。
+3. 对照需求/设计 §10 的 T01–T06 AC 做完整验收矩阵：每项列通过/失败/阻塞、被测版本、证据类型和位置、当前限制。本聊天最近做的是 T06 专项及其关键依赖检查，**没有完整重验 T01–T06**。
+4. 检查重启按动作键找回、启动/外部写结果未知不重复运行、显式 Bot 失效停车、独立新会话、缺产物不成功、三类失败路由、累计预算/停止/旧修订答复等，不以一次成功路径替代这些场景。
+5. 全部满足后再请求人工评审合并 PR；之后按设计依赖进入 T07/T08。当前不自动合并、发布或安装。
+
+## 5. 既有验证证据与边界
+
+| 基线 | 已核实证据 | 限制 |
+| --- | --- | --- |
+| `c6a2c382` / 1.5.311 | 原 T06 交付；候选 d520368 与交付 Git tree 同为 1ce678c0392370855678b9e475ab50149285005d；CI Node 22/24 绿；本地 gates 13/13、Host 1085/1085 | 三个 P1 在此基线发现；reviewer 人工定位候选补做检查不能证明控制器已正确交接 |
+| `2eafc69` / 1.5.312 | feature 整合及 develop CLI 模型列表修复；本地 gates 13/13、Host 1086/1086；push/PR 两套矩阵与 open-pr 共 5 项成功 | 工作流源码沿用 c6a2c382，三个 P1 仍在；整合后未重新跑真实模型闭环 |
+| 1.5.314 | 三个 P1 修复与隔离回归；本地 gates 13/13、Host 1094/1094；渲染闸门通过 | 仅隔离/单测证据；尚未重跑真实模型闭环与 T01–T06 全量 AC 矩阵 |
+
+1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
+
+1 项既有 UAT 渲染夹具被跳过。单测、模拟依赖、jsdom 和 CI 均不替代真实业务 UAT；缺凭据/环境必须明确阻塞。
+
+另有已记录的恢复边界：`CHANGELOG` 1.5.311 和原 review 报告指出，真实 `publishHeld` 若已把实施工单置为 working/failed 后失败，`workflow.retry` 只重开节点，不一定能恢复工单到可发布的 hold 状态。这不属于那次受控缺陷的修复范围；做完整恢复/对账验收时必须覆盖，不能由“publish 抛错已捕获”推断所有发布失败都可重试。
+
+- [当前 PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)。
+- [整合 head 的 push CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/48212422019)、[PR CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/48212432208)。
+- 本机原验收状态：`/tmp/t06-state2`。它及旧 worktree 仅作历史证据；不能假设实例仍运行，不复用旧 token，也不直接改写原台账来证明修复。
+- 最新专项报告：`verification/t06-independent-review-2026-12-09.md`；其中三个反例、原状态摘要、日志位于同名子目录。
+- 分支整合记录：`verification/feature-consolidation-2026-12-09.md` 及同名子目录。
+- 更早报告：`verification/t01-t03-acceptance-2026-12-08.md`、`verification/t01-t03-reacceptance-1.5.305.md`、`verification/t01-t04-acceptance-1.5.307.md`。
+
+`verification/` 被忽略，不随仓库分发；换机器时这些文件可能不存在。以上已经在本文写清可执行的修复入口，材料缺失时应重建隔离反例，不把“找不到旧报告”视为验收通过，也不把历史缺陷清单直接当作当前代码未修证明。
+
+## 6. 分支归档与工作约束
+
+两处未提交现场完整保留在本地归档分支，不混入当前整合结果：
+
+- `archive/feature-consolidation-2026-12-09/tkt_03e69d234f734f32`，目录 `/private/tmp/t06-state2/worktrees/tkt_03e69d234f734f32`。
+- `archive/feature-consolidation-2026-12-09/tkt_4a220ef600004739`，目录 `/private/tmp/t06-state2/worktrees/tkt_4a220ef600004739`。
+
+原 16 个 feature tip 另存 `refs/backup/feature-consolidation-2026-12-09/`；暂存/未暂存补丁在上述整合记录目录。不要把归档现场当成主开发目录或随手 clean/reset。
+
+- 遵守 `AGENTS.md`：不直接推 main/develop，不强推受保护分支，不 squash；交付走当前 feature + PR + 人工评审。
+- 旧交接的“本地提交不推送”只对应当时阶段，已被本轮明确授权的整合推送更新；不要把它当成永久禁止推送。每轮仍按用户最新任务范围处理提交/推送。
+- 实测使用独立端口、独立状态目录和自己的实例 PID；不安装、不改动或重启 desktop profile，结束后关闭本次实例。
+- Host 改动需重载测试实例；改 client/src 要同步构建 client/index.js 与 map。改行为补必要回归，按仓库要求更新 patch 版本与 CHANGELOG。
+- 所有权/记录写入遵守 WorkflowStore 的 fenced/atomic 原语；工作流是新目标节点/结果的权威来源，避免旧 tick 和新控制器互相覆写。
+- 不删 spec/、verification/，不改受保护配置/目录，不执行生产或 EBS DDL/DML。
+
+## 7. 阅读索引与检查命令
+
+- [需求](development-workflow-requirements.md)：v1.1、43 条 AC；[设计](development-workflow-design.md)：v2.0、复用/改造/新增、T01–T08 与 AC 映射。
+- [受控缺陷规格](specs/use-cases/t06-controlled-defect.md)、[页面说明](pages.md)、[交付规则](delivery.md)、[CHANGELOG](../CHANGELOG.md)。
+- 需求/设计文档保留原评审基线描述；当前已实现进度以源码与本交接表核对，验收完成需另有逐项证据。
+
+```bash
+node --test lib/live/workflow-run.test.js lib/live/executor.test.js \
+  lib/live/goals.test.js lib/live/engine-goals.test.js
+npm run gates
+```

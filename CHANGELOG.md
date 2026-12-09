@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.5.314] — 2026-12-09
+
+### 修复 T06 独立复验的三个 P1：候选交接、输入失效与目标终态
+
+**根因**
+
+- P1-1：`advanceWorkflow` 的成功分支只把摘要写回节点，`outputs` 没有持久化；复核派单从 `nodes[].outputs.candidate` 取候选，拿到的永远是空值。执行器只在 `ticket.workflow.candidate.commit` 存在时才建独立验证现场，缺候选时静默退回实施工作树。
+- P1-2：输入摘要重算把已成功节点（含 `succeeded`）的 `inputDigest` 直接改写成新值，`nextActionOf` 永远看不到 stale；`absorbed` 只控制日志。换 target 或上游结论变化后，旧复核/验证/交付结论被重标成新输入。
+- P1-3：工作流台账 completed 后没有回写目标；`goals.json` 仍为 active/testing，目标留在活动集合、继续占同仓队列，投影也不读取台账的逐 AC 结论。
+
+**修改点**
+
+- `lib/live/workflow-run.js`：成功节点统一持久化结构化 `outputs`（冻结候选、结论及其绑定的候选）与本次尝试的 `inputDigest`；复核派单只从上游节点输出取候选，独立复核缺候选时停在 waiting-human 并拒绝建单；已成功节点不再重写输入摘要，只有复核结果自身绑定到当前 target 时才吸收新摘要；完成时按 pr-ready 节点的 outputs 记录真实终点（pr-ready / merged / deployed）；派单记录与实际尝试使用同一个输入摘要。
+- `lib/live/executor.js`：独立验证必须有冻结候选，否则以 `candidate_failed` 拒绝执行；复核工单在独立现场运行并把 commit/tree 记进 `run.validationScene`；复核后现场树与候选不一致时结论作废。
+- `lib/live/workflow-store.js`：`endpoint` 与 AC 评估 `outcome` 分列，避免完成后的 `refreshWorkflow` 覆盖终点。
+- `lib/live/goals.js`：tick 以台账 completed/endpoint 派生目标 `done/verdict/endpoint`、投影与活动集合，并释放同仓队列；投影读取台账逐 AC 状态；完成目标的 UAT 条件区分 PR 可审阅、已合并、已部署。
+- `client/src/cockpit.js`：验证台账头部展示实际终点（PR 可审阅/已合并/已部署/验收完成），并重建 `client/index.js` 与 source map。
+
+**验证**
+
+- 新增回归：候选 outputs→复核工单→独立现场（含缺候选拒绝、现场漂移作废）、换 target 重开复核且下游按依赖重新求值、台账完成后目标/投影/活动集合/排队一致与三种终点区分。
+- `npm run gates` 13/13（174.2 秒）；Host 1094/1094（较 1.5.313 新增 8 条）；渲染闸门通过，保留 1 项既有 UAT 夹具跳过。
+
+## [1.5.313] — 2026-12-09
+
+### 更新目标工作流交接文档
+
+- `docs/handoff.md` 从 1.5.308 的旧阶段更新为已整合的 T01–T06 实现状态，写清当前分支、PR、版本与已核实证据。
+- 按修复顺序说明候选 outputs 交接、成功节点输入失效、Goal 完成投影三个 P1，以及修复后的完整验收路径；区分已实现、专项验证与整体验收。
+- 记录旧 feature 归档、两处未提交现场、材料在 verification/ 的本机边界和测试约束，避免下一位 Agent 继续使用过期分支或重复实现 T04。
+- 本次仅更新交接说明和版本记录，不改运行行为。
+
+验证：`npm run gates` 13/13，Host 1086/1086；保留 1 项既有 UAT 夹具跳过。交接文档相对链接、基线/任务入口、版本及锁文件一致性检查通过。
+
 ## [1.5.312] — 2026-12-09
 
 ### Feature 分支整合与版本冲突处理
