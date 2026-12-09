@@ -2029,7 +2029,11 @@ export function CockpitPage({ route }) {
       void run.run('workflow.decide', { acId, reason }, 'ck.wf.exceptedToast', { ac: acId })
     },
     retryNode: nodeId => {
-      void run.run('workflow.retry', { nodeId }, 'ck.wf.node.retriedToast', { id: nodeId })
+      // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
+      const contract = selected?.workflow?.contract ?? {}
+      const requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
+        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
     },
     resolveFinding: (findingId, note) => {
       void run.run('workflow.resolve-finding', { findingId, note }, 'ck.wf.finding.resolvedToast', { id: findingId })

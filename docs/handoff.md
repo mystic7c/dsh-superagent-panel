@@ -1,14 +1,15 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
 > 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 真实闭环通过，1.5.317 完成 T01–T06 验收矩阵与场景回归。
-> 先读本文件和 `AGENTS.md`。**矩阵结论：43 条 AC 中 37 通过、6 部分（011、012、023、024、029、039）、0 阻塞；部分项缺真实调查/部署 UAT 或产品决策。**
+> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 已按 F01–F10 返工并加回归，但**尚未复验，不能把原矩阵改判通过**。
+> 先读本文件和 `AGENTS.md`。**原矩阵结论：43 条 AC 中 37 通过、6 部分（011、012、023、024、029、039）、0 阻塞；部分项缺真实调查/部署 UAT 或产品决策。**
 
 ## 1. 接手时先确认当前分支
 
 - 主工作目录：`/Users/mlamp/Documents/workspace/private/dsh-plugins/dsh-superagent-panel`。
 - 唯一活动 feature：`feature/tkt_205e437cc80948c4`；[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)，目标 `develop`。
 - 已推送的整合提交：`2eafc69f74268ec53871d6f628e9eb5e63c3cec3`。它包含最终 T06 实现 `c6a2c382`、其他原 feature 提交与 `develop@9dde543`。
-- 整合时 PR 为 OPEN / MERGEABLE / CLEAN，push 与 pull_request 两套 Node 22/24 检查及 open-pr 共 5 项成功。后续 head 改变时必须重新看 CI。
+- 当前 head：`57044a1` / 1.5.328（验收返工 F01–F10）。PR #165 为 OPEN / MERGEABLE / CLEAN，push 与 pull_request 两套 Node 22/24 检查及 open-pr 共 5 项成功（2026-12-09）。后续 head 改变时必须重新看 CI。
 - 旧 `feature/goal-cockpit-contract` 与两个早期 T06 远端分支已清理，不要按旧交接重建或继续向它们推送。继续本轮修复时沿用当前交付分支。
 - 先检查 `git status` / `git log`，保留交接文档及其他尚未提交的改动。不要把旧状态目录中的 completed 当作本次验收签字。
 
@@ -73,10 +74,10 @@ gh pr view 165 --repo mystic7c/dsh-superagent-panel \
 | T01 记录底座 | 持久契约/记录、校验求值、所有权代次与锁、意图/预算、证据可读性/摘要/大小检查 | `workflow-store.js`、`verification.js`、`attachments.js` | 已实现并多轮返工；仍需纳入 T01–T06 全量 AC 复验 |
 | T02 目标与人工验收 | 显式 repo.workflow、Goal 引用、确认版本、逐 AC 人工/导入/例外、规格与环境失效、legacy 兼容；候选绑定/节点重试改派入口；确认支持 expectedRevision/expectedTarget/requestId | `goals.js`、`engine.js`、`index.js`、`repos.js`、`live-json.js` | P1-3 已修；矩阵标 011/012 部分（终点/授权/设计节点）；整体未签收 |
 | T03 候选与执行器 | 完整冻结/漂移/恢复/diff、detached 验证现场、外部结果目录及持久附件；后处理→冻结→检查、hold、许可与候选树核对 | `candidate.js`、`executor.js`、`worker-cli.js`、`worker-tools.js`、`attachments.js` | P1-1 已修（1.5.314）；真实独立复核链路待闭环复验 |
-| T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign、派单选择写回、群判定版本绑定 | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修；1.5.317 补齐 018/020/021/035/036/041/042/043 回归并修复失败节点卡 dispatching；1.5.318 补 AC-022 群判定版本绑定与发送者 |
-| T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；选择理由已进投影；1.5.319 把等待人工的工作流节点纳入「需要你」；AC-029 ego-browser 复走通过，人工签字待做 |
+| T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign、派单选择写回、群判定版本绑定 | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修；1.5.317 补齐 018/020/021/035/036/041/042/043 回归并修复失败节点卡 dispatching；1.5.318 补 AC-022 群判定版本绑定与发送者；1.5.328 修 F01/F02/F06/F07/F08/F10，机制回归绿，待复验 |
+| T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；选择理由已进投影；1.5.319 把等待人工的工作流节点纳入「需要你」；AC-029 ego-browser 复走通过，人工签字待做；1.5.328 修 F04（当前 PR 身份/head），待复验 |
 | T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修；1.5.315 真实闭环通过（候选→复核现场→Goal 收口，PR #166）；T01–T06 整体未签收 |
-| T07 / T08 | 1.5.321 investigate-change@1 + 人工/用量指标；1.5.322 findings 核心；1.5.323 converge@1；1.5.324 复验报告作为收口证据；1.5.325 非代码 finding 人工收口；1.5.326 同一报告归并幂等 | `workflow.js`、`repos.js`、`engine.js`、`workflow-run.js`、`findings.js`、`goals.js`、`client/src/cockpit.js`、`client/src/overview.js` | AC-025/033 已通过；AC-023/024 机制已测但真实 UAT 未跑（◐） |
+| T07 / T08 | 1.5.321 investigate-change@1 + 人工/用量指标；1.5.322 findings 核心；1.5.323 converge@1；1.5.324 复验报告作为收口证据；1.5.325 非代码 finding 人工收口；1.5.326 同一报告归并幂等；1.5.328 修 F05（部署/复验版本证据）与 F09（工作流指标/等待） | `workflow.js`、`repos.js`、`engine.js`、`workflow-run.js`、`findings.js`、`goals.js`、`client/src/cockpit.js`、`client/src/overview.js` | AC-025 通过；AC-023/024 机制已测但真实 UAT 未跑（◐）；1.5.328 后需按验收报告复验 |
 
 表中未带目录的模块均在 `lib/live/`。T04 已有 per-run 参数与选人/对账接入，不能再按旧文档从零重写；应核对其契约与实际副作用是否一致。
 
@@ -118,6 +119,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.325 | 非代码 finding 的人工处理结论：workflow.resolve-finding + decision 记录 + 按 target 收口 + 唤醒等待节点；驾驶舱「收敛发现」区。Host 1121/1121、render-check | 矩阵见 1.5.326 行 |
 | 1.5.326 | 归并幂等：同一测试/复验报告重放不重复计数、不推翻人工结论；新报告才重开。Host 1123/1123 | 矩阵见 1.5.327 行 |
 | 1.5.327 | 修复驾驶舱渲染崩溃：节点 `lastError` 是 {class, reason} 对象，改成渲染 reason；render-check 补带 lastError 的节点夹具 | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
+| 1.5.328 | 按验收报告修 F01–F10：预算快照/收紧与嵌套返工计数、复核 verdict、PR 当前身份、部署/复验版本证据、retry/assign 修订幂等、运行中改派、工作流人工决定与等待指标；Host 1139/1139、gates 13/13；原三个反例脚本不再复现 | 机制回归绿；仍需独立复验与 AC-023/024 真实 UAT，不能据此签收 T01–T08 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 

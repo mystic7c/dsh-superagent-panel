@@ -1259,6 +1259,17 @@ check('cockpit opens on the goal that needs you',
   check('the exception posts workflow.decide for that AC with the reason',
     lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
       && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
+  // F06/AC-022：重试节点要带上页面看到的契约修订/被测版本；旧页面不能把重试落到新目标版本上。
+  const retryWf = main?.querySelector('.sa-ck-wf')
+  const retryButton = [...(retryWf?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '重试节点')
+  retryButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('retrying a node sends the contract revision/target and a request id (AC-022)',
+    lastGoalAction?.action === 'workflow.retry' && lastGoalAction?.payload?.nodeId === 'review'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
+    JSON.stringify(lastGoalAction))
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',

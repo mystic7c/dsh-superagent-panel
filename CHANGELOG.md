@@ -1,5 +1,44 @@
 # Changelog
 
+## [1.5.328] — 2026-12-09
+
+### 验收返工：预算、复核、终点、恢复与指标十个缺陷（F01–F10）
+
+依据 `verification/development-workflow-acceptance-2026-12-09.md` 的 7 个 P1、3 个 P2，逐项修复；三个隔离反例脚本在修复后都停在原来的「复现」断言上（实际值已变成正确行为），相关路径已转为项目正式回归。
+
+**F01 预算/启动契约**
+- `initWorkflowGoal` 把草案与仓库 `workflow.plan` 的更严格值写入台账 `budget.limits`（tickets/iterations/tokens），并绑定 `contract.endpoint`、`contract.authority`（allowedActions、requiredCi、policyDigest）。
+- `confirmWorkflowTarget` 绑定 `confirmedBy`，按当前仓库配置收紧预算；`advanceWorkflow` 每次派单前按当前配置再次取交集收紧，恢复的旧目标同样受约束。
+- `pr-ready` 的必需检查取「确认快照 ∪ 当前配置」，已确认的检查不会被后续配置删掉。
+- `recordAttemptTokens` 只按 worker 上报的 usage 记账，未知用量不记为 0；token 上限在下一轮预留时生效。
+
+**F02 嵌套返工共享预算**
+- `reserveAttempt` 先按稳定 key 找回已有预留再判断总额（F07），released 可重新武装并重新计数。
+- 执行器为每个 worker 启动统一预留：主 worker 结清控制器的动作键，闸门自动修复与发布修复分别用 `:repair:N` / `:publish-repair:N` 预留；额度不足以 `budget` 停止，未知启动记 `unknown` 不退额度。`budget` 归入环境类失败，不再误路由到代码返工。
+
+**F03 复核 verdict**
+- 新增复核角色 schema：`reviewVerdictOf` 解析 ```json {"verdict":"pass|fail","blocking":[…]}；明确 FAIL/不通过/禁止交付判为否决并回到实施，缺 schema 或 `run.deliverableCheck.ok=false` 作为执行问题停车，任何情况都不再「有正文就交付」。
+- 复核任务包写明 verdict 契约。
+
+**F04 PR 当前身份**
+- `pr-ready` 默认路径先读 `getPullRequest`，核对开放状态、目标分支、源分支与当前 head 是否等于交付提交，再用当前 head 查必需 CI；关闭/换 base/换 head/PR 缺失一律等待并说明原因。`mapGithubPull` 带出 `sourceBranch`。
+
+**F05 部署与复验证据**
+- `await-deploy` 必须拿到可识别的部署记录：commit/sha 等于契约 target、`matchesHead !== false`、环境与契约一致；缺失/错版本/错环境等待，不再仅凭 `deployed` 状态把 finding 收成 fixed。
+- `parseFindingsReport` 解析报告的 `target/environment/build/checked`；`final-check` 要求复验报告 target/environment 与契约一致、`checked` 覆盖全部 fixed finding，否则把 re-verify 放回 pending 并阻塞，空报告/旧报告不能把 finding 收成当前版本 verified。
+
+**F06 授权写入保护**
+- `workflow.retry/assign` 透传并校验 `expectedRevision/expectedTarget/requestId`；同 requestId 同内容幂等、不同内容 409，决定记录带服务端 actor。
+- 驾驶舱「重试节点」带上当前契约修订/被测版本与 requestId；render-check 断言载荷，防止旧页面把重试落到新版本。
+
+**F08 运行中改派**
+- 已启动节点改派时先 `requestStop` 并登记 `pendingAssign`，旧工单离开在飞状态后才重开新尝试（保留旧 ticket/run，重新预留预算）；派单任务包带上改派后的 `botId`。
+
+**F09 运营指标**
+- 工作流台账持久化 `waits` 区间与带 `decision/actor/target` 的记录索引；`metricsView.human.workflow` 归并工作流人工决定（confirm/bind-candidate/resolve-finding/retry/assign）、按目标等待时长与参与者，等待与人工事件分开统计，不再依赖 operations/activity 裁剪窗口。
+
+**验证**：Host 1139/1139；`npm run gates` 13/13（含 render-check）；三个验收反例脚本分别停在 `deployed→succeeded`、`created=2`、`workerCalls=2` 的复现断言，证明缺陷已消失。AC-024/023 的真实部署/调查 UAT 仍未跑（◐）。
+
 ## [1.5.327] — 2026-12-09
 
 ### 修复驾驶舱渲染崩溃：节点 lastError 是对象
