@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.322] — 2026-12-09
+
+### T07 Converge 核心：发现归一与非代码故障路由
+
+**修改点**
+
+- 新增 `lib/live/findings.js`：稳定 finding id/fingerprint（category + AC + phenomenon），同现象复用同一条、复发后重开并累计出现次数；按 target 关闭（别的版本的修复不能关闭它）；代码/业务歧义/环境三类路由与计数。
+- `goals.js` 的 loop tick：失败工单按 run 的 `errorCode/stopReason` 分类；环境/外部故障不降级 AC、不进入 fixing，只登记 environment finding；同现象 issue 复用并累计 `occurrences`；只有代码缺陷才按回归降级 AC 并进入修复。
+- 回归：`findings.test.js` 5 条 + `goals.test.js` AC-025 环境故障用例。
+
+**验证**：Host 1115/1115；`npm run gates` 13/13。AC-025 记为 ◐：归一/去重/环境路由已测，converge 模板、准确部署与定向复验仍未实施（AC-024 阻塞）。
+
 ## [1.5.321] — 2026-12-09
 
 ### T07/T08 起步：调查型模板与运营指标
