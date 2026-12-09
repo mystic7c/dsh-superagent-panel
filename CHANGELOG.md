@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.318] — 2026-12-09
+
+### 群内 AC 判定绑定消息写时的版本
+
+**根因**：群命令 `AC-x 通过/不通过` 只按“当前活跃目标”写判定，不记录消息写时的版本；消息在目标换 target/候选之后才被处理时，旧判定会落到新版本上（AC-022/FR-SDLC-008）。群判定还把 verifier 一律记成 local-operator，丢了发送者。
+
+**修改点**
+
+- `lib/live/engine.js`：新增 `workflowBindingAt`，按消息 `at` 找到此前的 confirm/bind-candidate 决定，把当时的 revision/target 作为 `expectedRevision`/`expectedTarget` 传给 `confirmAc`；旧版本消息 409、不落新版本。群判定记录 `by.kind=octo`、`verifier.id=fromUid`。
+- AC-029 走查材料：`verification/ac-029-ui-walkthrough-2026-12-09.md`（真实受阻场景 + 人工检查表，待签字）。
+- 回归：`engine-goals.test.js` 群消息绑定用例。
+
+**验证**：Host 1106/1106；`npm run gates` 13/13。矩阵更新为 35 通过、4 部分（011、012、029、039）、4 阻塞（T07/T08）。
+
 ## [1.5.317] — 2026-12-09
 
 ### T01–T06 验收矩阵：补齐场景回归并修复失败节点卡住
