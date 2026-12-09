@@ -1,7 +1,7 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
-> 更新：2026-12-09。代码整合基线 `2eafc69` / 1.5.312；三个 P1 已在 1.5.314 修复并有隔离回归，尚未整体复验 T01–T06。
-> 先读本文件和 `AGENTS.md`。**T01–T06 有实现、有真实交付证据；P1-1/2/3 已修，仍缺全量验收矩阵与修复后的真实模型闭环。**
+> 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 已用真实 worker 重跑最短闭环并通过。
+> 先读本文件和 `AGENTS.md`。**P1-1/2/3 已修复且真实闭环通过；仍缺 T01–T06 全量 AC 矩阵与恢复/预算/授权场景复验。**
 
 ## 1. 接手时先确认当前分支
 
@@ -21,7 +21,7 @@ gh pr view 165 --repo mystic7c/dsh-superagent-panel \
 
 ## 2. 三个 P1：已修复（1.5.314）
 
-三个问题在 `c6a2c382` 独立复验中发现。1.5.314 已修复并补隔离回归；下面保留原根因与最低回归供验收对照，修复后的**真实模型闭环与全量 AC 矩阵仍须重跑**（§4）。
+三个问题在 `c6a2c382` 独立复验中发现。1.5.314 已修复并补隔离回归；1.5.315 已用真实 worker 重跑最短闭环并通过（§5），T01–T06 全量 AC 矩阵仍须补（§4）。
 
 ### P1-1：候选 outputs 丢失，独立复核退回普通工作树
 
@@ -75,7 +75,7 @@ gh pr view 165 --repo mystic7c/dsh-superagent-panel \
 | T03 候选与执行器 | 完整冻结/漂移/恢复/diff、detached 验证现场、外部结果目录及持久附件；后处理→冻结→检查、hold、许可与候选树核对 | `candidate.js`、`executor.js`、`worker-cli.js`、`worker-tools.js`、`attachments.js` | P1-1 已修（1.5.314）；真实独立复核链路待闭环复验 |
 | T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修（1.5.314）；恢复/预算/授权各 AC 尚未完整复验 |
 | T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；完整终点/UI 验收待闭合 |
-| T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修（1.5.314）；修复后的独立验收待重跑 |
+| T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修；1.5.315 真实闭环通过（候选→复核现场→Goal 收口，PR #166）；T01–T06 整体未签收 |
 | T07 / T08 | 调查收敛模板、全范围真实复验、完整运营指标属于后续范围，旧能力可复用 | 见设计 §10 | 尚未按该设计完整实施/验收，当前先不要扩展 |
 
 表中未带目录的模块均在 `lib/live/`。T04 已有 per-run 参数与选人/对账接入，不能再按旧文档从零重写；应核对其契约与实际副作用是否一致。
@@ -94,7 +94,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 ## 4. 修复后怎么验收
 
 1. 三个 P1 的隔离回归已随 1.5.314 落地（`workflow-run.test.js`、`executor.test.js`、`goals.test.js`）；复核时先确认它们在当前代码上通过，再看是否还有反例。
-2. 跑完整 gates，并重新执行准确候选→独立现场→逐 AC 证据→真实 PR/当前 head CI 的最短闭环。不要只在历史台账里把状态改成 completed。
+2. 完整 gates 与“准确候选→独立现场→逐 AC 证据→真实 PR/当前 head CI”最短闭环已在 1.5.315 用真实 worker 跑通（证据见 §5 与 `verification/t06-p1-closure-2026-12-09/`）；复核时按当前 head 重跑确认，不要在历史台账里把状态改成 completed。
 3. 对照需求/设计 §10 的 T01–T06 AC 做完整验收矩阵：每项列通过/失败/阻塞、被测版本、证据类型和位置、当前限制。本聊天最近做的是 T06 专项及其关键依赖检查，**没有完整重验 T01–T06**。
 4. 检查重启按动作键找回、启动/外部写结果未知不重复运行、显式 Bot 失效停车、独立新会话、缺产物不成功、三类失败路由、累计预算/停止/旧修订答复等，不以一次成功路径替代这些场景。
 5. 全部满足后再请求人工评审合并 PR；之后按设计依赖进入 T07/T08。当前不自动合并、发布或安装。
@@ -106,8 +106,12 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | `c6a2c382` / 1.5.311 | 原 T06 交付；候选 d520368 与交付 Git tree 同为 1ce678c0392370855678b9e475ab50149285005d；CI Node 22/24 绿；本地 gates 13/13、Host 1085/1085 | 三个 P1 在此基线发现；reviewer 人工定位候选补做检查不能证明控制器已正确交接 |
 | `2eafc69` / 1.5.312 | feature 整合及 develop CLI 模型列表修复；本地 gates 13/13、Host 1086/1086；push/PR 两套矩阵与 open-pr 共 5 项成功 | 工作流源码沿用 c6a2c382，三个 P1 仍在；整合后未重新跑真实模型闭环 |
 | 1.5.314 | 三个 P1 修复与隔离回归；本地 gates 13/13、Host 1094/1094；渲染闸门通过 | 仅隔离/单测证据；尚未重跑真实模型闭环与 T01–T06 全量 AC 矩阵 |
+| 1.5.315 | 隔离实例真实 worker 最短闭环通过：候选 `cand_aa5f998a45a408f1`/commit `8e097ff` → 复核 Run `validationScene` 与候选一致（worker session 独立）→ 绑定候选后复核 attempt 保持 1 → 人工 AC 2/2 → deliver 推送 → pr-ready 读 PR #166 head `fa1680ad` 的 open-pr/test(22)/test(24) 全绿 → 目标 `done/pr-ready` | 负路径（缺候选、换候选重开）由隔离回归覆盖；T01–T06 全量矩阵与恢复/预算/授权场景未做；PR #166 是测试产物，不合并 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
+
+- 真实闭环报告：`verification/t06-p1-closure-2026-12-09.md` 及同名目录（投影、工单/Run、台账、PR #166 检查摘要；实例已关闭，令牌已删除）。
+- 闭环测试 PR：[#166](https://github.com/mystic7c/dsh-superagent-panel/pull/166)（OPEN，未合并；base 是本地测试分支，不是交付线）。
 
 1 项既有 UAT 渲染夹具被跳过。单测、模拟依赖、jsdom 和 CI 均不替代真实业务 UAT；缺凭据/环境必须明确阻塞。
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.315] — 2026-12-09
+
+### 记录 P1 修复后的真实最短闭环验收
+
+- 在隔离实例（独立状态目录、随机端口）用真实 DSH worker 重跑闭环：draft → 确认契约 → implement 冻结候选 `cand_aa5f998a45a408f1` → gates → 独立复核在候选 `validationScene` 执行 → 绑定候选（复核不重跑）→ 人工 AC → validate-acs 2/2 → deliver 推送 → pr-ready 读当前 head 必需检查 → 目标 `done`。
+- 复核工单携带候选；复核 Run `validationScene.commit/tree` 与候选一致，复核 worker session 与实施不同；候选与交付 head 的 tree 相同（`3b2d1ac…`）。
+- 目标收口为 `done/verdict/pr-ready`；工作流 `endpoint` 与 AC `outcome` 分列（`pr-ready` / `passed`），部署条件如实显示「未达成：PR 可审阅，尚未合并或部署」。
+- 测试交付 PR #166（OPEN，未合并）：head `fa1680ad…`，open-pr/test (22)/test (24) 全绿；它是闭环测试产物，不作为发布合并；交付 PR 仍是 #165。
+- 本次只记录验收与交接状态，不改运行行为。
+
+验证：真实闭环证据在 `verification/t06-p1-closure-2026-12-09/`；`npm run gates` 13/13、Host 1094/1094。
+
 ## [1.5.314] — 2026-12-09
 
 ### 修复 T06 独立复验的三个 P1：候选交接、输入失效与目标终态
