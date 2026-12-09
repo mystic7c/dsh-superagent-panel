@@ -114,7 +114,8 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.321 | T07/T08 起步：investigate-change@1（调查→人工确认→change）、metricsView.human/usage、质量卡与 render 断言。Host 1109/1109、gates 13/13 | 矩阵见 1.5.322 行 |
 | 1.5.322 | T07 findings 核心：稳定 id/同现象复用/按 target 关闭/三类路由；loop tick 环境故障不降级 AC、不进 fixing。Host 1115/1115、gates 13/13 | 矩阵见 1.5.323 行 |
 | 1.5.323 | T07 converge@1：测试→归并发现→实施→交付→等准确部署→定向复验→同 target 终检；投影带 findings 计数。Host 1119/1119、gates 13/13 | 矩阵见 1.5.324 行 |
-| 1.5.324 | converge 复验证据：交付落地后 open→fixed；复验报告复现则重开、未复现才收 verified；终检按路由分流。Host 1120/1120、check:js | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
+| 1.5.324 | converge 复验证据：交付落地后 open→fixed；复验报告复现则重开、未复现才收 verified；终检按路由分流。Host 1120/1120、check:js | 矩阵见 1.5.325 行 |
+| 1.5.325 | 非代码 finding 的人工处理结论：workflow.resolve-finding + decision 记录 + 按 target 收口 + 唤醒等待节点；驾驶舱「收敛发现」区。Host 1121/1121、render-check | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 

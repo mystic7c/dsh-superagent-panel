@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.325] — 2026-12-09
+
+### T07 converge：非代码故障的人工处理结论
+
+**根因**：环境/业务歧义 finding 停车后没有收口路径——环境恢复或业务口径决定之后，台账无从记录，converge 永远到不了终检。
+
+**修改点**
+
+- `goals.js resolveWorkflowFinding`：只允许 open 的非代码 finding；要求已确认被测版本与说明；写 `decision` 记录（findingId / category / target / note / actor），按当前 target 收为 verified，并把等在这条 finding 上的程序节点放回 pending、目标恢复推进；同 requestId 重放幂等，旧 target 409，代码缺陷 409。
+- `engine.js` 新增动作 `workflow.resolve-finding`。
+- 驾驶舱验证台账新增「收敛发现」区（稳定 id / 类别 / 状态 / 计数），非代码未修复项提供「已处理」对话框；client 产物同步重建。
+- 回归：goals 测试（拒绝代码缺陷、缺说明、旧 target、未知 finding；幂等；等待节点恢复）与 render-check 三条（台账 / 对话框 / 动作载荷）。
+
+**验证**：Host 1121/1121；`check:js`、`check-keys`、`build-client --check`、render-check 全绿。
+
 ## [1.5.324] — 2026-12-09
 
 ### T07 converge：复验报告作为收口证据

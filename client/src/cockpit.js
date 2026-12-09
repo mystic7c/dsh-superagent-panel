@@ -423,6 +423,20 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.node.source.default': ['（默认）', ' (default)'],
   'ck.wf.node.retry': ['重试节点', 'Retry node'],
   'ck.wf.node.retriedToast': ['已把 {id} 放回待派', 'Node {id} is pending again'],
+  // T07：收敛发现——稳定 id、类别与状态；非代码故障由人处理并留结论，代码缺陷只走修复与复验。
+  'ck.wf.findings': ['收敛发现', 'Findings'],
+  'ck.wf.findings.counts': ['未修复 {open} · 已验证 {verified}/{total}', 'Open {open} · Verified {verified}/{total}'],
+  'ck.wf.finding.category.codedefect': ['代码缺陷', 'Code defect'],
+  'ck.wf.finding.category.businessambiguity': ['业务歧义', 'Business ambiguity'],
+  'ck.wf.finding.category.environment': ['环境故障', 'Environment'],
+  'ck.wf.finding.state.open': ['未修复', 'Open'],
+  'ck.wf.finding.state.fixed': ['已修复待复验', 'Fixed, awaiting re-verification'],
+  'ck.wf.finding.state.verified': ['已验证', 'Verified'],
+  'ck.wf.finding.resolve': ['已处理', 'Resolved'],
+  'ck.wf.finding.title': ['记录 finding 处理结论', 'Resolve finding'],
+  'ck.wf.finding.hint': ['写明处理结论、依据与已验证范围；代码缺陷不能在这里关闭。',
+    'Record what was done, on what evidence and what was re-checked. Code defects cannot be closed here.'],
+  'ck.wf.finding.resolvedToast': ['已记录 {id} 的处理结论', 'Recorded the resolution of {id}'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -835,7 +849,7 @@ function budgetText(budget) {
     runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, disabled }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolveFinding, busy, disabled }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -855,13 +869,15 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, 
   const endpoint = String(wf.endpoint ?? '')
   const endpointKey = `ck.wf.endpoint.${endpoint.replace(/-/g, '')}`
   const endpointLabel = endpoint ? (t(endpointKey) === endpointKey ? endpoint : pt(t, endpointKey)) : ''
-  const open = (kind, acId) => { setTarget(''); setReason(''); setDialog({ kind, acId }) }
+  const open = (kind, acId, findingId) => { setTarget(''); setReason(''); setDialog({ kind, acId, findingId }) }
   const submit = () => {
     if (!dialog) return
     if (dialog.kind === 'confirm') confirmTarget(target.trim(), contract.environment || goal.env || 'uat')
+    else if (dialog.kind === 'finding') resolveFinding?.(dialog.findingId, reason.trim())
     else acceptException(dialog.acId, reason.trim())
     setDialog(undefined)
   }
+  const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
   return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
     <div className="sa-ck-manual-head">
       <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
@@ -901,6 +917,24 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, 
           : null}
       </div>)}
     </div> : null}
+    {findings.length ? <div className="sa-ck-wf-rows">
+      <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.findings')}</span>
+        <span className="sa-hint">{pt(t, 'ck.wf.findings.counts', { open: Number(wf.findings?.counts?.open ?? 0),
+          verified: Number(wf.findings?.counts?.verified ?? 0), total: Number(wf.findings?.counts?.total ?? findings.length) })}</span></div>
+      {findings.map(finding => <div key={finding.id} className="sa-ck-manual-row" data-state={finding.state}>
+        <span className="sa-mono">{finding.id}</span>
+        <span className="sa-ck-manual-title">{pt(t, `ck.wf.finding.category.${String(finding.category ?? 'codedefect').replace(/-/g, '')}`)}</span>
+        <span className="sa-hint">{finding.summary}</span>
+        {(finding.acIds ?? []).length ? <span className="sa-hint sa-mono">{(finding.acIds ?? []).join(' ')}</span> : null}
+        <Tag tone={finding.state === 'verified' ? 'success' : finding.state === 'fixed' ? 'info' : 'warning'}>
+          {pt(t, `ck.wf.finding.state.${String(finding.state ?? 'open')}`)}
+        </Tag>
+        {finding.state === 'open' && finding.category !== 'code-defect'
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled}
+              onClick={() => open('finding', undefined, finding.id)}>{pt(t, 'ck.wf.finding.resolve')}</Button>
+          : null}
+      </div>)}
+    </div> : null}
     <div className="sa-ck-wf-rows">
       {acs.map(ac => <div key={ac.id} className="sa-ck-manual-row" data-state={ac.state}>
         <span className="sa-mono">{ac.id}</span>
@@ -921,7 +955,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, 
       </div>)}
     </div>
     <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
-      title={pt(t, dialog?.kind === 'exception' ? 'ck.wf.exceptionTitle' : 'ck.wf.confirmTitle')}
+      title={pt(t, dialog?.kind === 'exception' ? 'ck.wf.exceptionTitle'
+        : dialog?.kind === 'finding' ? 'ck.wf.finding.title' : 'ck.wf.confirmTitle')}
       closeLabel={t('cancel')}
       footer={<>
         <Button variant="ghost" size="sm" onClick={() => { setDialog(undefined) }}>{pt(t, 'ck.wf.cancel')}</Button>
@@ -935,7 +970,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, busy, 
             onChange={event => setTarget(event.target.value)} />
         </>
         : <>
-          <p className="sa-hint">{pt(t, 'ck.wf.exceptionHint')}</p>
+          <p className="sa-hint">{pt(t, dialog?.kind === 'finding' ? 'ck.wf.finding.hint' : 'ck.wf.exceptionHint')}</p>
           <textarea className="sa-textarea" rows={4} value={reason} aria-label={pt(t, 'ck.wf.reasonLabel')}
             onChange={event => setReason(event.target.value)} />
         </>}
@@ -1885,7 +1920,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
-      retryNode={actions.retryNode} />
+      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
@@ -1994,6 +2029,9 @@ export function CockpitPage({ route }) {
     },
     retryNode: nodeId => {
       void run.run('workflow.retry', { nodeId }, 'ck.wf.node.retriedToast', { id: nodeId })
+    },
+    resolveFinding: (findingId, note) => {
+      void run.run('workflow.resolve-finding', { findingId, note }, 'ck.wf.finding.resolvedToast', { id: findingId })
     },
     correction,
     // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.

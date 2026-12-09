@@ -411,6 +411,18 @@ const goalsState = {
           reason: '验证绑定的版本已变' },
         { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页' },
       ],
+      // T07/AC-025：发现台账进投影——稳定 id、类别与状态；环境故障由人处理，代码缺陷只走修复与复验。
+      findings: {
+        counts: { total: 3, open: 2, fixed: 0, verified: 1, environment: 1, business: 0, code: 2 },
+        items: [
+          { id: 'fnd_env1', category: 'environment', state: 'open', summary: 'UAT 部署环境 502',
+            acIds: ['AC-3'], verifiedTarget: '', occurrences: 2 },
+          { id: 'fnd_code1', category: 'code-defect', state: 'open', summary: '导出分页少一页',
+            acIds: ['AC-4'], verifiedTarget: '', occurrences: 1 },
+          { id: 'fnd_ok1', category: 'code-defect', state: 'verified', summary: '合计行舍入不对',
+            acIds: ['AC-1'], verifiedTarget: 'abc1234', occurrences: 1 },
+        ],
+      },
     },
   }, {
     id: 'G-000002',
@@ -1186,10 +1198,36 @@ check('cockpit opens on the goal that needs you',
       && /abc1234 · 修订 2/.test(wf?.textContent ?? '') && /记录已过期/.test(wf?.textContent ?? '')
       && /例外/.test(wf?.textContent ?? '') && !/全部通过/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? 'no workflow block').slice(0, 220))
-  const exceptionButton = [...(wf?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '接受例外')
+  check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
+    /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
+      && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')
+      && /未修复 2 · 已验证 1\/3/.test(wf?.textContent ?? '')
+      && [...(wf?.querySelectorAll('button') ?? [])].filter(node => (node.textContent ?? '').trim() === '已处理').length === 1,
+    (wf?.textContent ?? '').slice(0, 260))
+  const resolveButton = [...(wf?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '已处理')
+  resolveButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const findingCard = rootElement.querySelector('.sa-modal')
+  check('the finding card asks what was done and refuses to close a code defect here',
+    Boolean(findingCard) && /记录 finding 处理结论/.test(findingCard.textContent ?? '')
+      && /代码缺陷不能在这里关闭/.test(findingCard.textContent ?? ''),
+    (findingCard?.textContent ?? '').slice(0, 160))
+  const findingNote = findingCard?.querySelector('textarea')
+  const findingKey = findingNote ? Object.keys(findingNote).find(name => name.startsWith('__reactProps')) : undefined
+  findingKey ? findingNote[findingKey].onChange({ target: { value: 'UAT 环境已恢复，重新跑通导出' } }) : undefined
+  await sleep(150)
+  const recordFinding = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认')
+  recordFinding?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('the resolution posts workflow.resolve-finding with the finding id and the note',
+    lastGoalAction?.action === 'workflow.resolve-finding' && lastGoalAction?.payload?.findingId === 'fnd_env1'
+      && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出', JSON.stringify(lastGoalAction))
+  // 动作后重查一次台账节点：上一步可能触发目标重载，旧引用未必还在文档里。
+  const exceptions = [...((main?.querySelector('.sa-ck-wf'))?.querySelectorAll('button') ?? [])]
+  const exceptionButton = exceptions.find(node => (node.textContent ?? '').trim() === '接受例外')
   check('a current failure offers an exception, an excepted one does not repeat the offer',
-    (wf?.querySelectorAll('button') ?? []).length > 0 && [...(wf?.querySelectorAll('button') ?? [])]
-      .filter(node => (node.textContent ?? '').trim() === '接受例外').length === 1,
+    exceptions.length > 0 && exceptions.filter(node => (node.textContent ?? '').trim() === '接受例外').length === 1,
     exceptionButton?.textContent ?? 'no exception button')
   exceptionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
