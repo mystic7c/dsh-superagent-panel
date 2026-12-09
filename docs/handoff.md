@@ -1,7 +1,7 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
-> 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 已用真实 worker 重跑最短闭环并通过。
-> 先读本文件和 `AGENTS.md`。**P1-1/2/3 已修复且真实闭环通过；仍缺 T01–T06 全量 AC 矩阵与恢复/预算/授权场景复验。**
+> 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 真实闭环通过，1.5.317 完成 T01–T06 验收矩阵与场景回归。
+> 先读本文件和 `AGENTS.md`。**矩阵结论：43 条 AC 中 34 通过、5 部分（011、012、022、029、039）、4 阻塞（T07/T08 的 023–025、033）。**
 
 ## 1. 接手时先确认当前分支
 
@@ -71,10 +71,10 @@ gh pr view 165 --repo mystic7c/dsh-superagent-panel \
 | 任务 | 当前实现 | 主要代码 | 验收状态 |
 | --- | --- | --- | --- |
 | T01 记录底座 | 持久契约/记录、校验求值、所有权代次与锁、意图/预算、证据可读性/摘要/大小检查 | `workflow-store.js`、`verification.js`、`attachments.js` | 已实现并多轮返工；仍需纳入 T01–T06 全量 AC 复验 |
-| T02 目标与人工验收 | 显式 repo.workflow、Goal 引用、确认版本、逐 AC 人工/导入/例外、规格与环境失效、legacy 兼容；新增候选绑定/节点重试改派入口 | `goals.js`、`engine.js`、`index.js`、`repos.js`、`live-json.js` | P1-3 已修（1.5.314）；整体未签收 |
+| T02 目标与人工验收 | 显式 repo.workflow、Goal 引用、确认版本、逐 AC 人工/导入/例外、规格与环境失效、legacy 兼容；候选绑定/节点重试改派入口；确认支持 expectedRevision/expectedTarget/requestId | `goals.js`、`engine.js`、`index.js`、`repos.js`、`live-json.js` | P1-3 已修；矩阵标 011/012 部分（终点/授权/设计节点）；整体未签收 |
 | T03 候选与执行器 | 完整冻结/漂移/恢复/diff、detached 验证现场、外部结果目录及持久附件；后处理→冻结→检查、hold、许可与候选树核对 | `candidate.js`、`executor.js`、`worker-cli.js`、`worker-tools.js`、`attachments.js` | P1-1 已修（1.5.314）；真实独立复核链路待闭环复验 |
-| T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修（1.5.314）；恢复/预算/授权各 AC 尚未完整复验 |
-| T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；完整终点/UI 验收待闭合 |
+| T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign、派单选择写回 | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修；1.5.317 补齐 018/020/021/022/035/036/041/042/043 回归并修复失败节点卡 dispatching；AC-022 群命令修订绑定仍缺 |
+| T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；选择理由已进投影；AC-029 的 UI 人工走查待做 |
 | T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修；1.5.315 真实闭环通过（候选→复核现场→Goal 收口，PR #166）；T01–T06 整体未签收 |
 | T07 / T08 | 调查收敛模板、全范围真实复验、完整运营指标属于后续范围，旧能力可复用 | 见设计 §10 | 尚未按该设计完整实施/验收，当前先不要扩展 |
 
@@ -95,8 +95,8 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 
 1. 三个 P1 的隔离回归已随 1.5.314 落地（`workflow-run.test.js`、`executor.test.js`、`goals.test.js`）；复核时先确认它们在当前代码上通过，再看是否还有反例。
 2. 完整 gates 与“准确候选→独立现场→逐 AC 证据→真实 PR/当前 head CI”最短闭环已在 1.5.315 用真实 worker 跑通（证据见 §5 与 `verification/t06-p1-closure-2026-12-09/`）；复核时按当前 head 重跑确认，不要在历史台账里把状态改成 completed。
-3. 对照需求/设计 §10 的 T01–T06 AC 做完整验收矩阵：每项列通过/失败/阻塞、被测版本、证据类型和位置、当前限制。本聊天最近做的是 T06 专项及其关键依赖检查，**没有完整重验 T01–T06**。
-4. 检查重启按动作键找回、启动/外部写结果未知不重复运行、显式 Bot 失效停车、独立新会话、缺产物不成功、三类失败路由、累计预算/停止/旧修订答复等，不以一次成功路径替代这些场景。
+3. T01–T06 验收矩阵已随 1.5.317 完成（`verification/t01-t06-acceptance-matrix-2026-12-09.md`）：34 通过、5 部分（011、012、022、029、039）、4 阻塞（T07/T08 的 023–025、033）。部分项需要产品决策/UI 走查，见矩阵文末。
+4. 重启按动作键找回、停止/预算、显式执行者失效停车、缺产物不成功、三类失败路由、迟到/重复答复等场景已随 1.5.317 补 owning tests；`publishHeld` 失败后的工单恢复边界仍未覆盖，做完整恢复验收时必须补。
 5. 全部满足后再请求人工评审合并 PR；之后按设计依赖进入 T07/T08。当前不自动合并、发布或安装。
 
 ## 5. 既有验证证据与边界
@@ -106,7 +106,8 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | `c6a2c382` / 1.5.311 | 原 T06 交付；候选 d520368 与交付 Git tree 同为 1ce678c0392370855678b9e475ab50149285005d；CI Node 22/24 绿；本地 gates 13/13、Host 1085/1085 | 三个 P1 在此基线发现；reviewer 人工定位候选补做检查不能证明控制器已正确交接 |
 | `2eafc69` / 1.5.312 | feature 整合及 develop CLI 模型列表修复；本地 gates 13/13、Host 1086/1086；push/PR 两套矩阵与 open-pr 共 5 项成功 | 工作流源码沿用 c6a2c382，三个 P1 仍在；整合后未重新跑真实模型闭环 |
 | 1.5.314 | 三个 P1 修复与隔离回归；本地 gates 13/13、Host 1094/1094；渲染闸门通过 | 仅隔离/单测证据；尚未重跑真实模型闭环与 T01–T06 全量 AC 矩阵 |
-| 1.5.315 | 隔离实例真实 worker 最短闭环通过：候选 `cand_aa5f998a45a408f1`/commit `8e097ff` → 复核 Run `validationScene` 与候选一致（worker session 独立）→ 绑定候选后复核 attempt 保持 1 → 人工 AC 2/2 → deliver 推送 → pr-ready 读 PR #166 head `fa1680ad` 的 open-pr/test(22)/test(24) 全绿 → 目标 `done/pr-ready` | 负路径（缺候选、换候选重开）由隔离回归覆盖；T01–T06 全量矩阵与恢复/预算/授权场景未做；PR #166 是测试产物，不合并 |
+| 1.5.315 | 隔离实例真实 worker 最短闭环通过：候选 `cand_aa5f998a45a408f1`/commit `8e097ff` → 复核 Run `validationScene` 与候选一致（worker session 独立）→ 绑定候选后复核 attempt 保持 1 → 人工 AC 2/2 → deliver 推送 → pr-ready 读 PR #166 head `fa1680ad` 的 open-pr/test(22)/test(24) 全绿 → 目标 `done/pr-ready` | 负路径（缺候选、换候选重开）由隔离回归覆盖；PR #166 已关闭、分支已删，文档并入 1.5.316 |
+| 1.5.317 | T01–T06 验收矩阵 + 11 条 owning tests：重启找回、停止、共享预算、迟到/重复确认、节点派单优先级/失效停车、选择写回、改派、三类失败路由；修复失败节点卡 `dispatching`。Host 1105/1105、gates 13/13 | 34 通过、5 部分（011、012、022、029、039）、4 阻塞（T07/T08 的 023–025、033）；`publishHeld` 失败恢复边界仍未覆盖 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 

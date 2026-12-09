@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.317] — 2026-12-09
+
+### T01–T06 验收矩阵：补齐场景回归并修复失败节点卡住
+
+**根因**：新增的共享预算回归暴露一个真实缺陷：下游 Bot 节点（如 review）的工单失败后，节点仍停在 `dispatching`，`reworkPatch` 只重开实施和已结算的下游节点，`nextActionOf` 会永远等这个已经结束的节点。另有若干 AC 缺 owning tests：重启按动作键找回、停止、跨节点共享预算、迟到/重复人工确认、节点派单优先级与失效停车、改派保留尝试、派单选择可解释、三类失败路由。
+
+**修改点**
+
+- `lib/live/workflow-run.js`：`reworkPatch` 重置失败节点自身，以及 `ready/dispatching/running/evaluating` 的下游节点；成功节点把执行器写回的派单选择记进节点。
+- `lib/live/goals.js`：`ac.confirm` 支持 `expectedRevision`/`expectedTarget`/`requestId`（旧修订/旧候选 409，同 requestId 幂等，不同内容拒绝）；工作流投影从工单的 `workflow.selection` 带出节点 Bot 与选择理由。
+- `lib/live/executor.js`：派单结果写回工单的 `workflow.selection`（来源、Bot、理由、候选、降级、节点来源）。
+- 新增 11 条回归：AC-018/020/021/022/035/036/041/042/043 及选择投影。
+
+**验证**：`node --test lib/live/*.test.js` 1105/1105；`npm run gates` 13/13。矩阵见 `verification/t01-t06-acceptance-matrix-2026-12-09.md`：34 条通过、5 条部分（011、012、022、029、039）、4 条阻塞（T07/T08 的 023–025、033）。本次不宣称 T01–T06 全部签收。
+
 ## [1.5.316] — 2026-12-09
 
 ### 并入真实闭环产出的排障说明
