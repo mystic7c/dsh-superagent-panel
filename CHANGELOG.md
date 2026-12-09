@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.320] — 2026-12-09
+
+### 发布失败把工单留在可发布的 hold
+
+**根因**：`publishHeld` 在提交/推送前就删掉 `workflowHold` 并把工单置为 `working`；`finishPipeline` 失败后工单变成 `failed`，`workflow.retry` 再次发布会被 409「not waiting for a workflow release」拒绝，人工重试无法恢复。候选树核对还不在 try 内，漂移时会把工单永远留在 `working`。
+
+**修改点**
+
+- `lib/live/executor.js`：`workflowHold` 保留到发布成功；失败（非 stopped）时恢复 `workflow-held` + `workflowHold` 并记入活动，人工 `workflow.retry` 可再次发布同一候选；候选树核对移入 try，漂移同样走失败分类与恢复；成功后删除 hold。
+- 回归：`executor.test.js`「发布失败→回到 hold→再次发布能走到提交，而不是被 409 拒绝」。
+- 验证：Host 1108/1108；`npm run gates` 13/13。
+
 ## [1.5.319] — 2026-12-09
 
 ### 工作流人工节点进入「需要你」，下一步指向真实动作

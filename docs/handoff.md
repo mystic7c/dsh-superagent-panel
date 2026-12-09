@@ -96,7 +96,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 1. 三个 P1 的隔离回归已随 1.5.314 落地（`workflow-run.test.js`、`executor.test.js`、`goals.test.js`）；复核时先确认它们在当前代码上通过，再看是否还有反例。
 2. 完整 gates 与“准确候选→独立现场→逐 AC 证据→真实 PR/当前 head CI”最短闭环已在 1.5.315 用真实 worker 跑通（证据见 §5 与 `verification/t06-p1-closure-2026-12-09/`）；复核时按当前 head 重跑确认，不要在历史台账里把状态改成 completed。
 3. T01–T06 验收矩阵已随 1.5.317/1.5.318 更新（`verification/t01-t06-acceptance-matrix-2026-12-09.md`）：35 通过、4 部分（011、012、029、039）、4 阻塞（T07/T08 的 023–025、033）。部分项需要产品决策/UI 走查，见矩阵文末。
-4. 重启按动作键找回、停止/预算、显式执行者失效停车、缺产物不成功、三类失败路由、迟到/重复答复等场景已随 1.5.317 补 owning tests；`publishHeld` 失败后的工单恢复边界仍未覆盖，做完整恢复验收时必须补。
+4. 重启按动作键找回、停止/预算、显式执行者失效停车、缺产物不成功、三类失败路由、迟到/重复答复等场景已随 1.5.317 补 owning tests；1.5.320 补了 `publishHeld` 失败回到可发布 hold 的回归，真实远端故障仍须按 pushRequest 对账后复验。
 5. 全部满足后再请求人工评审合并 PR；之后按设计依赖进入 T07/T08。当前不自动合并、发布或安装。
 
 ## 5. 既有验证证据与边界
@@ -110,6 +110,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.317 | T01–T06 验收矩阵 + 11 条 owning tests：重启找回、停止、共享预算、迟到/重复确认、节点派单优先级/失效停车、选择写回、改派、三类失败路由；修复失败节点卡 `dispatching`。Host 1105/1105、gates 13/13 | 矩阵见 1.5.318 行 |
 | 1.5.318 | 群内 AC 判定按消息 `at` 绑定 revision/target，旧版本 409；群判定记录发送者；AC-029 走查材料已备。Host 1106/1106、gates 13/13 | 35 通过、4 部分（011、012、029、039）、4 阻塞；`publishHeld` 失败恢复边界仍未覆盖 |
 | 1.5.319 | AC-029 首轮 UI 走查发现「等人工的工作流节点不进需要你、下一步指向建单」；新增 `workflow-human` kind、下一步点名节点；ego-browser 复走通过。Host 1107/1107、gates 13/13 | AC-029 仍待真人签字（材料在 `verification/ac-029-ui-walkthrough-2026-12-09.md`） |
+| 1.5.320 | `publishHeld` 失败恢复：保留 hold 到发布成功，失败（含候选漂移）恢复 workflow-held，人工 retry 可再次发布；新增回归。Host 1108/1108、gates 13/13 | 真实远端发布故障未跑；AC-029 仍待真人签字 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 
@@ -118,7 +119,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 
 1 项既有 UAT 渲染夹具被跳过。单测、模拟依赖、jsdom 和 CI 均不替代真实业务 UAT；缺凭据/环境必须明确阻塞。
 
-另有已记录的恢复边界：`CHANGELOG` 1.5.311 和原 review 报告指出，真实 `publishHeld` 若已把实施工单置为 working/failed 后失败，`workflow.retry` 只重开节点，不一定能恢复工单到可发布的 hold 状态。这不属于那次受控缺陷的修复范围；做完整恢复/对账验收时必须覆盖，不能由“publish 抛错已捕获”推断所有发布失败都可重试。
+恢复边界：1.5.320 修复了 `publishHeld` 失败后工单回不到可发布 hold 的问题——失败（含候选树漂移）会恢复 `workflow-held` 与 `workflowHold`，人工 `workflow.retry` 可再次发布同一候选。真实远端发布失败、推送结果未知仍复用既有 pushRequest/远端核对；本轮只有隔离回归，做完整恢复/对账验收时仍要跑真实故障，不能由“publish 抛错已捕获”推断所有发布失败都可重试。
 
 - [当前 PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)。
 - [整合 head 的 push CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/48212422019)、[PR CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/48212432208)。
