@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.337] — 2026-12-09
+
+### AC-023/037：调查与设计报告的角色 schema
+
+按设计 §8 与验收报告 AC-023/037 的剩余项，把「调查/设计报告有正文就算成功」改为结构化角色契约。
+
+**修改点**
+- 新增 `roleReportProblem(taskRole, report)`：调查报告必须带 ```json {"problems":[…],"options":[…],"evidenceRefs":[…]}```；设计报告必须带 ```json {"acIds":[…],"risks":[…],"steps":[…],"verification":[…]}```（范围可用 `scope`）。
+- `nodeOutcomeOf` 在报告节点成功前校验角色 schema；缺字段/无 JSON 块的报告按 `report-invalid` 停车（执行问题，不回代码返工），下一阶段不会拿到没有结构的自由文本。
+- `workflowBrief` 为 `investigate` 与 `design-solution` 写明输出契约；调查仍必须在人工确认契约后才进入实施，关键业务取舍由人决定。
+- `quickstart` 增加两类报告的示例与停车语义；`change@2` 已运行台账不受影响，新目标默认 `change@3`。
+
+**验证**：Host 1158/1158；`npm run gates` 13/13。真实调查 UAT（互斥业务选项/依据）仍需在真实仓库跑；本项只保证报告结构与控制器停车行为。
+
 ## [1.5.336] — 2026-12-09
 
 ### M02 规格 commit/path 冻结与可审阅差异；change@3 设计节点

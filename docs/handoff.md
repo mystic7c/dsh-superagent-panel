@@ -1,7 +1,7 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
 > 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 真实闭环通过，1.5.317 完成 T01–T06 验收矩阵与场景回归。
-> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 按 F01–F10 返工，1.5.331 按复验报告 R01–R06 继续修复并加回归，1.5.333 按设计 M02/N03/M08 增加闸门/部署后程序证据与 converge@2 full-verify，1.5.334 按 M05/M07 把节点报告落成权威工件并注入任务包，1.5.336 按 M02/§8 冻结婚器规格 commit/path 与可审阅差异、增加 change@3 设计节点。复验材料 18/18 通过，但**尚未重新签收，不能把原矩阵改判通过**。
+> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 按 F01–F10 返工，1.5.331 按复验报告 R01–R06 继续修复并加回归，1.5.333 按设计 M02/N03/M08 增加闸门/部署后程序证据与 converge@2 full-verify，1.5.334 按 M05/M07 把节点报告落成权威工件并注入任务包，1.5.336 按 M02/§8 冻结婚器规格 commit/path 与可审阅差异、增加 change@3 设计节点，1.5.337 增加调查/设计报告角色 schema。复验材料 18/18 通过，但**尚未重新签收，不能把原矩阵改判通过**。
 > 先读本文件和 `AGENTS.md`。**原矩阵结论：43 条 AC 中 37 通过、6 部分（011、012、023、024、029、039）、0 阻塞；部分项缺真实调查/部署 UAT 或产品决策。**
 
 ## 1. 接手时先确认当前分支
@@ -9,7 +9,7 @@
 - 主工作目录：`/Users/mlamp/Documents/workspace/private/dsh-plugins/dsh-superagent-panel`。
 - 唯一活动 feature：`feature/tkt_205e437cc80948c4`；[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)，目标 `develop`。
 - 已推送的整合提交：`2eafc69f74268ec53871d6f628e9eb5e63c3cec3`。它包含最终 T06 实现 `c6a2c382`、其他原 feature 提交与 `develop@9dde543`。
-- 当前 head：1.5.336（规格冻结/差异、change@3 设计节点、程序证据与权威工件）。PR #165 目标 `develop`；后续 head 改变时必须重新看 CI。
+- 当前 head：1.5.337（角色 schema、规格冻结、change@3 设计节点与程序证据）。PR #165 目标 `develop`；后续 head 改变时必须重新看 CI。
 - 旧 `feature/goal-cockpit-contract` 与两个早期 T06 远端分支已清理，不要按旧交接重建或继续向它们推送。继续本轮修复时沿用当前交付分支。
 - 先检查 `git status` / `git log`，保留交接文档及其他尚未提交的改动。不要把旧状态目录中的 completed 当作本次验收签字。
 
@@ -124,6 +124,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.333 | 按设计 M02/N03/M08 增加程序证据生产者：闸门 `acIds`+结构化 acResults→verification 记录与持久工件；部署记录带 goal.env 环境；模板多版本，converge@2 增加 full-verify 跑 `workflow.fullVerify` 部署后全范围验证；Host 1153/1153、gates 13/13 | 机制回归绿；`workflow.fullVerify` 与闸门 acIds 需在真实仓库配置后跑 AC-023/024 UAT，不能据此签收 |
 | 1.5.334 | 按 M05/M07 把报告节点完整正文写入 `workflow/<goalId>/artifacts/`，节点 outputs 带 ref/digest/bytes，任务包给出权威产物绝对路径、sha256 与字节数，并明确摘要可能截断；Host 1154/1154、gates 13/13 | 机制回归绿；跨后端 worker 读取工件与 AC-037 真实交接仍需 UAT |
 | 1.5.336 | 按 M02/§8：确认时冻结规格 commit/path/原文工件（specRef），漂移时给出 specDiff 行级差异；change@3 增加 design-solution 节点，实施依赖设计结论，change@2 保留；Host 1157/1157、gates 13/13 | 机制回归绿；独立文档 change、真实版本引用接力与 AC-005/012 真实 UAT 未跑 |
+| 1.5.337 | 调查/设计报告角色 schema：investigate 必须带 problems/options/evidenceRefs，design-solution 必须带 acIds/risks/steps/verification；缺项按无效报告停车；Host 1158/1158、gates 13/13 | 机制回归绿；AC-023 真实调查 UAT 与 AC-037 跨后端交接仍未跑 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 
