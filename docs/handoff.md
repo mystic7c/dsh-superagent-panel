@@ -1,7 +1,7 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
 > 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 真实闭环通过，1.5.317 完成 T01–T06 验收矩阵与场景回归。
-> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 已按 F01–F10 返工并加回归，但**尚未复验，不能把原矩阵改判通过**。
+> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 按 F01–F10 返工，1.5.331 按复验报告 R01–R06 继续修复并加回归。复验材料 18/18 通过，但**尚未重新签收，不能把原矩阵改判通过**。
 > 先读本文件和 `AGENTS.md`。**原矩阵结论：43 条 AC 中 37 通过、6 部分（011、012、023、024、029、039）、0 阻塞；部分项缺真实调查/部署 UAT 或产品决策。**
 
 ## 1. 接手时先确认当前分支
@@ -9,7 +9,7 @@
 - 主工作目录：`/Users/mlamp/Documents/workspace/private/dsh-plugins/dsh-superagent-panel`。
 - 唯一活动 feature：`feature/tkt_205e437cc80948c4`；[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)，目标 `develop`。
 - 已推送的整合提交：`2eafc69f74268ec53871d6f628e9eb5e63c3cec3`。它包含最终 T06 实现 `c6a2c382`、其他原 feature 提交与 `develop@9dde543`。
-- 当前 head：`57044a1` / 1.5.328（验收返工 F01–F10）。PR #165 为 OPEN / MERGEABLE / CLEAN，push 与 pull_request 两套 Node 22/24 检查及 open-pr 共 5 项成功（2026-12-09）。后续 head 改变时必须重新看 CI。
+- 当前 head：1.5.331（复验返工 R01–R06）。PR #165 目标 `develop`；后续 head 改变时必须重新看 CI。
 - 旧 `feature/goal-cockpit-contract` 与两个早期 T06 远端分支已清理，不要按旧交接重建或继续向它们推送。继续本轮修复时沿用当前交付分支。
 - 先检查 `git status` / `git log`，保留交接文档及其他尚未提交的改动。不要把旧状态目录中的 completed 当作本次验收签字。
 
@@ -120,6 +120,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.326 | 归并幂等：同一测试/复验报告重放不重复计数、不推翻人工结论；新报告才重开。Host 1123/1123 | 矩阵见 1.5.327 行 |
 | 1.5.327 | 修复驾驶舱渲染崩溃：节点 `lastError` 是 {class, reason} 对象，改成渲染 reason；render-check 补带 lastError 的节点夹具 | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
 | 1.5.328 | 按验收报告修 F01–F10：预算快照/收紧与嵌套返工计数、复核 verdict、PR 当前身份、部署/复验版本证据、retry/assign 修订幂等、运行中改派、工作流人工决定与等待指标；Host 1139/1139、gates 13/13；原三个反例脚本不再复现 | 机制回归绿；仍需独立复验与 AC-023/024 真实 UAT，不能据此签收 T01–T08 |
+| 1.5.331 | 按复验报告修 R01–R06：轮次上限执行、同工单新 Run 重新领取额度、pass+blocking 否决、PR 回执记录实际检查 head、终检要求部署/定向复验后的全范围逐 AC 新证据、指标冷启动预加载与等待 carry 累计；Host 1145/1145、gates 13/13；复验材料 18/18 通过 | 机制回归绿；仍需 AC-023/024 真实 UAT 与 T06 当前 HEAD 真实闭环，不能据此签收 T01–T08 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 

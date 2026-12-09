@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.5.331] — 2026-12-09
+
+### 复验返工：轮次/重跑预算、复核矛盾、PR 回执、全范围终检与指标累计（R01–R06）
+
+依据 `verification/development-workflow-reacceptance-1.5.328-2026-12-09.md`：18 个独立复验测试（11+5+2）修复后全部通过；原 F06/F07/F08/F10 场景回归保留。
+
+**R01 maxRounds 未执行**
+- `planIntention` 对 implement 节点按稳定 `iteration` 校验 `limits.iterations` 并累计；`applyRework` 在开第 N+1 轮前先核对上限，超限把失败节点停在 waiting-human（保留原因），不再把实施/下游全部作废后继续派单。同一轮的重试/恢复不会重复计费。
+- 规划器重复确认 waiting-human 时不再清掉停车原因。
+
+**R02 新 Run 复用 consumed 预留**
+- `beginWorkflowAttempt` 区分「控制器动作槽」与「真实 worker 启动」：动作预留只有 reserved/rearmed 才归本次启动；consumed/unknown 说明已经启动过，同一工单的新 Run 必须以 `run:<runId>` 领取新额度，额度不足直接 budget 失败。
+- 闸门/发布自动修复的预留 id 加入 runId，第二次 Run 的修复轮次不再免费复用。
+
+**R03 verdict=pass 携带阻塞项**
+- `reviewVerdictOf` 把「pass + 非空 blocking」判为矛盾并否决（回到实施）；通过还要求 `evidenceRefs`/`evidence`，缺证据按无效报告停车。控制器级回归确认不会再触发 publish。
+
+**R04 PR 回执与检查 head 不一致**
+- `pr-ready` 的成功/失败回执、`outputDigest`、`outputs.sha` 与摘要统一使用实际核对并查询 CI 的当前 PR head，不再用工单缓存的旧 `mergeRequest.sha`。
+
+**R05 定向复验冒充全范围终检**
+- `final-check` 在全范围 `outcome=passed` 之外，还要求**部署/定向复验完成时间之后**、绑定同一 target/environment 的逐 AC 验证记录（或例外记录）覆盖全部契约 AC；只有部署前的旧通过汇总时停在 waiting-human，不把 finding 收成 verified。
+
+**R06 指标冷启动与等待裁剪**
+- `GoalStore.load()` 预加载 `workflow/<goalId>/` 台账（不 claim、不写），已完成/关闭目标的决定在重启后仍进入 `metricsView`。
+- 等待明细保持 200 段上限，但超出部分折叠为 `carry`（ms/count 合计不变），并持久累计 `waitTotals`；`window=all` 直接读终身总额。
+
+**验证**：Host 1145/1145；`npm run gates` 13/13；复验材料三个脚本 18/18 通过。AC-023/024 真实调查/部署 UAT 与 T06 当前 HEAD 真实闭环仍未重跑（◐）。
+
 ## [1.5.328] — 2026-12-09
 
 ### 验收返工：预算、复核、终点、恢复与指标十个缺陷（F01–F10）
