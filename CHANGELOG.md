@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.336] — 2026-12-09
+
+### M02 规格 commit/path 冻结与可审阅差异；change@3 设计节点
+
+继续按 `docs/development-workflow-design.md` 落实 M02（规格固定原文）与 §8（设计阶段）。
+
+**M02/AC-005：确认即冻结规格原文**
+- `confirmWorkflowTarget` 在确认时读取仓库 `HEAD` 的规格文件（`git show <commit>:<path>`），把原文写入 `workflow/<goalId>/artifacts/spec-*.md`，契约新增 `specRef = { commit, path, digest, capturedAt, files[{path, sha256, bytes, artifactRef}] }`；读不到 commit 时退回工作区文件并如实记录空 commit。
+- 确认 decision 记录增加 `specCommit/specFiles`；投影 `contract.specRef` 让面板与后续节点能引用确认时的确切版本。
+- 规格漂移时投影新增 `specDiff`：冻结原文与当前文件做行级 LCS 差异，带 `added/removed/truncated`，文件缺失也显式标出，不再只给一个 digest。
+
+**§8/AC-012：change@3 设计节点**
+- 模板多版本继续扩展：`change@2` 原节点表不动；`change@3` 在契约确认与实施之间增加 `design-solution`（bot/report），实施依赖设计结论；新目标默认 v3。
+- 设计任务包要求覆盖范围与 AC、关键依赖/风险、实施步骤与验证计划，只出结论、不修改工作树；设计报告同样落成权威工件供实施读取。
+- `converge@1/v2`、`investigate-change@1` 保持原节点表，不因新增版本被改写。
+
+**验证**：Host 1157/1157；`npm run gates` 13/13。独立文档 change 节点、真实版本引用接力与 AC-005/012 的真实 UAT 仍未完成。
+
 ## [1.5.334] — 2026-12-09
 
 ### M05/M07：节点报告的持久权威工件与任务包引用
