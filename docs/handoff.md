@@ -1,7 +1,7 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
 > 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 真实闭环通过，1.5.317 完成 T01–T06 验收矩阵与场景回归。
-> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 按 F01–F10 返工，1.5.331 按复验报告 R01–R06 继续修复并加回归。复验材料 18/18 通过，但**尚未重新签收，不能把原矩阵改判通过**。
+> 1.5.327 后独立验收报告（`verification/development-workflow-acceptance-2026-12-09.md`）判定不通过；1.5.328 按 F01–F10 返工，1.5.331 按复验报告 R01–R06 继续修复并加回归，1.5.333 按设计 M02/N03/M08 增加闸门/部署后程序证据与 converge@2 full-verify。复验材料 18/18 通过，但**尚未重新签收，不能把原矩阵改判通过**。
 > 先读本文件和 `AGENTS.md`。**原矩阵结论：43 条 AC 中 37 通过、6 部分（011、012、023、024、029、039）、0 阻塞；部分项缺真实调查/部署 UAT 或产品决策。**
 
 ## 1. 接手时先确认当前分支
@@ -9,7 +9,7 @@
 - 主工作目录：`/Users/mlamp/Documents/workspace/private/dsh-plugins/dsh-superagent-panel`。
 - 唯一活动 feature：`feature/tkt_205e437cc80948c4`；[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165)，目标 `develop`。
 - 已推送的整合提交：`2eafc69f74268ec53871d6f628e9eb5e63c3cec3`。它包含最终 T06 实现 `c6a2c382`、其他原 feature 提交与 `develop@9dde543`。
-- 当前 head：1.5.331（复验返工 R01–R06）。PR #165 目标 `develop`；后续 head 改变时必须重新看 CI。
+- 当前 head：1.5.333（程序证据生产者与 converge@2）。PR #165 目标 `develop`；后续 head 改变时必须重新看 CI。
 - 旧 `feature/goal-cockpit-contract` 与两个早期 T06 远端分支已清理，不要按旧交接重建或继续向它们推送。继续本轮修复时沿用当前交付分支。
 - 先检查 `git status` / `git log`，保留交接文档及其他尚未提交的改动。不要把旧状态目录中的 completed 当作本次验收签字。
 
@@ -77,7 +77,7 @@ gh pr view 165 --repo mystic7c/dsh-superagent-panel \
 | T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign、派单选择写回、群判定版本绑定 | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修；1.5.317 补齐 018/020/021/035/036/041/042/043 回归并修复失败节点卡 dispatching；1.5.318 补 AC-022 群判定版本绑定与发送者；1.5.328 修 F01/F02/F06/F07/F08/F10，机制回归绿，待复验 |
 | T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；选择理由已进投影；1.5.319 把等待人工的工作流节点纳入「需要你」；AC-029 ego-browser 复走通过，人工签字待做；1.5.328 修 F04（当前 PR 身份/head），待复验 |
 | T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修；1.5.315 真实闭环通过（候选→复核现场→Goal 收口，PR #166）；T01–T06 整体未签收 |
-| T07 / T08 | 1.5.321 investigate-change@1 + 人工/用量指标；1.5.322 findings 核心；1.5.323 converge@1；1.5.324 复验报告作为收口证据；1.5.325 非代码 finding 人工收口；1.5.326 同一报告归并幂等；1.5.328 修 F05（部署/复验版本证据）与 F09（工作流指标/等待） | `workflow.js`、`repos.js`、`engine.js`、`workflow-run.js`、`findings.js`、`goals.js`、`client/src/cockpit.js`、`client/src/overview.js` | AC-025 通过；AC-023/024 机制已测但真实 UAT 未跑（◐）；1.5.328 后需按验收报告复验 |
+| T07 / T08 | 1.5.321 investigate-change@1 + 人工/用量指标；1.5.322 findings 核心；1.5.323 converge@1；1.5.324 复验报告作为收口证据；1.5.325 非代码 finding 人工收口；1.5.326 同一报告归并幂等；1.5.328 修 F05（部署/复验版本证据）与 F09（工作流指标/等待）；1.5.333 闸门 acIds→程序证据、部署环境身份、converge@2 full-verify | `workflow.js`、`repos.js`、`engine.js`、`workflow-run.js`、`findings.js`、`gate-evidence.js`、`goals.js`、`client/src/cockpit.js`、`client/src/overview.js` | AC-025 通过；AC-023/024 机制已测但真实 UAT 未跑（◐）；1.5.333 后需重新验收 |
 
 表中未带目录的模块均在 `lib/live/`。T04 已有 per-run 参数与选人/对账接入，不能再按旧文档从零重写；应核对其契约与实际副作用是否一致。
 
@@ -121,6 +121,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.327 | 修复驾驶舱渲染崩溃：节点 `lastError` 是 {class, reason} 对象，改成渲染 reason；render-check 补带 lastError 的节点夹具 | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
 | 1.5.328 | 按验收报告修 F01–F10：预算快照/收紧与嵌套返工计数、复核 verdict、PR 当前身份、部署/复验版本证据、retry/assign 修订幂等、运行中改派、工作流人工决定与等待指标；Host 1139/1139、gates 13/13；原三个反例脚本不再复现 | 机制回归绿；仍需独立复验与 AC-023/024 真实 UAT，不能据此签收 T01–T08 |
 | 1.5.331 | 按复验报告修 R01–R06：轮次上限执行、同工单新 Run 重新领取额度、pass+blocking 否决、PR 回执记录实际检查 head、终检要求部署/定向复验后的全范围逐 AC 新证据、指标冷启动预加载与等待 carry 累计；Host 1145/1145、gates 13/13；复验材料 18/18 通过 | 机制回归绿；仍需 AC-023/024 真实 UAT 与 T06 当前 HEAD 真实闭环，不能据此签收 T01–T08 |
+| 1.5.333 | 按设计 M02/N03/M08 增加程序证据生产者：闸门 `acIds`+结构化 acResults→verification 记录与持久工件；部署记录带 goal.env 环境；模板多版本，converge@2 增加 full-verify 跑 `workflow.fullVerify` 部署后全范围验证；Host 1153/1153、gates 13/13 | 机制回归绿；`workflow.fullVerify` 与闸门 acIds 需在真实仓库配置后跑 AC-023/024 UAT，不能据此签收 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 

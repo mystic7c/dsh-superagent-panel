@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.5.333] — 2026-12-09
+
+### 程序证据生产者：闸门/部署后验证 → AC，部署环境身份与 converge@2 全范围终检
+
+继续按 `docs/development-workflow-design.md` 落实 M02/N03/M08：AC 通过不再只能依赖人工导入，工程闸门和部署后验证可以在明确声明的前提下产出程序证据；converge 新增部署后全范围验证节点。
+
+**闸门 → 逐 AC 程序证据（M02/N03）**
+- `repo.gates[].acIds` 声明该闸门负责哪些 AC；通过闸门必须输出 ```json {"acResults":[{"acId","result":"passed|failed|blocked|not-run","observed"}]}```，缺行/越界/重复/人工 AC 都按证据契约失败停车，不把「命令退出 0」泛化成全部 AC。
+- `lib/live/gate-evidence.js`：解析结构化结果，把闸门输出持久化到 `artifacts/`，按契约写入 `verifier.kind=program`（`gate:<name>`）的 verification 记录，绑定冻结候选、契约修订、规格/AC 摘要与环境；重放同一轮幂等。
+- 执行器在每轮闸门后统一记录；dry-run 不写证据；证据契约不满足合成闸门失败，等人工处理。
+
+**部署身份带环境（M08）**
+- `refreshTicketCi` 写 `links.deployment` 时带上工作流目标的 `goal.env` 作为部署环境；普通工单不伪造。converge 的 await-deploy 因此能拿到与契约一致的环境身份。
+
+**converge@2 与部署后全范围验证（M02/N03/§8）**
+- 模板支持按 id 保留多个版本：`converge@1` 原节点表不变（已运行台账不受影响），新目标默认 `converge@2`：定向复验后新增 `full-verify` 程序节点，`final-check` 改为依赖它。
+- `repo.workflow.fullVerify` 配置部署后验证命令（name/command/acIds/timeoutMs/cwd）；`full-verify` 在部署 target/environment 校验通过后执行命令，要求结构化 acResults 覆盖全部程序 AC，写 `full-verify:<name>` 的程序记录与持久工件；失败回实施，未完成/配置缺失停在等待，人工 AC 仍留给人工记录。
+- `final-check` 原有的「部署/定向复验之后的全范围新证据」规则与 full-verify 衔接，避免用部署前汇总收口。
+
+**文档与验证**
+- `docs/quickstart.md` 增加闸门/部署后验证的配置与输出契约示例。
+- Host 1153/1153；`npm run gates` 13/13；原复验材料 18/18 仍通过。AC-023/024 真实 UAT 与 T06 当前 HEAD 真实闭环仍未重跑（◐）。
+
 ## [1.5.331] — 2026-12-09
 
 ### 复验返工：轮次/重跑预算、复核矛盾、PR 回执、全范围终检与指标累计（R01–R06）

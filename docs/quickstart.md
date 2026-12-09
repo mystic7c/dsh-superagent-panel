@@ -88,6 +88,36 @@
 
 `validationScene` 目前不在面板里展示，核对时看状态目录下的 `operations.json`（运行台账，保留最近 500 条完整 Run；`live-state.json` 的 `runs` 只是索引行，不含现场字段），或请求 `GET /superagent/api/engine/ticket/<ticketId>`，从返回的 `runs` 里读。不要用面板 Run 卡片里有没有现场字段来判断复核是否合规。
 
+### 闸门与部署后验证如何为 AC 提供程序证据
+
+工作流不会把「测试命令退出 0」当成全部 AC 的证明。要让闸门或部署后验证为某条 AC 作证，必须在 `live.json` 里明确声明它负责哪些 AC，并让命令输出结构化的逐 AC 结果：
+
+```json
+{
+  "gates": [
+    { "name": "backend", "command": "cd ebs && mvn -B -ntp test", "acIds": ["AC-ORD-001", "AC-ORD-002"] }
+  ],
+  "workflow": {
+    "enabled": true,
+    "template": "converge",
+    "fullVerify": [
+      { "name": "uat-ac", "command": "npm run verify:uat", "acIds": ["AC-ORD-003", "AC-ORD-004"] }
+    ]
+  }
+}
+```
+
+命令输出里要有一个 `json` 代码块（最后一个生效）：
+
+```json
+{"acResults":[{"acId":"AC-ORD-001","result":"passed","observed":"42 tests passed"},{"acId":"AC-ORD-002","result":"failed","observed":"缺货未提示"}]}
+```
+
+- `result` 只能是 `passed / failed / blocked / not-run`；声明了 `acIds` 的闸门通过却没给某条 AC 结果，会按闸门证据契约失败停车。
+- 执行器把命令输出持久化到状态目录 `artifacts/`，并在工作流台账写 `verifier.kind=program` 的验证记录；记录绑定冻结候选（闸门）或部署 target（`fullVerify`）、契约修订、规格摘要、AC 摘要和环境。
+- `人工` AC 不能由程序命令作证；它们仍要人在面板确认或导入人工记录。
+- `converge@2` 在定向复验后增加 `full-verify` 程序节点：按 `workflow.fullVerify` 在部署后执行命令。没有配置、覆盖率不全或结果未通过时，终检停在人工/等待，不会拿部署前的旧汇总收口。`converge@1` 的已运行台账保持原节点表。
+
 ### 完成之后：目标显示「已完成」，终点分三种
 
 全部节点成功后，控制器把工作流台账置为 `completed` 并记录实际到达的终点；目标随即被置为 `done`，目标详情头部状态标签显示「已完成」，目标离开活动集合并释放同仓库队列。验证台账头部同时出现「终点：…」，取值互不等价：
