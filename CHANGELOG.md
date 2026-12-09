@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.334] — 2026-12-09
+
+### M05/M07：节点报告的持久权威工件与任务包引用
+
+按设计 M05/M07 补齐「截断摘要不能承担权威依赖」：节点报告不再只在任务包里带 4000 字摘要，完整正文落成可读工件，后续节点直接拿到路径、摘要与字节数。
+
+**修改点**
+- `advanceWorkflow` 在报告节点成功时把完整正文写入 `workflow/<goalId>/artifacts/node-<node>-<attempt>-<digest>.md`（`writeFileDurable`），节点 `outputs.artifact` 记录 `{ref, digest, bytes}`，`outputRefs` 增加 `artifact:<ref>`；写入失败只记日志，不把已通过的节点改成失败。
+- `workflowBrief` 的上游区块改为「上游权威产物」：列出 artifact 绝对路径、sha256、字节数和摘要，并明确「摘要可能截断，需要完整内容时读取路径/工单」；旧节点没有工件时仍给出 outputDigest。
+- 派单时把 `store.dir/artifacts` 传给任务包，worker 可以按绝对路径读取完整产物。
+
+**验证**：Host 1154/1154；`npm run gates` 13/13。AC-037 的完整权威附件交接从「只有截断摘要」推进到「可读工件 + 摘要身份」；真实跨后端读取与 UAT 仍需验证。
+
 ## [1.5.333] — 2026-12-09
 
 ### 程序证据生产者：闸门/部署后验证 → AC，部署环境身份与 converge@2 全范围终检
