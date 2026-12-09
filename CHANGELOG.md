@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.327] — 2026-12-09
+
+### 修复驾驶舱渲染崩溃：节点 lastError 是对象
+
+**根因**：投影里节点的 `lastError` 是 `{class, reason}` 对象；驾驶舱节点行直接把它当 React 子节点渲染，遇到「等外部状态」的节点就触发 Minified React error #31（Objects are not valid as a React child）。
+
+**修改点**
+
+- `client/src/cockpit.js`：节点行只渲染 `lastError.reason`（兼容旧的字符串形状），同步重建 `client/index.js`。
+- render-check：夹具加入带 `lastError: {class, reason}` 的等待外部节点，断言原因文本可见且无 `[object Object]`。
+
+**验证**：render-check 全绿；Host 1123/1123；gates 13/13。
+
 ## [1.5.326] — 2026-12-09
 
 ### T07 converge：同一份报告不重复归并

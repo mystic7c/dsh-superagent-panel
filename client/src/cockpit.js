@@ -906,7 +906,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
       {wf.nodes.map(node => <div key={node.id} className="sa-ck-manual-row" data-state={node.status}>
         <span className="sa-mono">{node.lifecycleStage || node.id}</span>
         <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
-        <span className="sa-hint">{node.summary || node.lastError || ''}</span>
+        {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
+        <span className="sa-hint">{node.summary || (typeof node.lastError === 'string' ? node.lastError : node.lastError?.reason) || ''}</span>
         <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
           {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
         </Tag>

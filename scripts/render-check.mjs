@@ -411,6 +411,15 @@ const goalsState = {
           reason: '验证绑定的版本已变' },
         { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页' },
       ],
+      // T04：节点行也要覆盖 lastError 的形状——投影给的是 {class, reason}，不是字符串（React #31 回归）。
+      nodes: [
+        { id: 'confirm-target', kind: 'human', lifecycleStage: 'requirements', taskRole: 'confirm-target',
+          status: 'succeeded', summary: '确认被测版本 abc1234' },
+        { id: 'review', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-code', status: 'waiting-external',
+          summary: '', lastError: { class: 'environment', reason: '读不到 GitHub token' }, botId: 'reviewer',
+          selection: { source: 'stage' } },
+        { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver', status: 'pending' },
+      ],
       // T07/AC-025：发现台账进投影——稳定 id、类别与状态；环境故障由人处理，代码缺陷只走修复与复验。
       findings: {
         counts: { total: 3, open: 2, fixed: 0, verified: 1, environment: 1, business: 0, code: 2 },
@@ -1198,6 +1207,9 @@ check('cockpit opens on the goal that needs you',
       && /abc1234 · 修订 2/.test(wf?.textContent ?? '') && /记录已过期/.test(wf?.textContent ?? '')
       && /例外/.test(wf?.textContent ?? '') && !/全部通过/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? 'no workflow block').slice(0, 220))
+  check('a node waiting on the environment renders its reason text, not the lastError object',
+    /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
+    (wf?.textContent ?? '').slice(0, 260))
   check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
     /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
       && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')

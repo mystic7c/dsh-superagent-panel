@@ -116,7 +116,8 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.323 | T07 converge@1：测试→归并发现→实施→交付→等准确部署→定向复验→同 target 终检；投影带 findings 计数。Host 1119/1119、gates 13/13 | 矩阵见 1.5.324 行 |
 | 1.5.324 | converge 复验证据：交付落地后 open→fixed；复验报告复现则重开、未复现才收 verified；终检按路由分流。Host 1120/1120、check:js | 矩阵见 1.5.325 行 |
 | 1.5.325 | 非代码 finding 的人工处理结论：workflow.resolve-finding + decision 记录 + 按 target 收口 + 唤醒等待节点；驾驶舱「收敛发现」区。Host 1121/1121、render-check | 矩阵见 1.5.326 行 |
-| 1.5.326 | 归并幂等：同一测试/复验报告重放不重复计数、不推翻人工结论；新报告才重开。Host 1123/1123 | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
+| 1.5.326 | 归并幂等：同一测试/复验报告重放不重复计数、不推翻人工结论；新报告才重开。Host 1123/1123 | 矩阵见 1.5.327 行 |
+| 1.5.327 | 修复驾驶舱渲染崩溃：节点 `lastError` 是 {class, reason} 对象，改成渲染 reason；render-check 补带 lastError 的节点夹具 | AC-024 真实部署 UAT 未跑；AC-023 真实调查 UAT 未跑 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 
