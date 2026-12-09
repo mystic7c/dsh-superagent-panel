@@ -111,7 +111,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 
 - 真实闭环报告：`verification/t06-p1-closure-2026-12-09.md` 及同名目录（投影、工单/Run、台账、PR #166 检查摘要；实例已关闭，令牌已删除）。
-- 闭环测试 PR：[#166](https://github.com/mystic7c/dsh-superagent-panel/pull/166)（OPEN，未合并；base 是本地测试分支，不是交付线）。
+- 闭环测试 PR：[#166](https://github.com/mystic7c/dsh-superagent-panel/pull/166) 已关闭，远端测试分支已删除；worker 写的 `docs/quickstart.md` 排障说明已只取文档并入 1.5.316。测试提交 `fa1680a` 保留在本地 `refs/backup/p1-closure-test/` 与 `verification/t06-p1-closure-2026-12-09/`。
 
 1 项既有 UAT 渲染夹具被跳过。单测、模拟依赖、jsdom 和 CI 均不替代真实业务 UAT；缺凭据/环境必须明确阻塞。
 
