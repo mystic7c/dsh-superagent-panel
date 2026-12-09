@@ -7,7 +7,7 @@ DeepSeek Harness（DSH）插件：Web UI 里的「超级智能体」管理面板
 ## 先读什么
 
 1. `README.md`、`docs/pages.md`、`docs/quickstart.md`。
-2. `CHANGELOG.md` 最近两个版本——改动的写法与验证口径以它为准。
+2. `changelog.d/README.md`（碎片格式）与 `CHANGELOG.md` 最新一个已发布版本——改动的写法与验证口径以它们为准。
 3. 要动的文件及其测试（`*.test.js`、`scripts/render-check.mjs` 里的对应断言）。
 
 ## 结构
@@ -21,7 +21,9 @@ DeepSeek Harness（DSH）插件：Web UI 里的「超级智能体」管理面板
 - `client/src/*.js`：客户端源码（入口 `client/src/index.js`），esbuild 打成 CJS 后包进 `__ModuleLoader__`；
   `client/index.js` 与 `.map` 是**构建产物，必须提交**（改源码后先 `node scripts/build-client.mjs`）。
 - `scripts/`：构建与验收（`build-client.mjs`、`check-keys.mjs`、`render-check.mjs`、`verify-panel.mjs`、
-  `isolated-verify.mjs`、`local-install.mjs` 本机打包安装）。
+  `isolated-verify.mjs`、`local-install.mjs` 本机打包安装），以及发布（`release.mjs` 聚合碎片并定版）。
+- `changelog.d/`：开发中的变更碎片；发布时由 `scripts/release.mjs` 聚合，已发布版本与旧版本归档在
+  `CHANGELOG.md` 与 `docs/changelog/`。
 - `docs/`：机制、流程、配置与排障细节；README 只留摘要与入口。`locale/`：插件清单文案。
 - `cordis.patch.yml`：插件注册。`.github/workflows/`：`auto-pr.yml`（按分支前缀开 PR）、`ci.yml`（闸门本体，
   分支保护的 required checks 就是它）——都是功能性文件，不要动 `.gitignore` 里它们的规则。
@@ -56,20 +58,24 @@ node scripts/check-keys.mjs                    # 中英文 key 覆盖
 npm run types                                  # types/dsh.d.ts 自身能否过 tsc
 npm run check:js                               # checkJs 清单（Host 半 + 客户端入口）
 node --test lib/live/*.test.js                 # Host 测试（全量）
+node --test scripts/release.test.mjs           # 发布工具单元测试
 node scripts/render-check.mjs                  # jsdom 渲染回归（固定用 test/fixtures，不读 ~/.dsh/superagent）
 ```
 
 - 改客户端源码必须同提交 `client/index.js` 构建产物，否则闸门失败。
 - 改 `tsconfig.check.json` 里的文件要跑 `check:js`；给旧文件补完 JSDoc 后加进 `files`，不要为绿灯把文件移出去。
 - 改行为必须补/改断言（`lib/live/*.test.js` 或 `render-check.mjs`），不能只改代码。
-- 每个改动：`CHANGELOG.md` 顶部加一节（倒序，写清根因、修改点、验证数字）+ `package.json` 升一个 patch；
-  提交信息 `fix(x.y.z): 一句话` / `feat(x.y.z): 一句话`。
+- 每个改动：在 `changelog.d/` 新增一个碎片（格式见 `changelog.d/README.md`，写清背景、修改点、验证数字）；
+  **不升** `package.json` 版本、**不改** `CHANGELOG.md`。提交信息 `fix(<工单号或模块>): 一句话` / `feat(...)`，不带版本号。
+- 发布只在 `release/x.y.z` 上做：`node scripts/release.mjs` 聚合碎片、按最高类型定版、同步 `package.json`/锁文件并跑 gates；
+  1.x 从 1.6.0 起按批次发版，细节见 `docs/delivery.md`。
 
 ## 文档分层
 
 - `README.md` 只放概览、安装、快速开始摘要、开发命令与索引（目标 100 行内）。
 - 机制/流程/配置/排障进 `docs/`；页面细节进 `docs/pages.md`，配置与排障进 `docs/quickstart.md`，自开发操作进
-  `docs/self-development.md`，交付与分支见 `docs/delivery.md`。版本历史只进 `CHANGELOG.md`。
+  `docs/self-development.md`，交付与分支见 `docs/delivery.md`。已发布版本历史只进 `CHANGELOG.md`（旧版本在
+  `docs/changelog/`）；开发中的改动进 `changelog.d/`，不直接改 CHANGELOG。
 
 ## 两种开发方式（同一套 GitFlow）
 

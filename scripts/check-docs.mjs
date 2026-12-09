@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // docs/pages.md claims specific labels exist in the UI. Documenting a label that was renamed is how a doc starts lying,
 // so pin the claims that name a visible string: the phrase must be in the doc AND its marker in the client source.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { latestReleaseVersion, parseFragment } from './release-lib.mjs'
 
 const pages = readFileSync(new URL('../docs/pages.md', import.meta.url), 'utf8')
 const client = ['cockpit.js', 'shell.js', 'flow.js', 'settings.js', 'members.js', 'live-model.js', 'controls.js',
@@ -26,7 +27,27 @@ const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf
 
 const missing = []
 if (lock.version !== pkg.version) missing.push(`package-lock.json says ${lock.version}, package.json says ${pkg.version}`)
-if (!changelog.includes(`## [${pkg.version}]`)) missing.push(`CHANGELOG.md has no ## [${pkg.version}] entry`)
+const latestRelease = latestReleaseVersion(changelog)
+if (latestRelease !== pkg.version) missing.push(`CHANGELOG.md latest release is ${latestRelease ?? '(none)'}, package.json says ${pkg.version}`)
+
+// A fragment is a change's record until the next release aggregates it. Validate it in the same gate CI runs,
+// so a malformed fragment fails on the change's branch instead of at release time.
+const fragmentDir = new URL('../changelog.d/', import.meta.url)
+const fragmentFiles = existsSync(fragmentDir)
+  ? readdirSync(fragmentDir).filter(name => name.endsWith('.md') && name !== 'README.md')
+  : []
+for (const name of fragmentFiles) {
+  try {
+    parseFragment(readFileSync(new URL(name, fragmentDir), 'utf8'), name)
+  } catch (error) {
+    missing.push(`changelog.d/${name}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+// A release branch must be built by scripts/release.mjs, which deletes every fragment it aggregated.
+const ciBranch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || ''
+if (ciBranch.startsWith('release/') && fragmentFiles.length > 0) {
+  missing.push(`release branch ${ciBranch} still has ${fragmentFiles.length} changelog.d fragment(s): ${fragmentFiles.join(', ')}`)
+}
 for (const claim of CLAIMS) {
   if (!pages.includes(claim.phrase)) missing.push(`docs/pages.md no longer mentions ${claim.phrase}`)
   if (!client.includes(claim.marker)) missing.push(`client source has no ${claim.marker} (the doc claims ${claim.phrase})`)
@@ -42,4 +63,4 @@ if (missing.length) {
   for (const line of missing) console.error(`STALE ${line}`)
   process.exit(1)
 }
-console.log(`OK: ${CLAIMS.length} documented labels still exist in the client`)
+console.log(`OK: ${CLAIMS.length} documented labels still exist in the client; CHANGELOG ${pkg.version}; ${fragmentFiles.length} pending fragment(s)`)

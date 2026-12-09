@@ -1,6 +1,6 @@
 {
   "name": "@mystic7c/dsh-superagent-panel",
-  "version": "1.5.339",
+  "version": "1.5.340",
   "type": "module",
   "description": "Superagent 管理面板：待办/工单/运行观测/自动化/验收/来源与部署设置（DSH 插件）。",
   "license": "MIT",
@@ -50,6 +50,7 @@
     "test": "node --test lib/live/*.test.js",
     "verify": "node scripts/gates.mjs",
     "dev": "node scripts/dev.mjs",
+    "release": "node scripts/release.mjs",
     "pack:release": "node scripts/pack-release.mjs",
     "check:js": "tsc -p tsconfig.check.json",
     "proto:parity": "node scripts/proto-parity.mjs",

@@ -10,6 +10,7 @@ const STEPS = [
   ['types', 'npm', ['run', '-s', 'types']],
   ['checkJs', 'npm', ['run', '-s', 'check:js']],
   ['host tests', 'node', ['--test', 'lib/live/*.test.js']],
+  ['release tests', 'node', ['--test', 'scripts/release.test.mjs']],
   ['render', 'node', ['scripts/render-check.mjs']],
   ['parity', 'npm', ['run', '-s', 'proto:parity']],
   ['coverage', 'npm', ['run', '-s', 'proto:coverage']],

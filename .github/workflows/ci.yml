@@ -49,6 +49,8 @@ jobs:
         run: npm run check:js
       - name: Host tests
         run: node --test lib/live/*.test.js
+      - name: Release tooling tests
+        run: node --test scripts/release.test.mjs
       - name: Client render regression (jsdom, fixture state)
         run: node scripts/render-check.mjs
       - name: Prototype parity (every claimed block carries its class)

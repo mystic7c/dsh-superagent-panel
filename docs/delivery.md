@@ -29,22 +29,28 @@
 
 工单推送后先到 `mr-open`（PR 链接从推送输出解析），PR 合并进 `develop` 后自动转 `merged`，再由人验收。
 
+## 版本与 CHANGELOG
+
+开发中的每个改动在 `changelog.d/` 写一个碎片（格式见 `changelog.d/README.md`），**不升版本、不改 `CHANGELOG.md`**。
+发布时在 `release/x.y.z` 分支运行 `node scripts/release.mjs`：聚合碎片、按最高类型定版（breaking→major、feat→minor、
+其余→patch）、同步 `package.json`/`package-lock.json`、删除碎片并跑 gates。1.x 从 1.6.0 起按批次发版。
+
 ## 发布（维护者）
 
-`develop` → `main` 的 PR 合并（merge commit）后：
-
-1. 注释 tag：`git tag -a vX.Y.Z -m "vX.Y.Z — …" && git push origin vX.Y.Z`。
-2. 打 tarball 并附到 Release（也留一份到仓库外的 `releases/`，桌面端从这里装）：
+1. 在 `develop` 上运行 `node scripts/release.mjs --dry-run` 确认版本，然后 `git switch -c release/<x.y.z>`；
+   运行 `node scripts/release.mjs`，提交 `chore(release): <x.y.z>` 并推送（auto-pr 按 `release/*` 向 `main` 开 PR）。
+2. PR 合并（merge commit）后注释 tag：`git tag -a vX.Y.Z -m "vX.Y.Z — …" && git push origin vX.Y.Z`。
+3. 打 tarball 并附到 Release（也留一份到仓库外的 `releases/`，桌面端从这里装）：
    ```bash
    npm run pack:release          # 产物：../releases/dsh-superagent-panel-X.Y.Z.tgz
    gh release create vX.Y.Z --title "vX.Y.Z — …" --notes-file notes.md ../releases/dsh-superagent-panel-X.Y.Z.tgz
    ```
-3. npm 发布（**暂未启用**，目前只走 GitHub Release 的 tarball）：启用时执行
+4. npm 发布（**暂未启用**，目前只走 GitHub Release 的 tarball）：启用时执行
    ```bash
    npm publish --dry-run          # 先看文件清单；files 白名单在 package.json，private 必须已删除
    npm publish --access public    # 需要 npm 登录；package.json 的 publishConfig.access 已是 public
    ```
-4. 回合并：`chore/backmerge-X.Y.Z` 从 `main` 开 PR 回 `develop`（交付桥覆盖 `chore/**`，会自动开 PR）。
+5. 回合并：`chore/backmerge-X.Y.Z` 从 `main` 开 PR 回 `develop`（交付桥覆盖 `chore/**`，会自动开 PR）。
 
 本机桌面 profile 只认 `main` 的打包产物：`scripts/local-install.mjs` 显式安装新 tarball 后在面板里重载插件。
 不要直接向 `main`/`develop` 推改动（bootstrap 例外由维护者执行）。

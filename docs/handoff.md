@@ -3,9 +3,9 @@
 > 更新：2026-12-09。分支 `feature/tkt_205e437cc80948c4`；本次重写随 1.5.339 提交，代码能力对应 1.5.337；当前 head 以 `git log -1` 为准。
 > [PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) → `develop`：OPEN / MERGEABLE / CLEAN，最新 head 的 `test (22)`、`test (24)`、`open-pr` 共 5 项检查全绿。
 >
-> **一句话状态**：F01–F10、R01–R06 与设计 M02/M05/M07/M08/N03 的机制已落地，Host 1158/1158、gates 13/13；但**没有新的独立复验，不能签收 T01–T08**。真实调查/部署 UAT、当前 HEAD 真实最短闭环仍未跑。
+> **一句话状态**：F01–F10、R01–R06 与设计 M02/M05/M07/M08/N03 的机制已落地，Host 1158/1158、gates 14/14；但**没有新的独立复验，不能签收 T01–T08**。真实调查/部署 UAT、当前 HEAD 真实最短闭环仍未跑。
 >
-> 工作区可能还有另一路未提交的 1.5.338 文档改动（README、设计/需求、system-requirements、product-design、CHANGELOG、package.json）。接手先 `git status`，保留并区分这些改动；不要 reset/clean，也不要把它们当成已提交事实。
+> 工作区可能还有另一路未提交的文档改动（README、设计/需求、system-requirements、product-design、docs/plans）。接手先 `git status`，保留并区分这些改动；不要 reset/clean，也不要把它们当成已提交事实。
 
 ## 0. 先确认状态
 
@@ -103,7 +103,7 @@ node scripts/check-keys.mjs
 npm run types && npm run check:js
 node --test lib/live/*.test.js
 node scripts/render-check.mjs
-npm run gates                             # 13 项，最终以它为准
+npm run gates                             # 14 项，最终以它为准
 ```
 
 真实实例必须独立：
@@ -119,7 +119,8 @@ DSH_HOME=/tmp/dsh-plugin-test dsh --profile web --no-open --port 0
 
 - 从 `develop` 开交付分支；`main` 只接收 `release/**` / `hotfix/**`。不直接推 `main`/`develop`，不强推受保护分支，不 squash；PR 合并用 merge commit。
 - 当前交付分支可继续推送；PR #165 合并前 `ci.yml` 必须绿，Actions 开的 PR 不能由同一个 token 合并，须人评审。
-- 每个改动：`CHANGELOG.md` 顶部加节 + `package.json` 升 patch；提交信息 `fix(x.y.z): …` / `feat(x.y.z): …`。
+- 每个改动：在 `changelog.d/` 新增碎片（格式见其 README），不升版本、不改 CHANGELOG；提交信息
+  `fix(<工单号或模块>): …` / `feat(...)`，不带版本号。发布只在 `release/x.y.z` 上跑 `node scripts/release.mjs`。
 - 改行为补断言（`lib/live/*.test.js` 或 `render-check.mjs`）；改 `client/src` 必须同步构建产物；改 `tsconfig.check.json` 清单文件要过 `check:js`。
 - 不删 `spec/`、`verification/` 或现有 `.gitignore` 规则；不改 `.git/config`、`.env*`、`secrets/`、`node_modules/`、`logs/`；不执行生产部署、EBS DDL/DML。
 - 工作流写入遵守 `WorkflowStore` 的 fenced/atomic 原语；新目标节点/结果是权威来源，避免旧 tick 与新控制器互相覆写。
