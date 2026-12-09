@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.324] — 2026-12-09
+
+### T07 converge：复验报告作为收口证据
+
+**根因**：`final-check` 只检查「还有 open finding 就失败」，但没有任何路径在交付落地后把代码缺陷从 open 改成 fixed，converge 会永远卡在终检；同时终检不看复验结果就把 fixed 收成 verified，等于没有证据的版本绑定。
+
+**修改点**
+
+- `await-deploy`：交付落地（按仓库验收方式合并/部署）后，把 open 的代码缺陷标记为 fixed；环境故障/业务歧义不混入。
+- `final-check`：读取定向复验报告的结构化 findings——复现的现象重新打开（occurrences+1），未复现的 fixed 才在当次 target 收成 verified；代码缺陷回实施、业务歧义等人工、环境故障等外部。
+- `findings.js`：`markFindingsFixed` 支持按路由筛选。
+
+**验证**：Host 1120/1120；`check:js` 通过。AC-024 真实部署 UAT 仍未跑（◐）。
+
 ## [1.5.323] — 2026-12-09
 
 ### T07 Converge 模板与节点接力
