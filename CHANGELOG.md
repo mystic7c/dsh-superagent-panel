@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.315] — 2026-12-09
+
+### 补充独立复核现场与工作流收口的排障说明
+
+**根因**：1.5.314 已修好候选交接与工作流终点，但 `docs/quickstart.md` 的排障一节仍是五条通用卡点。复核 Run 的 `validationScene` 该指向什么、缺候选停在哪里、目标完成后「已完成」与三种终点（PR 可审阅 / 已合并 / 已部署）怎么读，都只能翻源码；UC-P1VERIFY 的两条 AC 因此无法按文档做人工核对。
+
+**修改点**
+
+- `docs/quickstart.md`：「常见卡点」改为「排障与常见卡点」，原五条保留；新增「独立复核只在冻结候选的现场执行」与「完成之后：目标显示「已完成」，终点分三种」两节，写明 `validationScene` 的 `commit`/`tree`/`candidate`/`baseSha` 应与冻结候选一致、缺候选停在 `waiting-human`（面板「等人工决定」）且不建单、复核后现场漂移结论作废、`validationScene` 只在 `operations.json` 或 `GET engine/ticket/:id` 可查，以及 `pr-ready`/`merged`/`deployed` 三种 PR 终点（无 PR 终点的模板回退 `completed`）与完成条件里部署判定的区别。
+- `package.json` / `package-lock.json`：1.5.314 → 1.5.315。
+
+**验证**：`node --check index.js` 通过；`node --test lib/live/workflow-run.test.js` 20/20；`node scripts/check-docs.mjs` 通过（版本、CHANGELOG 与页面标签一致）。本次只改文档与版本记录，不改运行行为。
+
 ## [1.5.314] — 2026-12-09
 
 ### 修复 T06 独立复验的三个 P1：候选交接、输入失效与目标终态
