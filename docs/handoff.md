@@ -1,7 +1,7 @@
 # Handoff — T01–T06 实现、验收缺口与接手顺序
 
 > 更新：2026-12-09。基线 `2eafc69` / 1.5.312；三个 P1 在 1.5.314 修复，1.5.315 真实闭环通过，1.5.317 完成 T01–T06 验收矩阵与场景回归。
-> 先读本文件和 `AGENTS.md`。**矩阵结论：43 条 AC 中 35 通过、4 部分（011、012、029、039）、4 阻塞（T07/T08 的 023–025、033）。**
+> 先读本文件和 `AGENTS.md`。**矩阵结论：43 条 AC 中 36 通过、5 部分（011、012、023、029、039）、2 阻塞（024、025，converge 未实施）。**
 
 ## 1. 接手时先确认当前分支
 
@@ -76,7 +76,7 @@ gh pr view 165 --repo mystic7c/dsh-superagent-panel \
 | T04 节点与可靠接力 | 已接入 engine/Goal tick；版本化模板、稳定动作键、意图/预算预留、找回工单、节点参数任务包、节点选人与失效停车、失败路由、人工 retry/assign、派单选择写回、群判定版本绑定 | `workflow.js`、`workflow-run.js`、`workflow-store.js`、`dispatch.js`、`engine.js`、`executor.js` | P1-1/2 已修；1.5.317 补齐 018/020/021/035/036/041/042/043 回归并修复失败节点卡 dispatching；1.5.318 补 AC-022 群判定版本绑定与发送者 |
 | T05 PR 终点与界面 | GitHub check-runs/status 读取、准确 head 必需检查判定；缺项/失败/skipped/neutral/分页不全不算通过；驾驶舱节点/Bot 来源/预算/重试/终点展示 | `github.js`、`ci.js`、`workflow-run.js`、`client/src/cockpit.js` | P1-3 已修；选择理由已进投影；1.5.319 把等待人工的工作流节点纳入「需要你」；AC-029 ego-browser 复走通过，人工签字待做 |
 | T06 真实最短闭环 | 真实 worker、冻结候选、提交/推送、PR/CI；受控缺陷修复为 publish 异常落 environment 等待，人工 retry 前不重发 | `workflow-run.js` 与测试、`docs/specs/use-cases/t06-controlled-defect.md` | 三个 P1 已修；1.5.315 真实闭环通过（候选→复核现场→Goal 收口，PR #166）；T01–T06 整体未签收 |
-| T07 / T08 | 调查收敛模板、全范围真实复验、完整运营指标属于后续范围，旧能力可复用 | 见设计 §10 | 尚未按该设计完整实施/验收，当前先不要扩展 |
+| T07 / T08 | 1.5.321 新增 investigate-change@1（调查报告→人工确认→复用 change）与 metricsView 人工/用量指标；converge 未实施 | `workflow.js`、`repos.js`、`engine.js`、`client/src/overview.js` | investigate-change 机制已测、真实调查 UAT 未跑；AC-033 已通过；AC-024/025 阻塞 |
 
 表中未带目录的模块均在 `lib/live/`。T04 已有 per-run 参数与选人/对账接入，不能再按旧文档从零重写；应核对其契约与实际副作用是否一致。
 
@@ -95,7 +95,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 
 1. 三个 P1 的隔离回归已随 1.5.314 落地（`workflow-run.test.js`、`executor.test.js`、`goals.test.js`）；复核时先确认它们在当前代码上通过，再看是否还有反例。
 2. 完整 gates 与“准确候选→独立现场→逐 AC 证据→真实 PR/当前 head CI”最短闭环已在 1.5.315 用真实 worker 跑通（证据见 §5 与 `verification/t06-p1-closure-2026-12-09/`）；复核时按当前 head 重跑确认，不要在历史台账里把状态改成 completed。
-3. T01–T06 验收矩阵已随 1.5.317/1.5.318 更新（`verification/t01-t06-acceptance-matrix-2026-12-09.md`）：35 通过、4 部分（011、012、029、039）、4 阻塞（T07/T08 的 023–025、033）。部分项需要产品决策/UI 走查，见矩阵文末。
+3. 验收矩阵已随 1.5.317–1.5.321 更新（`verification/t01-t06-acceptance-matrix-2026-12-09.md`）：36 通过、5 部分（011、012、023、029、039）、2 阻塞（024、025，converge）。部分项需要产品决策/真人走查，见矩阵文末。
 4. 重启按动作键找回、停止/预算、显式执行者失效停车、缺产物不成功、三类失败路由、迟到/重复答复等场景已随 1.5.317 补 owning tests；1.5.320 补了 `publishHeld` 失败回到可发布 hold 的回归，真实远端故障仍须按 pushRequest 对账后复验。
 5. 全部满足后再请求人工评审合并 PR；之后按设计依赖进入 T07/T08。当前不自动合并、发布或安装。
 
@@ -111,6 +111,7 @@ Engine.goalTick → GoalStore.tick → refreshWorkflow / advanceWorkflow
 | 1.5.318 | 群内 AC 判定按消息 `at` 绑定 revision/target，旧版本 409；群判定记录发送者；AC-029 走查材料已备。Host 1106/1106、gates 13/13 | 35 通过、4 部分（011、012、029、039）、4 阻塞；`publishHeld` 失败恢复边界仍未覆盖 |
 | 1.5.319 | AC-029 首轮 UI 走查发现「等人工的工作流节点不进需要你、下一步指向建单」；新增 `workflow-human` kind、下一步点名节点；ego-browser 复走通过。Host 1107/1107、gates 13/13 | AC-029 仍待真人签字（材料在 `verification/ac-029-ui-walkthrough-2026-12-09.md`） |
 | 1.5.320 | `publishHeld` 失败恢复：保留 hold 到发布成功，失败（含候选漂移）恢复 workflow-held，人工 retry 可再次发布；新增回归。Host 1108/1108、gates 13/13 | 真实远端发布故障未跑；AC-029 仍待真人签字 |
+| 1.5.321 | T07/T08 起步：investigate-change@1（调查→人工确认→change）、metricsView.human/usage、质量卡与 render 断言。Host 1109/1109、gates 13/13 | AC-023 真实调查 UAT 未跑；converge（024/025）未实施；AC-011/012/029/039 仍部分 |
 
 1.5.313 的交接文档更新与 1.5.314 的修复一起提交。远端 CI 证据按已提交 head 区分，提交/推送状态以 Git 为准。
 

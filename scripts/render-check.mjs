@@ -631,6 +631,9 @@ window.fetch = global.fetch = async (input, init = {}) => {
     stopReasons: { done: 1, 'gate-failed': 1 }, failureReasons: [{ reason: fixtureFailure, count: 1 }], byRepo: [],
     acceptance: { rounds: 0, delivered: 0, failed: 0, errored: 0, accepted: 0, rejected: 0, avgRoundsToAccept: 0 },
     signals: { total: 0, processed: 0, ignored: 0, skipped: 0, failed: 0, labels: { correct: 0, false_wake: 0, missed_wake: 0, cleared: 0 } },
+    human: { events: { total: 0, byKind: {} }, goals: { opened: 0, closed: 0, avgLeadMs: 0, p50LeadMs: 0 },
+      rework: { repairedRuns: 0, corrections: 0, correctedGoals: 0 } },
+    usage: { runs: 3, reported: 0, coverage: 0, note: 'not available in this check' },
     cost: { available: false, note: 'not available in this check' },
   })
   if (method === 'POST' && p === 'engine/uat-check') {
@@ -770,7 +773,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
-  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ConfirmButton, Modal, ticketVisibleJumps,
+  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   PanelProvider,
   botToForm, formToBot,
@@ -814,6 +817,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
+  ovQualityOf: 'overview.js',
   ConfirmButton: 'widgets.js',
   Modal: 'controls.js',
   HistoryChanges: 'settings.js',
@@ -3851,6 +3855,20 @@ console.log('STEP pure projections')
     && health('idle').labelKey === 'shell.running',
     JSON.stringify({ starting: health('starting'), error: globalHealth({ engine: { phase: 'error' },
       config: { enabled: true } }), idle: health('idle') }))
+
+  // AC-SDLC-033: the quality card shows human events, goal lead time and usage coverage; missing usage is not zero.
+  const qualityWithHuman = ovQualityOf(t, {
+    runs: { total: 10, succeeded: 6, failed: 1, repaired: 2 },
+    duration: { avgMs: 60_000 }, failureReasons: [], triggers: {}, acceptance: {},
+    human: { events: { total: 5, byKind: { 'ac-confirm': 2, correction: 2, stop: 1 } },
+      goals: { opened: 2, closed: 1, avgLeadMs: 3_600_000, p50LeadMs: 3_600_000 },
+      rework: { repairedRuns: 2, corrections: 2, correctedGoals: 1 } },
+    usage: { runs: 10, reported: 4, coverage: 40 },
+  })
+  check('quality card reports human events and usage coverage (AC-SDLC-033)',
+    /人工事件 5/.test(qualityWithHuman.humanText) && /纠偏 2/.test(qualityWithHuman.humanText)
+    && /4\/10/.test(qualityWithHuman.usageText) && /40%/.test(qualityWithHuman.usageText),
+    JSON.stringify(qualityWithHuman))
 
   // U-07: a filter that matched nothing says so; it never claims there is no evaluation history.
   const filtered = evalEmptyState(t, () => {}, { all: 5, accept: 5 }, 'accept', 'all', () => {}, () => {}, () => {},

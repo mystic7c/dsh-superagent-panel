@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.321] — 2026-12-09
+
+### T07/T08 起步：调查型模板与运营指标
+
+**修改点**
+
+- `lib/live/workflow.js`：新增 `investigate-change@1`（需求草案 → investigate 报告 → 人工契约确认 → 复用 change@2 的其余节点）。调查结论作为确认与实施的上游输入；人工确认前不派实施（AC-023 的保守实现，不自动跳过决定点）。`repos.js` 允许该模板。
+- `lib/live/engine.js` 的 `metricsView`：新增 `human`（人工事件、目标全链时长/返工）与 `usage`（只统计 worker 实际上报的 run，覆盖率，缺失不计为 0）。
+- `client/src/overview.js`：运行质量卡新增人工事件与用量覆盖一行；`render-check.mjs` 增加 AC-033 断言。
+- 回归：`investigate-change` 控制器门、`metricsView` 人工/用量、渲染断言。
+
+**验证**：Host 1109/1109；`npm run gates` 13/13。矩阵：AC-023 改 ◐（机制已测，真实调查 UAT 未跑）、AC-033 改 ✅；converge（AC-024/025）仍未实施。
+
 ## [1.5.320] — 2026-12-09
 
 ### 发布失败把工单留在可发布的 hold
