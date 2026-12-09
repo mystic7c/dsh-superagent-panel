@@ -73,6 +73,8 @@ npm run gates                          # 上面全部 + 原型对齐/路由/状�
 
 | 文档 | 内容 |
 | --- | --- |
+| [docs/system-requirements.md](docs/system-requirements.md) | 系统需求 1.6：岗位/实例、独立编排、专职协调及 Octo 决定（讨论稿） |
+| [docs/product-design.md](docs/product-design.md) | 产品设计 1.6：岗位与成员、按需建岗、专职协调及 Octo 闭环（讨论稿） |
 | [docs/pages.md](docs/pages.md) | 四个页签分别能看什么、改什么 |
 | [docs/goals-direction.md](docs/goals-direction.md) | 目标模式：对象、状态机、页面归属与实现契约 v0 |
 | [docs/development-workflow-requirements.md](docs/development-workflow-requirements.md) | 开发工作流需求评审稿：五阶段产物、范围与验收条件（未实现） |
