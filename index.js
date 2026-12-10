@@ -719,6 +719,7 @@ export function apply(ctx, config = {}) {
           requireExecutor(engine, { dryRun: ticketDryRun(engine, third) })
           assertTicketFree(third)
           const result = await resumeInterruptedTicket({ engine, ticketId: third,
+            expectedRunId: typeof body?.runId === 'string' ? body.runId : undefined,
             log: line => ctx.logger?.info?.('superagent resume: %s', line) })
           if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
           if (result?.invalid) throw new ActionError(409, result.invalid)
@@ -830,9 +831,10 @@ export function apply(ctx, config = {}) {
           send(res, 200, engine.ticketsView({ stage: url.searchParams.get('stage') ?? 'all' }))
           return
         }
-        // The run's worktree diff, computed on demand: the panel reads it instead of a stored patch (P1 §3.2).
+        // Review links bind to a specific run and candidate. The unpinned ticket view can still show working changes.
         if (method === 'GET' && second === 'ticket' && third && segments[3] === 'diff') {
           const value = await engine.ticketDiff(third, { runId: url.searchParams.get('runId') ?? undefined,
+            candidateId: url.searchParams.get('candidateId') ?? undefined,
             path: url.searchParams.get('path') ?? undefined })
           if (!value) throw new ActionError(404, `未知工单：${third}`)
           send(res, 200, value)

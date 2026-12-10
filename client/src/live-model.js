@@ -102,12 +102,12 @@ export function useEngineActions(call) {
     // 接单: file a Ticket from one raw signal, skipping the rules — the operator override for a misclassified message.
     acceptSignal: (id) => call('POST engine/signal/:id/accept', { id }),
     // P1 §3.2: the on-demand worktree diff behind the Ticket detail's "view diff".
-    ticketDiff: (id, { runId, path } = /** @type {any} */ ({})) => call('GET engine/ticket/:id/diff',
-      { id, query: { ...(runId ? { runId } : {}), ...(path ? { path } : {}) } }),
+    ticketDiff: (id, { runId, candidateId, path } = /** @type {any} */ ({})) => call('GET engine/ticket/:id/diff',
+      { id, query: { ...(runId ? { runId } : {}), ...(candidateId ? { candidateId } : {}), ...(path ? { path } : {}) } }),
     // Append one human requirement revision; the host starts a dry-run rerun on the same worktree.
     addRevision: (id, text) => call('POST engine/ticket/:id/revision', { id, body: { text } }),
     // P1 (§7): resume an interrupted run from its checkpoint (the host falls back to re-running the whole Ticket).
-    resumeTicket: (id) => call('POST engine/ticket/:id/resume', { id }),
+    resumeTicket: (id, runId) => call('POST engine/ticket/:id/resume', { id, body: runId ? { runId } : {} }),
     // AC-02/03: cooperative stop. The host records the request and the executor stops at the next step boundary.
     stopTicket: (id, { note } = /** @type {any} */ ({})) => call('POST engine/ticket/:id/stop', { id, body: { ...(note ? { note } : {}) } }),
     // P1 (§6.2): answer a parked question; the host re-runs the Ticket with every previous answer in context.

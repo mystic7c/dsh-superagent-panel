@@ -362,6 +362,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
   'ck.wf.title': ['验证台账', 'Verification ledger'],
+  'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
   'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
   'ck.wf.legacy': ['这是旧口径目标：只按工单验收记录，不生成逐 AC 实测记录。', 'This goal predates per-AC verification: only the Ticket acceptance is recorded; no per-AC evidence is invented.'],
   'ck.wf.noTarget': ['未确认候选版本', 'No candidate confirmed'],
@@ -849,7 +850,7 @@ function budgetText(budget) {
     runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolveFinding, busy, disabled }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -913,6 +914,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
         </Tag>
         {node.botId ? <span className="sa-hint sa-mono">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
           source: node.selection?.source ? pt(t, `ck.wf.node.source.${node.selection.source}`) : '' })}</span> : null}
+        {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
+          {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
         {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
           ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
           : null}
@@ -950,6 +953,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
           ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
           : null}
         {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{ac.reason}</span> : null}
+        {ac.reviewRun?.ticketId && ac.reviewRun?.runId
+          ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
+            {pt(t, 'ck.wf.reviewRun')}</Button> : null}
         {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
           ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
           : null}
@@ -1852,7 +1858,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
   // A finished goal is closed for good, but the scope is reusable: the only recovery from a premature「收口」is the
   // same「沿用范围建新目标」 the stopped goals offer (§12: a range change starts a new goal, it never reopens one).
   const show = key => key === 'reuse' ? state === 'stopped' || state === 'done' : allowed ? allowed.has(key) : actions.defaults.includes(key)
-  const openTicket = id => navigate({ page: 'cockpit', id, goal: goal.id })
+  const openTicket = (id, run) => navigate({ page: 'cockpit', id, goal: goal.id, ...(run ? { run } : {}) })
   const spec = goal?.specs ?? {}
   const specMissing = spec.state === 'missing'
   const specParse = spec.state === 'parse-error'
@@ -1921,7 +1927,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
-      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} />
+      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}

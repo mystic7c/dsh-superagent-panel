@@ -147,7 +147,7 @@ function cdp(webSocketUrl) {
   return { ws, ready, send, evaluate, errors }
 }
 
-const PROFILE_TABS = ['概览', '来源', '触发', '评估', '执行', '设置']
+const PROFILE_TABS = ['驾驶舱', '流水', '成员', '设置']
 
 async function waitForPanel(client) {
   for (let attempt = 0; attempt < 20; attempt += 1) {
