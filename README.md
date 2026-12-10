@@ -77,6 +77,7 @@ npm run gates                          # 上面全部 + 原型对齐/路由/状�
 | --- | --- |
 | [页面说明](docs/pages.md) · [快速开始](docs/quickstart.md) | 现有功能、配置与排障 |
 | [产品设计](docs/product-design.md) · [系统需求](docs/system-requirements.md) | 产品分期、设计决定与验收要求 |
+| [开发交接](docs/handoff.md) | 项目现状、下一步与 Agent 交接规范 |
 | [自开发](docs/self-development.md) · [交付与发布](docs/delivery.md) | 用面板开发本仓库、分支与发布流程 |
 | [变更记录](CHANGELOG.md) | 已发布版本及历史 |
 

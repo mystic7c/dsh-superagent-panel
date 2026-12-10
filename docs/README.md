@@ -22,6 +22,7 @@
 
 ## 开发、原型与验收
 
+- [开发交接](handoff.md)记录项目当前目标、已验证进展、下一步，以及 Agent 接手和移交的规则。
 - [自开发流程](self-development.md)和[交付与发布](delivery.md)说明开发、分支、门禁与发布。
 - [UI 改动流程](ui-workflow.md)和[目标面板原型](prototypes/README.md)提供界面基线与检查方法。协同线框放在 [plans/](plans/multi-agent-orchestration/)。
 - [受控缺陷规格](specs/use-cases/t06-controlled-defect.md)用于开发工作流验收。

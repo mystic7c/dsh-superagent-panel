@@ -6,9 +6,12 @@ DeepSeek Harness（DSH）插件：Web UI 里的「超级智能体」管理面板
 
 ## 先读什么
 
-1. `README.md`、`docs/pages.md`、`docs/quickstart.md`。
-2. `changelog.d/README.md`（碎片格式）与 `CHANGELOG.md` 最新一个已发布版本——改动的写法与验证口径以它们为准。
-3. 要动的文件及其测试（`*.test.js`、`scripts/render-check.mjs` 里的对应断言）。
+1. [开发交接](docs/handoff.md)。每个开发 Agent（含 Superagent worker）开始或续接时先核对项目目标、当前阶段、在手工单和下一步。
+2. `README.md`、`docs/pages.md`、`docs/quickstart.md`。
+3. `changelog.d/README.md`（碎片格式）与 `CHANGELOG.md` 最新一个已发布版本——改动的写法与验证口径以它们为准。
+4. 要动的文件及其测试（`*.test.js`、`scripts/render-check.mjs` 里的对应断言）。
+
+工作暂停、移交或交付时，按[工单交接模板](docs/handoff.md#工单交接模板)记录已完成、验证、未决、下一步和证据。项目范围、阶段验收或关键阻塞发生变化时，由当前集成或维护者更新项目交接。面板自开发 worker 在工单报告里交接，提交、推送与 PR 仍由执行器管理。
 
 ## 结构
 
