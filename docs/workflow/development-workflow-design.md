@@ -4,7 +4,7 @@
 > 日期：2026-12-08；设计版本：2.0；需求基线：[开发工作流需求 1.1](development-workflow-requirements.md)。
 > 代码基线：`4e58048`，运行代码对应 1.5.295；工作树的 1.5.296–1.5.298 为本轮文档及版本元数据变更。
 > 本文按当前代码调用链重新组织，覆盖 FR-SDLC-001–010、AC-SDLC-001–043。所有拟新增字段、函数和接口均明确标注。
-> 新一轮产品设计以[系统需求说明 1.6](system-requirements.md)（讨论稿）为输入；本文保留为既有工作流方案参考，不代表已覆盖阶段内多 Agent 协同或独立编排内核。
+> 新一轮产品设计以[系统需求说明 1.6](../system-requirements.md)（讨论稿）为输入；本文保留为既有工作流方案参考，不代表已覆盖阶段内多 Agent 协同或独立编排内核。
 > 本文中的 Bot 沿用旧“可复用定义”语义；新基线将其迁移为岗位定义，并区分 Agent 实例与 Run，不能把旧 botId 直接当成员身份。
 
 ## 1. 分类与设计边界
@@ -43,29 +43,29 @@
   目前没有完整的“测试建单 → 缺陷拆单 → 修复 → 复验”节点派发闭环
 ```
 
-源码入口：[目标节拍](../lib/live/engine.js#L2848)、[接单后自动执行](../lib/live/engine.js#L3953)、
-[执行器](../lib/live/executor.js#L1545)、[交付段](../lib/live/executor.js#L1280)、[目标汇总](../lib/live/goals.js#L902)。
-工单级定时执行已有独立节拍和防重，见 [scheduleAutomation / tickSchedules](../lib/live/engine.js#L1795)；
+源码入口：[目标节拍](../../lib/live/engine.js#L2848)、[接单后自动执行](../../lib/live/engine.js#L3953)、
+[执行器](../../lib/live/executor.js#L1545)、[交付段](../../lib/live/executor.js#L1280)、[目标汇总](../../lib/live/goals.js#L902)。
+工单级定时执行已有独立节拍和防重，见 [scheduleAutomation / tickSchedules](../../lib/live/engine.js#L1795)；
 工作流使用现有唤醒来源，不再增加一条后台定时链。
 
 ### 2.2 影响本设计的代码事实
 
 | 编号 | 代码确认的当前行为 | 对新需求的影响 |
 | --- | --- | --- |
-| B01 | [GoalStore.open](../lib/live/goals.js#L292) 已冻结 AC id、规格摘要、范围、轮次上限、参与 Bot，并对同仓 loop 目标排队 | 可保留身份与旧模式；尚无需求/设计产物契约、模板实例和节点依赖 |
-| B02 | [tick](../lib/live/goals.js#L1016) 从工单接受推导非人工 AC 通过；[acIdsOf](../lib/live/goals.js#L1516) 也从正文识别编号；规格变化更新摘要并继续 | 正文关联不能当验证；新目标须切换唯一判定写源及版本失效规则 |
-| B03 | [confirmAc](../lib/live/goals.js#L680) 有范围检查、结果、时间和可选证据文字；[close](../lib/live/goals.js#L446) 也会写 `state=done` | 可复用入口与历史展示；不具备版本绑定签收和“完成/归档/例外交付”完整区别 |
-| B04 | [resolveDispatch](../lib/live/dispatch.js#L296) 是工单指定、仓库单 Bot、正文点名、模型/默认；显式 id 不存在会继续下一层，显式选中者不必来自可用候选 | 普通工单保持原语义；工作流指定者需严格校验并禁止静默替换 |
-| B05 | [executeTicketInner](../lib/live/executor.js#L1545) 已接受 per-run `bot / deliverable / extraContext`，保存 `run.bot / dispatch / route`，并拒绝禁用后端 | 不需要重新设计执行 API；缺少节点来源、任务角色、不可变快照与启动许可核对 |
-| B06 | [workerTask / workerContext](../lib/live/executor.js#L242) 已携带修订、Q/A 和[引用工单背景](../lib/live/references.js#L46) | 可扩展已有任务构造；引用报告/正文会截断且无精确产物版本，不能直接当权威依赖 |
-| B07 | [prepareWorktree](../lib/live/repo.js#L124) 从基础分支准备/复用工单工作树 | 新验证工单直接走它会读错候选；需在执行器增加准确候选的验证现场路径 |
-| B08 | [finishPipeline](../lib/live/executor.js#L1280) 在 gates 后运行可能修改文件的 `postGatesCommand`；`allowPush=false` 仍可能本地 commit；[publishTicket](../lib/live/executor.js#L2706) 还会重跑 gates/调用修复 worker | 不可把禁推送/干跑当复核暂停点；冻结必须覆盖后处理，所有交付/返工路径须重新核对许可 |
-| B09 | [acceptancePlan / releaseAcceptanceRound](../lib/live/executor.js#L676) 保存工程检查，人放行会将失败/错误检查改为 skipped；[set_verify](../lib/live/worker-tools.js#L170) 只记录检查提示 | 工程轮次可继续用；新流程需独立保留原始失败、例外和逐项业务验证 |
-| B10 | [worker-tools](../lib/live/worker-tools.js#L83) 是 DSH JSONL 报告；[CLI 返回](../lib/live/worker-cli.js#L412) 明确 `report: undefined`，虽已有 outputSchema 参数 | 跨后端验证附件接入需要改造；不能把已有 set_verify 或 CLI 最终文本视为实测结果 |
-| B11 | [createRunRecorder](../lib/live/executor.js#L903) 把完整 Run 存 operations，把 summarizeRun 轻索引存 state.runs；[summarizeRun](../lib/live/operations.js#L33) 不带 bot/usage，索引最多 100 条，完整台账最多 500 条 | [goalContext](../lib/live/engine.js#L2361) 仍读轻索引，预算与参与者不能假定完整；新控制器须读完整运行并持久累计 |
-| B12 | [推送意图与核对](../lib/live/executor.js#L589)、[MR 查找/接管](../lib/live/executor.js#L509)、[启动对账](../lib/live/engine.js#L1008)、[检查点恢复](../lib/live/executor.js#L2215) 已存在 | 复用底层恢复，不重造 push/MR 台账；新增节点与工单的跨文件对账仍有必要 |
-| B13 | [GitLab CI/部署观察](../lib/live/executor.js#L2467) 会匹配 MR head 和合并提交；[verifyTicket](../lib/live/executor.js#L3230) 的另一条路径可据页面指纹变化判 deployed | 不同来源证据强度有别，新终点不能仅凭 Ticket deployed 或页面可达声称准确版本部署 |
-| B14 | [GitHub client](../lib/live/github.js#L36) 只有 PR 读取；[现有 API](../index.js#L147) 做同源和自定义头检查，未在插件请求契约中提供实名操作者主体 | GitHub 必需 CI 是新增读取能力；人审身份适配也须明确前置条件，不能宣称已有细粒度鉴权 |
+| B01 | [GoalStore.open](../../lib/live/goals.js#L292) 已冻结 AC id、规格摘要、范围、轮次上限、参与 Bot，并对同仓 loop 目标排队 | 可保留身份与旧模式；尚无需求/设计产物契约、模板实例和节点依赖 |
+| B02 | [tick](../../lib/live/goals.js#L1016) 从工单接受推导非人工 AC 通过；[acIdsOf](../../lib/live/goals.js#L1516) 也从正文识别编号；规格变化更新摘要并继续 | 正文关联不能当验证；新目标须切换唯一判定写源及版本失效规则 |
+| B03 | [confirmAc](../../lib/live/goals.js#L680) 有范围检查、结果、时间和可选证据文字；[close](../../lib/live/goals.js#L446) 也会写 `state=done` | 可复用入口与历史展示；不具备版本绑定签收和“完成/归档/例外交付”完整区别 |
+| B04 | [resolveDispatch](../../lib/live/dispatch.js#L296) 是工单指定、仓库单 Bot、正文点名、模型/默认；显式 id 不存在会继续下一层，显式选中者不必来自可用候选 | 普通工单保持原语义；工作流指定者需严格校验并禁止静默替换 |
+| B05 | [executeTicketInner](../../lib/live/executor.js#L1545) 已接受 per-run `bot / deliverable / extraContext`，保存 `run.bot / dispatch / route`，并拒绝禁用后端 | 不需要重新设计执行 API；缺少节点来源、任务角色、不可变快照与启动许可核对 |
+| B06 | [workerTask / workerContext](../../lib/live/executor.js#L242) 已携带修订、Q/A 和[引用工单背景](../../lib/live/references.js#L46) | 可扩展已有任务构造；引用报告/正文会截断且无精确产物版本，不能直接当权威依赖 |
+| B07 | [prepareWorktree](../../lib/live/repo.js#L124) 从基础分支准备/复用工单工作树 | 新验证工单直接走它会读错候选；需在执行器增加准确候选的验证现场路径 |
+| B08 | [finishPipeline](../../lib/live/executor.js#L1280) 在 gates 后运行可能修改文件的 `postGatesCommand`；`allowPush=false` 仍可能本地 commit；[publishTicket](../../lib/live/executor.js#L2706) 还会重跑 gates/调用修复 worker | 不可把禁推送/干跑当复核暂停点；冻结必须覆盖后处理，所有交付/返工路径须重新核对许可 |
+| B09 | [acceptancePlan / releaseAcceptanceRound](../../lib/live/executor.js#L676) 保存工程检查，人放行会将失败/错误检查改为 skipped；[set_verify](../../lib/live/worker-tools.js#L170) 只记录检查提示 | 工程轮次可继续用；新流程需独立保留原始失败、例外和逐项业务验证 |
+| B10 | [worker-tools](../../lib/live/worker-tools.js#L83) 是 DSH JSONL 报告；[CLI 返回](../../lib/live/worker-cli.js#L412) 明确 `report: undefined`，虽已有 outputSchema 参数 | 跨后端验证附件接入需要改造；不能把已有 set_verify 或 CLI 最终文本视为实测结果 |
+| B11 | [createRunRecorder](../../lib/live/executor.js#L903) 把完整 Run 存 operations，把 summarizeRun 轻索引存 state.runs；[summarizeRun](../../lib/live/operations.js#L33) 不带 bot/usage，索引最多 100 条，完整台账最多 500 条 | [goalContext](../../lib/live/engine.js#L2361) 仍读轻索引，预算与参与者不能假定完整；新控制器须读完整运行并持久累计 |
+| B12 | [推送意图与核对](../../lib/live/executor.js#L589)、[MR 查找/接管](../../lib/live/executor.js#L509)、[启动对账](../../lib/live/engine.js#L1008)、[检查点恢复](../../lib/live/executor.js#L2215) 已存在 | 复用底层恢复，不重造 push/MR 台账；新增节点与工单的跨文件对账仍有必要 |
+| B13 | [GitLab CI/部署观察](../../lib/live/executor.js#L2467) 会匹配 MR head 和合并提交；[verifyTicket](../../lib/live/executor.js#L3230) 的另一条路径可据页面指纹变化判 deployed | 不同来源证据强度有别，新终点不能仅凭 Ticket deployed 或页面可达声称准确版本部署 |
+| B14 | [GitHub client](../../lib/live/github.js#L36) 只有 PR 读取；[现有 API](../../index.js#L147) 做同源和自定义头检查，未在插件请求契约中提供实名操作者主体 | GitHub 必需 CI 是新增读取能力；人审身份适配也须明确前置条件，不能宣称已有细粒度鉴权 |
 
 以上是本地代码核对结果，不推定已安装插件、真实 CLI、UAT 或生产链路已经通过验收。
 
@@ -90,16 +90,16 @@ R/M/N 详细编号见 §4–6；AC 指需求文档的 `AC-SDLC-*`。
 
 | 编号 | 复用内容与源码 | 复用边界 |
 | --- | --- | --- |
-| R01 | [GoalStore 草案/编号/范围](../lib/live/goals.js#L231)、[goalsView](../lib/live/engine.js#L2391) | 保留 Goal 身份和旧模式；不把投影当新流程控制器 |
-| R02 | [worker-bots v3](../lib/live/worker-bot.js#L23)、后端探针、Bot 角色/模型/技能注入 | 不增加五套内置 Bot，不让 Bot 自述申请权限；generalist/reviewer 定义继续使用 |
-| R03 | [executeTicket 参数](../lib/live/executor.js#L1545)、worker/CLI 适配器、[停止](../lib/live/executor.js#L1650)、[continuationOf](../lib/live/executor.js#L831) | 单次运行、停止、普通返工续传可复用；独立验证需要冷启动，Codex CLI 不能承诺已有会话续传 |
-| R04 | [parseAcTable / collectUses](../lib/live/specs.js#L88) | 六列格式和 UC/AC 关联直接保留；读取工作树的 probe 另作版本化改造 |
-| R05 | [runCommand / gateCommandFor / runGatePhase](../lib/live/executor.js#L83) | 命令超时、取消、目录守卫、输出标志、changedPaths 继续使用；退出码不自动证明所有业务 AC |
-| R06 | [sanitizeText / sanitizeRound / compareRounds](../lib/live/evidence.js#L65)、[diff](../lib/live/diff.js) | 脱敏、截断标记和交付比较复用；旧有限 patch 不承担可重建候选职责 |
-| R07 | [InboxStore](../lib/live/inbox.js)、[NotifyStore](../lib/live/outbox.js)、现有群命令、驾驶舱/工单抽屉/成员页 | 复用展示和通知通道；通知 unknown 不自动重发，不以待办“已读”代表决定已完成 |
-| R08 | [repo.js](../lib/live/repo.js)、[deliverPush / openOrAdoptMergeRequest](../lib/live/executor.js#L509) | worktree、保护分支/路径、commit/push、远端核对与 MR 接管保留；钩子不等于强沙箱 |
-| R09 | [refreshTicketCi / verifyTicket](../lib/live/executor.js#L2467)、GitLab/GitHub 既有读 API、merge-gate 分类 | 复用已有平台事实；由新谓词筛选证据，不直接继承宽泛 Ticket 状态 |
-| R10 | [serial](../lib/util.js)、[writeFileDurable / renameDurable](../lib/live/durable.js)、配置快照 | 保留串行写和原子替换；这些原语不提供跨文件事务、跨进程锁或自动业务幂等 |
+| R01 | [GoalStore 草案/编号/范围](../../lib/live/goals.js#L231)、[goalsView](../../lib/live/engine.js#L2391) | 保留 Goal 身份和旧模式；不把投影当新流程控制器 |
+| R02 | [worker-bots v3](../../lib/live/worker-bot.js#L23)、后端探针、Bot 角色/模型/技能注入 | 不增加五套内置 Bot，不让 Bot 自述申请权限；generalist/reviewer 定义继续使用 |
+| R03 | [executeTicket 参数](../../lib/live/executor.js#L1545)、worker/CLI 适配器、[停止](../../lib/live/executor.js#L1650)、[continuationOf](../../lib/live/executor.js#L831) | 单次运行、停止、普通返工续传可复用；独立验证需要冷启动，Codex CLI 不能承诺已有会话续传 |
+| R04 | [parseAcTable / collectUses](../../lib/live/specs.js#L88) | 六列格式和 UC/AC 关联直接保留；读取工作树的 probe 另作版本化改造 |
+| R05 | [runCommand / gateCommandFor / runGatePhase](../../lib/live/executor.js#L83) | 命令超时、取消、目录守卫、输出标志、changedPaths 继续使用；退出码不自动证明所有业务 AC |
+| R06 | [sanitizeText / sanitizeRound / compareRounds](../../lib/live/evidence.js#L65)、[diff](../../lib/live/diff.js) | 脱敏、截断标记和交付比较复用；旧有限 patch 不承担可重建候选职责 |
+| R07 | [InboxStore](../../lib/live/inbox.js)、[NotifyStore](../../lib/live/outbox.js)、现有群命令、驾驶舱/工单抽屉/成员页 | 复用展示和通知通道；通知 unknown 不自动重发，不以待办“已读”代表决定已完成 |
+| R08 | [repo.js](../../lib/live/repo.js)、[deliverPush / openOrAdoptMergeRequest](../../lib/live/executor.js#L509) | worktree、保护分支/路径、commit/push、远端核对与 MR 接管保留；钩子不等于强沙箱 |
+| R09 | [refreshTicketCi / verifyTicket](../../lib/live/executor.js#L2467)、GitLab/GitHub 既有读 API、merge-gate 分类 | 复用已有平台事实；由新谓词筛选证据，不直接继承宽泛 Ticket 状态 |
+| R10 | [serial](../../lib/util.js)、[writeFileDurable / renameDurable](../../lib/live/durable.js)、配置快照 | 保留串行写和原子替换；这些原语不提供跨文件事务、跨进程锁或自动业务幂等 |
 
 ## 5. 改造：在现有入口增加的行为
 
@@ -446,18 +446,18 @@ M1 先完成 T01–02，M2 完成 T03–06，M3 完成 T07–08。N02 通用存�
 
 | 范围 | 已有证据位置 | 需补的验证 |
 | --- | --- | --- |
-| 目标/AC | [goals.test.js](../lib/live/goals.test.js)、[engine-goals.test.js](../lib/live/engine-goals.test.js) | 新旧写源分流、规格/部署变化、同仓新旧排队、归档与成功分离 |
-| 派单/Bot | [dispatch.test.js](../lib/live/dispatch.test.js)、worker-bot/后端测试 | 节点优先级、显式失效停车、候选范围、节点缓存、独立 Run/session、旧单行为不变 |
-| 执行/发布/恢复 | [executor.test.js](../lib/live/executor.test.js)、[repo.test.js](../lib/live/repo.test.js) | postGates 修改后重验；hold 无提交推送；publish/answer/release/revise/checkpoint/merge-repair/auto-merge 无绕过 |
-| 工件/报告 | [evidence.test.js](../lib/live/evidence.test.js)、[references.test.js](../lib/live/references.test.js)、worker/CLI 测试 | DSH/CLI 同 schema、临时清理后证据可用、错误目标/缺附件不通过、完整新文件候选 |
-| API/人工 | [api.test.js](../lib/live/api.test.js)、群命令测试 | 服务端 actor、旧 revision、重复 request、跨目标/迟到群指令、不可豁免项和原始失败保留 |
+| 目标/AC | [goals.test.js](../../lib/live/goals.test.js)、[engine-goals.test.js](../../lib/live/engine-goals.test.js) | 新旧写源分流、规格/部署变化、同仓新旧排队、归档与成功分离 |
+| 派单/Bot | [dispatch.test.js](../../lib/live/dispatch.test.js)、worker-bot/后端测试 | 节点优先级、显式失效停车、候选范围、节点缓存、独立 Run/session、旧单行为不变 |
+| 执行/发布/恢复 | [executor.test.js](../../lib/live/executor.test.js)、[repo.test.js](../../lib/live/repo.test.js) | postGates 修改后重验；hold 无提交推送；publish/answer/release/revise/checkpoint/merge-repair/auto-merge 无绕过 |
+| 工件/报告 | [evidence.test.js](../../lib/live/evidence.test.js)、[references.test.js](../../lib/live/references.test.js)、worker/CLI 测试 | DSH/CLI 同 schema、临时清理后证据可用、错误目标/缺附件不通过、完整新文件候选 |
+| API/人工 | [api.test.js](../../lib/live/api.test.js)、群命令测试 | 服务端 actor、旧 revision、重复 request、跨目标/迟到群指令、不可豁免项和原始失败保留 |
 | 窗口/预算/崩溃 | operations/executor/engine 相关既有断言 | 使用完整 Run；超过 100/500/20 窗口仍有累计/证据；预留/启动未知、建单后未回写、旧进程仍活着、损坏台账停车 |
 | 终点 | GitHub/GitLab/执行器测试 | 只认准确 head/merge/build；CI 缺项/未知/分页；指纹观察不冒充准确部署；人工工单接受不短路 |
-| 界面 | [render-check.mjs](../scripts/render-check.mjs) | 五阶段/节点/选人原因/过期/例外/历史、键盘/窄屏及可用动作；保留原导航 |
+| 界面 | [render-check.mjs](../../scripts/render-check.mjs) | 五阶段/节点/选人原因/过期/例外/历史、键盘/窄屏及可用动作；保留原导航 |
 
 每片按 AGENTS.md 跑必需项目闸门，行为变化补断言；原型、客户端构建产物及设计生成契约按实际 UI 改动同步。
 M2 用本仓库一个受控真实缺陷验证 pr-ready，不自动合并/安装。M3 必须在有权限且能识别版本的真实 UAT 验证收敛。
 本地自动化、合成 fixture、Oracle 编译、页面可达性不代替真实业务 UAT 或发布签收。
 
 文档阶段的校验仅检查需求覆盖、源码引用、字段/示例一致和原项目回归；上表新行为仍待实施验证。
-文档入口继续放 README，功能实际交付后再更新 pages/quickstart/feature-maturity 的现状说明。
+文档入口见[文档导航](../README.md)。功能实际交付后同步[页面说明](../pages.md)和[快速开始](../quickstart.md)。

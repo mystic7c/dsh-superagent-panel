@@ -46,7 +46,7 @@ dsh plugin --profile desktop add /path/to/dsh-superagent-panel
 4. 设置 → 来源 / 运行：打开引擎与执行器。
 5. 点顶部「检查新消息」试跑一次，然后到群里发一条明确请求。
 
-完整步骤、每一步的验证方式与常见卡点见 [docs/quickstart.md](docs/quickstart.md)。
+完整步骤、每一步的验证方式与常见卡点见 [快速开始](docs/quickstart.md)。
 
 ## 开发
 
@@ -71,20 +71,14 @@ npm run gates                          # 上面全部 + 原型对齐/路由/状�
 
 ## 文档
 
-| 文档 | 内容 |
+完整目录见 [文档导航](docs/README.md)。
+
+| 常用入口 | 内容 |
 | --- | --- |
-| [docs/system-requirements.md](docs/system-requirements.md) | 系统需求 1.6：岗位/实例、独立编排、专职协调及 Octo 决定（讨论稿） |
-| [docs/product-design.md](docs/product-design.md) | 产品设计 1.6：岗位与成员、按需建岗、专职协调及 Octo 闭环（讨论稿） |
-| [docs/pages.md](docs/pages.md) | 四个页签分别能看什么、改什么 |
-| [docs/goals-direction.md](docs/goals-direction.md) | 目标模式：对象、状态机、页面归属与实现契约 v0 |
-| [docs/development-workflow-requirements.md](docs/development-workflow-requirements.md) | 开发工作流需求评审稿：五阶段产物、范围与验收条件（未实现） |
-| [docs/development-workflow-design.md](docs/development-workflow-design.md) | 开发工作流设计 2.0：源码对照、复用/改造/新增与实施任务（未实现） |
-| [docs/quickstart.md](docs/quickstart.md) | 从空状态到接单的完整配置、状态文件与排障 |
-| [docs/intake-and-eval.md](docs/intake-and-eval.md) | 评估模式、阈值、预算与 shadow 配置 |
-| [docs/feature-maturity.md](docs/feature-maturity.md) | 功能成熟度分级与已知边界 |
-| [docs/self-development.md](docs/self-development.md) | 用面板开发本仓库（自开发流程） |
-| [docs/delivery.md](docs/delivery.md) | 分支模型、交付桥与发布 |
-| [CHANGELOG.md](CHANGELOG.md) | 版本变更 |
+| [页面说明](docs/pages.md) · [快速开始](docs/quickstart.md) | 现有功能、配置与排障 |
+| [产品设计](docs/product-design.md) · [系统需求](docs/system-requirements.md) | 产品分期、设计决定与验收要求 |
+| [自开发](docs/self-development.md) · [交付与发布](docs/delivery.md) | 用面板开发本仓库、分支与发布流程 |
+| [变更记录](CHANGELOG.md) | 已发布版本及历史 |
 
 ## 卸载
 

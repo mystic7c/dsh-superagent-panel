@@ -1,9 +1,9 @@
 # 面板下一阶段：产品评审与落地建议（2026-11-12）
 
 > 来源：用户对 dsh-superagent-panel 的完整评审意见（2026-11-12）。
-> 用途：作为后续工单拆解与排期的输入；文中「依据」指向当前实现里的对应位置。
+> 用途：保留当时用于拆解工单和安排实施的评审意见。
 > 状态：**历史输入**。六项改进已在 0.4.19–0.4.38 落地，行为边界见
-> [`docs/panel-improvements-2026-11.md`](panel-improvements-2026-11.md)；本文只保留当时的评审视角，不再作为排期依据。
+> [面板改进契约](../reference/panel-improvements-2026-11.md)。
 
 ## 一、值得保留并继续强化的设计
 
@@ -48,7 +48,7 @@
 
 建单时展示自动判断结果，允许修改；已经明确要求修复或实现的任务，不应仅因为包含“分析”就降为报告交付。先用这类混合意图补一组回归用例，比继续增加关键词更有效。
 
-依据：[routing.js](../lib/live/routing.js)。
+依据：[routing.js](../../lib/live/routing.js)。
 
 ### 2. 补齐运行中停止，明确暂停的作用范围
 
@@ -78,7 +78,7 @@
 
 这是当前实现里可以直接改善信任感的一项，不只是换文案。
 
-依据：[executor.js](../lib/live/executor.js)、[34-live-ui.js](../client/src/34-live-ui.js)。
+实现入口：[executor.js](../../lib/live/executor.js)、[live-ui.js](../../client/src/live-ui.js)。
 
 ### 4. 优先补日志的查找能力
 
@@ -93,7 +93,7 @@
 
 来源、触发、评估三页应该共享同一套查询习惯。现有全局搜索继续用于快速定位对象，页内筛选负责深入排查。
 
-依据：[50-eval.js](../client/src/50-eval.js)。
+实现入口：[eval.js](../../client/src/eval.js)。
 
 ### 5. 让验收证据在清理 worktree 后仍然可用
 
@@ -140,7 +140,7 @@
 
 已有的吸顶上下文和主行动可以保留。将“活动、时间线、执行轨迹”归入统一的历史区，分别用筛选查看，减少用户判断应该去哪个区找信息。
 
-依据：[58-ticket-detail.js](../client/src/58-ticket-detail.js)。
+实现入口：[ticket-detail.js](../../client/src/ticket-detail.js)。
 
 ### 概览把人工待办做得更具体
 

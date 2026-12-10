@@ -1,8 +1,8 @@
 > **状态**：讨论稿（2026-12-04 更新）。这是下一版形态的方向记录，不是实现契约；尚未动手实现。
-> 与实现冲突时以实现契约（`docs/worker-bots-direction.md`、`docs/pages.md` 等）为准，冲突点应回写本文。
+> 与实现冲突时以 [Worker 与 Bot](reference/worker-bots-direction.md)、[页面说明](pages.md)等现行契约为准，冲突点应回写本文。
 
-> 下一阶段规划（2026-12-08）：见[开发工作流需求](development-workflow-requirements.md)与
-> [开发工作流设计](development-workflow-design.md)。新规划补充五阶段产物、逐项版本证据和主动调度；
+> 下一阶段规划（2026-12-08）：见[开发工作流需求](workflow/development-workflow-requirements.md)与
+> [开发工作流设计](workflow/development-workflow-design.md)。新规划补充五阶段产物、逐项版本证据和主动调度；
 > 尚未实现，不覆盖当前字段、现有目标行为或仓库交付规则。
 
 # 目标模式：从工单到目标

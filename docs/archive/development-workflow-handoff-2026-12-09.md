@@ -1,4 +1,6 @@
-# Handoff — 开发工作流：当前实现、验收边界与接手顺序
+# 开发工作流交接快照（2026-12-09）
+
+> 历史快照。下文的分支、PR 状态、工作路径和命令均对应当时现场。现行流程见[自开发](../self-development.md)和[交付与发布](../delivery.md)。
 
 > 更新：2026-12-09。分支 `feature/tkt_205e437cc80948c4`；本次重写随 1.5.339 提交，代码能力对应 1.5.337；当前 head 以 `git log -1` 为准。
 > [PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) → `develop`：OPEN / MERGEABLE / CLEAN，最新 head 的 `test (22)`、`test (24)`、`open-pr` 共 5 项检查全绿。
@@ -135,6 +137,6 @@ DSH_HOME=/tmp/dsh-plugin-test dsh --profile web --no-open --port 0
 
 ## 7. 阅读索引
 
-- [README](../README.md)、[AGENTS](../AGENTS.md)、[需求](development-workflow-requirements.md)、[设计](development-workflow-design.md)。
-- [页面说明](pages.md)、[快速开始/配置](quickstart.md)、[交付规则](delivery.md)、[CHANGELOG](../CHANGELOG.md)。
-- [受控缺陷规格](specs/use-cases/t06-controlled-defect.md)。
+- [README](../../README.md)、[AGENTS](../../AGENTS.md)、[需求](../workflow/development-workflow-requirements.md)、[设计](../workflow/development-workflow-design.md)。
+- [页面说明](../pages.md)、[快速开始/配置](../quickstart.md)、[交付规则](../delivery.md)、[CHANGELOG](../../CHANGELOG.md)。
+- [受控缺陷规格](../specs/use-cases/t06-controlled-defect.md)。
