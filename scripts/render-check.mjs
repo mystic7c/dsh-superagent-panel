@@ -12,6 +12,7 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { loadClient } from './client-exports.mjs'
+import { parityGaps } from './proto-parity.mjs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -117,7 +118,7 @@ const nowIso = new Date().toISOString()
     links: { branch: 'feature/tkt_demo_accept', commit: 'demo1234', worktree: join(stateDir, 'worktree-demo'),
       verification: { merged: true, changed: true, at: nowIso, uat: { ok: true, status: 200, checkedAt: nowIso } },
       mergeRequest: { iid: 1, webUrl: 'https://example.test/mr/1', state: 'merged' },
-      deployment: { status: 'success', deployJob: { name: 'deploy_dev', status: 'success' } } },
+      deployment: { status: 'success', at: nowIso, deployJob: { name: 'deploy_dev', status: 'success' } } },
   }
   engine.state.state.ticketOrder.push(demoId)
   const stepNames = ['prepare-worktree', 'worker', 'changed-paths', 'bootstrap:pnpm', 'gate:standards', 'gate:backend',
@@ -180,12 +181,15 @@ const nowIso = new Date().toISOString()
 }
 // A working Ticket makes the "in progress" desk block and header count deterministic for this check.
 const demoWorkId = 'tkt_demo_running'
+// The demo ticket belongs to the demo goal, so the reverse link (ticket → cockpit) has something to point at.
+const demoGoalId = 'G-000001'
 engine.state.tickets[demoWorkId] = {
   id: demoWorkId, title: '演示：正在执行的工单', body: 'UC-DEMO-002：检查概览是否显示执行中的工单。',
   status: 'working', repoId: primaryRepoId, createdAt: new Date(Date.now() - 8 * 60_000).toISOString(),
   updatedAt: new Date(Date.now() - 60_000).toISOString(), runId: 'run_demo_working', assignments: [],
   origin: { threadKey: 'octo:demo', actor: 'demo' },
   links: { branch: 'feature/tkt_demo_running', mergeRequest: null, pipeline: null },
+  goalId: demoGoalId,
 }
 engine.state.state.ticketOrder.push(demoWorkId)
 engine.state.runs.unshift({ id: 'run_demo_working', ticketId: demoWorkId, status: 'running',
@@ -230,6 +234,14 @@ engine.state.tickets[demoFailedId] = {
   origin: { threadKey: 'octo:demo', actor: 'demo' }, links: {},
 }
 engine.state.state.ticketOrder.push(demoFailedId)
+engine.state.tickets[demoFailedId].runId = 'run_demo_candidate'
+engine.state.runs.unshift({ id: 'run_demo_candidate', ticketId: demoFailedId, status: 'failed', startedAt: failedAt,
+  completedAt: failedAt, endedAt: failedAt, error: fixtureFailure, stopReason: 'gate-failed',
+  steps: [{ name: 'candidate', state: 'ok', id: 'cand_demo1', commit: 'abc1234', files: 2, at: failedAt },
+    { name: 'gate:standards', state: 'failed', at: failedAt, exitCode: 1 }],
+  candidate: { id: 'cand_demo1', commit: 'abc1234', tree: 'tree_demo1', baseSha: 'base_demo1', files: 2,
+    drift: { same: false, changed: [{ status: 'M', path: 'demo/File.java' }] } },
+  worker: { text: '闸门 standards 未通过' } })
 const demoDismissedId = 'tkt_demo_dismissed'
 engine.state.tickets[demoDismissedId] = {
   id: demoDismissedId, title: '演示：失败后被忽略的工单', body: 'UC-DEMO-004：失败后由人放弃，检查执行页的已忽略切片。',
@@ -338,6 +350,158 @@ if (Array.isArray(fixtures.decisions.items) && fixtures.decisions.items.length) 
   // AC-07: the Eval row must link the run it caused, not only the Ticket; pin one so the render assertion is stable.
   shadowed.runs = [{ ticketId: 'tkt_demo_accept', runId: 'run_demo_accept', status: 'done', at: nowIso }]
 }
+// §13.2/§13.10: `GET engine/goals` returns {goals:[{id, projection}], queue}. The first goal owns the running fixture
+// Ticket, so its card, the queue row the drawer lists and the Ticket drawer all name the same record. The second is
+// stopped, which is the only state that offers 沿用范围建新目标 / 收口归档. `actions` is the host's action id list.
+const goalNow = Math.floor(Date.now() / 1000)
+const goalsState = {
+  items: [{
+    id: 'G-000001',
+    projection: {
+      title: '把报表导出的金额列补上合计行', state: 'active', stopped: false, mode: 'loop', phase: 'fixing',
+      repo: primaryRepoId, env: 'uat', round: 2, maxRounds: 5, maxTickets: 8,
+      // §13.1: scope entries carry the AC narrowing that a later `goal.range` must not widen.
+      scope: [{ uc: 'UC-100', acIds: ['AC-100-7'] }, { uc: 'UC-101', acIds: [] }],
+      participants: [{ bot: 'generalist', role: 'worker' }], progress: { passed: 24, total: 29 },
+      doneWhen: [
+        { id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
+        { id: 'all_acs_verified', label: '全部 AC 已验证', state: 'unmet', detail: '24/29' },
+      ],
+      issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
+      corrections: [{ at: goalNow - 600, kind: 'negate', text: '范围选错了，先停一下' }, { at: goalNow - 7200, kind: 'augment', text: '把导出页也算进来' }], lastActivityAt: goalNow - 120,
+      acEvidence: [{ acId: 'ac_manual_0', text: '导出合计行与页面一致', at: goalNow - 3600 }],
+      // §5.4: per-AC evidence — the Ticket that carried the pass, and the person who confirmed by hand.
+      acSources: [
+        { acId: 'AC-1', kind: 'ticket', ticket: 'tkt_demo_running', at: goalNow - 600 },
+        { acId: 'ac_manual_1', kind: 'manual', text: '对着导出文件核过合计行', at: goalNow - 300 },
+      ],
+      specs: { path: 'docs/specs/uc-100.md', scopeAcCount: 24, acCount: 29, state: 'ok', digest: '4f2a1c9be77d',
+        gaps: ['范围里的 UC-999 在规格里找不到'],
+        byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] }, error: null },
+      progress: {
+        passed: 24, total: 29, byType: { 单测: [10, 10], 契约: [5, 5], UAT: [9, 12], 人工: [0, 2] },
+        // §13.2: manual ACs are queued separately and confirmed by a human; the row's 通过 must post ac.confirm.
+        manualPending: [{ id: 'ac_manual_1', title: '财务同事核对合计行' }],
+        conditions: [
+          { id: 'uat_deployed_ok', state: 'waiting', label: 'UAT 部署成功', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
+          { id: 'all_acs_verified', state: 'unmet', label: '全部 AC 已验证', detail: '24/29' },
+        ],
+      },
+      nextAction: '等待 #91 部署完成，再复验关联 AC',
+      // §13.1: the one measurement the panel has is the worker-reported usage, summed per goal.
+      budget: { usedTokens: 2000, reportedRuns: 2, budgetTokens: 30000 },
+      needsHuman: true, needsHumanKind: 'ac-confirm', needsHumanReason: '人工 AC 待确认',
+      // §13.5: 改范围 is a stopped/queued/blocked entry, not an active-goal verb; the host projection no longer sends it.
+      actions: ['goal.stop', 'correction.create'],
+    },
+    // M1 目标级验证台账：一台启用了 workflow 的仓库上的目标，宿主投影里带 workflow 摘要。
+    // 一条通过、一条带例外的失败（失败仍保留）、一条绑旧版本的过期记录、一条待人工接受的失败。
+    workflow: {
+      enabled: true, legacy: false, pending: false,
+      template: { id: 'validation-only', version: 1 },
+      contract: { revision: 2, specDigest: '4f2a1c9be77d', target: 'abc1234', environment: 'uat',
+        confirmedAt: nowIso, acIds: ['AC-1', 'AC-2', 'AC-3', 'AC-4'], specDrift: false },
+      outcome: 'accepted-with-exceptions',
+      counts: { passed: 1, failed: 1, excepted: 1, pending: 1 },
+      acs: [
+        { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '' },
+        { id: 'AC-2', title: 'UAT 走查导出', evidence: 'UAT', state: 'failed', validity: 'current', excepted: true,
+          reason: '导出按钮偶发无响应，下一版修' },
+        { id: 'AC-3', title: '财务核对合计行', evidence: '人工', state: 'unverified', validity: 'stale',
+          reason: '验证绑定的版本已变' },
+        { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页' },
+      ],
+      // T04：节点行也要覆盖 lastError 的形状——投影给的是 {class, reason}，不是字符串（React #31 回归）。
+      nodes: [
+        { id: 'confirm-target', kind: 'human', lifecycleStage: 'requirements', taskRole: 'confirm-target',
+          status: 'succeeded', summary: '确认被测版本 abc1234' },
+        { id: 'review', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-code', status: 'waiting-external',
+          summary: '', lastError: { class: 'environment', reason: '读不到 GitHub token' }, botId: 'reviewer',
+          selection: { source: 'stage' } },
+        { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver', status: 'pending' },
+      ],
+      // T07/AC-025：发现台账进投影——稳定 id、类别与状态；环境故障由人处理，代码缺陷只走修复与复验。
+      findings: {
+        counts: { total: 3, open: 2, fixed: 0, verified: 1, environment: 1, business: 0, code: 2 },
+        items: [
+          { id: 'fnd_env1', category: 'environment', state: 'open', summary: 'UAT 部署环境 502',
+            acIds: ['AC-3'], verifiedTarget: '', occurrences: 2 },
+          { id: 'fnd_code1', category: 'code-defect', state: 'open', summary: '导出分页少一页',
+            acIds: ['AC-4'], verifiedTarget: '', occurrences: 1 },
+          { id: 'fnd_ok1', category: 'code-defect', state: 'verified', summary: '合计行舍入不对',
+            acIds: ['AC-1'], verifiedTarget: 'abc1234', occurrences: 1 },
+        ],
+      },
+    },
+  }, {
+    id: 'G-000002',
+    projection: {
+      title: '把登录页的验证码换成一次性链接', state: 'stopped', stopped: true, mode: 'delivery', phase: 'verdict',
+      repo: primaryRepoId, env: 'dev', round: 3, maxRounds: 4, maxTickets: 6,
+      // §13.3: this goal was cut from G-000001, and the link has to survive after the card closes.
+      from: 'G-000001',
+      // A narrowed range the reuse path must inherit as-is: rebuilding it from the UC list alone widens it.
+      scope: [{ uc: 'UC-200', acIds: ['AC-200-1'] }],
+      doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'unknown' }],
+      budget: { usedTokens: 300, reportedRuns: 1, budgetTokens: 30000 },
+      issues: [], corrections: [{ at: goalNow - 600, text: '范围选错了，先停一下' }], lastActivityAt: goalNow - 600,
+      specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
+      progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
+      nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
+      // The host's actionsOf() sends exactly this set for a stopped goal (§13.5): close, narrow, and add a correction.
+      actions: ['goal.close', 'goal.range', 'correction.create'],
+    },
+  }, {
+    // §5.3/§13.3: a repository without an AC table never starts a convergence round — it self-bootstraps at round 0 and
+    // the only way forward is a drafting ticket, a group nudge, or a stop.
+    id: 'G-000003',
+    projection: {
+      title: '把导出的合计行对齐财务口径', state: 'active', stopped: false, mode: 'delivery', phase: 'bootstrap',
+      repo: primaryRepoId, env: 'uat', round: 0, maxRounds: 5, maxTickets: 8, scope: [],
+      participants: [{ bot: 'generalist', role: 'worker' }],
+      doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' }],
+      issues: [], corrections: [], lastActivityAt: goalNow - 60,
+      specs: { path: 'docs/specs/use-cases', acCount: 0, state: 'missing', byType: {}, error: null },
+      progress: { passed: 0, total: 0, byType: {}, manualPending: [], conditions: [] },
+      nextAction: '先补用例规格（AC 表）：补齐后本轮按契约判定，否则按交付型收敛。',
+      needsHuman: true, needsHumanKind: 'spec-missing', needsHumanReason: '仓库里没有可解析的 AC 表',
+      actions: ['spec.ask', 'spec.nudge', 'spec.draft', 'goal.stop', 'correction.create'],
+    },
+  }, {
+    // §12: a second loop goal in the same repository waits. The projection names the goal it is waiting behind so the
+    // sheet can say why「开」is not offered, instead of showing a button that answers 409.
+    id: 'G-000004',
+    projection: {
+      title: '把导出接口的金额精度补齐', state: 'queued', stopped: false, mode: 'loop', phase: '', round: 0,
+      maxRounds: 5, maxTickets: 8, scope: ['UC-300'],
+      participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
+      lastActivityAt: goalNow - 30, blockedBy: 'G-000001',
+      specs: { path: 'docs/specs/uc-300.md', acCount: 2, state: 'ok', byType: { 单测: [0, 2] }, error: null },
+      progress: { passed: 0, total: 2, byType: { 单测: [0, 2] }, manualPending: [], conditions: [] },
+      nextAction: '等 G-000001 收尾后自动轮到本轮。', needsHuman: false, needsHumanKind: 'none', needsHumanReason: '',
+      actions: ['goal.range', 'goal.cancel'],
+    },
+  }, {
+    // §12: a finished goal never reopens — the recovery from a premature「收口」is the same reuse path the stopped goals
+    // have, so the closed sheet has to offer it instead of showing nothing.
+    id: 'G-000005',
+    projection: {
+      title: '把导出的合计行补到另一个报表', state: 'done', stopped: false, mode: 'loop', phase: 'testing', round: 4,
+      maxRounds: 5, maxTickets: 8, scope: ['UC-400'],
+      participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
+      lastActivityAt: goalNow - 900,
+      specs: { path: 'docs/specs/uc-400.md', acCount: 2, state: 'ok', byType: { 单测: [2, 2] }, error: null },
+      progress: { passed: 2, total: 2, byType: { 单测: [2, 2] }, manualPending: [], conditions: [] },
+      nextAction: '目标已完成：验收通过，范围内 AC 都有通过证据。',
+      needsHuman: false, needsHumanKind: 'none', needsHumanReason: '', actions: [],
+    },
+  }],
+  queue: [{ ticket: 'tkt_demo_running', goal: 'G-000001', repo: primaryRepoId, state: 'working', bot: 'claude',
+    title: '演示：正在跑的工单流程' },
+    // A second Ticket of the same goal, already merged: it belongs to 部署 even though the goal itself is still 修复.
+    { ticket: 'tkt_demo_merged', goal: 'G-000001', repo: primaryRepoId, state: 'merged', bot: 'claude',
+      title: '演示：已合并等待部署' }],
+}
 const detailOf = id => engine.ticketView(id)
 const threadOf = key => engine.threadView(key)
 
@@ -356,12 +520,24 @@ const calls = []
 // Captured by the mock so AC-01 (manual override submit) and AC-03 (stop UI) can assert the actual request.
 let lastCreateRequest = null
 let lastStopId = null
+// T03/N04: the candidate-restore write is asserted by route, because the worktree itself is not the panel's.
+let lastCandidateRestore = null
 // U-06 (N3): the confirmation must send the draft it re-reads, so the check asserts the patch body itself.
 let lastSettingsBody = null
 // C-13: the UAT check is per repository, so both the request body and the answer are asserted.
 let lastUatBody = null
+// §13.5: the cockpit turns every click into an action id; the walkthrough asserts the id and payload the host receives.
+let lastGoalDraftRequest = null
+let lastGoalStartRequest = null
+let lastGoalAction = null
+// §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
+// stand in for a goal without a chat client.
+let nudgeUnsent = false
 // AC-07 deep-link probe: set just before the source-page remount so earlier checks still see the real (empty) log.
 let signalFixture
+// §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
+let lastSignalReplay = null
+let lastSignalLabel = null
 window.fetch = global.fetch = async (input, init = {}) => {
   const url = new URL(String(input), 'http://127.0.0.1:1')
   const method = String(init.method ?? 'GET').toUpperCase()
@@ -375,6 +551,57 @@ window.fetch = global.fetch = async (input, init = {}) => {
     })
   }
   if (method === 'GET' && p === 'engine/status') return json(fixtures.status)
+  // Cockpit data (§13.2) plus the four writes its UI can make: draft → start (new goal), one action id per control,
+  // the note/记忆 route and the repository probe behind 展开仓库体检.
+  if (method === 'GET' && p === 'engine/goals') return json({ goals: goalsState.items, queue: goalsState.queue })
+  if (method === 'POST' && p === 'engine/goals/draft') {
+    lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
+    // §13.6: a goal whose repo has no AC table gets the bootstrap card, which must say what follows the drafting ticket.
+    if (String(lastGoalDraftRequest.objective ?? '').includes('没写')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective,
+        spec: { level: 'none', acCount: 0, acs: [], uses: [], gaps: ['UC-BOOT 还没有 AC 表'] },
+        acs: [], scope: [{ uc: 'UC-BOOT', acIds: [] }], conflicts: [], gaps: ['UC-BOOT 还没有 AC 表'],
+        doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        report: { acCount: 0, byType: {}, manualCount: 0, ucs: [{ uc: 'UC-BOOT', acCount: 0 }], scopeUcs: ['UC-BOOT'], missingUcs: ['UC-BOOT'] },
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
+    return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
+      // §13.3: a goal cut from an older one says so on the card.
+      ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
+      // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
+      spec: { level: 'complete', specsPath: 'docs/specs/uc-300.md', acCount: 5 },
+      acs: [
+        { id: 'AC-EXP-001', title: '合计行加在导出页末尾', type: '单测' },
+        { id: 'AC-EXP-002', title: '金额保留两位小数', type: '单测' },
+        { id: 'AC-EXP-003', title: '接口返回合计字段', type: '契约' },
+        { id: 'AC-EXP-004', title: 'UAT 导出与页面一致', type: 'UAT' },
+        { id: 'AC-EXP-005', title: '财务确认合计', type: '人工' },
+      ],
+      scope: [{ uc: 'UC-EXP', acIds: [] }], conflicts: [], gaps: [],
+      // §13.6: the record frozen at open time is on the card too, so the group confirms what "done" means.
+      doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
+        { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+      // §5.3: the card carries the material a person needs to judge the drafted table, counted over the whole table.
+      report: { acCount: 5, byType: { 单测: 2, 契约: 1, UAT: 1, 人工: 1 }, manualCount: 1,
+        ucs: [{ uc: 'UC-EXP', title: '导出合计行', acCount: 5 }], scopeUcs: ['UC-EXP'], missingUcs: [] },
+      auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+  }
+  if (method === 'POST' && p === 'engine/goals') {
+    lastGoalStartRequest = JSON.parse(String(init.body ?? '{}'))
+    return json({ goal: { id: 'G-000009' } })
+  }
+  if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
+    lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    if (lastGoalAction?.action === 'spec.nudge') {
+      return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
+    }
+    if (lastGoalAction?.action === 'spec.ask') return json({ ok: true, sent: true, reply: '目标 G-000003 需要补用例规格' })
+    return json({ ok: true })
+  }
+  if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
+  if (method === 'POST' && /^engine\/repo\/[^/]+\/probe$/.test(p)) {
+    return json({ level: 'L2', gaps: [], acCount: 5, specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC' })
+  }
   // Name → uid for the operator list. The stub is what the real `bot space-members --keyword` answers for this name.
   if (method === 'GET' && p === 'engine/octo/members') {
     const keyword = url.searchParams.get('keyword') ?? ''
@@ -401,6 +628,21 @@ window.fetch = global.fetch = async (input, init = {}) => {
       ? { items: [signalFixture], total: 1, counts: { all: 1, pending: 0, processed: 1, ignored: 0, skipped: 0, failed: 0 } }
       : { items: [], total: 0, counts: { all: 0, pending: 0, processed: 0, ignored: 0, skipped: 0, failed: 0 } })
   }
+  // A replay that lands on no Ticket stays on the ledger (a Ticket sends the page to its detail), so the rewritten row
+  // is what proves the tab refreshed itself.
+  const signalReplayRoute = /^engine\/signal\/([^/]+)\/replay$/.exec(p)
+  if (method === 'POST' && signalReplayRoute) {
+    lastSignalReplay = decodeURIComponent(signalReplayRoute[1])
+    if (signalFixture) signalFixture = { ...signalFixture, status: 'processed' }
+    return json({ signal: signalFixture, ticket: null })
+  }
+  const signalLabelRoute = /^engine\/signal\/([^/]+)\/label$/.exec(p)
+  if (method === 'POST' && signalLabelRoute) {
+    const body = init.body ? JSON.parse(String(init.body)) : {}
+    lastSignalLabel = { id: decodeURIComponent(signalLabelRoute[1]), label: String(body.label ?? '') }
+    if (signalFixture) signalFixture = { ...signalFixture, labels: [{ id: 'lbl_render', label: String(body.label ?? ''), at: nowIso }] }
+    return json({ signal: signalFixture })
+  }
   if (method === 'GET' && p === 'engine/metrics') return json({
     // Aligned with the deterministic failed run injected above: the quality card and the watchlist must not contradict
     // each other (a 0-failure card next to a "1 execution failed" watch row would).
@@ -410,6 +652,9 @@ window.fetch = global.fetch = async (input, init = {}) => {
     stopReasons: { done: 1, 'gate-failed': 1 }, failureReasons: [{ reason: fixtureFailure, count: 1 }], byRepo: [],
     acceptance: { rounds: 0, delivered: 0, failed: 0, errored: 0, accepted: 0, rejected: 0, avgRoundsToAccept: 0 },
     signals: { total: 0, processed: 0, ignored: 0, skipped: 0, failed: 0, labels: { correct: 0, false_wake: 0, missed_wake: 0, cleared: 0 } },
+    human: { events: { total: 0, byKind: {} }, goals: { opened: 0, closed: 0, avgLeadMs: 0, p50LeadMs: 0 },
+      rework: { repairedRuns: 0, corrections: 0, correctedGoals: 0 } },
+    usage: { runs: 3, reported: 0, coverage: 0, note: 'not available in this check' },
     cost: { available: false, note: 'not available in this check' },
   })
   if (method === 'POST' && p === 'engine/uat-check') {
@@ -488,6 +733,10 @@ window.fetch = global.fetch = async (input, init = {}) => {
     fixtures.status.inbox = { ...fixtures.inbox.counts }
     return json({ ticket: engine.state.tickets[id] })
   }
+  if (method === 'POST' && /^engine\/ticket\/[^/]+\/candidate\/restore$/.test(p)) {
+    lastCandidateRestore = p
+    return json({ ticketId: p.split('/')[2], candidate: 'cand_demo1', head: 'abc1234', tree: 'tree_demo1' })
+  }
   if (method === 'POST' && p === 'engine/ticket') {
     lastCreateRequest = init.body ? JSON.parse(String(init.body)) : {}
     return json({ ticket: { id: 'tkt_render_created', title: lastCreateRequest.title, body: lastCreateRequest.body,
@@ -538,20 +787,20 @@ window.fetch = global.fetch = async (input, init = {}) => {
 }
 
 // ---- load the real client modules ------------------------------------------------------------------------------
-const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, settingsPatchOf,
-  setupStateOf, globalHealth, evalEmptyState,
+const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, PROTOTYPE_CSS, settingsPatchOf,
+  setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, prunePageQuery, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
-  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ConfirmButton, Modal, ticketVisibleJumps,
-  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
+  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, ticketVisibleJumps,
+  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   PanelProvider,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage,
-  inject: pluginInject } = loadClient({
+  inject: pluginInject, CockpitPage } = loadClient({
   App: 'shell.js',
   translate: 'i18n.js',
   DICTS: 'i18n.js',
@@ -559,13 +808,16 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   MarkdownLite: 'widgets.js',
   diffPlaceholderKey: 'ticket-detail.js',
   PANEL_CSS: 'style.js',
+  PROTOTYPE_CSS: 'prototype-css.js',
   settingsPatchOf: 'settings.js',
   // Pure projections the checks below drive directly, without a second panel mount.
   setupStateOf: 'setup.js',
   globalHealth: 'shell.js',
+  GlobalStatus: 'shell.js',
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
   prunePageQuery: 'router.js',
+  parseRoute: 'router.js',
   RawSignalRows: 'source.js',
   Panel: 'api.js',
   usePanel: 'api.js',
@@ -586,6 +838,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
+  ovQualityOf: 'overview.js',
   ConfirmButton: 'widgets.js',
   Modal: 'controls.js',
   HistoryChanges: 'settings.js',
@@ -593,6 +846,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   failureReasonTextOf: 'overview.js',
   LiveSettingsPage: 'settings.js',
   BotsCard: 'settings.js',
+  runStatusText: 'settings.js',
   botToForm: 'settings.js',
   formToBot: 'settings.js',
   applyRenderFrame: 'terminal.js',
@@ -612,6 +866,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   createSessionOpener: 'session-open.js',
   openSessionMessage: 'session-open.js',
   inject: 'apply.js',
+  CockpitPage: 'cockpit.js',
 }, { react: React })
 
 const t = (key, values) => {
@@ -685,90 +940,999 @@ const threadReady = (fixtures.threads.items ?? []).length > 0
 const twoReposConfigured = liveRepos.length >= 2
 const ebsConfigured = liveRepos.some(repo => repo.id === 'ebs')
 const clickByText = (label, selector = 'button') => {
-  const node = [...rootElement.querySelectorAll(selector)].find(el => (el.textContent ?? '').trim() === label)
+  // A rail button may end with the prototype's `nav-count` ("仓库2"), so an exact label still has to match that prefix.
+  const node = [...rootElement.querySelectorAll(selector)]
+    .find(el => (el.textContent ?? '').trim().replace(/\d+$/, '') === label)
   if (!node) return undefined
   node.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   return node
 }
 
+// §13.4 navigation. The four topbar tabs are the only pages; the old 来源/触发/评估 and Bot/会话 pages are sub-tabs of
+// 流水/成员, and the execution queue / Ticket detail are drawers the cockpit owns. These helpers keep the walkthrough
+// clicking the UI (not deep-linking) now that those labels are no longer top-level tabs.
+const clickByMatch = (pattern, selector = 'button') => {
+  const node = [...rootElement.querySelectorAll(selector)].find(el => pattern.test((el.textContent ?? '').trim()))
+  if (!node) return undefined
+  node.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  return node
+}
+const tab = label => clickByText(label, '.sa-topbar [role="tab"]')
+// 流水/成员 sub-tabs share `.sa-filters`; the cockpit rail also uses `.sa-tabs`, so the scope keeps them apart.
+// The flow tabs carry the prototype's counts (`来源 7`), so the label matches as a prefix, not exactly.
+const flowTab = label => clickByMatch(new RegExp(`^${label}\\d*$`), '.sa-main .sa-filters [role="tab"]')
+// Idempotent: the button toggles the drawer, so a walkthrough that opens it twice must not close it.
+const openQueue = () => {
+  if (rootElement.querySelector('.sa-queue-drawer')) return
+  clickByMatch(/^队列\s*\d+$/, '.sa-head-tools button')
+}
+const openTicketCard = () => clickByMatch(/演示：正在跑的工单流程/, '.sa-main .sa-ck-ticket')
+const queueRow = title => [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
+  .find(row => (row.textContent ?? '').includes(title))
+
 console.log('STEP checks')
-check('overview shows the desk', text().includes('需要你处理'), text().slice(0, 120))
+// §13.4: the cockpit replaced the desk. The rail lists the goals, the sheet is the selected goal's projection, and the
+// old Execution / 去工单 walkthrough now starts in the header queue drawer.
+check('cockpit opens on the goal that needs you',
+  text().includes('G-000001') && text().includes('把报表导出的金额列补上合计行'), text().slice(0, 160))
 {
-  // User data may quote any phrase: this Ticket's own title quotes 数据更新于 17:21, and it renders as an in-flight
-  // row. Assert the page chrome (everything outside list rows) so a Ticket body can never fake a second status line
-  // or a retired label.
+  // User data may quote any phrase: the fixture Ticket's title quotes 数据更新于 17:21, and the queue drawer can render
+  // it. Assert the page chrome (outside list rows) so a Ticket body can never fake a second status line or a retired label.
   const chrome = rootElement.cloneNode(true)
   chrome.querySelectorAll('.sa-list').forEach(node => node.remove())
   const chromeText = chrome.textContent ?? ''
-  check('overview shows one updated-at and no stale wording',
+  check('cockpit chrome shows one updated-at and no stale wording',
     (chromeText.match(/数据更新于/g) ?? []).length <= 1 && !/立即轮询|上次检查|待处理/.test(chromeText),
     chromeText.slice(0, 260))
-  check('overview no longer duplicates the executor load block',
-  ![...rootElement.querySelectorAll('.sa-main .sa-section-title')].some(node => (node.textContent ?? '').trim() === '执行器'),
-  [...rootElement.querySelectorAll('.sa-main .sa-section-title')].map(node => (node.textContent ?? '').trim()).join(','))
+  {
+    // The header must tell "the data is old" apart from "the engine is stuck": the status document carries the poll
+    // loop's own clock, so a stalled loop shows up even while every read still answers. Mount the status line on its own
+    // so the check does not depend on the shell's 30s poll having run again.
+    const probeRoot = document.createElement('div')
+    document.body.appendChild(probeRoot)
+    const probe = ReactDOM.createRoot(probeRoot)
+    const mountStatus = async data => {
+      probe.render(React.createElement(Panel.Provider, { value: { t, navigate() {}, notify() {}, back() {},
+        openSession() {}, backLabel: '', route: { page: 'cockpit' }, call: async () => ({}) } },
+      React.createElement(PanelState.Provider, { value: { data, error: undefined, reload: async () => {}, updatedAt: new Date().toISOString(), actions: {} } },
+      React.createElement(GlobalStatus))))
+      await sleep(120)
+      return probeRoot.textContent ?? ''
+    }
+    const stale = await mountStatus({ ...fixtures.status, config: { ...fixtures.status.config, enabled: true, pollSeconds: 10 },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date(Date.now() - 45 * 60_000).toISOString() } })
+    check('a stalled poll loop says so in the header, not only on Overview (§13.7)',
+      /没有轮询/.test(stale) && /45/.test(stale), stale.slice(0, 200))
+    const healthy = await mountStatus({ ...fixtures.status, config: { ...fixtures.status.config, enabled: true, pollSeconds: 10 },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date().toISOString() } })
+    check('a healthy poll loop keeps the header quiet', !/没有轮询/.test(healthy), healthy.slice(0, 160))
+    const paused = await mountStatus({ ...fixtures.status, paused: true,
+      config: { ...fixtures.status.config, enabled: true, pollSeconds: 10, paused: true },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date(Date.now() - 45 * 60_000).toISOString() } })
+    check('a paused engine is not called stalled', !/没有轮询/.test(paused), paused.slice(0, 160))
+    probe.unmount(); probeRoot.remove()
+  }
+  check('cockpit no longer duplicates the executor load block',
+    ![...rootElement.querySelectorAll('.sa-main .sa-section-title')].some(node => (node.textContent ?? '').trim() === '执行器'),
+    [...rootElement.querySelectorAll('.sa-main .sa-section-title')].map(node => (node.textContent ?? '').trim()).join(','))
+  // Page-independent chrome the desk block also pinned: on a phone the overflow menu belongs beside the page title.
+  check('the mobile overflow trigger sits beside the page title, not in the action group',
+    Boolean(rootElement.querySelector('.sa-head-title .sa-mobile-tools'))
+      && !rootElement.querySelector('.sa-head-tools .sa-mobile-tools'), '')
+  check('the mobile action group reserves the trigger width (U-01)',
+    /\.sa-head-tools \{[^}]*padding-right:\s*calc\(40px \+ var\(--sa-sp-4\)\)/.test(PANEL_CSS),
+    PANEL_CSS.match(/\.sa-head-tools \{[^}]*\}/)?.[0] ?? 'no rule')
+  // §13.2/设置: the repo edit dialog reuses `.sa-form-grid`, whose fields were still on the prototype grid
+  // (label | 248px control) — a four-character label head collapsed to 5.5px and the modal scrolled sideways. The
+  // stacked treatment the cockpit field grid got must cover this container too.
+  check('the settings form grid stacks its label head like the cockpit field grid',
+    /\.sa-form-grid \.sa-field\.sa-field \{[^}]*flex-direction:\s*column/.test(PANEL_CSS)
+      && /\.sa-form-grid \.sa-field \.sa-field-head \{[^}]*display:\s*block/.test(PANEL_CSS),
+    PANEL_CSS.match(/\.sa-form-grid \.sa-field[^{]*\{[^}]*\}/g)?.join('\n') ?? 'no rule')
+}
 {
-  const deskWithWork = text()
-  const runningSection = [...rootElement.querySelectorAll('.sa-main section')]
-    .find(section => (section.querySelector('.sa-section-title')?.textContent ?? '').includes('正在执行'))
-  check('overview lists the in-flight Ticket itself, not only a pulse rollup',
-    Boolean(runningSection) && Boolean(runningSection.querySelector('.sa-row-open'))
-      && (runningSection.textContent ?? '').includes('演示：正在执行的工单'),
-    runningSection?.textContent?.slice(0, 260) ?? 'no section')
-  check('overview surfaces in-progress work as one pulse sentence',
-    deskWithWork.includes('系统脉搏') && deskWithWork.includes('在飞')
-      && /(已运行 \d+ 分钟|不到 1 分钟)/.test(deskWithWork),
-    deskWithWork.slice(0, 500))
-  check('overview adds pulse, watchlist and a policy ledger instead of copying another page',
-    deskWithWork.includes('值得留意') && deskWithWork.includes('策略规则'), deskWithWork.slice(0, 900))
-  check('policy ledger leads with interceptions, not pass rates',
-    deskWithWork.includes('拦截') && deskWithWork.includes('通过'), deskWithWork.slice(0, 900))
-  const watchSection = [...rootElement.querySelectorAll('.sa-main section')]
-    .find(section => (section.querySelector('.sa-section-title')?.textContent ?? '').includes('值得留意'))
-  const watchRows = watchSection?.querySelectorAll('.sa-list .sa-row').length ?? 0
-  check('overview lists the injected failure under the worth-a-look block',
-    watchRows >= 1 && /过去 24 小时 \d+ 次执行失败/.test(watchSection?.textContent ?? ''),
-    `rows=${watchRows} · ${watchSection?.textContent?.slice(0, 200) ?? 'no section'}`)
-  // N2-03: a failure-class inbox item is non-blocking, so it renders in 系统问题; that row needs the cleanup entry too.
-  const problemRow = [...rootElement.querySelectorAll('.sa-row')]
-    .find(node => /演示：失败的工单/.test(node.textContent ?? ''))
-  check('a failed Ticket in 系统问题 offers 忽略并清理 (N2-03)',
-    Boolean(problemRow) && /忽略并清理/.test(problemRow.textContent ?? ''),
-    problemRow ? problemRow.textContent.slice(0, 160) : 'no failed row')
-  check('overview names the needs-you vs worth-a-look split when both are on screen',
-    watchRows >= 1 && deskWithWork.includes('需要你处理 = ') && deskWithWork.includes('无需你动作'),
-    deskWithWork.slice(0, 700))
-  check('overview funnel no longer treats 过滤 as a stage or says 丢弃',
-    !deskWithWork.includes('丢弃') && (/仅作上下文/.test(deskWithWork) || !deskWithWork.includes('1\n过滤')),
-    deskWithWork.slice(0, 500))
-  check('overview brief is a two-column block', Boolean(rootElement.querySelector('.sa-brief-grid .sa-brief-col')),
-    String(rootElement.querySelectorAll('.sa-brief-grid .sa-brief-col').length))
-  const headerText = rootElement.querySelector('.sa-global-status')?.textContent ?? ''
-  check('header shows the running count', /执行中\s*\d+/.test(headerText), headerText)
-  // Mobile header geometry: the overflow trigger must ride the title row (full-width there), never the status row —
-  // if it moved back into .sa-head-tools its 40px hit area would sit on the status line again (see style.js 600px).
-  const head = rootElement.querySelector('.sa-head')
-  const titleRow = head?.querySelector('.sa-head-title')
-  const toolsRow = head?.querySelector('.sa-head-tools')
-  const mobileTrigger = head?.querySelector('.sa-mobile-tools .sa-menu-trigger')
-  check('mobile overflow trigger rides the title row, not the status row',
-    Boolean(mobileTrigger) && Boolean(titleRow?.contains(mobileTrigger)) && !toolsRow?.contains(mobileTrigger),
-    `trigger=${Boolean(mobileTrigger)} inTitle=${Boolean(titleRow?.contains(mobileTrigger))}`)
-  const mobileHeadCss = PANEL_CSS.slice(PANEL_CSS.indexOf('.sa-head-title { flex: 1 0 100%; }'))
-  check('mobile header reserves the 44px trigger column beside the status line',
-    /\.sa-head-tools\s*\{\s*padding-right:\s*calc\(40px \+ var\(--sa-sp-4\)\);\s*\}/.test(mobileHeadCss),
-    mobileHeadCss.slice(0, 260))
+  const rail = rootElement.querySelector('.sa-main .sa-ck-rail')
+  const railTabs = [...(rail?.querySelectorAll('[role="tab"]') ?? [])]
+  const railReset = rail?.querySelector('.sa-ck-rail-head .sa-ck-rail-reset')
+  check('the cockpit rail keeps three group filters and puts 全部 in the header (§13.9)',
+    (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
+      && rail?.querySelectorAll('.sa-ck-goal').length === 5
+      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
+      && /^全部$/.test((railReset?.textContent ?? '').trim()) && railReset?.getAttribute('aria-pressed') === 'true',
+    `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')} · reset=${railReset?.textContent?.trim()}`)
+  check('each rail group filter carries its count',
+    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
+      && railTabs.map(node => parseInt(node.getAttribute('title') ?? '', 10)).join('|') === '3|2|1'
+      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '5',
+    railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
+  // The host sidebar can leave less than a prototype-width page. A tall goal list once flex-shrank the filter row to
+  // zero height; the responsive layout must keep the filters visible and let the list itself scroll.
+  check('the cockpit rail keeps its filters visible and adapts inside the host sidebar',
+    /\.sa-proto\.sa-cockpit \.rail-summary,[\s\S]*?\.sa-proto\.sa-cockpit \.rail-note \{ flex-shrink: 0; \}/.test(PANEL_CSS)
+      && /\.sa-proto\.sa-cockpit \.sa-ck-goals \{ min-height: 0; overflow-y: auto; \}/.test(PANEL_CSS)
+      && /@container \(max-width: 1360px\) \{[\s\S]*?\.sa-proto\.sa-cockpit \{ grid-template-columns: minmax\(0, 1fr\)/.test(PANEL_CSS)
+      && /\.sa-proto\.sa-cockpit \.sa-ck-lanes \{\s*grid-template-columns: repeat\(6, minmax\(176px, 1fr\)\)/.test(PANEL_CSS),
+    'filter stays fixed; goals and six readable stage lanes scroll when needed')
+  check('all four pages share the same compact topbar rule',
+    rootElement.querySelector('.sa-page-cockpit .sa-topbar') !== null
+      && /\.sa-topbar \{[^}]*gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\)/.test(PANEL_CSS)
+      && !/\.sa-page-cockpit \.sa-topbar \{/.test(PANEL_CSS),
+    rootElement.querySelector('.sa-page')?.className ?? 'no page class')
+  // The two stylesheets are both active in the panel. Layout lengths are on the 4px grid; border strokes, optical
+  // offsets and the accessibility-only sr-only margin are deliberately outside this layout check.
+  const scaleCss = [PANEL_CSS.replace(/\.sa-sr-only\s*\{[^}]*\}/, ''), PROTOTYPE_CSS]
+  const layoutProps = new Set(['gap', 'row-gap', 'column-gap', 'padding', 'padding-top', 'padding-right',
+    'padding-bottom', 'padding-left', 'padding-inline', 'margin', 'margin-top', 'margin-right',
+    'margin-bottom', 'margin-left', 'margin-inline', 'border-radius'])
+  const offGrid = scaleCss.flatMap(css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([\w-]+)\s*:\s*([^;{}]+)/g)]
+    .flatMap(([, property, value]) => layoutProps.has(property)
+      ? [...value.matchAll(/(?<![\w.-])(-?\d+(?:\.\d+)?)px\b/g)]
+        .filter(([, number]) => Number(number) !== 0 && Math.abs(Number(number)) !== 999 && Number(number) % 4 !== 0)
+        .map(([, number]) => `${property}:${number}px`)
+      : []))
+  check('panel and prototype use the shared 4px layout grid', offGrid.length === 0, offGrid.join(', '))
+  check('same-kind controls use the 16/24/32/40 size scale',
+    ['16', '24', '32', '40'].every(size => PANEL_CSS.includes(`--sa-size-${size}: ${size}px`))
+      && /\.sa-icon-btn \{[^}]*width: var\(--sa-size-32\); height: var\(--sa-size-32\)/.test(PANEL_CSS)
+      && /\.sa-bot-avatar \{[^}]*width: var\(--sa-size-24\); height: var\(--sa-size-24\)/.test(PANEL_CSS)
+      && /\.sa-ck-condition \{[^}]*grid-template-columns: var\(--sa-size-24\)/.test(PANEL_CSS),
+    'icon buttons 32px, list avatars 24px, condition icon column 24px')
+  check('nested rounded controls derive their radius from outer radius minus inset',
+    /\.sa-menu-pop \{[^}]*--sa-r-inset: max\(0px, calc\(var\(--sa-r-outer\) - var\(--sa-inset\)\)\)/.test(PANEL_CSS)
+      && /\.sa-menu-item \{[^}]*border-radius: var\(--sa-r-inset\)/.test(PANEL_CSS)
+      && /\.sa-proto \.spec-step\s*\{[^}]*border-radius:max\(0px, calc\(var\(--outer-radius\) - var\(--inset\)\)\)/.test(PROTOTYPE_CSS),
+    'menu and spec step nested radii')
+  const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
+  check('the rail marks the selected goal and states its round, mode and repo',
+    Boolean(selectedRail) && /G-000001/.test(selectedRail.textContent ?? '')
+      && /收敛型/.test(selectedRail.textContent ?? '') && /第 2 \/ 5 轮/.test(selectedRail.textContent ?? '')
+      && (selectedRail.textContent ?? '').includes(primaryRepoId) && /24\/29 AC/.test(selectedRail.textContent ?? ''),
+    selectedRail?.textContent?.slice(0, 160) ?? 'no selected goal')
+  check('the rail ends where the prototype ends it: goals start in the group',
+    /主入口在群里/.test(rail?.querySelector('.rail-note')?.textContent ?? ''),
+    (rail?.querySelector('.rail-note')?.textContent ?? 'no rail note').slice(0, 40))
+  check('the rail progress bar tracks the AC ratio',
+    selectedRail?.querySelector('.sa-ck-bar i')?.style?.width === '83%',
+    selectedRail?.querySelector('.sa-ck-bar i')?.style?.width ?? 'no bar')
+  const main = rootElement.querySelector('.sa-ck-main')
+  const mainText = main?.textContent ?? ''
+  check('the sheet names the goal, its round and its scope',
+    /G-000001/.test(mainText) && /第 2 \/ 5 轮/.test(mainText) && /本轮 1 单/.test(mainText)
+      && mainText.includes('UC-100') && mainText.includes('UC-101'), mainText.slice(0, 240))
+  check('the needs-you reason and the next action travel with the sheet',
+    /需要你/.test(mainText) && mainText.includes('人工 AC 待确认') && mainText.includes('等待 #91 部署完成，再复验关联 AC'),
+    mainText.slice(0, 320))
+  const banner = main?.querySelector('.sa-ck-banner[data-tone="warning"]')
+  // The head row is the one place the actions live (the prototype has no action row in the banner): the banner states
+  // why a person is needed, and the sheet offers exactly the goal-level verbs — never a Ticket verb like 去验收.
+  const headActions = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .map(node => (node.textContent ?? '').trim())
+  check('the needs-you banner states the reason and the sheet offers only the three goal-level actions',
+    /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
+      && headActions.includes('叫停') && headActions.length <= 3 && !headActions.includes('改范围')
+      && !headActions.includes('去验收'), headActions.join('|'))
+  // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
+  const titleRow = main?.querySelector('.sa-ck-title-row')
+  check('the title row carries the goal title and its actions together',
+    Boolean(titleRow?.querySelector('.sa-ck-title')) && Boolean(titleRow?.querySelector('.sa-ck-head-actions'))
+      && /补充意见/.test(titleRow?.querySelector('.sa-ck-head-actions')?.textContent ?? ''),
+    titleRow?.textContent?.slice(0, 120) ?? 'no title row')
+  const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
+  const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
+  check('the phase lanes mark exactly the current phase',
+    lanes.length === 6 && /^03\s*修复\s*1$/.test((currentLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
+      && /当前阶段：修复/.test(main?.querySelector('.sa-ck-lane-hint')?.textContent ?? ''),
+    `${lanes.length} lanes · ${currentLane?.querySelector('.sa-ck-lane-head')?.textContent?.trim() ?? 'none'}`)
+  // A Ticket already merged belongs to 部署 while the goal is still 修复: hiding it in the current lane made it invisible.
+  const deployLane = lanes.find(lane => /^04/.test((lane.querySelector('.sa-ck-lane-no')?.textContent ?? '').trim()))
+  check('each Ticket sits in the lane its own status points at, not the goal phase',
+    /已合并等待部署/.test(deployLane?.textContent ?? '') && /^04\s*部署\s*1$/.test((deployLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
+      && !/已合并等待部署/.test(currentLane?.textContent ?? ''), deployLane?.textContent?.slice(0, 160) ?? 'no deploy lane')
+  const boardHead = main?.querySelector('.sa-ck-board-head')
+  check('the board reads as the prototype: title, phase count, activity count',
+    /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 2 条/.test(boardHead?.textContent ?? '')
+      && /动态 2/.test(boardHead?.textContent ?? ''), boardHead?.textContent?.trim() ?? 'no board head')
+  // §13.4: the prototype board switches between 按阶段 and 按成员; member mode groups the same tickets by owner.
+  const memberToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按成员')
+  check('the board offers the member grouping', Boolean(memberToggle), boardHead?.textContent?.trim() ?? '')
+  memberToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  // Member mode is the prototype's bot lanes (label column + track), not the phase lanes regrouped.
+  const memberLanes = [...(main?.querySelectorAll('.bot-lanes .bot-lane') ?? [])]
+  const memberHead = memberLanes[0]?.querySelector('.bot-lane-label')?.textContent?.trim().replace(/\s+/g, ' ') ?? ''
+  const claudeLane = memberLanes.find(lane => /claude/.test(lane.querySelector('.bot-name')?.textContent ?? ''))
+  check('member grouping lists who is holding what',
+    memberLanes.length === 2 && Boolean(claudeLane?.querySelector('.sa-ck-ticket'))
+      && /claude/.test(claudeLane?.querySelector('.bot-name')?.textContent ?? '')
+      && Boolean(claudeLane?.querySelector('.bot-lane-track'))
+      && /按成员 · 2 人/.test(boardHead?.textContent ?? ''), `${memberLanes.length} lanes · ${memberHead}`)
+  const phaseToggle = [...(boardHead?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '按阶段')
+  phaseToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const types = [...(main?.querySelectorAll('.sa-ck-type') ?? [])]
+  const typeText = types.map(node => (node.textContent ?? '').replace(/\s+/g, '')).join(' ')
+  check('acceptance evidence splits into the four contract types',
+    types.length === 4 && /单测10\/10/.test(typeText) && /契约5\/5/.test(typeText)
+      && /UAT9\/12/.test(typeText) && /人工0\/2/.test(typeText), typeText)
+  const uatSeg = main?.querySelector('.sa-ck-evidence-bar .sa-ck-seg[data-type="uat"]')
+  const unitSeg = main?.querySelector('.sa-ck-evidence-bar .sa-ck-seg[data-type="unit"]')
+  check('the evidence bar fills each type to its own ratio and marks a finished type done',
+    unitSeg?.querySelector('.sa-ck-seg-fill')?.style?.width === '100%'
+      && unitSeg?.querySelector('.sa-ck-seg-fill')?.getAttribute('data-done') === 'true'
+      && uatSeg?.querySelector('.sa-ck-seg-fill')?.style?.width === '75%'
+      && uatSeg?.querySelector('.sa-ck-seg-fill')?.getAttribute('data-done') !== 'true',
+    `unit=${unitSeg?.querySelector('.sa-ck-seg-fill')?.style?.width} uat=${uatSeg?.querySelector('.sa-ck-seg-fill')?.style?.width}`)
+  const manual = main?.querySelector('.sa-ck-manual')
+  const manualRow = manual?.querySelector('.sa-ck-manual-row')
+  check('manual ACs are their own queue, not a fifth evidence type',
+    /待人工确认/.test(manual?.textContent ?? '') && manual?.querySelector('.sa-count')?.textContent === '1'
+      && Boolean(manualRow) && /ac_manual_1/.test(manualRow.textContent ?? '')
+      && /财务同事核对合计行/.test(manualRow.textContent ?? '')
+      && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成',
+    manual?.textContent?.slice(0, 160) ?? 'no manual block')
+  const manualPass = [...(manualRow?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '通过')
+  // The top bar's「需要你处理 N 件」reads engine/status, which has its own 30s poll: a goal action must refresh it too,
+  // or the panel argues with itself for half a minute after a verdict lands.
+  const statusCallsBefore = calls.filter(entry => entry.includes('/engine/status')).length
+  manualPass?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  // §13.3: the verdict waits for what was checked — the card opens before anything is posted.
+  const verdictCard = rootElement.querySelector('.sa-modal')
+  // The dialog is rendered where its trigger lives; from the shell that is outside every page subtree, and the prototype
+  // rules only reach nodes under `sa-proto`. The dialog therefore carries the scope itself.
+  check('a dialog carries the prototype scope wherever it is rendered',
+    Boolean(document.querySelector('.sa-modal-root.sa-proto')), 'dialog root without sa-proto')
+  check('a manual verdict opens a card that asks what was checked',
+    Boolean(verdictCard) && /人工 AC 确认/.test(verdictCard.textContent ?? '')
+      && /ac_manual_1/.test(verdictCard.textContent ?? '') && /通过/.test(verdictCard.textContent ?? ''),
+    (verdictCard?.textContent ?? '').slice(0, 160))
+  const note = verdictCard?.querySelector('textarea')
+  const noteKey = note ? Object.keys(note).find(name => name.startsWith('__reactProps')) : undefined
+  noteKey ? note[noteKey].onChange({ target: { value: 'UAT 导出合计行与页面一致' } }) : undefined
+  await sleep(150)
+  const recordVerdict = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '记下并确认')
+  recordVerdict?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('a manual verdict posts ac.confirm for that AC with the evidence',
+    lastGoalAction?.action === 'ac.confirm' && lastGoalAction?.payload?.acId === 'ac_manual_1'
+      && lastGoalAction?.payload?.result === 'passed'
+      && lastGoalAction?.payload?.evidence === 'UAT 导出合计行与页面一致', JSON.stringify(lastGoalAction))
+  check('a goal action refetches the status the top bar counts from',
+    calls.filter(entry => entry.includes('/engine/status')).length > statusCallsBefore,
+    `${statusCallsBefore} status reads before the verdict`)
+  const wf = main?.querySelector('.sa-ck-wf')
+  check('M1 验证台账 shows per-AC state, the stale record and the accepted exception without claiming all passed',
+    /验证台账/.test(wf?.textContent ?? '') && /带例外验收/.test(wf?.textContent ?? '')
+      && /abc1234 · 修订 2/.test(wf?.textContent ?? '') && /记录已过期/.test(wf?.textContent ?? '')
+      && /例外/.test(wf?.textContent ?? '') && !/全部通过/.test(wf?.textContent ?? ''),
+    (wf?.textContent ?? 'no workflow block').slice(0, 220))
+  check('a node waiting on the environment renders its reason text, not the lastError object',
+    /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
+    (wf?.textContent ?? '').slice(0, 260))
+  check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
+    /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
+      && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')
+      && /未修复 2 · 已验证 1\/3/.test(wf?.textContent ?? '')
+      && [...(wf?.querySelectorAll('button') ?? [])].filter(node => (node.textContent ?? '').trim() === '已处理').length === 1,
+    (wf?.textContent ?? '').slice(0, 260))
+  const resolveButton = [...(wf?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '已处理')
+  resolveButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const findingCard = rootElement.querySelector('.sa-modal')
+  check('the finding card asks what was done and refuses to close a code defect here',
+    Boolean(findingCard) && /记录 finding 处理结论/.test(findingCard.textContent ?? '')
+      && /代码缺陷不能在这里关闭/.test(findingCard.textContent ?? ''),
+    (findingCard?.textContent ?? '').slice(0, 160))
+  const findingNote = findingCard?.querySelector('textarea')
+  const findingKey = findingNote ? Object.keys(findingNote).find(name => name.startsWith('__reactProps')) : undefined
+  findingKey ? findingNote[findingKey].onChange({ target: { value: 'UAT 环境已恢复，重新跑通导出' } }) : undefined
+  await sleep(150)
+  const recordFinding = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认')
+  recordFinding?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('the resolution posts workflow.resolve-finding with the finding id and the note',
+    lastGoalAction?.action === 'workflow.resolve-finding' && lastGoalAction?.payload?.findingId === 'fnd_env1'
+      && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出', JSON.stringify(lastGoalAction))
+  // 动作后重查一次台账节点：上一步可能触发目标重载，旧引用未必还在文档里。
+  const exceptions = [...((main?.querySelector('.sa-ck-wf'))?.querySelectorAll('button') ?? [])]
+  const exceptionButton = exceptions.find(node => (node.textContent ?? '').trim() === '接受例外')
+  check('a current failure offers an exception, an excepted one does not repeat the offer',
+    exceptions.length > 0 && exceptions.filter(node => (node.textContent ?? '').trim() === '接受例外').length === 1,
+    exceptionButton?.textContent ?? 'no exception button')
+  exceptionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const exceptionCard = rootElement.querySelector('.sa-modal')
+  check('the exception card says the AC stays failed and asks why',
+    Boolean(exceptionCard) && /接受例外/.test(exceptionCard.textContent ?? '')
+      && /仍然算失败/.test(exceptionCard.textContent ?? ''),
+    (exceptionCard?.textContent ?? '').slice(0, 160))
+  const exceptionNote = exceptionCard?.querySelector('textarea')
+  const exceptionKey = exceptionNote ? Object.keys(exceptionNote).find(name => name.startsWith('__reactProps')) : undefined
+  exceptionKey ? exceptionNote[exceptionKey].onChange({ target: { value: '分页缺陷下一版修，本次带例外验收' } }) : undefined
+  await sleep(150)
+  const recordException = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认')
+  recordException?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(700)
+  check('the exception posts workflow.decide for that AC with the reason',
+    lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
+      && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
+  // F06/AC-022：重试节点要带上页面看到的契约修订/被测版本；旧页面不能把重试落到新目标版本上。
+  const retryWf = main?.querySelector('.sa-ck-wf')
+  const retryButton = [...(retryWf?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '重试节点')
+  retryButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('retrying a node sends the contract revision/target and a request id (AC-022)',
+    lastGoalAction?.action === 'workflow.retry' && lastGoalAction?.payload?.nodeId === 'review'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
+    JSON.stringify(lastGoalAction))
+  const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
+  const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
+  check('done-when conditions state the backend verdict and its detail',
+    conditions.length === 2 && conditionStates === 'waiting|unmet'
+      && /UAT 部署成功/.test(conditions[0]?.textContent ?? '') && /24\/29/.test(conditions[1]?.textContent ?? ''),
+    conditionStates)
+  check('evidence rides the condition instead of a bare id',
+    Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
+    conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  // §13.12: the latest correction is quoted in the composer; the earlier ones stay reachable behind a disclosure.
+  const correctionToggle = [...main.querySelectorAll('.sa-disclosure-row')]
+    .find(node => (node.textContent ?? '').includes('看全部修改意见'))
+  check('the composer can unfold every correction the goal received',
+    Boolean(correctionToggle), 'no history disclosure')
+  correctionToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const correctionTexts = [...main.querySelectorAll('.sa-ck-correction-row')].map(node => node.textContent ?? '')
+  check('the unfolded history lists each correction with its kind',
+    correctionTexts.length === 2 && correctionTexts.some(text => text.includes('把导出页也算进来')),
+    correctionTexts.join(' | ').slice(0, 120))
+  // §5.2: a scope that resolved to nothing must say why — a bare 0/0 reads like "nothing to do".
+  const specGaps = main?.querySelector('.sa-ck-spec-gaps .warn-item')
+  check('a spec gap (e.g. a range naming an unknown UC) is spelled out',
+    Boolean(specGaps) && /UC-999 在规格里找不到/.test(specGaps.textContent ?? ''), specGaps?.textContent ?? 'no gap row')
+  // §13.5: a human verdict's note is evidence — the page reads it back instead of letting it vanish into the ledger.
+  const evRow = main?.querySelector('.sa-ck-ac-evidence .report-ev')
+  check('a confirmed manual AC shows what the person wrote',
+    Boolean(evRow) && /ac_manual_0/.test(evRow.textContent ?? '') && /导出合计行与页面一致/.test(evRow.textContent ?? ''),
+    evRow?.textContent?.slice(0, 120) ?? 'no evidence row')
+  // §13.1: issues are on the projection, and each links to the ticket that carries it (prototype `issue-link`).
+  const issueRow = main?.querySelector('.sa-ck-issue')
+  check('the sheet lists the issues this goal found and links each to its ticket',
+    Boolean(issueRow) && /fp_demo_running/.test(issueRow.textContent ?? '')
+      && /AC-1/.test(issueRow.textContent ?? '')
+      && Boolean(issueRow.querySelector('.issue-link')), issueRow?.textContent?.slice(0, 120) ?? 'no issue row')
+  const card = main?.querySelector('.sa-ck-ticket')
+  check('the goal lists its Ticket with the title the queue answers',
+    Boolean(card) && /tkt_demo_running/.test(card.textContent ?? '')
+      && /演示：正在跑的工单流程/.test(card.textContent ?? '')
+      // Prototype card-meta: the first AC then a `+N` tag. The Ticket id appears once (the top row), not again below.
+      && [...card.querySelectorAll('.tag')].some(chip => (chip.textContent ?? '').trim() === 'AC-1 +1')
+      && card.querySelectorAll('.card-id').length === 1 && !card.querySelector('.tag.ticket')
+      && Boolean(card.querySelector('.card-foot .state i, .card-foot .state')),
+    card?.textContent?.slice(0, 160) ?? 'no ticket card')
+  // The card's state chip reads the shared vocabulary: printing `tkt_demo_running`'s raw status code put English on a
+  // Chinese card (the prototype's cards say 运行中 / 已合并).
+  const cardState = card?.querySelector('.card-foot .state')
+  check('the Ticket card names its state in the panel\'s vocabulary, not the raw status code',
+    Boolean(cardState) && /[\u4e00-\u9fa5]/.test(cardState.textContent ?? '')
+      && !/^[a-z-]+$/i.test((cardState.textContent ?? '').trim()),
+    cardState?.textContent?.trim() ?? 'no state chip')
+  const conditionsRow = main?.querySelector('.sa-ck-conditions')
+  const evidence = main?.querySelector('.sa-ck-evidence')
+  const specChip = main?.querySelector('.sa-ck-spec')
+  // §13.9: the prototype's chain says what each node is holding. The fixture's only participant is idle, which is a
+  // real answer — the strip must say so instead of showing a bare name.
+  const collab = rootElement.querySelector('.sa-ck-collab')
+  check('the collaboration chain names each participant and what it holds',
+    /协作链/.test(collab?.textContent ?? '') && /generalist/.test(collab?.textContent ?? '')
+      && /待命|持 \d+ 单|在跑/.test(collab?.textContent ?? ''),
+    collab?.textContent?.slice(0, 120) ?? 'no chain')
+  check('the sheet stacks conditions over evidence, the way the prototype does',
+    (conditionsRow?.querySelectorAll(':scope > .conditions > .sa-ck-condition').length ?? 0) === 2
+      && Boolean(evidence) && Boolean(conditionsRow) && Boolean(specChip)
+      && conditionsRow.compareDocumentPosition(evidence) === window.Node.DOCUMENT_POSITION_FOLLOWING
+      && /规格/.test(specChip?.textContent ?? '') && /docs\/specs\/uc-100\.md/.test(specChip?.textContent ?? '')
+      && /29 条 AC/.test(specChip?.textContent ?? '')
+      // §13.2: the digest is in the projection, so the bar can name the revision being judged.
+      && /v4f2a1c9/.test(specChip?.textContent ?? ''),
+    `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
+  check('group activity lists what landed instead of an empty state',
+    /把导出页也算进来/.test(mainText) && !/还没有动态/.test(mainText), mainText.slice(0, 160))
+  railTabs.find(node => /^需要你 /.test((node.textContent ?? '').trim()))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('the needs-you filter narrows the rail to the blocked goal',
+    rail?.querySelectorAll('.sa-ck-goal').length === 2 && /G-000001/.test(rail?.textContent ?? ''),
+
+    String(rail?.querySelectorAll('.sa-ck-goal').length))
+  railReset?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  // §12: a queued goal says which one it is waiting behind, and offers only 取消目标 — never a「开」that answers 409.
+  const queuedCard = [...(rail?.querySelectorAll('.sa-ck-goal') ?? [])].find(node => /G-000004/.test(node.textContent ?? ''))
+  queuedCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const queuedMain = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  const queuedButtons = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .map(node => (node.textContent ?? '').trim())
+  check('a queued goal names the goal it waits behind instead of offering an open that would 409',
+    /同仓已有 G-000001 在收敛/.test(queuedMain) && queuedButtons.includes('取消目标')
+      && !queuedButtons.includes('开') && Boolean(queuedCard), queuedButtons.join('|'))
+  // §13.5 lists `goal.range` for queued goals (「stopped/queued『沿用/改范围』」): the projection advertises it, so the sheet
+  // has to show the button that narrows a waiting range.
+  check('a queued goal can still narrow its range while it waits (§13.5)',
+    queuedButtons.includes('改范围'), queuedButtons.join('|'))
+  // A queued goal has not started a round; printing "第 0 / 5 轮" would read as if one were running.
+  check('a queued goal says it has not started a round yet',
+    /还没开始/.test(queuedMain) && !/第 0 \/ 5 轮/.test(queuedMain), queuedMain.slice(0, 200))
+  // §13.10「面板队列要能看见它、开它、取消它」: once its blocker is gone the projection advertises `goal.open`, and the
+  // sheet has to offer that button instead of leaving the only way to start it inside the group.
+  const queuedItems = goalsState.items
+  goalsState.items = queuedItems.map(item => item.id !== 'G-000004' ? item : { id: item.id,
+    projection: { ...item.projection, blockedBy: null, nextAction: '排在前面的目标已结束：开它，第 1 轮开始。',
+      actions: ['goal.open', 'goal.range', 'goal.cancel'] } })
+  // The goals list is a 30s poll, so the swap only shows after a remount — the tab toggle is this file's way of forcing one.
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const freeCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000004/.test(node.textContent ?? ''))
+  freeCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const headButtons = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])].map(node => (node.textContent ?? '').trim())
+  const openButton = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '开')
+  lastGoalAction = null
+  openButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('a queued goal whose blocker finished offers 开 and sends goal.open (§13.10)',
+    Boolean(openButton) && lastGoalAction?.id === 'G-000004' && lastGoalAction?.action === 'goal.open',
+    `${JSON.stringify(lastGoalAction)} buttons=${headButtons.join('|')} main=${(rootElement.querySelector('.sa-ck-main')?.textContent ?? '').slice(0, 80)}`)
+  goalsState.items = queuedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
 }
+{
+  // A stopped goal offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
+  const stoppedGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
+  stoppedGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const stoppedMain = rootElement.querySelector('.sa-ck-main')
+  const stoppedText = stoppedMain?.textContent ?? ''
+  const stoppedButtons = [...(stoppedMain?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
+  const stoppedSheet = stoppedMain?.querySelector('.stop-sheet')
+  check('a stopped goal reads as stopped and offers reuse or archive',
+    Boolean(stoppedSheet) && /目标已停，资产保留/.test(stoppedSheet?.textContent ?? '')
+      && /已叫停/.test(stoppedSheet?.textContent ?? '') && /范围选错了/.test(stoppedText)
+      && stoppedButtons.includes('沿用范围建新目标')
+      && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
+  // §13.3 × §13.5: a stopped goal still takes corrections (the projection advertises correction.create), so the composer
+  // must stay open and say when the note applies — it used to be disabled with「不能再补充」while the group entrance kept
+  // recording them.
+  const stoppedComposer = stoppedMain?.querySelector('.sa-ck-composer textarea')
+  check('a stopped goal still accepts a correction, and says it applies after a resume (§13.3)',
+    Boolean(stoppedComposer) && !stoppedComposer.disabled
+      && /目标已叫停：意见照记/.test(stoppedMain?.textContent ?? '')
+      && stoppedButtons.includes('改范围'), stoppedButtons.join('|'))
+  // §13.9 + prototype `renderStoppedBody`: the stop keeps its rows (工单/worktree/MR) and says what it left uncovered.
+  check('the stopped body lists what it kept and what it left uncovered',
+    Boolean(stoppedSheet?.querySelector('.stop-list .stop-row')) && /worktree/.test(stoppedSheet?.textContent ?? '')
+      && Boolean(stoppedSheet?.querySelector('.stop-note')), stoppedSheet?.textContent?.slice(0, 160) ?? 'no stop sheet')
+  // §13.5: 改范围 is a stopped/queued/blocked entry, so a stopped goal reaches it from its page head; the form must keep
+  // the AC narrowing it would otherwise save away.
+  const stoppedRange = [...(stoppedMain?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '改范围')
+  check('a stopped goal reaches 改范围 from the page head (§13.5)', Boolean(stoppedRange), stoppedButtons.join('|'))
+  stoppedRange?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const rangeModal = document.querySelector('.sa-modal')
+  const rangeField = rangeModal?.querySelector('textarea')
+  check('the range form pre-fills a narrowed UC with its AC id (§13.1)',
+    (rangeField?.value ?? '') === 'UC-200 AC-200-1', rangeField?.value ?? 'no range field')
+  // §13.1: an empty scope is the whole repository, not "no scope". The dialog has to say that and make the reader
+  // confirm it — an accidental empty save used to widen a goal from 5 ACs to the whole table without a word.
+  if (rangeField) {
+    const propsKey = Object.keys(rangeField).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) rangeField[propsKey].onChange?.({ target: { value: '' } })
+  }
+  await sleep(150)
+  const saveRangeButton = () => [...(rangeModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '保存新范围')
+  check('an empty scope is named as the whole repository and blocks the save until confirmed (§13.1)',
+    /整仓/.test(rangeModal?.textContent ?? '') && Boolean(rangeModal?.querySelector('input[type="checkbox"]'))
+      && saveRangeButton()?.disabled === true,
+    rangeModal?.querySelector('.sa-ck-scope-warn')?.textContent?.slice(0, 120) ?? 'no warning')
+  const wholeRepoBox = rangeModal?.querySelector('input[type="checkbox"]')
+  if (wholeRepoBox) {
+    const propsKey = Object.keys(wholeRepoBox).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) wholeRepoBox[propsKey].onChange?.({ target: { checked: true } })
+  }
+  await sleep(150)
+  check('confirming 整仓 makes the range form savable again',
+    saveRangeButton()?.disabled !== true, String(saveRangeButton()?.disabled))
+  // The warning branch re-renders the field; re-query it so the handler belongs to the current fiber, or the range
+  // this test restores is written through a stale closure and the payload saves an empty scope.
+  const restoredField = rangeModal?.querySelector('textarea')
+  if (restoredField) {
+    const propsKey = Object.keys(restoredField).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) restoredField[propsKey].onChange?.({ target: { value: 'UC-200 AC-200-1' } })
+  }
+  await sleep(150)
+  // §13.8: the budget-limit reason sends people to「改预算」, so the range form has to carry the cap and send it back.
+  const budgetInput = [...(rangeModal?.querySelectorAll('input[type=number]') ?? [])].at(-1)
+  check('the range form shows the goal\'s token budget, so a blocked goal can be widened from here (§13.8)',
+    (budgetInput?.value ?? '') === '30000', budgetInput?.value ?? 'no budget field')
+  if (budgetInput) {
+    const propsKey = Object.keys(budgetInput).find(key => key.startsWith('__reactProps$'))
+    if (propsKey) budgetInput[propsKey].onChange?.({ target: { value: '60000' } })
+  }
+  await sleep(150)
+  saveRangeButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  check('saving the range keeps the AC narrowing instead of widening it to the whole UC',
+    lastGoalAction?.action === 'goal.range'
+      && JSON.stringify(lastGoalAction?.payload?.scope) === JSON.stringify([{ uc: 'UC-200', acIds: ['AC-200-1'] }])
+      && lastGoalAction?.payload?.budgetTokens === 60000
+      && !document.querySelector('.sa-modal'),
+    JSON.stringify(lastGoalAction?.payload ?? null))
+  const rangeToast = document.querySelector('.sa-toast')?.textContent ?? ''
+  check('the range toast reports the edit instead of a confirmation card that never opens (§13.5)',
+    /已按新范围生效/.test(rangeToast) && !/重开确认卡/.test(rangeToast), rangeToast.slice(0, 60) || 'no toast')
+  // §13.5: the stopped verbs belong to the page head only; the sheet repeated both under its note.
+  const verbCount = text => [...(stoppedMain?.querySelectorAll('button') ?? [])]
+    .filter(node => (node.textContent ?? '').trim() === text).length
+  check('沿用范围建新目标 / 收口归档 appear once on a stopped goal, not twice (§13.5)',
+    verbCount('沿用范围建新目标') === 1 && verbCount('收口归档') === 1,
+    `reuse=${verbCount('沿用范围建新目标')} close=${verbCount('收口归档')}`)
+  // §13.3: 沿用范围建新目标 cuts a new goal from this one — its card must say whose scope it inherited.
+  const reuseButton = [...(stoppedMain?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标')
+  reuseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const reuseModal = document.querySelector('.sa-modal')
+  const reviewButton = [...(reuseModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  reviewButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const reuseCardText = document.querySelector('.sa-modal .sa-ck-draft')?.textContent ?? ''
+  check('reusing a scope cuts a card that names the goal it came from (§13.3)',
+    lastGoalDraftRequest?.from === 'G-000002' && /沿用 G-000002 的范围/.test(reuseCardText), reuseCardText.slice(0, 200))
+  check('reusing a narrowed range carries its AC ids into the draft instead of widening it',
+    JSON.stringify(lastGoalDraftRequest?.scope) === JSON.stringify([{ uc: 'UC-200', acIds: ['AC-200-1'] }]),
+    JSON.stringify(lastGoalDraftRequest?.scope ?? null))
+  // Close it the way a person does: Escape (the dialog's own key handler), so later checks see the page again.
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+  check('the reuse card closes and leaves the page', !document.querySelector('.sa-modal'), 'modal still open')
+  const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
+  check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
+    stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')
+  // §13.3「新增范围走新目标并链接原目标证据」: the projection carries `from`, so the sheet has to show the origin and open it.
+  const fromChip = rootElement.querySelector('.sa-ck-from')
+  check('a goal cut from another one says so and links back to it (§13.3)',
+    Boolean(fromChip) && /沿用自 G-000001/.test(fromChip?.textContent ?? ''), fromChip?.textContent ?? 'no origin chip')
+  fromChip?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('the origin link opens the goal it came from',
+    /G-000001/.test(rootElement.querySelector('.sa-ck-main .sa-ck-idline')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck-main .sa-ck-idline')?.textContent?.slice(0, 80) ?? 'no id line')
+  // §12: done is final. The sheet must not offer 叫停/改范围 on a closed goal, but the scope is still reusable.
+  const doneGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000005/.test(node.textContent ?? ''))
+  doneGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const doneMain = rootElement.querySelector('.sa-ck-main')
+  const doneButtons = [...(doneMain?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('a finished goal offers reuse and nothing that pretends it is still running',
+    doneButtons.includes('沿用范围建新目标') && !doneButtons.includes('叫停') && !doneButtons.includes('改范围')
+      && !doneButtons.includes('收口归档'), doneButtons.join('|'))
+  const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  // §13.1: an empty `scope` means the whole table, so the sheet must say that instead of showing no scope at all.
+  const savedScopeItems = goalsState.items
+  goalsState.items = [{ id: savedScopeItems[0].id, projection: { ...savedScopeItems[0].projection, scope: [] } }]
+  tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
+  const scopeNone = rootElement.querySelector('.sa-ck-meta .sa-ck-scope-none')
+  check('an empty scope says it follows the whole table instead of showing nothing (§13.1)',
+    /沿用仓库的规格范围/.test(scopeNone?.textContent ?? ''), scopeNone?.textContent ?? 'no scope hint')
+  goalsState.items = savedScopeItems
+  tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
 }
-// P0: the desk lists derived inbox items; an accept item's row action is 去工单. Pick the demo row explicitly so a
-// real state with parked gates cannot change which ticket this walkthrough opens.
-const inboxButtons = [...rootElement.querySelectorAll('button')].filter(node => (node.textContent ?? '').trim() === '去工单')
-const acceptButtons = inboxButtons.filter(node => (node.closest('li')?.textContent ?? '').includes('演示：验收按钮流程'))
-check('inbox desk offers 去工单 for a pending acceptance', acceptButtons.length >= 1, `buttons=${acceptButtons.length}`)
-acceptButtons[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+{
+  // §5.3/§13.5: a self-bootstrapping goal offers the drafting ticket, the group nudge and the MR chase — and round 0,
+  // because no convergence round has run yet.
+  const bootGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  bootGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const main = rootElement.querySelector('.sa-ck-main')
+  const mainText = main?.textContent ?? ''
+  const buttons = [...(main?.querySelectorAll('button') ?? [])]
+  const labels = buttons.map(node => (node.textContent ?? '').trim())
+  check('a self-bootstrapping goal shows round 0 and the drafting routes (§5.3)',
+    /第 0 轮 · 规格自举/.test(mainText) && /规格自举/.test(mainText)
+      && labels.includes('建起草工单') && labels.includes('在群里发一次') && labels.includes('催规格 MR'),
+    labels.join('|'))
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '在群里发一次')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  check('an ask that was really posted says so instead of opening the copy dialog',
+    lastGoalAction?.action === 'spec.ask' && rootElement.querySelector('.sa-modal') === null
+      && /已在群里发一次/.test(rootElement.querySelector('.sa-toast')?.textContent ?? ''),
+    `${lastGoalAction?.action} toast=${(rootElement.querySelector('.sa-toast')?.textContent ?? '').slice(0, 40)}`)
+  check('the missing AC table is named with the directory to fix',
+    /规格文件不存在/.test(mainText) && /docs\/specs\/use-cases/.test(mainText), mainText.slice(0, 160))
+  check('the merge step waits while the projection says the table is missing',
+    !/is-done/.test(rootElement.querySelectorAll('.sa-ck-main .spec-step')[2]?.className ?? ''), 'merge step already done')
+  buttons.find(node => (node.textContent ?? '').trim() === '建起草工单')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('the drafting button posts spec.draft with the goal it belongs to',
+    lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'spec.draft',
+    JSON.stringify(lastGoalAction))
+  const back = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const bootstrapAgain = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  bootstrapAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '催规格 MR')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  // A posted nudge is done: no copy dialog for a line the group already read (§13.6).
+  check('a nudge that was really posted says so instead of offering to re-post it',
+    lastGoalAction?.action === 'spec.nudge' && rootElement.querySelector('.sa-modal') === null
+      && /已催规格 MR/.test(rootElement.querySelector('.sa-toast')?.textContent ?? ''),
+    `${JSON.stringify(lastGoalAction)} toast=${(rootElement.querySelector('.sa-toast')?.textContent ?? '').slice(0, 40)}`)
+  // No chat client: the toast says it was only recorded, and the sentence it refers to is what the panel hands over —
+  // 「请把这句发到群里」 with nothing to copy was the bug (1.5.273).
+  nudgeUnsent = true
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '催规格 MR')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const nudgeModal = rootElement.querySelector('.sa-modal')
+  check('a nudge with no chat client hands over the sentence it could not post',
+    lastGoalAction?.action === 'spec.nudge' && /催一下规格 MR/.test(nudgeModal?.textContent ?? '')
+      && /已记下催办/.test(rootElement.querySelector('.sa-toast')?.textContent ?? ''),
+    `${JSON.stringify(lastGoalAction)} modal=${(nudgeModal?.textContent ?? '').slice(0, 80)}`)
+  ;[...(rootElement.querySelectorAll('.sa-modal button') ?? [])]
+    .find(node => /关闭|Close/.test((node.textContent ?? '').trim()))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  nudgeUnsent = false
+  // §13.6/prototype `spec-ac`: the sheet lists the AC rows with their evidence type. This fixture's goal has no parsed
+  // table, so put three AC on it for a moment, re-render, and read them back.
+  const bootstrapSpecs = goalsState.items[2].projection.specs
+  const savedSpecs = { ...bootstrapSpecs }
+  Object.assign(bootstrapSpecs, { state: 'ok', acCount: 3, byType: { 单测: [0, 2], 人工: [0, 1] },
+    acs: [{ id: 'AC-ORD-001', title: '订单金额两位小数', type: '单测' },
+      { id: 'AC-ORD-002', title: '负数订单不导出', type: '单测' },
+      { id: 'AC-ORD-005', title: '财务确认合计', type: '人工' }] })
+  await clickByText('流水')
+  await sleep(300)
+  await clickByText('驾驶舱')
+  await sleep(300)
+  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const acRows = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.spec-ac-row') ?? [])]
+  check('the bootstrap sheet lists the AC the group is confirming (§13.6)',
+    acRows.length === 3 && /AC-ORD-001/.test(acRows[0]?.textContent ?? '')
+      && acRows.some(row => /人工/.test(row.textContent ?? '')),
+    acRows.map(row => (row.textContent ?? '').trim()).join(' | '))
+  // §13.3: once the projection says the table parsed, the merge step is not「还没合入」any more — it names the digest the
+  // goal recorded, in the window before the next tick turns the goal into convergence.
+  const mergeStep = rootElement.querySelectorAll('.sa-ck-main .spec-step')[2]
+  check('a merged table moves the merge step to done and shows its digest (§13.3)',
+    /is-done/.test(mergeStep?.className ?? '') && /已合入 docs\/specs\/use-cases/.test(mergeStep?.textContent ?? ''),
+    mergeStep?.textContent ?? 'no merge step')
+  // §13.6's wording: the sheet must say the SAME goal turns into convergence, and a table longer than the twelve rows the
+  // card shows must admit how many are missing instead of reading as the whole list.
+  const sheetText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('the bootstrap sheet says the same goal turns into convergence, not into "loop" (§13.6)',
+    /同一目标转收敛/.test(sheetText) && !/转 loop/.test(sheetText), sheetText.slice(0, 200))
+  Object.assign(bootstrapSpecs, { state: 'ok', acCount: 14, byType: { 单测: [0, 14] },
+    acs: Array.from({ length: 14 }, (_, index) => ({ id: `AC-ORD-${String(index + 1).padStart(3, '0')}`,
+      title: `范围里的第 ${index + 1} 条`, type: '单测' })) })
+  await clickByText('流水')
+  await sleep(300)
+  await clickByText('驾驶舱')
+  await sleep(300)
+  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const longHead = rootElement.querySelector('.sa-ck-main .spec-ac-head')?.textContent ?? ''
+  check('a long bootstrap AC list says how many it left off (§13.6)',
+    /另有 2 条不在卡上/.test(longHead) && (rootElement.querySelectorAll('.sa-ck-main .spec-ac-row') ?? []).length === 12,
+    longHead)
+  Object.assign(bootstrapSpecs, savedSpecs)
+  // §13.6: 收到 is the acknowledgment step 2 waits for — once the projection carries it, the step reads done.
+  goalsState.items[2].projection.ackedAt = 1700000000
+  await clickByText('流水')
+  await sleep(300)
+  await clickByText('驾驶舱')
+  await sleep(300)
+  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const groupStep = [...(rootElement.querySelectorAll('.sa-ck-main .spec-step') ?? [])]
+    .find(node => /群里确认 AC/.test(node.textContent ?? ''))
+  check('an acknowledged bootstrap card marks the group step done (§13.6)',
+    /is-done/.test(groupStep?.className ?? '') && /已回「收到」/.test(groupStep?.textContent ?? ''),
+    `${groupStep?.className ?? 'missing'} · ${(groupStep?.textContent ?? '').slice(0, 60)}`)
+  goalsState.items[2].projection.ackedAt = null
+  // The package assertions that follow run on the closed goal, so leave the sheet where it started.
+  const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+}
+{
+  // §13.9: the prototype seeds the composer with its two preset sentences instead of asking for a kind first.
+  const presetContinue = [...rootElement.querySelectorAll('.sa-ck-presets button')]
+    .find(node => /默认继续/.test(node.textContent ?? ''))
+  presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const seeded = rootElement.querySelector('.sa-ck-composer textarea')
+  check('the default-continue preset seeds the composer', (seeded?.value ?? '') === '默认继续，有异议再说', seeded?.value ?? '')
+  const presetNegate = [...rootElement.querySelectorAll('.sa-ck-presets button')]
+    .find(node => /不对，因为/.test(node.textContent ?? ''))
+  presetNegate?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  check('the no-because preset clears the box for the reason', (rootElement.querySelector('.sa-ck-composer textarea')?.value ?? '') === '', '')
+  // Back to the augment kind before the typed-note check: that assertion is about posting, not about the last preset.
+  presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const composer = rootElement.querySelector('.sa-ck-composer textarea')
+  const composerBar = rootElement.querySelector('.sa-ck-composer')
+  check('the goal composer keeps its message and correction controls in separate regions',
+    Boolean(composerBar?.querySelector('.group-left .group-msg'))
+      && Boolean(composerBar?.querySelector('.group-right .sa-ck-presets'))
+      && Boolean(composerBar?.querySelector('.group-right .correction-field textarea'))
+      && Boolean(composerBar?.querySelector('.group-right > button'))
+      && /\.sa-proto\.sa-cockpit \.correction-field \{[^}]*height: auto;/.test(PANEL_CSS),
+    composerBar?.textContent?.slice(0, 160) ?? 'no composer')
+  // §13.9/prototype: the collab chain is interactive — a node opens a drawer listing the participants as member rows.
+  const collabNode = rootElement.querySelector('.sa-main .collab .node')
+  check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
+  collabNode?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  // The drawer is portalled to body (its close button must not be clipped by the page scroller), so search the document.
+  const membersDrawer = window.document.querySelector('.sa-members-drawer')
+  check('a collab node opens the participant drawer with member rows',
+    Boolean(membersDrawer) && (membersDrawer.querySelectorAll('.member-row .member-row-name').length ?? 0) >= 1
+      && Boolean(membersDrawer.querySelector('.member-row .member-row-desc')),
+    membersDrawer?.textContent?.slice(0, 120) ?? 'no members drawer')
+  membersDrawer?.querySelector('.drawer-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  // The bar now leads with the 成果包 link, so find 记一条 by its own label instead of by position.
+  const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')]
+    .find(node => (node.textContent ?? '').trim() === '记一条')
+  // The toast is transient (it unmounts on a timer), so a later DOM read can miss it even though it was shown. Capture
+  // it while polling: on a slow shared runner one long render can hide it between two fixed sleeps. A CI-only flake
+  // showed the action landing but the toast read back empty; capturing the moment is what the assertion wants anyway.
+  const captureToast = async (timeout = 10_000) => {
+    const started = Date.now()
+    let seen = ''
+    while (Date.now() - started < timeout) {
+      const toast = window.document.querySelector('.sa-toast')
+      if (toast) { seen = toast.textContent ?? ''; if (/已记下/.test(seen)) return seen }
+      await sleep(20)
+    }
+    return seen
+  }
+  // The preset seeded the box; clear it so the inert check below is about an empty composer again.
+  const resetKey = Object.keys(composer ?? {}).find(key => key.startsWith('__reactProps'))
+  resetKey ? composer[resetKey].onChange({ target: { value: '' } }) : undefined
+  await sleep(150)
+  check('the composer stays inert until a note is typed', recordButton()?.disabled === true, '')
+  const propsKey = resetKey
+  propsKey ? composer[propsKey].onChange({ target: { value: '先修金额列，再补合计行' } }) : undefined
+  await sleep(150)
+  check('a typed note enables 记一条', recordButton()?.disabled === false, String(recordButton()?.disabled))
+  recordButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  // The acknowledgement is a promise round-trip and then a toast; CI can take far longer than a fixed sleep, so wait for
+  // either signal instead of racing it (this assertion used to flake on the shared runner).
+  await waitFor(
+    () => lastGoalAction?.payload?.text === '先修金额列，再补合计行',
+    { timeout: 5_000, reason: 'correction acknowledged' })
+  const toastText = await captureToast()
+  check('记一条 posts the goal correction action',
+    lastGoalAction?.action === 'correction.create' && lastGoalAction?.payload?.kind === 'augment'
+      && lastGoalAction?.payload?.text === '先修金额列，再补合计行', JSON.stringify(lastGoalAction))
+  check('the correction is acknowledged', toastText.includes('已记下'),
+    toastText || text().replace(/\s+/g, ' ').slice(-120))
+}
+{
+  // §8: 成果包 is the person-facing package — 要求 / 达成 / 证据, all read off the projection, no new endpoint.
+  const pkgButton = [...rootElement.querySelectorAll('.sa-main button')]
+    .find(node => (node.textContent ?? '').trim() === '成果包')
+  check('the composer offers the deliverable package', Boolean(pkgButton), '')
+  pkgButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const pkg = rootElement.querySelector('.sa-modal')
+  const pkgText = pkg?.textContent ?? ''
+  check('the deliverable package reads as three columns with the projection numbers',
+    ['要求', '达成', '证据'].every(label => pkgText.includes(label))
+      && /AC 24 \/ 29/.test(pkgText) && /第 2 \/ 5 轮/.test(pkgText)
+      && Boolean(pkg?.querySelector('a[href="https://uat.example.test/runs/7"]')), pkgText.slice(0, 240))
+  // §13.6/prototype: 要求 reads as `report` rows (requirement left, verdict chip right, detail under), not a plain list.
+  check('the package lists each requirement as a prototype report row',
+    (pkg?.querySelectorAll('.report .report-row .report-top .report-req').length ?? 0) >= 2,
+    pkgText.slice(0, 200))
+  // §5.4: each AC's verdict carries its evidence — a Ticket (opens it) or the person and what they checked.
+  check('the package says what carried each AC: a ticket or a person',
+    (pkg?.querySelectorAll('.sa-ck-ac-source').length ?? 0) >= 1
+      && /AC-1 · 工单 tkt_demo_running/.test(pkgText) && /对着导出文件核过合计行/.test(pkgText), pkgText.slice(0, 240))
+  // §13.1 budgetTokens: the projection now reports what the workers measured, so the package can say what the goal spent.
+  check('the package reports the tokens the goal burned, against the cap when one is set (§13.1 budget)',
+    /预算：本轮已用 2,000 tokens/.test(pkgText) && /2 次执行上报/.test(pkgText) && /上限 30,000/.test(pkgText),
+    pkgText.slice(0, 240))
+  // §13.6/prototype: evidence reads as `evidence-group` blocks (type on the left, count on the right), not a flat list.
+  check('the package groups its evidence by type (evidence-group / evidence-group-head)',
+    Boolean(pkg?.querySelector('.detail-section .evidence-group .evidence-group-head b'))
+      && (pkg?.querySelectorAll('.evidence-group').length ?? 0) >= 1, pkgText.slice(0, 200))
+  rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(200)
+  check('the deliverable package closes with Escape', !rootElement.querySelector('.sa-modal'), 'still open')
+}
+{
+  const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  check('新建目标 opens a draft form with objective, repo, env and scope',
+    Boolean(modal) && ['仓库', '环境', '范围'].every(label => (modal.textContent ?? '').includes(label)),
+    (modal?.textContent ?? '').slice(0, 160))
+  const objective = modal?.querySelector('textarea')
+  const setControlled = (node, value) => {
+    const key = Object.keys(node).find(name => name.startsWith('__reactProps'))
+    node[key].onChange({ target: { value } })
+  }
+  if (objective) setControlled(objective, '把导出金额补上合计行')
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const draftModal = rootElement.querySelector('.sa-modal')
+  check('查看确认卡 sends the objective and shows the parsed spec',
+    lastGoalDraftRequest?.objective === '把导出金额补上合计行'
+      && /docs\/specs\/uc-300\.md · 5 AC/.test(draftModal?.textContent ?? '')
+      // §13.6: the scope names the use case, not only its id.
+      && /UC-EXP · 导出合计行 · 5 条/.test(draftModal?.textContent ?? '')
+      // §13.6: the card states the automation the group agrees to (merge + acceptance), not just the caps.
+      && /合入：人工合并 · 验收：部署 UAT 后算过/.test(draftModal?.textContent ?? '')
+      // A complete table is not bootstrapping: the card must not promise a drafting ticket it will never need.
+      && !/自举：/.test(draftModal?.textContent ?? ''),
+    `${JSON.stringify(lastGoalDraftRequest)?.slice(0, 200)} | ${(draftModal?.textContent ?? '').slice(0, 200)}`)
+  // §13.6: the card lists what is about to be frozen — grouped by evidence type, id + title per row.
+  const acTable = draftModal?.querySelector('.ac-table')
+  const acRows = [...(acTable?.querySelectorAll('.ac-row') ?? [])]
+  const acGroups = [...(acTable?.querySelectorAll('.ac-group-head') ?? [])].map(node => (node.textContent ?? '').trim())
+  // §5.3: the qualification material is what a person judges the draft by — coverage, type mix, and how much of it a
+  // machine may never settle.
+  const reportText = draftModal?.querySelector('.confirm-report')?.textContent ?? ''
+  check('the confirmation card hands over qualification material, not just a row count (§5.3)',
+    /合格线材料/.test(reportText) && /覆盖 UC：1 个/.test(reportText)
+      && /单测 2 · 契约 1 · UAT 1 · 人工 1/.test(reportText) && /人工 AC 1 条/.test(reportText),
+    reportText.slice(0, 240))
+  check('the confirmation card lists the ACs it is about to freeze',
+    acRows.length === 5 && acGroups.length === 4
+      && /AC-EXP-005/.test(acRows.map(row => row.textContent).join(' '))
+      && acGroups.some(group => /^单测2 条$/.test(group.replace(/\s+/g, ' ')))
+      && acGroups.some(group => /^人工1 条$/.test(group.replace(/\s+/g, ' '))),
+    `${acRows.length} rows · ${acGroups.join(' / ')}`)
+  // §13.6 必含「完成条件」: the card names what done means, not only the caps.
+  const cardText = draftModal?.textContent ?? ''
+  check('the confirmation card states the completion conditions (§13.6)',
+    /完成条件/.test(cardText) && /UAT 部署成功/.test(cardText) && /范围内 AC 全部有通过证据/.test(cardText),
+    cardText.slice(0, 300))
+  // §13.6: the card is the prototype's `confirm-card`, not a bullet list — a `confirm-grid` of what is being frozen
+  // (repo/env, mode, scope, spec) plus a `confirm-foot` with the round/ticket caps.
+  const confirmGrid = draftModal?.querySelector('.confirm-grid')
+  const confirmRows = [...(confirmGrid?.querySelectorAll(':scope > div > span') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('the confirmation card reads as the prototype confirm-card (confirm-grid + confirm-foot)',
+    Boolean(confirmGrid) && ['仓库', '模式', '用例规格'].every(label => confirmRows.includes(label))
+      && confirmRows.some(label => label.startsWith('范围'))
+      && /预计 5 轮内、最多 8 单/.test(draftModal?.querySelector('.confirm-foot')?.textContent ?? ''),
+    `${confirmRows.join(' / ')}`)
+  const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认启动')
+  startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('确认启动 posts the draft and announces the new goal',
+    Boolean(lastGoalStartRequest?.draft) && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
+  check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
+}
+{
+  // §13.6: the bootstrap card is not just「规格待补」— it names the drafting step, the first 12 ACs to confirm, and that
+  // the same goal converges after the merge. A card that stopped at the gap would leave the group agreeing to a blank.
+  const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (key) objective[key].onChange({ target: { value: '规格还没写的目标' } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const bootCard = rootElement.querySelector('.sa-modal')?.textContent ?? ''
+  check('a bootstrap card says what follows the drafting ticket (§13.6)',
+    /自举：/.test(bootCard) && /前 12 条 AC/.test(bootCard) && /同一目标转收敛/.test(bootCard),
+    bootCard.slice(0, 300))
+  const backButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '返回修改')
+  backButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  rootElement.querySelector('.sa-modal')?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+}
+// §13.4: the header queue button opens the old Execution page as a drawer. Its pending-acceptance row is the 去工单 the
+// desk used to offer, so the Ticket-detail walkthrough below starts from the same place.
+const queueLoad = Math.max(0, Number(fixtures.status.load?.queued ?? 0)) + Math.max(0, Number(fixtures.status.load?.running ?? 0))
+const queueButton = rootElement.querySelector('.sa-head-tools button[aria-pressed]')
+// 原型顶栏的另一半「今日已交付」：Host 在 flow24h 里算好，面板只显示。
+check('the header counts today\'s deliveries from the host projection',
+  /今日已交付 1/.test(rootElement.querySelector('.sa-head-count')?.textContent ?? ''),
+  rootElement.querySelector('.sa-head-count')?.textContent ?? 'no counter')
+check('the header queue button counts queued plus running', (queueButton?.textContent ?? '').trim() === `队列 ${queueLoad}`,
+  queueButton?.textContent?.trim() ?? 'no button')
+openQueue()
+await sleep(1400)
+check('the queue drawer opens over the cockpit',
+  Boolean(rootElement.querySelector('.sa-ck-drawer-panel.sa-queue-drawer[role="dialog"]'))
+    && /执行队列/.test(rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? ''), 'no drawer')
+check('the drawer keeps the ledger, its seven stage chips and the executor band',
+  Boolean(rootElement.querySelector('.sa-exec-queue'))
+    && rootElement.querySelectorAll('.sa-list-bar .sa-segment').length === 7
+    && /最近一次执行/.test(rootElement.querySelector('.sa-ck-drawer-body')?.textContent ?? ''), 'drawer body missing')
+// N2-03: a failed Ticket is cleaned up from its detail, and the drawer is the way in from the queue.
+const failedRow = [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
+  .find(row => /演示：失败的工单/.test(row.textContent ?? ''))
+failedRow?.querySelector('.sa-row-open')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(1000)
+// N2-03: cleanup lives in the detail's overflow menu now that the desk's 系统问题 block is gone.
+rootElement.querySelector('.sa-page-head-actions [aria-haspopup="menu"]')
+  ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(400)
+check('a failed Ticket still offers 忽略并清理 from its queue drawer',
+  /忽略并清理/.test(rootElement.querySelector('.sa-menu-pop')?.textContent ?? ''),
+  rootElement.querySelector('.sa-menu-pop')?.textContent ?? 'no menu')
+rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+{
+  // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
+  const restore = [...rootElement.querySelectorAll('button')]
+    .find(node => (node.textContent ?? '').trim() === '回到候选版本')
+  check('a frozen candidate offers 回到候选版本 on the failed Ticket', Boolean(restore),
+    [...rootElement.querySelectorAll('.sa-page-head button, .sa-main button')].map(node => (node.textContent ?? '').trim()).join(' | '))
+  restore?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  check('回到候选版本 posts the candidate restore for this Ticket',
+    lastCandidateRestore === 'engine/ticket/tkt_demo_failed/candidate/restore', String(lastCandidateRestore))
+}
+await sleep(400)
+openQueue()
+await sleep(1000)
+const acceptRow = queueRow('演示：验收按钮流程')
+check('the queue lists the pending acceptance under its group', Boolean(acceptRow),
+  [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')].map(row => (row.textContent ?? '').slice(0, 24)).join(' | '))
+acceptRow?.querySelector('.sa-row-open')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(1200)
 // The evidence card fetches the Host comparison after the rounds load; give that round-trip one more tick.
 await sleep(400)
-check('去验收 opens the ticket detail', text().includes('权限依据') && text().includes('验收'),
+check('the queue row opens the ticket detail', text().includes('权限依据') && text().includes('验收'),
   text().slice(0, 200))
 {
   const pageHead = rootElement.querySelector('.sa-page-head')
@@ -1180,6 +2344,23 @@ check('a long changed-file list starts compact with a show-more control',
 check('a stylesheet rule makes [hidden] beat a class that sets display',
   /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(PANEL_CSS),
   PANEL_CSS.match(/\[hidden\][^}]*\}/)?.[0] ?? 'no [hidden] rule')
+// The prototype stylesheet ships fixed light hexes; under dark the panel remaps the prototype's own variables onto the
+// harness alias tokens, so the same component rules paint a dark page. jsdom cannot evaluate a color-scheme media query,
+// so the guard is on the rule: the dark block must exist and must remap the surface/text variables.
+const darkBlock = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\) \{\s*(?:\/\*[\s\S]*?\*\/\s*)*\.sa-proto\.sa-proto \{([^}]*)\}/)?.[1] ?? ''
+check('dark mode remaps the prototype variables onto harness tokens',
+  /\.sa-proto/.test(PANEL_CSS) === false || (/--bg:\s*var\(--dsw-alias-bg-base\)/.test(darkBlock)
+    && /--text-2:\s*var\(--dsw-alias-label-secondary\)/.test(darkBlock)
+    && /--line:\s*color-mix\(in oklab, var\(--dsw-alias-label-primary\)/.test(darkBlock)),
+  darkBlock.trim().slice(0, 120) || 'no dark block')
+
+// Same trap one layer down: the prototype paints ink-filled buttons and avatars with a literal white, which turns into
+// white-on-white once --ink is remapped to a light label colour in dark.
+const onInk = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\)[\s\S]*?\.sa-proto\.sa-proto \.btn-primary,[^{]*\{([^}]*)\}/)?.[1] ?? ''
+check('dark mode turns the on-ink white text into the page background',
+  !/\.sa-proto/.test(PANEL_CSS) || /color:\s*var\(--dsw-alias-bg-base\)/.test(onInk),
+  onInk.trim().slice(0, 120) || 'no on-ink override')
+
 filesToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(300)
 check('show more reveals every changed file',
@@ -1313,7 +2494,12 @@ const deskText = text()
 // assuming an empty desk after one acceptance.
 // The accepted Ticket must disappear from the derived desk. The demo row is the deterministic signal; other real
 // items (parked gates, failures) may legitimately remain.
-check('accepted ticket leaves the human queue', !deskText.includes('演示：验收按钮流程'), deskText.slice(0, 300))
+// The desk is gone: the accepted Ticket leaves the needs group and its queue row states the verdict instead.
+openQueue()
+await sleep(1200)
+const acceptedRow = queueRow('演示：验收按钮流程')
+check('an accepted Ticket reads as accepted in the queue, not as work still owed',
+  Boolean(acceptedRow) && /已验收/.test(acceptedRow.textContent ?? ''), acceptedRow?.textContent?.slice(0, 200) ?? deskText.slice(0, 200))
 
 // Non-acceptance actions must confirm visibly: the page-level poll emits a toast.
 const pollButton = [...rootElement.querySelectorAll('button')]
@@ -1324,7 +2510,43 @@ check('header poll action reports a dry-run check', /检查完成/.test(text()) 
 
 // Multi-repository UI: the source page groups IM vs code; repository facts/tokens moved to their own Repositories tab,
 // while Settings keeps only the link and the manual-ticket repository picker.
-clickByText('来源')
+// 流水 › 来源: the three record feeds share one tab now (§13.4), so the old top-level click becomes tab + sub-tab.
+tab('流水')
+await sleep(700)
+check('the flow page starts with its sub-tabs instead of a repeated page title',
+  !rootElement.querySelector('.sa-pagebar')
+    && Boolean(rootElement.querySelector('.sa-main .page-tabs')),
+  rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no flow page')
+const flowTabLabels = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')].map(node => (node.textContent ?? '').trim())
+check('the flow sub-tabs carry their record counts', flowTabLabels.length === 4 && /^事实\d*$/.test(flowTabLabels[0])
+  && flowTabLabels.slice(1).every(label => /^(来源|触发|评估)\d*$/.test(label)), JSON.stringify(flowTabLabels))
+// §13.9: the flow page opens on the prototype's chronological fact table, not on a sub-ledger.
+const flowFacts = rootElement.querySelector('.sa-flow-facts')
+check('the flow page opens on the fact table with 时间/事件/目标/状态 per row',
+  Boolean(flowFacts?.classList.contains('table')) && Boolean(flowFacts?.querySelector('.table-head'))
+    && [...(flowFacts?.querySelectorAll('.table-row') ?? [])].length > 0
+    && Boolean(flowFacts?.querySelector('.t-time'))
+    && Boolean(flowFacts?.querySelector('.t-main'))
+    && Boolean(flowFacts?.querySelector('.t-goal'))
+    && Boolean(flowFacts?.querySelector('.t-status .state')),
+  flowFacts?.textContent?.slice(0, 200) ?? 'no fact table')
+{
+  // §13.9/prototype: a flow row opens a drawer with chips, a title, key/value rows and the way out — not a jump.
+  const firstRow = flowFacts?.querySelector('.table-row')
+  firstRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const factDrawer = rootElement.querySelector('.sa-flow-drawer')
+  const drawerChips = factDrawer?.querySelector('.detail-chips .state')
+  const drawerRows = [...(factDrawer?.querySelectorAll('.kv .kv-row') ?? [])]
+  const drawerActions = [...(factDrawer?.querySelectorAll('.drawer-actions button') ?? [])]
+  check('a flow row opens a drawer with chips, a title, key/value rows and the way out',
+    Boolean(factDrawer) && Boolean(drawerChips) && Boolean(factDrawer.querySelector('.detail-title'))
+      && drawerRows.length >= 2 && drawerActions.length >= 1,
+    factDrawer?.textContent?.slice(0, 160) ?? 'no fact drawer')
+  factDrawer?.querySelector('.drawer-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+}
+flowTab('来源')
 await sleep(1000)
 const sourceText = text()
 if (sourcePageReady) {
@@ -1445,10 +2667,13 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
 clickByText('派单', '.sa-settings-nav button')
 await sleep(800)
 const dispatchText = text()
-const dispatchTitles = [...rootElement.querySelectorAll('.sa-main .sa-settings-title')].map(node => (node.textContent ?? '').trim())
+// The prototype's pane is a `pane-head` with its own H2 plus numbered `row-btn` rules and a read-only savebar; it has
+// no editable save bar of ours.
+const dispatchHead = (rootElement.querySelector('.sa-main .pane-head h2')?.textContent ?? '').trim()
+const dispatchRows = rootElement.querySelectorAll('.sa-main .sa-dispatch-row').length
 check('dispatch group is its own read-only H2 group',
-  dispatchTitles.length === 1 && dispatchTitles[0] === '派单'
-    && !rootElement.querySelector('.sa-main .sa-savebar'), JSON.stringify({ dispatchTitles }))
+  dispatchHead === '派单' && dispatchRows >= 6
+    && !rootElement.querySelector('.sa-main .sa-savebar'), JSON.stringify({ dispatchHead, dispatchRows }))
 check('dispatch group explains candidates, pick, no-model, fallback, danger and explicit choice',
   ['候选', '先取后端此刻可用的 Bot', '挑选', '一次模型调用', '不调模型', '失败回退', '危险行为', '显式指定']
     .every(fact => dispatchText.includes(fact)), dispatchText.slice(0, 500))
@@ -1463,10 +2688,15 @@ await sleep(800)
 
 const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-settings-group')]
   .map(node => (node.textContent ?? '').trim()).filter(Boolean)
+// Labels may carry the prototype's trailing `nav-count` ("仓库2"), so compare the names and ignore the digits.
+const navNames = navLabels.map(label => label.replace(/\d+$/, ''))
 check('settings rail separates writable groups from reference groups',
-  navLabels.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
-    && navLabels.slice(7).join('/') === '派单/提示词'
+  navNames.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
+    && navNames.slice(7).join('/') === '派单/提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
+// The prototype's rails carry a count for the lists behind them (`nav-count`); repositories is the one the fixture has.
+check('the settings rail shows how many repositories sit behind it (nav-count)',
+  Boolean(rootElement.querySelector('.sa-settings-nav .nav-count')), 'no nav-count in the settings rail')
 
 // The eval group became writable: the decision-model connection is edited here (地址/模型名/令牌 + 测试连接) instead
 // of the read-only rows that used to point at live.json.
@@ -1690,6 +2920,26 @@ check('token editor has a save button', [...rootElement.querySelectorAll('.sa-ma
   .some(button => (button.textContent ?? '').trim() === '保存令牌'))
 check('repository card offers the read-only configuration test',
   [...rootElement.querySelectorAll('.sa-main button')].some(button => (button.textContent ?? '').trim() === '测试配置'))
+// §5.3/§13.5: the repository's spec source is a fact on the card, and `repo.probe` is one read-only click from it.
+const repoRowText = () => [...rootElement.querySelectorAll('.sa-main .sa-repo-row')]
+  .map(node => node.textContent ?? '').join(' | ')
+// §13.9: 仓库卡是按 label/value 排的定义列表，不是一行挤在一起的事实串。
+check('the repository card lays its facts out as a definition list',
+  [...rootElement.querySelectorAll('.sa-main .sa-repo-row dl.sa-repo-facts')].length > 0
+    && [...rootElement.querySelectorAll('.sa-main .sa-repo-facts dt')].length
+      === [...rootElement.querySelectorAll('.sa-main .sa-repo-facts dd')].length
+    && [...rootElement.querySelectorAll('.sa-main .sa-repo-facts dt')].length >= 3,
+  `dl ${rootElement.querySelectorAll('.sa-main .sa-repo-facts').length} · dt ${rootElement.querySelectorAll('.sa-main .sa-repo-facts dt').length}`)
+check('repository card states where its AC table lives',
+  repoRowText().includes('规格') && /规格\s*(docs\/specs\/|未声明)/.test(repoRowText()), repoRowText().slice(0, 400))
+const probeButton = [...rootElement.querySelectorAll('.sa-main button')]
+  .find(button => (button.textContent ?? '').trim() === '探测规格')
+probeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(600)
+check('探测规格 posts repo.probe and reports the level and AC count',
+  calls.some(call => /POST \/superagent\/api\/engine\/repo\/[^/]+\/probe$/.test(call))
+    && /规格探测/.test(repoRowText()) && /级别 L2/.test(repoRowText()) && /5 条 AC/.test(repoRowText()),
+  repoRowText().slice(0, 500))
 const editRepoButton = [...rootElement.querySelectorAll('.sa-main button')]
   .find(button => (button.textContent ?? '').trim() === '编辑')
 editRepoButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -1738,9 +2988,9 @@ cancelRepo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(80)
 
 // Eval page (O9): the row leads with the judged message, and no English reason code leaks.
-clickByText('概览')
+tab('流水')
 await sleep(700)
-clickByText('评估')
+flowTab('评估')
 await sleep(1000)
 const evalText = text()
 if (evalReady) {
@@ -1792,7 +3042,7 @@ if (evalReady) {
   }
 }
 // Execution ledger (round 4): evidence rail, stage filters, done summary, in-place manual Ticket.
-clickByText('执行')
+openQueue()
 await sleep(1200)
 const execText = text()
 check('execution list uses the ledger wrapper', Boolean(rootElement.querySelector('.sa-exec-queue')), execText.slice(0, 300))
@@ -1882,6 +3132,16 @@ check('a finished dry run makes 发布 MR the primary action', readyPrimary.incl
     rootElement.querySelector('.sa-page-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
     await sleep(1200)
   }
+  // The reverse of the cockpit's ticket card: a ticket that belongs to a goal must say so and lead back to it (§13.1).
+  await leaveDetail()
+  await openRow('演示：正在执行的工单')
+  const goalChip = rootElement.querySelector('.sa-ticket-goal')
+  check('a goal ticket names its goal and links back',
+    Boolean(goalChip) && (goalChip.textContent ?? '').trim() === demoGoalId,
+    `${goalChip?.textContent ?? 'no goal chip'} | head=${rootElement.querySelector('.sa-page-head')?.textContent?.slice(0, 24)}`)
+  // Back to the ready Ticket the draft checks below belong to.
+  await leaveDetail()
+  await openRow('演示：干跑完成待发布')
   const draftOf = () => rootElement.querySelector('#sa-ticket-changes .sa-revision-input')
   const draft = draftOf()
   if (!draft) skip('a detail draft does not come back with the previous Ticket', 'the fixture Ticket has no changes form')
@@ -1915,7 +3175,7 @@ check('the rerun stays available in the ··· menu', readyMenu.includes('干跑
   readyMenu.slice(0, 200))
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await sleep(300)
-clickByText('执行')
+openQueue()
 await sleep(1000)
 clickByText('手工建单')
 await sleep(800)
@@ -1993,7 +3253,7 @@ check('closing the last dialog releases the page scroll (U-01)', document.body.s
 // AC-03: while a run is active the stop entry sits in the header, states "正在停止" only after the request is recorded,
 // and never pretends the worker has already finished.
 console.log('STEP stop a running Ticket')
-clickByText('执行')
+openQueue()
 await sleep(1000)
 const runningRow = [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
   .find(row => (row.textContent ?? '').includes('演示：正在执行的工单'))
@@ -2048,7 +3308,173 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     links.length === 1 && links[0].getAttribute('href') === 'https://example.com/a', `${links.length} links`)
 }
 
-clickByText('触发')
+// §13.9: 空态是原型那三步（说清范围 → 确认完成条件 → 只在需要时介入），不是一句提示。换一次目标列表再回来，
+// 让驾驶舱重新取一次 GET engine/goals——同一个挂载里也能覆盖空态，测完把数据换回去。
+{
+  const savedItems = goalsState.items
+  goalsState.items = []
+  tab('流水')
+  await sleep(500)
+  tab('驾驶舱')
+  await sleep(900)
+  const empty = rootElement.querySelector('.sa-ck-empty')
+  const steps = [...(empty?.querySelectorAll('.sa-ck-empty-step b') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('an empty cockpit teaches the three steps the prototype shows (§13.9)',
+    /还没有目标/.test(empty?.textContent ?? '') && steps.length === 3
+      && /说清范围/.test(steps[0] ?? '') && /确认完成条件/.test(steps[1] ?? '') && /只在需要时介入/.test(steps[2] ?? '')
+      && [...(empty?.querySelectorAll('button') ?? [])].some(node => /新建目标/.test(node.textContent ?? '')),
+    steps.join(' | '))
+  goalsState.items = savedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+{
+  // §13.7 `host offline`: the cockpit must say the host is unreachable instead of leaving the skeleton spinning, and the
+  // message has to admit the data is the last read rather than pretending it is current.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (route) => {
+    if (/engine\/goals/.test(String(route))) throw new ApiError('宿主断开', 0, { unreachable: true })
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'cockpit' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
+  await sleep(500)
+  const offlineText = host.textContent ?? ''
+  check('an unreachable host is named on the cockpit instead of an endless skeleton (§13.7)',
+    /宿主断开/.test(offlineText) && !/sa-ck-skeleton/.test(host.innerHTML ?? ''), offlineText.slice(0, 160))
+  root.unmount()
+  host.remove()
+}
+{
+  // §13.7 `loading`: before the first goals payload the rail must say it is reading, not present an empty board —
+  // 目标 0 / 没有目标 / 新建目标 used to flash for the whole first round trip.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (route) => {
+    if (/engine\/goals/.test(String(route))) return new Promise(() => {})
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'cockpit' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
+  await sleep(400)
+  const railText = host.querySelector('.sa-ck-rail')?.textContent ?? ''
+  check('a rail without a goals payload says it is reading instead of claiming zero goals (§13.7)',
+    /读取中/.test(railText) && !/目标 0/.test(railText) && !/这个筛选下没有目标/.test(railText)
+      && !/新建目标/.test(railText) && Boolean(host.querySelector('.sa-ck-skeleton')),
+    railText.slice(0, 160) || 'no rail')
+  root.unmount()
+  host.remove()
+}
+{
+  // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client
+  // used to keep its own copy of the host's kind list; a kind added on the host would have shown as 进行中.
+  const needed = () => Number.parseInt([...(rootElement.querySelector('.sa-main .sa-ck-rail')?.querySelectorAll('[role="tab"]') ?? [])]
+    .find(node => /需要你/.test(node.textContent ?? ''))?.getAttribute('title') ?? '')
+  const saved = goalsState.items
+  const target = saved.find(item => item.id === 'G-000004') ?? saved[0]
+  const savedProjection = target.projection
+  // Put it back on the board as an ordinary running goal first, or a queued/stopped goal would never count as 需要你.
+  target.projection = { ...savedProjection, state: 'active', stopped: false, phase: 'testing',
+    needsHuman: false, needsHumanKind: 'none', needsHumanReason: '' }
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const before = needed()
+  target.projection = { ...target.projection, needsHuman: true, needsHumanKind: 'future-kind',
+    needsHumanReason: '宿主新词表的原因' }
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const after = needed()
+  check('a needs kind the client has never heard of still counts as 需要你 (§13.2)',
+    before > 0 && after === before + 1, `${before} → ${after}`)
+  target.projection = savedProjection
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+{
+  // §13.7 lists `spec-parse-error` and `ac-unknown` among the states the page must handle. Neither had ever been
+  // rendered in a check, so swap in one goal per state, look at it, then put the real list back.
+  const savedItems = goalsState.items
+  const base = savedItems.find(item => item.id === 'G-000001')
+  goalsState.items = [{ id: 'G-000007', projection: { ...base.projection, round: 1,
+    specs: { ...base.projection.specs, state: 'parse-error', path: 'docs/specs/uc-100.md',
+      error: { file: 'docs/specs/uc-100.md', line: 12, message: '| AC-1 | 标题 | 少了场景列 |' } },
+    needsHumanKind: 'spec-parse-error',
+    needsHumanReason: '规格 parse 失败：docs/specs/uc-100.md:12' } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const parseText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a spec that does not parse is named by file and line (§13.7)',
+    /规格解析失败/.test(parseText) && /docs\/specs\/uc-100\.md:12/.test(parseText), parseText.slice(0, 160))
+  goalsState.items = [{ id: 'G-000008', projection: { ...base.projection, round: 1, specs: { ...base.projection.specs,
+    state: 'ok', acCount: 0 }, progress: { ...base.projection.progress, passed: 0, total: 0, manualPending: [] },
+    needsHumanKind: 'ac-unknown', needsHumanReason: '范围内没有可解析的 AC：请先绑定用例或 AC。' } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const unknownText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a range with no parseable AC says so instead of showing 0/0 (§13.7)',
+    /没有可解析的 AC|范围内没有 AC/.test(unknownText), unknownText.slice(0, 160))
+  // §13.2「群内动态」: the section renders the projection's ledger (`activity`), not just corrections. A goal that has done
+  // plenty but collected no corrections used to read「还没有动态」.
+  goalsState.items = [{ id: 'G-000009', projection: { ...base.projection, round: 1,
+    corrections: [],
+    // §13.2: the ledger's `at` is epoch SECONDS — five minutes ago here, so a units bug reads as 1970 or as a wrong day.
+    activity: [{ at: Math.round(Date.now() / 1000) - 600, kind: 'open', text: '目标已创建' },
+      { at: Math.round(Date.now() / 1000) - 300, kind: 'spec-merged', text: '用例规格已合入（5 条 AC）：转为收敛目标，第 1 轮开始' }] } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const ledgerText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('the group activity section lists the goal ledger when there are no corrections (§13.2)',
+    /目标已创建/.test(ledgerText) && /用例规格已合入（5 条 AC）/.test(ledgerText) && !/还没有动态/.test(ledgerText),
+    ledgerText.slice(0, 160))
+  const ledgerTimes = [...rootElement.querySelectorAll('.sa-ck-activity-row time')].map(node => node.textContent ?? '')
+  check('a ledger timestamp in seconds renders as a recent time, not 1970 (§13.2)',
+    ledgerTimes.length >= 2 && ledgerTimes.every(text => /分钟前|小时前|刚刚/.test(text)) && !ledgerTimes.some(text => /1970/.test(text)),
+    JSON.stringify(ledgerTimes))
+  goalsState.items = savedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+{
+  // §13.3/§12: lowering maxRounds below the round already run is a real edit — the sheet must not print「第 4 / 2 轮」,
+  // which reads like a broken counter. The ledger round stays 4; only the cap is news.
+  const savedItems = goalsState.items
+  const base = savedItems.find(item => item.id === 'G-000001')
+  goalsState.items = [{ id: 'G-000010', projection: { ...base.projection, round: 4, maxRounds: 2 } }]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+  const capText = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
+  check('a lowered round cap renders honestly instead of 第 4 / 2 轮',
+    /第 4 轮 · 上限 2/.test(capText) && !/第 4 \/ 2 轮/.test(capText), capText.slice(0, 200))
+  goalsState.items = savedItems
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+tab('流水')
+await sleep(700)
+flowTab('触发')
 await sleep(1000)
 const triggerText = text()
 if (threadReady) {
@@ -2094,11 +3520,29 @@ rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { ke
 await sleep(400)
 check('Escape closes the search palette', !rootElement.querySelector('.sa-modal'), 'modal still open')
 
-// Bots moved out of Settings into their own tab: the tab order is the promise that it sits just left of 执行.
+// §13.4: four topbar tabs in the contract order; the old pages are sub-tabs or drawers, never a fifth tab.
 const tabLabels = [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')].map(node => (node.textContent ?? '').trim())
-check('the Bot tab sits immediately left of the execution tab', tabLabels.indexOf('Bot') === tabLabels.indexOf('执行') - 1, tabLabels.join('|'))
-clickByText('Bot', '.sa-topbar [role="tab"]')
+check('the topbar carries the four pages in contract order', tabLabels.join('|') === '驾驶舱|流水|成员|设置', tabLabels.join('|'))
+// §13.4 compatibility: the router, not the tabs, is what keeps old links and in-page navigate() calls landing where they
+// named. A removed page name resolves onto its aggregate tab; execution without an id is the queue drawer.
+const legacyRoutes = ['overview', 'pilot', 'source', 'trigger', 'eval', 'bots', 'sessions'].map(page => parseRoute({ page }))
+check('legacy route names resolve onto the four pages',
+  legacyRoutes.map(route => `${route?.page}:${route?.flow ?? route?.member ?? ''}`).join('|')
+    === 'cockpit:|cockpit:|flow:source|flow:trigger|flow:eval|members:bots|members:sessions'
+    && parseRoute({ page: 'execution' })?.queue === '1'
+    && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.queue === undefined
+    && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.id === 'tkt_demo_accept'
+    // A session link from the ticket drawer has to keep its id through the members translation, or "继续对话" opens
+    // the session list instead of that session.
+    && parseRoute({ page: 'sessions', id: 'sess_1' })?.member === 'sessions'
+    && parseRoute({ page: 'sessions', id: 'sess_1' })?.id === 'sess_1',
+  JSON.stringify(legacyRoutes))
+tab('成员')
 await sleep(700)
+check('the members page starts with Bot and sessions without a repeated page title',
+  !rootElement.querySelector('.sa-pagebar')
+    && rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]').length === 2,
+  rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page')
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
 // backend card per CLI and the pending section — this walkthrough only proves the surface is mounted, since the fetch
@@ -2109,24 +3553,32 @@ check('the Bot tab carries the v3 bot surface: store line, built-ins, backend ca
     && !/Bot 列表|后端核验状态|运行后端能力/.test(botsTabText), botsTabText.slice(0, 240))
 check('Settings no longer carries a Bot group', ![...rootElement.querySelectorAll('.sa-settings-nav button')]
   .some(node => (node.textContent ?? '').trim() === 'Bot'))
-// Keyboard shortcut: Alt+4 jumps to Eval, Alt+1 returns to the desk.
+// Keyboard shortcut: Alt+4 jumps to 设置 (the last tab), Alt+1 returns to 驾驶舱. Scope the query to the topbar: the
+// cockpit rail's filters are role=tab too.
+const selectedTopTab = () => [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')]
+  .find(node => node.getAttribute('aria-selected') === 'true')?.textContent?.trim()
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '4', altKey: true, bubbles: true }))
 await sleep(700)
-const shortcutTab = [...rootElement.querySelectorAll('[role="tab"]')].find(node => node.getAttribute('aria-selected') === 'true')?.textContent?.trim()
-check('Alt+4 switches to the Eval tab', shortcutTab === '评估', String(shortcutTab))
+check('Alt+4 switches to the 设置 tab', selectedTopTab() === '设置', String(selectedTopTab()))
+check('settings starts with actions and keeps its save status without a repeated page title',
+  !rootElement.querySelector('.sa-pagebar')
+    && Boolean(rootElement.querySelector('.sa-settings-intro .sa-actions'))
+    && /配置已同步|项待保存/.test(rootElement.querySelector('.sa-settings-sync')?.textContent ?? ''),
+  rootElement.querySelector('.sa-settings-intro')?.textContent?.slice(0, 100) ?? 'no settings actions')
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '1', altKey: true, bubbles: true }))
 await sleep(700)
-const shortcutBack = [...rootElement.querySelectorAll('[role="tab"]')].find(node => node.getAttribute('aria-selected') === 'true')?.textContent?.trim()
-check('Alt+1 returns to the Overview tab', shortcutBack === '概览', String(shortcutBack))
+check('Alt+1 returns to the 驾驶舱 tab', selectedTopTab() === '驾驶舱', String(selectedTopTab()))
 
-// Sticky chrome: header + eight tabs are outside the body scroller, and a route change starts at the top.
-check('header and eight tabs live in the fixed topbar', rootElement.querySelectorAll('.sa-topbar [role="tab"]').length === 8
+// Sticky chrome: header + four tabs are outside the body scroller, and a route change starts at the top.
+check('header and four tabs live in the fixed topbar', rootElement.querySelectorAll('.sa-topbar [role="tab"]').length === 4
   && Boolean(rootElement.querySelector('.sa-topbar .sa-head')), String(rootElement.querySelectorAll('.sa-topbar [role="tab"]').length))
 check('page body is the only scrolling container', Boolean(rootElement.querySelector('.sa-scroll > .sa-main')),
   'missing .sa-scroll > .sa-main')
 const scroller = rootElement.querySelector('.sa-scroll')
 scroller.scrollTop = 240
-clickByText('来源')
+tab('流水')
+await sleep(700)
+flowTab('来源')
 await sleep(900)
 check('route change resets the body scroll', scroller.scrollTop === 0, String(scroller.scrollTop))
 const sourceFilterInputs = [...rootElement.querySelectorAll('.sa-main .sa-filters input')]
@@ -2140,14 +3592,14 @@ check('source offers repository, reason and date-range filters',
     : sourceFilterInputs.length >= 4 && sourceFilterInputs.filter(input => input.getAttribute('type') === 'date').length === 2,
   JSON.stringify({ emptyLedger: emptySourceLedger,
     inputs: sourceFilterInputs.map(input => input.getAttribute('aria-label') ?? input.getAttribute('type')) }))
-const selectedTab = rootElement.querySelector('[role="tab"][aria-selected="true"]')
+const selectedTab = rootElement.querySelector('.sa-topbar [role="tab"][aria-selected="true"]')
 selectedTab?.focus()
 selectedTab?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
 await sleep(500)
 const focusedTab = rootElement.ownerDocument.activeElement
 check('arrow keys move focus with the selected tab', focusedTab?.getAttribute('role') === 'tab'
   && focusedTab.getAttribute('aria-selected') === 'true', `${focusedTab?.textContent?.trim()} / ${focusedTab?.getAttribute('aria-selected')}`)
-clickByText('概览')
+tab('驾驶舱')
 await sleep(600)
 
 // Push mode: the executor can only push a branch and GitHub's auto-pr workflow opens the PR, so links.mergeRequest
@@ -2215,17 +3667,18 @@ check('a reply states how many steps it took, and a failed turn states why',
     && chatSummary({ toolCalls: 3 }, (key, values) => localText(t, key, values)) === '3 步'
     && chatSummary({ toolCalls: 0 }, (key, values) => localText(t, key, values)) === '',
   chatSummary({ toolCalls: 2, ms: 13000 }, (key, values) => localText(t, key, values)))
-check('the sessions tab sits between execution and settings',
-  [...rootElement.querySelectorAll('[role="tab"]')].map(node => node.textContent).join(',')
-    === '概览,来源,触发,评估,Bot,执行,会话,设置',
-  [...rootElement.querySelectorAll('[role="tab"]')].map(node => node.textContent).join(','))
+// §13.4: sessions live under 成员, so the topbar itself must stay the four contract tabs (no legacy label leaks in).
+check('sessions live under 成员 without adding a fifth topbar tab',
+  [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')].map(node => node.textContent).join(',')
+    === '驾驶舱,流水,成员,设置',
+  [...rootElement.querySelectorAll('.sa-topbar [role="tab"]')].map(node => node.textContent).join(','))
 check('the sessions page no longer floats a terminal over the ticket',
   rootElement.querySelectorAll('.sa-terminal').length === 0)
 // 1.5.20: the composer's bottom and right border were drawn on the page box's clipping edge and vanished (a half-pixel
 // border on the edge of an overflow:hidden box). jsdom paints nothing, so the guard is the rule itself plus the class
 // the page root has to carry for it to apply.
 check('the sessions page does not clip its composer, and keeps it off the page edge',
-  /\n\.sa-page-sessions\s*\{[^}]*overflow:\s*visible[^}]*padding:\s*0\s+var\(--sa-sp-2\)\s+var\(--sa-sp-2\)/.test(PANEL_CSS)
+  /\n\.sa-page-sessions\s*\{[^}]*overflow:\s*visible[^}]*padding:\s*0\s+var\(--sa-sp-4\)\s+var\(--sa-sp-4\)/.test(PANEL_CSS)
     && Boolean(rootElement.querySelector('.sa-page.sa-page-sessions > .sa-sessions')),
   PANEL_CSS.match(/\.sa-page-sessions[^}]*\}/)?.[0] ?? 'no .sa-page-sessions rule')
 sessionsRoot.unmount()
@@ -2257,7 +3710,7 @@ fixtures.status.sources = [{ id: 'octo', kind: 'source', title: 'Octo', enabled:
   lastAt: nowIso, stats: { received: 1, accepted: 1, ignored: 0, skipped: 0 },
   config: { watchChatIds: ['chat-demo'], chatTitles: { 'chat-demo': '演示群' } } }]
 signalFixture = { id: 'sig_demo', source: 'octo', status: 'processed', occurredAt: nowIso, receivedAt: nowIso,
-  textPreview: '修复网页登录问题，需要联网查文档', ticketId: 'tkt_demo_accept', labels: [] }
+  textPreview: '修复网页登录问题，需要联网查文档', ticketId: 'tkt_demo_accept', labels: [], goalId: 'G-000001' }
 pushRoot.unmount()
 window.sessionStorage.setItem('superagent-panel/source-scroll', '180')
 window.sessionStorage.setItem('superagent-panel/route',
@@ -2270,6 +3723,12 @@ check('a signal deep link renders the located-signal card with its text',
   locatedText.includes('定位的原始信号') && locatedText.includes('修复网页登录问题'), locatedText.slice(0, 400))
 check('the located signal links to its Ticket and Thread',
   locatedText.includes('查看工单') && locatedText.includes('查看线程'), locatedText.slice(0, 400))
+// §13.4: the ledger is where a fact enters a goal, so its row says which goal — and the chip is a real button.
+check('a source row names the goal the fact ended up in (§13.4)',
+  Boolean(rootElement.querySelector('#sa-signal-sig_demo .sa-signal-goal'))
+    && /G-000001/.test(rootElement.querySelector('#sa-signal-sig_demo .sa-signal-goal')?.textContent ?? '')
+    && rootElement.querySelector('#sa-signal-sig_demo .sa-signal-goal')?.tagName === 'BUTTON',
+  locatedText.slice(0, 300))
 check('the located signal is highlighted in the raw list',
   Boolean(rootElement.querySelector('#sa-signal-sig_demo.sa-row-focus')), locatedText.slice(0, 400))
 check('returning to a deep-linked page scrolls to the located signal, not a stale list position',
@@ -2303,6 +3762,43 @@ const goneText = rootElement.textContent ?? ''
 check('a cleaned-up signal says its text is unavailable',
   goneText.includes('已不在信号日志中') && goneText.includes('原文不可用'), goneText.slice(0, 400))
 goneRoot.unmount()
+
+// §13.4 ledger actions: 重放 and 标注 are taken from a row, so the tab has to show the rewritten record without a manual
+// refresh. Both handlers reload the log, but nothing asserted it — a row left saying 被过滤 after a replay looks like the
+// click did nothing and invites a second one.
+console.log('STEP signal action refresh')
+signalFixture = { id: 'sig_action', source: 'octo', status: 'skipped', skipReason: 'notText',
+  occurredAt: nowIso, receivedAt: nowIso, textPreview: '把发票合计行补上', labels: [] }
+window.sessionStorage.setItem('superagent-panel/route', JSON.stringify({ route: { page: 'source' }, stack: [] }))
+const actionRoot = ReactDOM.createRoot(rootElement)
+actionRoot.render(React.createElement(App, { openSession: async () => {}, t }))
+await sleep(900)
+const signalReads = () => calls.filter(entry => entry.startsWith('GET ') && /engine\/signals/.test(entry)).length
+const readsBeforeReplay = signalReads()
+const actionRow = () => document.getElementById('sa-signal-sig_action')
+const replayButton = [...(actionRow()?.querySelectorAll('button') ?? [])].find(node => node.textContent === '重放')
+replayButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(700)
+const replayTag = actionRow()?.querySelector('.sa-row-title .sa-tag')?.textContent ?? ''
+check('a replay re-reads the ledger and the row shows the record it became (§13.4)',
+  lastSignalReplay === 'sig_action' && signalReads() > readsBeforeReplay && replayTag === '已处理'
+    && ![...(actionRow()?.querySelectorAll('button') ?? [])].some(node => node.textContent === '重放'),
+  JSON.stringify({ replay: lastSignalReplay, reads: [readsBeforeReplay, signalReads()], tag: replayTag }))
+
+const readsBeforeLabel = signalReads()
+const labelTrigger = actionRow()?.querySelector('.sa-menu-trigger')
+labelTrigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(200)
+const correctItem = [...(actionRow()?.querySelectorAll('.sa-menu-item') ?? [])].find(node => node.textContent === '正确')
+correctItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(700)
+check('a quality label re-reads the ledger and the row carries the label it was given (§13.4)',
+  lastSignalLabel?.id === 'sig_action' && lastSignalLabel?.label === 'correct'
+    && signalReads() > readsBeforeLabel
+    && /正确/.test(actionRow()?.querySelector('.sa-row-meta .sa-tag')?.textContent ?? ''),
+  JSON.stringify({ label: lastSignalLabel, reads: [readsBeforeLabel, signalReads()],
+    tags: [...(actionRow()?.querySelectorAll('.sa-row-meta .sa-tag') ?? [])].map(node => node.textContent) }))
+actionRoot.unmount()
 
 // AC-07 return position: the Trigger list lives in the same `.sa-scroll`; opening a Thread and coming back must land
 // on the remembered row, not at the top.
@@ -2420,6 +3916,20 @@ console.log('STEP pure projections')
     && health('idle').labelKey === 'shell.running',
     JSON.stringify({ starting: health('starting'), error: globalHealth({ engine: { phase: 'error' },
       config: { enabled: true } }), idle: health('idle') }))
+
+  // AC-SDLC-033: the quality card shows human events, goal lead time and usage coverage; missing usage is not zero.
+  const qualityWithHuman = ovQualityOf(t, {
+    runs: { total: 10, succeeded: 6, failed: 1, repaired: 2 },
+    duration: { avgMs: 60_000 }, failureReasons: [], triggers: {}, acceptance: {},
+    human: { events: { total: 5, byKind: { 'ac-confirm': 2, correction: 2, stop: 1 } },
+      goals: { opened: 2, closed: 1, avgLeadMs: 3_600_000, p50LeadMs: 3_600_000 },
+      rework: { repairedRuns: 2, corrections: 2, correctedGoals: 1 } },
+    usage: { runs: 10, reported: 4, coverage: 40 },
+  })
+  check('quality card reports human events and usage coverage (AC-SDLC-033)',
+    /人工事件 5/.test(qualityWithHuman.humanText) && /纠偏 2/.test(qualityWithHuman.humanText)
+    && /4\/10/.test(qualityWithHuman.usageText) && /40%/.test(qualityWithHuman.usageText),
+    JSON.stringify(qualityWithHuman))
 
   // U-07: a filter that matched nothing says so; it never claims there is no evaluation history.
   const filtered = evalEmptyState(t, () => {}, { all: 5, accept: 5 }, 'accept', 'all', () => {}, () => {}, () => {},
@@ -2623,7 +4133,8 @@ console.log('STEP pure projections')
   await sleep(120)
   const failedToast = toastHost.querySelector('.sa-toast')
   check('a failed action is announced as an alert, not as a status line (P3)',
-    failedToast?.className === 'sa-toast sa-toast-error' && failedToast?.getAttribute('role') === 'alert',
+    /sa-toast sa-proto toast is-open error sa-toast-error/.test(failedToast?.className ?? '')
+      && failedToast?.classList.contains('sa-proto') && failedToast?.getAttribute('role') === 'alert',
     `${failedToast?.className} role=${failedToast?.getAttribute('role')}`)
   toastRoot.unmount()
   toastHost.remove()
@@ -2787,8 +4298,14 @@ console.log('STEP pure projections')
     const stats = {
       bots: { mine: { runs: 4, passed: 3, passRate: 0.75, avgRepairs: 0.5, gatePassRate: 1, medianMs: 65000,
         lastAt: nowIso } },
-      pending: [{ id: 'adhoc:9f2c', count: 3, name: '临时冒烟', description: '1.4 时代现拉的冒烟 Bot',
-        whenToUse: '跑冒烟测试', backend: 'dsh', role: '只跑冒烟，不改代码' }],
+      pending: [
+        { id: 'adhoc:9f2c', count: 3, name: '临时冒烟', description: '1.4 时代现拉的冒烟 Bot',
+          whenToUse: '跑冒烟测试', backend: 'dsh', role: '只跑冒烟，不改代码' },
+        { id: 'adhoc:1a2b', count: 4, name: '临时对账', description: '对账脚本 Bot',
+          whenToUse: '对账', backend: 'dsh', role: '只对账' },
+        { id: 'adhoc:7c7c', count: 5, name: '临时补数', description: '补数 Bot',
+          whenToUse: '补数', backend: 'dsh', role: '只补数' },
+      ],
       generatedAt: nowIso,
     }
     // 谁会把活派给它 reads live.json (repos[].bot and executor.bot), not the bot itself: a Bot never declares its own
@@ -2819,7 +4336,19 @@ console.log('STEP pure projections')
     const root = ReactDOM.createRoot(host)
     const lists = []
     const patches = []
-    const panel = { t, call: async () => ({}), navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '' }
+    // §13.4: the member detail reads 参与目标 off the goals projection and 最近活动/会话记录 off the run ledger, so the
+    // harness answers those two reads and nothing else.
+    const runLedger = { items: [
+      { id: 'run_a1', botId: 'generalist', ticketId: 'tkt_demo_running', status: 'done', startedAt: '2026-12-05T10:00:00.000Z',
+        completedAt: '2026-12-05T10:06:00.000Z' },
+      { id: 'run_a2', botId: 'generalist', ticketId: 'tkt_demo_ready', status: 'failed', startedAt: '2026-12-05T09:00:00.000Z',
+        completedAt: '2026-12-05T09:15:00.000Z' },
+    ] }
+    const panel = { t, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '',
+      call: async request => (/^GET engine\/goals$/.test(String(request))
+        ? { goals: goalsState.items, queue: goalsState.queue }
+        : /^GET engine\/operations/.test(String(request)) ? runLedger : {}) }
+    const notesSaved = []
     const actions = {
       patchSettings: async patch => { patches.push(patch); return {} },
       bots: async () => store('available'),
@@ -2843,6 +4372,9 @@ console.log('STEP pure projections')
         return { ...store('available'), bots: list }
       },
       verifyBotBackend: async () => ({}),
+      // Standing notes live in their own store (bot-notes/<id>.md), so the pane reads and writes them through these.
+      botNotes: async () => ({ text: '导出页合计行只加在导出页' }),
+      saveBotNotes: async (botId, text) => { notesSaved.push({ botId, text }); return { ok: true } },
     }
     const renderBots = nextActions => root.render(React.createElement(Panel.Provider, { value: panel },
       React.createElement(PanelState.Provider,
@@ -2872,16 +4404,111 @@ console.log('STEP pure projections')
       const key = element ? Object.keys(element).find(name => name.startsWith('__reactProps$')) : undefined
       if (key) element[key].onChange?.({ target: { value } })
     }
+    // §13.4: the member page is Chinese — a session result must read 完成/失败, not the operation's raw `done`/`failed`.
+    check('a member session reads its result in the panel vocabulary, not the raw run status',
+      runStatusText(t, 'done') === '完成' && runStatusText(t, 'failed') === '失败'
+        && runStatusText(t, 'something-new') === 'something-new' && runStatusText(t, '') === '—',
+      JSON.stringify({ done: runStatusText(t, 'done'), raw: runStatusText(t, 'something-new') }))
     check('the bots group lists the store file and the saved bots',
       /Bot 文件/.test(botsText()) && /worker-bots\.json/.test(botsText())
         && /通用/.test(botsText()) && /我的 Bot/.test(botsText()), botsText().slice(0, 240))
     // A built-in is a fixed row: it opens read-only, offers copy and duplicate, and never grows edit/delete controls.
+    const memberTop = detailPane()?.querySelector('.member-top')
+    check('the member detail heads itself the way the prototype does (member-top / member-id / member-meta)',
+      Boolean(memberTop?.querySelector('.member-id h2')) && Boolean(memberTop?.querySelector('.member-meta'))
+        && (memberTop?.querySelector('.node-avatar')?.textContent ?? '').length > 0,
+      memberTop?.className ?? 'no member-top')
+    const botGroups = [...document.querySelectorAll('.sa-bot-nav .mn-group h3')].map(node => node.textContent.trim())
+    check('the member rail groups bots the way the prototype does (mn-group: 内置 / 自定义)',
+      botGroups.length === 2 && botGroups[0] === '内置' && botGroups[1] === '自定义',
+      JSON.stringify(botGroups))
     check('a built-in Bot opens read-only and offers copy but not edit or delete (§4.5/§13.2)',
-      /内置/.test(detailPane()?.querySelector('.sa-tag')?.textContent ?? '')
+      /内置/.test(detailPane()?.querySelector('.member-meta .sa-tag')?.textContent ?? '')
         && /复制为 JSON/.test(detailPane()?.textContent ?? '') && /另存为副本/.test(detailPane()?.textContent ?? '')
         && !/删除/.test(detailPane()?.textContent ?? '')
-        && [...(detailPane()?.querySelectorAll('button') ?? [])].every(node => (node.textContent ?? '').trim() !== '编辑'),
+        // Standing notes are their own store (bot-notes/<id>.md), not part of the read-only Bot config.
+        && [...(detailPane()?.querySelectorAll('button') ?? [])]
+          .filter(node => !node.closest('.sa-bot-notes-actions'))
+          .every(node => (node.textContent ?? '').trim() !== '编辑'),
       detailPane()?.textContent?.slice(0, 200) ?? 'no detail pane')
+    // §13.4/§13.9: a member's detail answers 「现在在干什么 / 参与目标」 off the goals read model, as the prototype's
+    // member page does — membership is `participants`, not a second roster the panel keeps.
+    const memberPanel = detailPane()
+    check('a member\'s detail says what it is working on and which goals it joined (§13.4)',
+      /现在在干什么/.test(memberPanel?.textContent ?? '')
+        && /把报表导出的金额列补上合计行/.test(memberPanel?.textContent ?? '')
+        && /来自 G-000001/.test(memberPanel?.textContent ?? '')
+        && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
+          .some(node => /G-000001/.test(node.textContent ?? '') && /24 \/ 29 AC/.test(node.textContent ?? '')),
+      memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
+    {
+      // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a
+      // read-only label alone would not prove the panel can actually write what the next round reads.
+      check('a member reads its standing notes back from bot-notes', /导出页合计行只加在导出页/.test(memberPanel?.textContent ?? ''),
+        memberPanel?.textContent?.slice(0, 160) ?? 'no notes text')
+      await clickIn(memberPanel?.querySelector('.sa-bot-notes-actions'), '编辑')
+      const notesInput = memberPanel?.querySelector('.sa-bot-notes textarea')
+      setValue(notesInput, '合计行只加在导出页；空行显示 0')
+      await sleep(60)
+      await clickIn(memberPanel?.querySelector('.sa-bot-notes-actions'), '保存工作记忆')
+      check('the notes editor saves through notes.save for that bot (§13.5)',
+        notesSaved.length === 1 && notesSaved[0].botId === 'generalist'
+          && /合计行只加在导出页；空行显示 0/.test(notesSaved[0].text),
+        JSON.stringify(notesSaved).slice(0, 160))
+    }
+    {
+      // Cancel is not save: the read-only detail must fall back to what bot-notes/<id>.md says on disk, not keep
+      // showing the discarded draft (the file was still empty while the pane displayed the typed line).
+      await clickIn(detailPane()?.querySelector('.sa-bot-notes-actions'), '编辑')
+      setValue(detailPane()?.querySelector('.sa-bot-notes textarea'), '取消不应显示这条')
+      await sleep(60)
+      await clickIn(detailPane()?.querySelector('.sa-bot-notes-actions'), '取消')
+      await sleep(180)
+      check('cancelling the notes editor shows the saved notes again, not the discarded draft',
+        !/取消不应显示这条/.test(detailPane()?.textContent ?? '')
+          && /导出页合计行只加在导出页/.test(detailPane()?.textContent ?? ''),
+        detailPane()?.querySelector('.sa-bot-notes')?.textContent?.slice(0, 160) ?? 'no notes block')
+    }
+    {
+      // §13.9: the prototype's member list carries an avatar and a presence word derived from the backend gate, not a
+      // made-up "online" count.
+      const rows = [...(botsText() ? document.querySelectorAll('.sa-bot-row') : [])]
+      const generalistRow = rows.find(node => /generalist/.test(node.textContent ?? ''))
+      const mineRow = rows.find(node => /我的 Bot|mine/.test(node.textContent ?? ''))
+      check('a member row shows an avatar and the backend-gated presence',
+        Boolean(generalistRow?.querySelector('.sa-bot-avatar'))
+          && /在线/.test(generalistRow?.querySelector('.sa-bot-presence')?.textContent ?? '')
+          && /待命/.test(mineRow?.querySelector('.sa-bot-presence')?.textContent ?? '')
+          && /在线/.test(memberPanel?.querySelector('.sa-bot-presence')?.textContent ?? ''),
+        `${generalistRow?.querySelector('.sa-bot-presence')?.textContent ?? 'none'} · ${mineRow?.querySelector('.sa-bot-presence')?.textContent ?? 'none'}`)
+    }
+    {
+      const memberText = memberPanel?.textContent ?? ''
+      check('a member shows its recent activity and session log from the run ledger (§13.4)',
+        memberText.includes('最近活动') && memberText.includes('会话记录')
+          && memberText.includes('tkt_demo_running') && memberText.includes('6 分钟')
+          && /最近 2 次/.test(memberText), memberText.slice(-400))
+    }
+    {
+      // The session log is the prototype's four-column table, not a list of loose rows.
+      const table = memberPanel?.querySelector('div.sessions-table')
+      const head = [...(table?.querySelectorAll('.table-head span') ?? [])].map(node => node.textContent)
+      const rows = [...(table?.querySelectorAll('.table-row') ?? [])]
+      const activity = [...(memberPanel?.querySelectorAll('.activity-item') ?? [])]
+      check('recent activity is the prototype activity rows: time, dot, actor · action, detail',
+        activity.length >= 1
+          && Boolean(activity[0].querySelector('.activity-time'))
+          && Boolean(activity[0].querySelector('.activity-dot'))
+          && /·/.test(activity[0].querySelector('.activity-action')?.textContent ?? '')
+          && Boolean(activity[0].querySelector('.activity-detail')),
+        `${activity.length} rows`)
+      check('the session log is the prototype table: when, work, result, length',
+        head.length === 4 && head[0] === '时间' && head[1] === '事务' && head[2] === '结果' && head[3] === '时长'
+          && rows.length >= 1
+          && Boolean(rows[0].querySelector('.session-state'))
+          && Boolean(rows[0].querySelector('.t-time')),
+        `${head.join('|')} rows=${rows.length}`)
+    }
     // The only hard fact about a backend is whether it can take work right now; three of the four states are "skip",
     // each with the reason the operator has to act on (AC-B1).
     check('only an available backend reads as ready, and the others say why they are skipped (AC-B1)',
@@ -2935,6 +4562,13 @@ console.log('STEP pure projections')
       detailPane()?.textContent?.slice(0, 400) ?? 'no detail pane')
     // An ad-hoc id that ran three times is worth turning into a real Bot; clicking it prefills the editor instead of
     // saving a hidden `adhoc:` id that the next run would still not find.
+    // §13.8: at most two ad-hoc Bots per visit, and the rest must be named rather than silently hidden.
+    // 待沉淀 sits below the backend list, past where the bots pane text ends: read that section itself.
+    const pendingText = [...host.querySelectorAll('section h3, .sa-section-title, h3')]
+      .map(node => node.closest('section')).find(section => /待沉淀/.test(section?.textContent ?? ''))?.textContent ?? ''
+    check('the pending ad-hoc Bots are capped at two per visit (§13.8)',
+      /一张卡最多收 2 个/.test(pendingText) && /临时冒烟/.test(pendingText) && /临时对账/.test(pendingText)
+        && !/临时补数/.test(pendingText) && /还有 1 个排在后面/.test(pendingText), pendingText.slice(0, 240))
     check('an ad-hoc bot that ran three times is listed under 待沉淀 (§5.6)',
       /待沉淀/.test(botsText()) && /adhoc:9f2c/.test(botsText()) && /临时冒烟/.test(botsText())
         && /跑过 3 次/.test(botsText()), botsText().slice(-500))
@@ -3250,6 +4884,30 @@ console.log('STEP pure projections')
     JSON.stringify({ accepted, trigger: Boolean(acceptTrigger), item: Boolean(acceptItem) }))
   acceptRoot.unmount()
   acceptHost.remove()
+  // §13.4: a group instruction (目标：/收到/不对…) is a fact for the flow page but never a candidate — its row says
+  // 群指令 and offers no 接单, because the host refuses to turn it into a Ticket.
+  const commandHost = document.createElement('div')
+  document.body.appendChild(commandHost)
+  const commandRoot = ReactDOM.createRoot(commandHost)
+  let commandAccepted = ''
+  commandRoot.render(React.createElement(Panel.Provider, { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(RawSignalRows, {
+      items: [{ id: 'sig_command', source: 'octo', status: 'command', receivedAt: new Date().toISOString(),
+        textPreview: '目标：把下单收敛到一个可部署版本', labels: [] }],
+      onReplay() {}, onAccept: item => { commandAccepted = item.id }, onLabel() {}, busy: false, acceptBusy: false,
+      labelBusy: false, focusId: ''
+    })))
+  await sleep(150)
+  const commandText = commandHost.textContent ?? ''
+  const commandTrigger = commandHost.querySelector('.sa-menu-trigger')
+  if (commandTrigger) commandTrigger.click()
+  await sleep(150)
+  const commandItems = [...commandHost.querySelectorAll('.sa-menu-item')].map(node => (node.textContent ?? '').trim())
+  check('a group instruction shows as 群指令 with no 接单 (§13.4)',
+    /群指令/.test(commandText) && !commandItems.includes('接单') && commandAccepted === '',
+    JSON.stringify({ text: commandText.slice(0, 60), items: commandItems }))
+  commandRoot.unmount()
+  commandHost.remove()
 }
 
 // ---- batch 3 (U-01…U-06): the contract the checks above cannot see in a DOM diff -------------------------------
@@ -3260,14 +4918,19 @@ console.log('STEP pure projections')
       && /\.sa-row-open\s*\{[^}]*align-items:\s*stretch/.test(PANEL_CSS),
     'sa-open::after / focus outline:none / align-items still shipped')
   // U-05: brand colour is the tab underline's alone — the switch and the settings rail use a neutral active fill.
+  // The checked switch now draws from the prototype's own rule (`--ink`), which ships in prototype-css.js.
   const switchRule = PANEL_CSS.match(/\.sa-switch-input:checked \+ \.sa-switch-track \{[^}]*\}/)?.[0] ?? ''
+  const protoSwitchRule = PROTOTYPE_CSS.match(/\.sa-proto \.switch input:checked \+ span\s*\{[^}]*\}/)?.[0] ?? ''
   const railRule = PANEL_CSS.match(/\.sa-settings-nav \.sa-settings-group\[aria-current='true'\]\s*\{[^}]*\}/)?.[0] ?? ''
   check('the brand colour only marks the current tab (U-05)',
-    Boolean(switchRule) && Boolean(railRule) && !/brand-primary/.test(switchRule) && !/brand-primary/.test(railRule),
-    JSON.stringify({ switchRule, railRule }))
+    Boolean(protoSwitchRule) && Boolean(railRule) && !/brand-primary/.test(protoSwitchRule)
+      && !/brand-primary/.test(railRule) && !/brand-primary/.test(switchRule),
+    JSON.stringify({ protoSwitchRule, railRule }))
+  const disabledRules = PANEL_CSS.match(/[^{}]+:disabled[^{]*\{[^}]*opacity:\s*[^;}]+/g) ?? []
   check('disabled controls share one opacity (U-06)',
-    !/opacity:\s*0\.(55|72)/.test(PANEL_CSS) && /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS),
-    'more than one disabled opacity still shipped')
+    /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS)
+      && disabledRules.length > 0 && disabledRules.every(rule => /opacity:\s*0\.4/.test(rule)),
+    disabledRules.join(' '))
   check('the signal disclosure trigger reads as a control (U-06)',
     /\.sa-signal-toggle \{[^}]*cursor: pointer/.test(PANEL_CSS) && /\.sa-signal-toggle:focus-visible/.test(PANEL_CSS),
     'no cursor/focus ring for .sa-signal-toggle')
@@ -3396,6 +5059,13 @@ console.log('STEP pure projections')
     fitted && grid.join(' | ') === 'term 200x60 | host 200x60', grid.join(' | '))
 }
 
+// The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
+// blocks we claim to render "as the prototype" (see scripts/proto-parity.mjs for the list and the deliberate omissions).
+{
+  const parity = parityGaps()
+  check('every prototype block the panel claims to render still carries its class',
+    parity.missing.length === 0, `${parity.missing.length} of ${parity.total} missing: ${parity.missing.slice(0, 6).join(' | ')}`)
+}
 check('no render/runtime errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 const failed = checks.filter(item => !item.ok)
 console.log(JSON.stringify({ ok: failed.length === 0, checks, skipped, calls: [...new Set(calls)].slice(0, 20) }, null, 2))

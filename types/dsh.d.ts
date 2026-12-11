@@ -40,6 +40,11 @@ declare namespace DSH {
     on(event: string, listener: (...args: unknown[]) => void): unknown
   }
 
+  interface PeerScope {
+    readonly id: string
+    readonly signal?: AbortSignal
+  }
+
   interface WebRoute {
     /** `'GET'` by default. The Host matches method and path before calling the handler. */
     method?: string | string[]
@@ -47,7 +52,7 @@ declare namespace DSH {
     path: string
     /** Extra route metadata the Host forwards to its own middleware, when it supports any. */
     [extra: string]: unknown
-    handler(request: HttpRequest, response: HttpResponse): void | Promise<void>
+    handler(request: HttpRequest, response: HttpResponse, peer?: PeerScope): void | Promise<void>
   }
 
   interface WebServerService {

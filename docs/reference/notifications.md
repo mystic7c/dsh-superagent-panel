@@ -1,6 +1,6 @@
 > **状态**：P0 + 每日摘要已实现（1.5.22）；运维群、`@` 提醒、面板投递列表未做。实现见 `lib/live/notify.js`、`lib/live/outbox.js`、`lib/live/engine.js`。
 > 2026-12-01 决策：不做运维群（通知只回来来源群）、不做 `@` 提醒、模板固定中文、每日摘要要做并带设置开关。
-> 关联：[pages.md](pages.md)（概览待办箱）、[intake-and-eval.md](intake-and-eval.md)（评估确认 `接单/忽略`）、
+> 关联：[pages.md](../pages.md)（概览待办箱）、[intake-and-eval.md](intake-and-eval.md)（评估确认 `接单/忽略`）、
 > `lib/live/reviews.js`（现有群内确认闭环）。
 
 # 群内通知与反馈

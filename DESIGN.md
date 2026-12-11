@@ -48,15 +48,16 @@ rounded:
   sm: "4px"
   md: "8px"
   lg: "12px"
+  xl: "24px"
   pill: "999px"
 spacing:
-  "2": "2px"
   "4": "4px"
   "8": "8px"
   "12": "12px"
   "16": "16px"
   "24": "24px"
   "32": "32px"
+  "40": "40px"
   sticky-top: "64px"
 components:
   button-primary:
@@ -73,10 +74,10 @@ components:
   button-icon:
     textColor: "{colors.text-secondary}"
     rounded: "{rounded.md}"
-    size: "28px"
+    size: "32px"
   tab:
     textColor: "{colors.text-secondary}"
-    height: "36px"
+    height: "40px"
   input:
     backgroundColor: "{colors.surface-layer-1}"
     textColor: "{colors.text-primary}"
@@ -84,7 +85,7 @@ components:
     height: "32px"
   row:
     rounded: "{rounded.md}"
-    padding: "8px 0 10px"
+    padding: "8px 0 8px"
   card:
     backgroundColor: "{colors.surface-layer-1}"
     rounded: "{rounded.md}"
@@ -182,12 +183,15 @@ CSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast`
 
 ## Layout
 
+- **尺寸变量**：`--sa-size-16`、`--sa-size-24`、`--sa-size-32`、`--sa-size-40` 分别用于小图标、列表头像、图标按钮与控件、详情头像；同类元素不另设宽高。
+- **间距变量**：`--sa-sp-4/8/12/16/24/32/40`；普通布局间距与内外边距落在 4px 网格，控件最小尺寸另由尺寸变量约束。
 - **容器查询而不是视口断点**：面板宽度由 DSH 的侧栏与右栏决定，同一视口下可用宽度可能差 300px。布局全部挂在
   `@container` 上（480 / 560 / 600 / 640 / 700 / 760 / 860 / 900 / 960 / 1000）。
 - **框架**：`.sa-column` 最大 1180px 居中，左右各 32px；顶部 chrome（标题行 + 六个页签）固定不滚，只有 `.sa-scroll` 滚动。
 - **一个 sticky 偏移**：`--sa-sticky-top: 64px`，滚动留白、区块跳转的 `scroll-margin-top`、侧栏最大高度都从它派生。
-- **节奏**：区块之间 24px，区块内标题与内容 8px，行内元素 4–8px。
-- **密度**：列表行 `8px 0 10px`（上下留白不对称是为了让 0.5px 分隔线看起来居中）；卡片内边距 16px。
+- **节奏**：区块之间 24px，区块内标题与内容 8px，行内元素 4–8px；同级元素等距，左边缘对齐。
+- **密度**：列表行 `8px 0 8px`；卡片内边距 16px。
+- **首行对齐**：多行文字旁的图标以第一行的垂直中心定位，不随整段高度下沉。
 
 ## Elevation & Depth
 
@@ -202,7 +206,7 @@ CSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast`
 
 ## Shapes
 
-- **四档圆角**：4px（按钮、页签、输入框、代码块）、8px（卡片、行、菜单、toast）、12px（弹窗）、999px（徽标、标签、分段控件）。
+- **圆角档位**：4px（按钮、页签、输入框、代码块）、8px（卡片、行、菜单、toast）、12px（弹窗）、24px（带内卡的外容器）、999px（徽标、标签、分段控件）。内层圆角按 `max(0px, 外圆角 - 内边距)` 计算。
 - **描边恒为 0.5px**：这是面板看起来"细"的主要原因，放大到 1px 会让整页变重。
 - **不做斜切、不做异形**。所有容器都是矩形 + 圆角。
 - **焦点环是形状的一部分**：`2px solid var(--sa-focus)`，贴边时用负偏移（`-1px` / `-2px`）让环落在容器内部，不推动布局。
@@ -210,7 +214,7 @@ CSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast`
 ## Components
 
 ### Buttons
-- **Shape:** 4px 圆角（`--sa-r-sm`），高度 32px（`--sa-btn-md`）或 28px（`--sa-btn-sm`），横向 12px / 8px 内边距。
+- **Shape:** 4px 圆角（`--sa-r-sm`），按钮高度统一 32px（`--sa-size-32`），横向 12px / 8px 内边距。
 - **Primary:** 品牌色底 + `primary-foreground` 文字。一屏最多一个。
 - **Outline:** 透明底 + 0.5px 描边，用于与主操作并列的次要动作。
 - **Ghost:** 无底无边，hover 才出现 layer-2 底。
@@ -219,7 +223,7 @@ CSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast`
 - 变体就是四个类：`.sa-btn-primary` / `.sa-btn-outline` / `.sa-btn-ghost` / `.sa-btn-danger`，没有 theme prop。
 
 ### Tabs（页签）
-- 36px 高，底部 2px 透明边；选中项文字升为 primary 并把下划线染成品牌色。页签用 `aria-selected` 而不是 CSS 类表达选中。
+- 40px 高，底部 2px 透明边；选中项文字升为 primary 并把下划线染成品牌色。页签用 `aria-selected` 而不是 CSS 类表达选中。
 
 ### Inputs / Fields
 - 32px 高，0.5px 描边 + layer-1 底，4px 圆角，13px 文字。
@@ -227,7 +231,7 @@ CSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast`
 - **Error:** 边框不变色，改为在字段下方给 `--sa-danger-text` 的说明 + `aria-invalid` + `role=alert`。
 
 ### Rows（列表行）
-- 内边距 `8px 0 10px`（上下不对称是为了让 0.5px 分隔线看起来居中），行间用 0.5px 上边框（`border-top-left-radius: 0`），
+- 内边距 `8px 0 8px`，行间用 0.5px 上边框（`border-top-left-radius: 0`），
   hover 整行染 layer-2。
 - 整行可点由**行内真按钮**（`.sa-row-open`）实现：它 `flex: 1 1 auto` 撑满剩余宽度，点击区域就是按钮本身，不叠
   `::after` 伪元素；行内不再嵌套可交互元素。

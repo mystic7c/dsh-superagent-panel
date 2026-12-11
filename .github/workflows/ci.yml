@@ -49,5 +49,19 @@ jobs:
         run: npm run check:js
       - name: Host tests
         run: node --test lib/live/*.test.js
+      - name: Release tooling tests
+        run: node --test scripts/release.test.mjs
       - name: Client render regression (jsdom, fixture state)
         run: node scripts/render-check.mjs
+      - name: Prototype parity (every claimed block carries its class)
+        run: npm run proto:parity
+      - name: Prototype CSS coverage (no rule silently abandoned)
+        run: npm run proto:coverage
+      - name: Prototype values (no panel rule out-ranks a copied one)
+        run: npm run proto:values
+      - name: §13.7 states each have a marker
+        run: npm run check:states
+      - name: Client route segments are parsed by index.js
+        run: npm run check:routes
+      - name: Docs still match the panel
+        run: npm run check:docs

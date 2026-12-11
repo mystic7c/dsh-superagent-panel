@@ -1,4 +1,4 @@
-> **v1.5.0 起派单只有一个筛选条件：后端此刻可用**。选谁由决策模型读每个 Bot 自己的 `whenToUse` 回答；`requires` / 能力声明、规则表与 ad-hoc 现拉全部移除，Bot 契约升到 v3（见 `docs/worker-bots-direction.md`）。本文里「四层派单」「能力有证据」「surgical」等描述仅作历史记录。
+> **历史规范**。保留早期设计及附录 C 的迁移对照。后续派单规则见 [Worker 与 Bot](../reference/worker-bots-direction.md)。本文中的 v3 草案、早期能力判定和阶段编排对应历史版本。
 
 > **v1.3.0 起分阶段执行已移除**：`executor.workflowMode` / `implementer` / `reviewer`、`bot.stages`、阶段级 Bot 与阶段级预算、
 > workflow 续跑与 review JSON 模式全部删除；工单只有一种执行形态（一次 worker → 闸门 → 提交/推送/MR → 验收）。
@@ -12,7 +12,7 @@
 
 v2 重写了能力模型（§3）：能力必须带证据，不承认任何写死的后端能力表；后端拆成独立上线单元，`dsh` 先完整落地，`claude` / `codex` 各自后续上线（§3.7、§17）。
 
-与 `docs/worker-bots.md` 的关系：那份是设计稿，解释**为什么**这么设计（取舍、借鉴、被否掉的方案）；本文件只写**必须怎样**（数据形态、算法、错误码、验收）。两份冲突时以本文件为准；设计动机回设计稿查，不重复。
+原配套设计稿 `docs/worker-bots.md` 可在 Git 历史中查阅。
 
 实现锚点按 v1.0.13（`1c915b2`）核对；行号随代码漂移，以符号名为准。
 
