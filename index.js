@@ -7,13 +7,14 @@
  * `README.md` is the capability contract; this file should not claim more than that.
  */
 import { homedir } from 'node:os'
+import { goalAccessStatus } from './lib/live/goal-access.js'
 import { join } from 'node:path'
 import { createEngine } from './lib/live/engine.js'
 import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-json.js'
 import { DELIVERABLES, enabledBackends } from './lib/live/routing.js'
 import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, verifyTicket, resumeTicket,
   resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage,
-  PUBLISHABLE_STATUSES } from './lib/live/executor.js'
+  restoreTicketCandidate, PUBLISHABLE_STATUSES } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
 
@@ -80,7 +81,7 @@ function requirePush(engine) {
     + '改动已保留在工作树里：可打开「允许推送」后再发布，或忽略并清理这张工单。')
 }
 
-function send(res, status, value) {
+function sendResponse(res, status, value) {
   const body = `${JSON.stringify(value)}\n`
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -143,7 +144,17 @@ export function apply(ctx, config = {}) {
     }
   })()
 
-  const handler = async (req, res) => {
+  const handler = async (req, res, peer) => {
+    let segments = []
+    const requireAccess = () => {
+      const status = goalAccessStatus(stateDir, peer, segments, engine)
+      if (status) throw new ActionError(status, status === 404 ? 'not found'
+        : status === 503 ? 'goal access policy unavailable' : 'goal access denied')
+    }
+    const send = (response, status, value) => {
+      requireAccess()
+      sendResponse(response, status, value)
+    }
     try {
       await ready
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -158,14 +169,20 @@ export function apply(ctx, config = {}) {
         if (originHost !== req.headers.host) { send(res, 403, { error: 'same-origin request required' }); return }
       }
       if (req.headers['x-superagent-request'] !== '1') { send(res, 403, { error: 'x-superagent-request header required' }); return }
-      const segments = segmentsOf(url.pathname)
+      segments = segmentsOf(url.pathname)
+      requireAccess()
       const method = req.method ?? 'GET'
       const body = method === 'GET' ? undefined : await readJson(req)
+      requireAccess()
       // Entity routes with one id segment after a known collection.
       const [first, second, third] = segments
       // Live-engine control and observation surface (separate from the demo management API).
       if (first === 'engine') {
         if (!engine) throw new ActionError(503, 'live engine is not ready')
+        if (method === 'GET' && second === 'access' && third === undefined) {
+          send(res, 200, { peerId: peer?.id ?? null })
+          return
+        }
         if (method === 'GET' && second === 'status') {
           // P0: the status poll is the panel's clock, so derive the actionable inbox here (cheap, writes only on change).
           try { await engine.refreshInbox?.() } catch (error) {
@@ -177,6 +194,49 @@ export function apply(ctx, config = {}) {
           try { engine.kickNotifications?.() } catch (error) {
             ctx.logger?.warn?.('superagent notify kick failed: %s', error instanceof Error ? error.message : String(error))
           }
+          return
+        }
+        // §13 Goals: the cockpit read model (every open goal's projection + the convergence queue).
+        if (method === 'GET' && second === 'goals' && third === undefined) {
+          send(res, 200, engine.goalsView())
+          return
+        }
+        // Drafting allocates nothing: the card the client renders comes from here, and only POST engine/goals opens it.
+        if (method === 'POST' && second === 'goals' && third === 'draft') {
+          const draft = await engine.goalDraft(body?.draft ?? body ?? {})
+          send(res, 200, { draft })
+          return
+        }
+        if (method === 'POST' && second === 'goals' && third === undefined) {
+          const goal = await engine.openGoal({ draft: body?.draft ?? body })
+          send(res, 200, { ok: true, goal })
+          return
+        }
+        // goal.open|goal.cancel|goal.stop|goal.close|goal.range|correction.create|ac.confirm|spec.ask|spec.nudge
+        // + M12 workflow.confirm|workflow.validation.import|workflow.decide（payload 支持 expectedRevision/requestId）
+        if (method === 'POST' && second === 'goal' && third && segments[3] === 'action') {
+          if (typeof body?.action !== 'string' || !body.action) throw new ActionError(400, 'action 不能为空')
+          send(res, 200, await engine.goalAction(third, body.action, body?.payload ?? {}))
+          return
+        }
+        // M12：验证台账记录（投影背后的原始记录，含被拒/过期/例外）。
+        if (method === 'GET' && second === 'goal' && third && segments[3] === 'validations') {
+          send(res, 200, await engine.workflowValidations(third))
+          return
+        }
+        // Standing notes for one bot, injected into the next round (the store writes bot-notes/<botId>.md).
+        if (method === 'GET' && second === 'notes' && third) {
+          send(res, 200, { botId: third, text: await engine.notesFor(third) })
+          return
+        }
+        if (method === 'POST' && second === 'notes' && third === undefined) {
+          const path = await engine.saveNotes({ botId: body?.botId, text: body?.text })
+          send(res, 200, { ok: true, path })
+          return
+        }
+        // Read-only AC-table probe for one repository (same answer the draft card's spec block shows).
+        if (method === 'POST' && second === 'repo' && third && segments[3] === 'probe') {
+          send(res, 200, await engine.probeRepo(third))
           return
         }
         // Actionable inbox (P0-5): persistent "needs you" items derived from tickets/runs/sources.
@@ -627,6 +687,15 @@ export function apply(ctx, config = {}) {
           send(res, 200, result)
           return
         }
+        // T03/N04 AC-SDLC-015: continue rework from the frozen candidate a reviewer read, discarding post-freeze edits.
+        if (method === 'POST' && second === 'ticket' && third && segments[3] === 'candidate' && segments[4] === 'restore') {
+          const live = engine.state?.tickets?.[third]
+          if (!live) throw new ActionError(404, `未知工单：${third}`)
+          if (live.status === 'working') throw new ActionError(409, '工单正在运行：先停止再回到候选')
+          send(res, 200, await restoreTicketCandidate({ engine, ticketId: third,
+            log: line => ctx.logger?.info?.('superagent candidate: %s', line) }))
+          return
+        }
         // Human decision on a parked gate (P0-3): release = skip this gate and deliver, retry = re-run the gates,
         // stop = fail the Ticket. The worktree and the failing evidence stay on disk for all three.
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'gate') {
@@ -667,6 +736,7 @@ export function apply(ctx, config = {}) {
           requireExecutor(engine, { dryRun: ticketDryRun(engine, third) })
           assertTicketFree(third)
           const result = await resumeInterruptedTicket({ engine, ticketId: third,
+            expectedRunId: typeof body?.runId === 'string' ? body.runId : undefined,
             log: line => ctx.logger?.info?.('superagent resume: %s', line) })
           if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
           if (result?.invalid) throw new ActionError(409, result.invalid)
@@ -778,9 +848,10 @@ export function apply(ctx, config = {}) {
           send(res, 200, engine.ticketsView({ stage: url.searchParams.get('stage') ?? 'all' }))
           return
         }
-        // The run's worktree diff, computed on demand: the panel reads it instead of a stored patch (P1 §3.2).
+        // Review links bind to a specific run and candidate. The unpinned ticket view can still show working changes.
         if (method === 'GET' && second === 'ticket' && third && segments[3] === 'diff') {
           const value = await engine.ticketDiff(third, { runId: url.searchParams.get('runId') ?? undefined,
+            candidateId: url.searchParams.get('candidateId') ?? undefined,
             path: url.searchParams.get('path') ?? undefined })
           if (!value) throw new ActionError(404, `未知工单：${third}`)
           send(res, 200, value)
@@ -844,15 +915,22 @@ export function apply(ctx, config = {}) {
       }
       send(res, 404, { error: `未知接口：${method} ${segments.join('/')}` })
     } catch (error) {
-      if (error instanceof BodyTooLarge) { send(res, 413, { error: '请求体过大' }); return }
-      if (error instanceof ActionError) { send(res, error.status, { error: error.message, ...error.extra }); return }
+      // A slow read may fail after a grant was revoked. Even error bodies must not expose target details.
+      const accessStatus = goalAccessStatus(stateDir, peer, segments, engine)
+      if (accessStatus) {
+        sendResponse(res, accessStatus, { error: accessStatus === 404 ? 'not found'
+          : accessStatus === 503 ? 'goal access policy unavailable' : 'goal access denied' })
+        return
+      }
+      if (error instanceof BodyTooLarge) { sendResponse(res, 413, { error: '请求体过大' }); return }
+      if (error instanceof ActionError) { sendResponse(res, error.status, { error: error.message, ...error.extra }); return }
       // Engine-level conflicts (one action per Ticket at a time) carry their own client status instead of a 500.
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
-        send(res, error.httpStatus, { error: error.message })
+        sendResponse(res, error.httpStatus, { error: error.message })
         return
       }
       ctx.logger?.warn?.('superagent api failed: %s', error instanceof Error ? error.stack ?? error.message : String(error))
-      send(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      sendResponse(res, 500, { error: error instanceof Error ? error.message : String(error) })
     }
   }
 

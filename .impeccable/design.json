@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-13T23:05:00+08:00",
+  "generatedAt": "2026-12-08T10:25:19+08:00",
   "title": "Design System: SuperAgent Panel",
   "extensions": {
+    "geometryScale": {"sizes": {"16": "16px","24": "24px","32": "32px","40": "40px"},"spacing": {"4": "4px","8": "8px","12": "12px","16": "16px","24": "24px","32": "32px","40": "40px"},"radii": {"sm": "4px","md": "8px","lg": "12px","xl": "24px","pill": "999px"},"nestedRadius": "max(0px, calc(var(--outer-radius) - var(--inset)))","firstLineIconAlignment": "max(0px, calc((1lh - var(--sa-size-16)) / 2))"},
     "colorMeta": {
       "brand-primary": { "role": "primary", "displayName": "Harness Brand Blue", "canonical": "var(--dsw-alias-brand-primary)" },
       "surface-base": { "role": "neutral", "displayName": "Panel Base", "canonical": "var(--dsw-alias-bg-base)" },
@@ -57,9 +58,9 @@
       "name": "Icon Button",
       "kind": "button",
       "refersTo": "button-icon",
-      "description": "28px 方形图标按钮，用于工具栏与行尾动作。",
+      "description": "32px 方形图标按钮，用于工具栏与行尾动作。",
       "html": "<button class=\"ds-icon-btn\" aria-label=\"刷新\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><path d=\"M21 12a9 9 0 1 1-2.6-6.4\"/><path d=\"M21 3v6h-6\"/></svg></button>",
-      "css": ".ds-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--sa-r-md,8px);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}.ds-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}.ds-icon-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px}"
+      "css": ".ds-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:none;border-radius:var(--sa-r-md,8px);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}.ds-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}.ds-icon-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px}"
     },
     {
       "name": "Text Input",
@@ -75,7 +76,7 @@
       "refersTo": "row",
       "description": "工单/队列的一行：行内真按钮承载标题，hover 整行染色，行间 0.5px 分隔。",
       "html": "<div class=\"ds-row\"><button class=\"ds-row-open\"><span class=\"ds-row-title\">下发工单解决问题：移动端 500–600px 时头部溢出</span><span class=\"ds-row-meta\">tkt_4e4c8a25 · 5 分钟前</span></button><span class=\"ds-badge\">已合并</span></div>",
-      "css": ".ds-row{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;padding:8px 8px 10px;border-radius:8px}.ds-row:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}.ds-row-open{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.ds-row-open:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:4px}.ds-row-title{font-size:15px;line-height:1.35;font-weight:600;color:var(--dsw-alias-label-primary)}.ds-row-meta{font-size:12px;line-height:1.4;color:var(--sa-label-tertiary,var(--dsw-alias-label-tertiary));font-variant-numeric:tabular-nums}.ds-badge{display:inline-flex;align-items:center;min-height:18px;padding:0 8px;border:0.5px solid var(--sa-line,var(--dsw-alias-border-l2));border-radius:999px;font-size:11px;line-height:1.4;color:var(--sa-label-tertiary,var(--dsw-alias-label-tertiary))}"
+      "css": ".ds-row{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;padding:8px 8px 8px;border-radius:8px}.ds-row:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}.ds-row-open{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.ds-row-open:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:4px}.ds-row-title{font-size:15px;line-height:1.35;font-weight:600;color:var(--dsw-alias-label-primary)}.ds-row-meta{font-size:12px;line-height:1.4;color:var(--sa-label-tertiary,var(--dsw-alias-label-tertiary));font-variant-numeric:tabular-nums}.ds-badge{display:inline-flex;align-items:center;min-height:16px;padding:0 8px;border:0.5px solid var(--sa-line,var(--dsw-alias-border-l2));border-radius:999px;font-size:11px;line-height:1.4;color:var(--sa-label-tertiary,var(--dsw-alias-label-tertiary))}"
     },
     {
       "name": "Card",
@@ -89,9 +90,9 @@
       "name": "Tabs",
       "kind": "nav",
       "refersTo": "tab",
-      "description": "36px 页签，选中项文字升主色 + 2px 品牌色下划线。",
+      "description": "40px 页签，选中项文字升主色 + 2px 品牌色下划线。",
       "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab\" role=\"tab\" aria-selected=\"true\">概览</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">设置</button></div>",
-      "css": ".ds-tabs{display:flex;gap:24px;border-bottom:0.5px solid var(--sa-line,var(--dsw-alias-border-l2))}.ds-tab{height:36px;padding:0 8px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1.5;font-weight:500;cursor:pointer}.ds-tab:hover{color:var(--dsw-alias-label-primary)}.ds-tab[aria-selected=\"true\"]{color:var(--dsw-alias-label-primary);border-bottom-color:var(--dsw-alias-brand-primary)}.ds-tab:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px;border-radius:4px}"
+      "css": ".ds-tabs{display:flex;gap:24px;border-bottom:0.5px solid var(--sa-line,var(--dsw-alias-border-l2))}.ds-tab{height:40px;padding:0 8px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1.5;font-weight:500;cursor:pointer}.ds-tab:hover{color:var(--dsw-alias-label-primary)}.ds-tab[aria-selected=\"true\"]{color:var(--dsw-alias-label-primary);border-bottom-color:var(--dsw-alias-brand-primary)}.ds-tab:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px;border-radius:4px}"
     },
     {
       "name": "Segmented Control",
@@ -99,7 +100,7 @@
       "refersTo": "row",
       "description": "分段筛选：槽用内描边，选中块用 base 底 + soft 阴影。",
       "html": "<div class=\"ds-segmented\" role=\"radiogroup\"><button class=\"ds-segment\" role=\"radio\" aria-checked=\"true\">已订阅 4 条</button><button class=\"ds-segment\" role=\"radio\" aria-checked=\"false\">已忽略 0 条</button></div>",
-      "css": ".ds-segmented{display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);box-shadow:inset 0 0 0 1px var(--sa-line,var(--dsw-alias-border-l2))}.ds-segment{height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1.5;font-weight:500;cursor:pointer}.ds-segment[aria-checked=\"true\"]{background:var(--dsw-alias-bg-base,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-soft,0 1px 2px transparent)}.ds-segment:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}"
+      "css": ".ds-segmented{display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);box-shadow:inset 0 0 0 1px var(--sa-line,var(--dsw-alias-border-l2))}.ds-segment{height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1.5;font-weight:500;cursor:pointer}.ds-segment[aria-checked=\"true\"]{background:var(--dsw-alias-bg-base,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-soft,0 1px 2px transparent)}.ds-segment:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}"
     },
     {
       "name": "Modal",

@@ -4,6 +4,7 @@
 
 import { API } from "./util.js"
 import { PANEL_CSS } from "./style.js"
+import { PROTOTYPE_CSS } from "./prototype-css.js"
 import { errorText } from "./i18n.js"
 import { React, createContext, h, useCallback, useContext, useEffect, useMemo, useRef, useState } from "./react.js"
 export class ApiError extends Error {
@@ -152,7 +153,14 @@ export function Toast({ text, tone, toastKey, onDone, holdMs = 4000 }) {
   done.current = onDone
   useEffect(() => { const timer = setTimeout(() => done.current(), holdMs + 1000); return () => clearTimeout(timer) }, [toastKey, holdMs])
   const failed = tone === 'error'
-  return h('div', { className: failed ? 'sa-toast sa-toast-error' : 'sa-toast', role: failed ? 'alert' : 'status' }, text)
+  // The prototype's toast is the same element with its own class + `is-open` (it animates opacity/translate); the panel
+  // only renders a toast while it is up, so `is-open` is constant. The tone rides as a modifier class. The toast lives
+  // beside the pages rather than inside one, so it carries the prototype scope itself (same as the dialog).
+  const toneClass = tone === 'success' || tone === 'warn' || tone === 'error' ? ` ${tone}` : ''
+  return h('div', {
+    className: `sa-toast sa-proto toast is-open${toneClass}${failed ? ' sa-toast-error' : ''}`,
+    role: failed ? 'alert' : 'status',
+  }, text)
 }
 
 export const stay = () => {}
@@ -182,6 +190,7 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   [t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId, terminalView])
   return h(Panel.Provider, { value: context },
     h('style', null, PANEL_CSS),
+    h('style', null, PROTOTYPE_CSS),
     children,
     toast && h(Toast, { key: toast.id, toastKey: toast.id, text: toast.text, tone: toast.tone,
       onDone: () => setToast(undefined) }))

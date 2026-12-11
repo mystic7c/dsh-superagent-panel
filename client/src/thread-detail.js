@@ -4,7 +4,7 @@
    "why" twice. This page answers "what was said, and where did each message end up". Data: GET engine/thread/:key (host
    increments, contract §4); the page decides which thread is selected. */
 
-import { Icon, shortId } from "./util.js"
+import { cx, Icon, shortId } from "./util.js"
 import { actorName, readableMarkers, reasonLabel, translate, when } from "./i18n.js"
 import { Button, CopyButton, InfoTip, StatusIcon, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
@@ -88,19 +88,21 @@ export function ThreadTimeline({ triggers, decisions, onOpenTicket }) {
   const folded = ordered.length > THREAD_TIMELINE_RECENT
   const shown = expanded || !folded ? ordered : ordered.slice(0, THREAD_TIMELINE_RECENT)
   return h(Fragment, null,
-    h('ol', { className: 'sa-timeline' }, shown.map(trigger => {
+    h('ol', { className: 'sa-timeline timeline' }, shown.map(trigger => {
       const decision = byId.get(trigger.disposition?.decisionId)
       const view = dispositionView(trigger, decision)
       const actor = actorDisplay(t, trigger.actor)
-      return h('li', { key: trigger.id, className: 'sa-event' },
-        h('div', { className: 'sa-event-actor' },
+      // The prototype draws the timeline as a left rule with one dot per item, coloured by what happened.
+      const dot = { done: 'success', working: 'info', failed: 'error', waiting: 'warn' }[view.state] ?? ''
+      return h('li', { key: trigger.id, className: cx('sa-event', 'timeline-item', dot) },
+        h('div', { className: 'sa-event-actor timeline-time' },
           h(StatusIcon, { state: view.state, size: 14 }),
           // The short id is the visible label; the full raw id stays available through a real focusable InfoTip instead
           // of a hover-only title, so keyboard/screen-reader users get it too (A3).
           h('span', null, actor.text),
           actor.title ? h(InfoTip, { text: actor.title }) : null,
           h(When, { at: trigger.at })),
-        h('div', { className: 'sa-event-text' }, (() => {
+        h('div', { className: 'sa-event-text timeline-text' }, (() => {
           const message = readableMarkers(t, trigger.text ?? '')
           // Same renderer as the Ticket body: SQL becomes a code block with copy instead of plain clamped text. Long
           // messages start folded so one pasted statement cannot turn the thread into a wall.
