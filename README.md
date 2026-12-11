@@ -24,19 +24,32 @@ Superagent 的循环（读消息 → 判是否接单 → 开 worktree 干活 →
 
 前置：DeepSeek Harness（含 Web UI）、Node.js ≥ 22。
 
-从 [Releases](https://github.com/mystic7c/dsh-superagent-panel/releases) 下载 tarball：
+### Desktop 日常安装
+
+`desktop` 仅安装从 [GitHub Releases](https://github.com/mystic7c/dsh-superagent-panel/releases) 下载的发布包。
+安装后依赖为 `file:`，指向 `.tgz` 文件，插件目录是解包后的实体目录。
 
 ```bash
 dsh plugin --profile desktop add "file:/path/to/dsh-superagent-panel-<version>.tgz"
 ```
 
-也可以直接装本地 checkout（以 `link:` 方式安装，改源码即时可见）：
+装好后左侧栏出现「超级智能体」入口。首次打开是空状态，按下面的快速开始配置。
+
+### dev 本地开发
+
+本地 checkout 通过 `link:` 装到 `dev`。首次创建 `dev` 时，用下面的第一条命令加载 Web UI 模板。
+已有带 Web UI 的 `dev` profile 可跳过这条命令。在 checkout 根目录构建并启动：
 
 ```bash
-dsh plugin --profile desktop add /path/to/dsh-superagent-panel
+dsh --profile dev --from-default-profile web --dump-config >/dev/null
+dsh plugin --profile dev add "link:/absolute/path/to/dsh-superagent-panel"
+npm ci
+node scripts/build-client.mjs
+DSH_SUPERAGENT_STATE_DIR="$(mktemp -d /tmp/superagent-dev.XXXXXX)" npm run dev
 ```
 
-装好后左侧栏出现「超级智能体」入口。首次打开是空状态，按下面的快速开始配置。
+脚本使用独立端口启动 dev 实例，打开它打印的带 token 的 URL。修改客户端后重新构建并刷新页面，修改 Host 后重启 dev 实例。
+安装形态与隔离验证步骤见 [自开发说明](docs/self-development.md)。
 
 ## 快速开始
 
