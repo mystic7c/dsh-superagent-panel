@@ -535,6 +535,7 @@ let lastUatBody = null
 let lastGoalDraftRequest = null
 let lastGoalStartRequest = null
 let lastGoalAction = null
+let restoreWorkflowAfterAcceptance = null
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
 let nudgeUnsent = false
@@ -597,6 +598,10 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    if (lastGoalAction?.action === 'workflow.accept' && restoreWorkflowAfterAcceptance) {
+      goalsState.items[0].workflow = restoreWorkflowAfterAcceptance
+      restoreWorkflowAfterAcceptance = null
+    }
     if (lastGoalAction?.action === 'spec.nudge') {
       return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     }
@@ -1276,6 +1281,33 @@ check('cockpit opens on the goal that needs you',
       && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
       && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
     JSON.stringify(lastGoalAction))
+  const savedWorkflow = goalsState.items[0].workflow
+  goalsState.items[0].workflow = { ...savedWorkflow, status: 'active', outcome: 'passed',
+    acceptanceDigest: 'acceptance-render-snapshot', nodes: [
+      { id: 'verify-acs', kind: 'program', taskRole: 'verify-acs', status: 'succeeded' },
+      { id: 'accept', kind: 'human', taskRole: 'accept', status: 'waiting-human', dependsOn: ['verify-acs'] },
+    ] }
+  restoreWorkflowAfterAcceptance = savedWorkflow
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const acceptButton = [...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '签收验证报告')
+  check('ready validation-only evidence offers a separate explicit signature', Boolean(acceptButton))
+  acceptButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(100)
+  const acceptanceNote = rootElement.querySelector('textarea[aria-label="实际核对与签收说明"]')
+  const acceptanceProps = acceptanceNote && Object.keys(acceptanceNote).find(name => name.startsWith('__reactProps'))
+  if (acceptanceProps) acceptanceNote[acceptanceProps].onChange({ target: { value: '已核对当前候选与全部证据' } })
+  await sleep(100)
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(350)
+  check('signature submits exact candidate, contract, evidence snapshot and idempotency key',
+    lastGoalAction?.action === 'workflow.accept' && lastGoalAction.payload.expectedTarget === 'abc1234'
+      && lastGoalAction.payload.expectedRevision === 2 && lastGoalAction.payload.expectedAcceptanceDigest === 'acceptance-render-snapshot'
+      && lastGoalAction.payload.note === '已核对当前候选与全部证据' && Boolean(lastGoalAction.payload.requestId), JSON.stringify(lastGoalAction))
+  goalsState.items[0].workflow = savedWorkflow
+  restoreWorkflowAfterAcceptance = null
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',

@@ -125,6 +125,8 @@
 
 风险例外只覆盖已审阅的准确失败。工作流 AC 投影中的 `failureDigest` 标识这份失败记录；`workflow.decide` 须带 `expectedFailureDigest`，面板还带打开决定时的 `expectedRevision` 与 `expectedTarget`。新失败、规格/契约或候选变化后，旧决定返回 409，刷新并重新审阅。历史例外不会自动接受新失败；升级前没有失败摘要的例外仍保留历史，但需重新确认才可支持当前收口。已收口目标不能追加例外。
 
+默认 `validation-only` 在候选确认和逐 AC 检查后，单独显示「签收验证报告」。填写实际核对说明后签收当前契约、候选与证据快照；旧页面、缺件、失败或并发新增记录须先重新核对。`workflow.accept` 要求 `expectedRevision`、`expectedTarget`、`expectedAcceptanceDigest`、`requestId` 和 `note`，相同请求可安全重放。签收的声明终点是 `report-delivered`，不代表已合并或部署；普通归档不产生签收。当前生效签收查工作流 `signature` 及 accept 节点的决定引用，不能仅凭历史里一条签收意图判定已生效。
+
 ### 调查与设计报告的角色 schema
 
 `change@3` 在契约确认后先派设计节点；`investigate-change` 先派调查节点。两类报告不是「有正文就通过」，必须带结构化结论：
