@@ -222,7 +222,7 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffOpen': ['未决', 'Open'],
   'detail.handoffNextStep': ['下一步', 'Next'],
   'detail.handoffFiles': ['{count} 个文件', '{count} files'],
-  'detail.handoffPrevRun': ['上一次 {run}', 'previous {run}'],
+  'detail.handoffPrevRunLabel': ['上一次运行', 'Previous run'],
   'detail.handoffNoCandidate': ['还没有冻结候选', 'No frozen candidate yet'],
   'detail.handoffNoSummary': ['这一次运行没有留下交接摘要', 'This run left no handover summary'],
   'detail.handoffOpenNone': ['没有记录在案的等待项', 'Nothing recorded is waiting'],
@@ -754,7 +754,11 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
         ? <p className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(changed.length) })}</p>
         : null}
       {previous
-        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRun', { run: previous })}</p>
+        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRunLabel')}{' '}
+          {onOpenRun
+            ? <button type="button" className="sa-textlink sa-mono" title={previous}
+              onClick={() => onOpenRun(previous)}>{previous}</button>
+            : <span className="sa-mono">{previous}</span>}</p>
         : null}
     </div>
     <div>

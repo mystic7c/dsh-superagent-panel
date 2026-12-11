@@ -240,6 +240,7 @@ engine.state.state.ticketOrder.push(demoFailedId)
 engine.state.tickets[demoFailedId].runId = 'run_demo_candidate'
 engine.state.runs.unshift({ id: 'run_demo_candidate', ticketId: demoFailedId, status: 'failed', startedAt: failedAt,
   completedAt: failedAt, endedAt: failedAt, error: fixtureFailure, stopReason: 'gate-failed',
+  previousRunId: 'run_demo_failed',
   steps: [{ name: 'candidate', state: 'ok', id: 'cand_demo1', commit: 'abc1234', files: 2, at: failedAt },
     { name: 'gate:standards', state: 'failed', at: failedAt, exitCode: 1 }],
   candidate: { id: 'cand_demo1', commit: 'abc1234', tree: 'tree_demo1', baseSha: 'base_demo1', files: 2,
@@ -1939,6 +1940,19 @@ rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { ke
   check('the handover next step jumps to the run ledger',
     (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '运行记录',
     rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+}
+{
+  // 交接链：卡片上的「上一次运行」直接固定到原 Run，接手人不用去运行记录里找。
+  const previous = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+    .find(node => (node.textContent ?? '').trim() === 'run_demo_failed')
+  check('the handover card links back to the previous run', Boolean(previous),
+    rootElement.querySelector('#sa-ticket-handoff')?.textContent?.slice(-240) ?? 'no handover card')
+  previous?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  let remembered = null
+  try { remembered = JSON.parse(window.sessionStorage.getItem('superagent-panel/route') ?? 'null') } catch { /* ignore */ }
+  check('the previous run link pins that run in the route',
+    remembered?.route?.run === 'run_demo_failed', JSON.stringify(remembered))
 }
 {
   // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
