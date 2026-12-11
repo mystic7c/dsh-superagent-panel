@@ -211,6 +211,37 @@ Object.assign(PAGE_TEXT, {
   // ---- P1-2: operation detail (trigger, handoff, worker report) -------------------------------------------------
   'detail.handoff': ['交接摘要', 'Handoff'],
   'detail.handoffNext': ['下一步：{next}', 'Next: {next}'],
+
+  // ---- 任务交接卡：一个人接手前要核对的事实聚合（docs/handoff.md §面板中的任务交接）-----------------------------
+  'ticket.handoffCard': ['任务交接', 'Handover'],
+  'detail.handoffContract': ['契约', 'Contract'],
+  'detail.handoffRun': ['运行', 'Run'],
+  'detail.handoffCandidate': ['冻结候选', 'Frozen candidate'],
+  'detail.handoffDelivery': ['交付', 'Delivery'],
+  'detail.handoffCompleted': ['已完成', 'Completed'],
+  'detail.handoffOpen': ['未决', 'Open'],
+  'detail.handoffNextStep': ['下一步', 'Next'],
+  'detail.handoffFiles': ['{count} 个文件', '{count} files'],
+  'detail.handoffPrevRun': ['上一次 {run}', 'previous {run}'],
+  'detail.handoffNoCandidate': ['还没有冻结候选', 'No frozen candidate yet'],
+  'detail.handoffNoSummary': ['这一次运行没有留下交接摘要', 'This run left no handover summary'],
+  'detail.handoffOpenNone': ['没有记录在案的等待项', 'Nothing recorded is waiting'],
+  'detail.handoffOpenAnswer': ['执行在等你回答', 'The run is waiting for your answer'],
+  'detail.handoffOpenGate': ['闸门待决定', 'A gate is waiting for a decision'],
+  'detail.handoffOpenFailed': ['失败待处理', 'Failed, needs handling'],
+  'detail.handoffOpenUnknownExit': ['无法直接恢复（未知退出）', 'Cannot resume (unknown exit)'],
+  'detail.handoffOpenHeld': ['目标额度冻结，不能新派发', 'Goal budget frozen: no new dispatch'],
+  'detail.handoffNextWait': ['等这一轮跑完', 'Wait for this run to finish'],
+  'detail.handoffNextAnswer': ['回答后以新运行继续', 'Answer to continue as a new run'],
+  'detail.handoffNextGate': ['选择放行、重试或停止', 'Release, retry or stop the gate'],
+  'detail.handoffNextResume': ['恢复被中断的运行', 'Resume the interrupted run'],
+  'detail.handoffNextRerun': ['无法直接恢复，按新运行重跑', 'Cannot resume directly; replay it as a new run'],
+  'detail.handoffNextRetry': ['重试失败的运行', 'Retry the failed run'],
+  'detail.handoffNextPublish': ['发布到 MR', 'Publish to an MR'],
+  'detail.handoffNextAccept': ['审阅证据并验收', 'Review the evidence and sign off'],
+  'detail.handoffNextAccepted': ['已验收，无待办', 'Accepted; nothing is waiting'],
+  'detail.handoffNextEnded': ['工单已结束', 'The Ticket is closed'],
+  'detail.handoffNextIdle': ['没有待办动作', 'Nothing to do'],
   'detail.report': ['执行报告', 'Worker report'],
   'detail.reportProgress': ['进度（{count}）', 'Progress ({count})'],
   'detail.reportArtifacts': ['产物（{count}）', 'Artifacts ({count})'],
@@ -574,6 +605,152 @@ export function RunHandoff({ run }) {
     {changed.length ? <p className="sa-hint"><span className="sa-mono">{changed.join(' · ')}</span></p> : null}
     {nextAction ? <p className="sa-hint">{pt(t, 'detail.handoffNext', { next: nextAction })}</p> : null}
   </Folded>
+}
+
+/**
+ * What the person taking over this Ticket can do next, derived only from what the Ticket and its latest run recorded —
+ * never an action the page does not offer. A run's own `nextAction` wins when it left one (`TicketHandoffCard`); this is
+ * the fallback for a Ticket whose last run left no handover at all.
+ * @param {any} t @param {any} ticket @param {any} latest
+ */
+export function handoffNextStep(t, ticket, latest) {
+  const status = typeof ticket?.status === 'string' ? ticket.status : ''
+  if (['queued', 'preparing', 'working'].includes(status)) return pt(t, 'detail.handoffNextWait')
+  if (status === 'awaiting-answer') return pt(t, 'detail.handoffNextAnswer')
+  if (status === 'gate-blocked') return pt(t, 'detail.handoffNextGate')
+  const interrupted = latest?.status === 'interrupted' || latest?.status === 'stopped'
+  if (interrupted) return pt(t, latest?.interruption?.canResume === false ? 'detail.handoffNextRerun' : 'detail.handoffNextResume')
+  if (status === 'failed') return pt(t, 'detail.handoffNextRetry')
+  if (['ready', 'gates-passed'].includes(status)) return pt(t, 'detail.handoffNextPublish')
+  const acceptance = ticketAcceptanceOf(ticket)
+  if (acceptance.state === 'pending') return pt(t, 'detail.handoffNextAccept')
+  if (acceptance.state === 'accepted') return pt(t, 'detail.handoffNextAccepted')
+  if (['dismissed', 'closed'].includes(status)) return pt(t, 'detail.handoffNextEnded')
+  return pt(t, 'detail.handoffNextIdle')
+}
+
+/**
+ * What is still open on this Ticket, newest evidence first: each item names a wait that a person owns and, when the page
+ * can act on it, the section where the action lives. Empty means nothing recorded is waiting (not that everything is
+ * known) — the card prints that distinction instead of an empty list.
+ * @param {any} t @param {any} ticket @param {any} latest
+ */
+export function handoffOpenItems(t, ticket, latest) {
+  const items = []
+  const status = typeof ticket?.status === 'string' ? ticket.status : ''
+  if (status === 'awaiting-answer') items.push({ key: 'answer', text: pt(t, 'detail.handoffOpenAnswer'), jump: 'sa-answer' })
+  if (status === 'gate-blocked') items.push({ key: 'gate', text: pt(t, 'detail.handoffOpenGate'), jump: 'sa-ticket-gates' })
+  if (latest?.status === 'failed') items.push({ key: 'failed', text: pt(t, 'detail.handoffOpenFailed'), jump: 'sa-ticket-runs' })
+  if ((latest?.status === 'interrupted' || latest?.status === 'stopped') && latest?.interruption?.canResume === false) {
+    items.push({ key: 'exit', text: pt(t, 'detail.handoffOpenUnknownExit') })
+  }
+  if (status === 'workflow-held') items.push({ key: 'held', text: pt(t, 'detail.handoffOpenHeld') })
+  if (ticketAcceptanceOf(ticket).state === 'pending') items.push({ key: 'accept', text: pt(t, 'detail.acceptLinePending'), jump: 'sa-acceptance' })
+  return items
+}
+
+const HANDOFF_SUMMARY_LENGTH = 240
+
+/**
+ * One readable line from a run's handover summary for the card: the worker writes markdown, and a card that prints `##`
+ * and `**` reads as a raw dump. The first prose line carries the meaning; the headings and list bullets above it do not.
+ * @param {string} text
+ */
+export function handoffExcerpt(text) {
+  const lines = String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean)
+  const prose = lines.find(line => !/^#{1,6}\s/.test(line) && !/^[-*]\s*$/.test(line)) ?? lines[0] ?? ''
+  return prose.replace(/^#{1,6}\s*/, '').replace(/^[-*]\s+/, '').replace(/\*\*/g, '').replace(/`/g, '').trim()
+}
+
+/**
+ * The handover card: one glance for the person who takes this Ticket over (docs/handoff.md §面板中的任务交接). It
+ * composes facts the page already loaded — the goal served, the contract it was dispatched under, the run chain, the
+ * frozen candidate, what the latest run finished, what is still open and what can be done next — and each fact keeps the
+ * link that proves it. Nothing is invented: an absent fact reads as a stated gap, never as a guess.
+ * @param {{ ticket: any, runs?: any[], decision?: any, onOpenRun?: (runId: string) => void,
+ *   onJump?: (id: string) => void }} props
+ */
+export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump }) {
+  const { t, navigate } = usePanel()
+  const latest = latestRunFor(ticket, runs)
+  const handoff = latest?.handoff && typeof latest.handoff === 'object' ? latest.handoff : undefined
+  const summary = typeof handoff?.summary === 'string' ? handoff.summary.trim() : ''
+  const recordedNext = typeof handoff?.nextAction === 'string' ? handoff.nextAction.trim() : ''
+  const changed = Array.isArray(handoff?.changedPaths) ? handoff.changedPaths.filter(path => typeof path === 'string') : []
+  const candidate = latest?.candidate?.commit && !latest.candidate.error ? latest.candidate : undefined
+  const previous = latest?.previousRunId && latest.previousRunId !== latest.id ? String(latest.previousRunId) : ''
+  const open = handoffOpenItems(t, ticket, latest)
+  const rows = []
+  if (ticket?.goalId) {
+    rows.push([pt(t, 'ticket.goalTitle'), <Button variant="ghost" size="sm"
+      onClick={() => navigate({ page: 'cockpit', goal: ticket.goalId })}>{String(ticket.goalId)}</Button>])
+  }
+  const contract = [ticket?.scope, decision?.policyVersion, decision?.strength ? pt(t, `strength.${decision.strength}`) : '']
+    .filter(Boolean)
+  rows.push([pt(t, 'detail.handoffContract'), contract.length ? contract.join(' · ') : '—'])
+  if (latest) {
+    // The run's own status wording, exactly what the run row under 运行记录 prints — not the Ticket's.
+    const runLabel = runView(t, latest).label
+    const stop = runStopLabel(t, latest)
+    // Plain inline text, not a nested flex row: a value cell wraps a flex box down to its narrowest item and the run id
+    // then breaks one character per line (ui review, 任务交接卡).
+    rows.push([pt(t, 'detail.handoffRun'), <>
+      {runLabel}{' · '}
+      <button type="button" className="sa-textlink sa-mono" title={latest.id}
+        onClick={() => (onOpenRun ? onOpenRun(latest.id) : onJump?.('sa-ticket-runs'))}>{liveShortId(latest.id, 10)}</button>
+      {stop ? <> <span className="sa-hint">{stop.label}</span></> : null}
+    </>])
+  }
+  rows.push([pt(t, 'detail.handoffCandidate'), candidate
+    ? <>
+      <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>
+      {candidate.files != null ? <> <span className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(candidate.files) })}</span></> : null}
+    </>
+    : pt(t, 'detail.handoffNoCandidate')])
+  const mr = ticket?.links?.mergeRequest
+  const mrUrl = safeHttpUrl(mr?.webUrl)
+  const mrLabel = mr?.iid ? `MR #${mr.iid}` : ''
+  if (mrLabel) rows.push([pt(t, 'detail.handoffDelivery'),
+    mrUrl ? <ExternalLink href={mrUrl}>{mrLabel}</ExternalLink> : <span className="sa-mono">{mrLabel}</span>])
+  // A finished Ticket's next step is "nothing is waiting", not the sentence its last run left behind: the run recorded
+  // that line when it handed off, and the Ticket has moved on since (folded handoff on the run keeps the original).
+  const settled = ['accepted', 'merged', 'deployed', 'dismissed', 'closed'].includes(String(ticket?.status ?? ''))
+    || ticketAcceptanceOf(ticket).state === 'accepted'
+  const nextText = (!settled && recordedNext) || handoffNextStep(t, ticket, latest)
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-12)' }}>
+    <KeyValues rows={rows} />
+    <div>
+      <p className="sa-hint">{pt(t, 'detail.handoffCompleted')}</p>
+      {summary
+        ? <p className="sa-event-text">{(() => {
+          const excerpt = handoffExcerpt(summary)
+          return excerpt.length > HANDOFF_SUMMARY_LENGTH ? `${excerpt.slice(0, HANDOFF_SUMMARY_LENGTH)}…` : excerpt
+        })()}</p>
+        : <p className="sa-hint">{pt(t, 'detail.handoffNoSummary')}</p>}
+      {changed.length
+        ? <p className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(changed.length) })}</p>
+        : null}
+      {previous
+        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRun', { run: previous })}</p>
+        : null}
+    </div>
+    <div>
+      <p className="sa-hint">{pt(t, 'detail.handoffOpen')}</p>
+      {open.length
+        ? <ul className="sa-list">{open.map(item => <li key={item.key} className="sa-row">
+          <div className="sa-row-main"><div className="sa-row-title">
+            {item.jump && onJump
+              ? <button type="button" className="sa-textlink" onClick={() => onJump(item.jump)}>{item.text}</button>
+              : <span>{item.text}</span>}
+          </div></div>
+        </li>)}</ul>
+        : <p className="sa-hint">{pt(t, 'detail.handoffOpenNone')}</p>}
+    </div>
+    <div>
+      <p className="sa-hint">{pt(t, 'detail.handoffNextStep')}</p>
+      <p>{nextText}</p>
+    </div>
+  </div>
 }
 
 /** P1-4: the worker's own report (progress / artifacts / verify). A parked question is handled by the answer banner. */
@@ -1371,6 +1548,8 @@ export const TIMELINE_FOLD_AFTER = 10
 export const DETAIL_JUMPS = [
   // R2-09: the request is what the Ticket is about, so it owns its own section above the change summary.
   { id: 'sa-ticket-request', labelKey: 'ticket.request' },
+  // 任务交接：接手前要核对的事实聚合，紧跟需求之后（它是「我该做什么」，不是又一份证据）。
+  { id: 'sa-ticket-handoff', labelKey: 'ticket.handoffCard' },
   { id: 'sa-ticket-changes', labelKey: 'ticket.changes' },
   { id: 'sa-acceptance', labelKey: 'ticket.acceptCard' },
   { id: 'sa-automation', labelKey: 'auto.section' },
@@ -2177,6 +2356,12 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       : <Section id="sa-ticket-request" title={pt(t, 'ticket.request')}>
         <div className="sa-ticket-request"><MarkdownLite text={ticket.body} /></div>
       </Section>}
+
+    {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
+    <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
+      <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} onJump={jumpTo}
+        onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
+    </Section>
 
     {/* 1. What changed: repository, changed files and the worker's summary — gates stay in their section. */}
     <Section id="sa-ticket-changes" title={pt(t, 'ticket.changes')}>

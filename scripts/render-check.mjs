@@ -135,7 +135,10 @@ const nowIso = new Date().toISOString()
     dispatch: { source: 'pick', picked: 'generalist', candidates: ['generalist', 'reviewer'],
       because: '这次是验收流程修复，generalist 的覆盖面最广', cacheHit: true, configDigest: 'digest-demo' },
     steps, worker: { text: '## 改动内容\n\n1、修复验收流程。\n2、补充演示列表。', backend: 'dsh',
-      sessionId: 'worker-tkt_demo_accept-abc123' }, changedPaths: ['demo/one/File.java', 'demo/one/Service.java', 'demo/one/Validator.java', 'demo/two/FileTest.java', 'demo/two/ServiceTest.java', 'docs/spec-a.md', 'docs/spec-b.md', 'docs/push.md'],
+      sessionId: 'worker-tkt_demo_accept-abc123' },
+    // The handover a run leaves behind (docs/handoff.md): the Ticket-level card reads it, and its own run keeps it folded.
+    handoff: { summary: '把候选冻结、放行与部署证据串成一条线，两次闸门全绿。', nextAction: '合并 MR 后刷新 UAT 证据',
+      changedPaths: ['demo/one/File.java', 'demo/two/FileTest.java'] }, changedPaths: ['demo/one/File.java', 'demo/one/Service.java', 'demo/one/Validator.java', 'demo/two/FileTest.java', 'demo/two/ServiceTest.java', 'docs/spec-a.md', 'docs/spec-b.md', 'docs/push.md'],
     gates: [{ name: 'standards', exitCode: 0 }, { name: 'demo-deploy', exitCode: 0 }] })
   // An older round: the changes section must describe the newest run, not the first one. It ran through a CLI worker,
   // which leaves a thread id of its own — the run row must not offer to open that as a Harness Session.
@@ -1949,6 +1952,20 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
   const positions = order.map(label => sectionTitles.indexOf(label))
   check('detail sections follow the requested order', positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1])),
     JSON.stringify({ sectionTitles, positions }))
+  // 任务交接：接手前的一屏事实聚合。需求之后、改动内容之前；同一份事实只打印一次，且每一项都带来源。
+  const handoffIndex = sectionTitles.indexOf('任务交接')
+  check('handover card sits right after the request, before what changed',
+    handoffIndex > 0 && handoffIndex < sectionTitles.indexOf('改动内容'),
+    JSON.stringify({ sectionTitles, handoffIndex }))
+  const handoffText = rootElement.querySelector('#sa-ticket-handoff')?.textContent ?? ''
+  check('handover card names the contract, the run, the candidate and the delivery',
+    /契约/.test(handoffText) && /运行/.test(handoffText) && /冻结候选/.test(handoffText) && /MR #\d+/.test(handoffText),
+    handoffText.slice(0, 240))
+  check('handover card carries the run handover summary',
+    /把候选冻结、放行与部署证据串成一条线/.test(handoffText), handoffText.slice(0, 300))
+  check('a delivered Ticket still waiting for sign-off is told to sign off, not to redo what its run finished',
+    /待你验收/.test(handoffText) && /审阅证据并验收/.test(handoffText) && !/刷新 UAT 证据/.test(handoffText),
+    handoffText.slice(-240))
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
   const firstRunRow = rootElement.querySelector('#sa-ticket-runs .sa-row')
@@ -2201,7 +2218,7 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
     check('a Session list this host cannot describe never blocks the jump',
       calls.join(',') === 'worker-plain', JSON.stringify(calls))
   }
-  check('detail nav keeps every jump (request, automation and the timeline included) in a dedicated cluster', rootElement.querySelectorAll('.sa-detail-jumps .sa-detail-jump').length === 7,
+  check('detail nav keeps every jump (request, handover, automation and the timeline included) in a dedicated cluster', rootElement.querySelectorAll('.sa-detail-jumps .sa-detail-jump').length === 8,
   String(rootElement.querySelectorAll('.sa-detail-jumps .sa-detail-jump').length))
 {
   // jsdom has no layout, so the sticky bar (which appears once the head scrolls under the nav) is forced by stubbing the
@@ -2247,7 +2264,7 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
   for (const undo of restore) undo()
   if (!hadRaf) { delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame }
 }
-check('long ticket detail offers in-page jump navigation', rootElement.querySelectorAll('.sa-detail-nav .sa-detail-jump').length === 7,
+check('long ticket detail offers in-page jump navigation', rootElement.querySelectorAll('.sa-detail-nav .sa-detail-jump').length === 8,
   String(rootElement.querySelectorAll('.sa-detail-nav .sa-detail-jump').length))
 check('jump nav names the request block (R2-09)', [...rootElement.querySelectorAll('.sa-detail-jump')].some(node => (node.textContent ?? '').trim() === '需求'),
   [...rootElement.querySelectorAll('.sa-detail-jump')].map(node => node.textContent).join(','))
