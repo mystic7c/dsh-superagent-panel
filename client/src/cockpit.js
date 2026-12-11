@@ -56,10 +56,10 @@ Object.assign(PAGE_TEXT, {
   'ck2.col.activity': ['最近活动', 'Last activity'],
   'ck2.col.todo': ['待办', 'To do'],
   'ck2.count': ['共 {count} 个目标', '{count} goals'],
-  'ck2.updatedAt': ['数据更新于 {time}', 'Updated {time}'],
   'ck2.openGoal': ['打开目标 {id} 的详情抽屉', 'Open the detail drawer for goal {id}'],
   'ck2.you': ['你', 'You'],
-  'ck2.reading': ['读取中', 'Reading'],
+  'ck2.railNote': ['主入口在群里：发送「目标：…」或「验收 #工单号」，引擎在同一会话里跑。面板只做查看与干预。',
+    'Main entry is the group: send "Goal: …" or "Accept #ticket" and the engine runs it in the same conversation. The panel is for viewing and intervening.'],
   'ck.railLoading': ['读取中…', 'Loading…'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
@@ -558,10 +558,10 @@ function StatePill({ goal }) {
 
 /** 目标表：契约 FIRST VIEWPORT 的七列（目标 / 工单 / 状态·阶段 / 负责人 / 最近活动 / 待办），
    行可点，选中行 2px 蓝线，详情进右侧抽屉。 */
-const ownerOf = (goal) => {
+const ownerOf = (t, goal) => {
   const bot = Array.isArray(goal?.participants) ? goal.participants[0]?.bot : ''
   if (bot) return String(bot)
-  return isNeeds(goal) ? '你' : ''
+  return isNeeds(goal) ? pt(t, 'ck2.you') : ''
 }
 
 /** 待办：人工 AC 待确认 + 未收口的现象。两者都真的在等人，不是装饰计数。 */
@@ -614,7 +614,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
         const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
         const pct = total > 0 ? Math.min(100, Math.round(passed / total * 100)) : 0
         const todo = todoCountOf(goal)
-        const owner = ownerOf(goal)
+        const owner = ownerOf(t, goal)
         const selected = goal.id === selectedId
         return <button key={goal.id} type="button" className="sa-ck2-row"
           aria-current={selected ? 'true' : undefined}
@@ -646,7 +646,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
         </button>
       }) : <p className="sa-hint sa-ck2-empty">{pt(t, 'ck.railEmpty')}</p>}
     </div>
-    <p className="rail-note sa-ck2-note sa-hint">主入口在群里：发送「目标：…」或「验收 #工单号」，引擎在同一会话里跑。面板只做查看与干预。</p>
+    <p className="rail-note sa-ck2-note sa-hint">{pt(t, 'ck2.railNote')}</p>
   </section>
 }
 
