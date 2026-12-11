@@ -49,6 +49,17 @@ Object.assign(PAGE_TEXT, {
   'ck.issues': ['{count} 现象', '{count} issues'],
   'ck.issuesTitle': ['现象', 'Issues'],
   'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
+  'ck2.col.goal': ['目标', 'Goal'],
+  'ck2.col.ticket': ['工单', 'Ticket'],
+  'ck2.col.state': ['状态 · 阶段', 'State · phase'],
+  'ck2.col.owner': ['负责人', 'Owner'],
+  'ck2.col.activity': ['最近活动', 'Last activity'],
+  'ck2.col.todo': ['待办', 'To do'],
+  'ck2.count': ['共 {count} 个目标', '{count} goals'],
+  'ck2.openGoal': ['打开目标 {id} 的详情抽屉', 'Open the detail drawer for goal {id}'],
+  'ck2.you': ['你', 'You'],
+  'ck2.railNote': ['主入口在群里：发送「目标：…」或「验收 #工单号」，引擎在同一会话里跑。面板只做查看与干预。',
+    'Main entry is the group: send "Goal: …" or "Accept #ticket" and the engine runs it in the same conversation. The panel is for viewing and intervening.'],
   'ck.railLoading': ['读取中…', 'Loading…'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
@@ -545,87 +556,98 @@ function StatePill({ goal }) {
   return <Tag tone={meta.tone} title={pt(t, `ck.state.${state}`)}><StatusIcon state={state === 'done' ? 'done' : state === 'blocked' || state === 'needs' ? 'warning' : state === 'stopped' ? 'error' : state === 'queued' ? 'queued' : 'ongoing'} size={10} />{pt(t, `ck.state.${state}`)}</Tag>
 }
 
-function Rail({ goals, selectedId, filter, onFilter, onSelect, onNew, loading, error, onRetry }) {
+/** 目标表：契约 FIRST VIEWPORT 的七列（目标 / 工单 / 状态·阶段 / 负责人 / 最近活动 / 待办），
+   行可点，选中行 2px 蓝线，详情进右侧抽屉。 */
+const ownerOf = (t, goal) => {
+  const bot = Array.isArray(goal?.participants) ? goal.participants[0]?.bot : ''
+  if (bot) return String(bot)
+  return isNeeds(goal) ? pt(t, 'ck2.you') : ''
+}
+
+/** 待办：人工 AC 待确认 + 未收口的现象。两者都真的在等人，不是装饰计数。 */
+const todoCountOf = (goal) => {
+  const manual = Array.isArray(goal?.progress?.manualPending) ? goal.progress.manualPending.length : 0
+  const issues = Array.isArray(goal?.issues)
+    ? goal.issues.filter(issue => issue && !['fixed', 'verified', 'resolved', 'done'].includes(String(issue.state))).length
+    : 0
+  return manual + issues
+}
+
+function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew }) {
   const { t } = usePanel()
-  // §13.7: before the first payload arrives the rail must not claim 目标 0 / 需要你 0 — that reads as "no goals" and
-  // offers 新建目标 over a page that is still loading (or whose host is unreachable; the banner carries that).
-  if (loading) return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')} aria-busy="true">
-    <div className="sa-ck-rail-head rail-head"><span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span></div>
-    <p className="sa-hint sa-ck-rail-loading" role="status">{pt(t, 'ck.railLoading')}</p>
-  </aside>
-  // A non-offline fetch error (a malformed payload, a 500) also leaves no goals. Spinning 读取中 forever next to the
-  // body's error state made the rail look like it was still waiting; show the same error and the same retry instead.
-  if (error && !goals.length) return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')}>
-    <div className="sa-ck-rail-head rail-head"><span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span></div>
-    <ErrorState error={error} onRetry={onRetry} />
-  </aside>
-  // §13.9: the prototype's rail filter states its count beside the word (需要你 2 · 待确认 1 · 已停止 1), because the
-  // point of the filter is "how many are in this group", not the word alone.
+  // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
     stopped: goals.filter(goal => stateOf(goal) === 'stopped').length }
   const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
     : filter === 'stopped' ? goals.filter(goal => stateOf(goal) === 'stopped') : goals
-  return <aside className="sa-ck-rail rail" aria-label={pt(t, 'ck.railTitle')}>
-    <div className="sa-ck-rail-head rail-head">
-      <span className="sa-ck-rail-title">{pt(t, 'ck.railTitle')}</span>
-      <span className="sa-count rail-count">{counts.all}</span>
-      {/* The prototype keeps 全部 out of the filter row as a reset in the rail header; the three tabs below are the
-          groups that actually mean "I have work to do here". */}
-      <Button variant="ghost" size="sm" className="sa-ck-rail-reset"
-        aria-pressed={filter === 'all' ? 'true' : 'false'}
-        onClick={() => onFilter('all')}>{pt(t, 'ck.filter.all')}</Button>
+  const filters = [
+    { value: 'all', label: pt(t, 'ck.filter.all'), count: counts.all },
+    { value: 'active', label: pt(t, 'ck.filter.active'), count: counts.active },
+    { value: 'needs', label: pt(t, 'ck.filter.needs'), count: counts.needs },
+    { value: 'stopped', label: pt(t, 'ck.filter.stopped'), count: counts.stopped },
+  ]
+  return <section className="sa-ck2" aria-label={pt(t, 'ck.railTitle')}>
+    <div className="sa-ck2-bar">
+      <span className="sa-ck2-bar-title">{pt(t, 'ck.railTitle')}</span>
+      <div className="sa-ck2-chips" role="tablist" aria-label={pt(t, 'ck.railTitle')}>
+        {filters.map(item => <button key={item.value} type="button" role="tab" aria-selected={filter === item.value ? 'true' : 'false'}
+          data-filter={item.value} className="sa-ck2-chip" onClick={() => onFilter(item.value)}>
+          {item.label}<span className="sa-mono sa-ck2-chip-count">{item.count}</span>
+        </button>)}
+      </div>
+      <span className="sa-ck2-meta sa-mono">{pt(t, 'ck2.count', { count: visible.length })}</span>
+      {onNew ? <Button variant="primary" size="sm" onClick={onNew}>{pt(t, 'ck.newGoal')}</Button> : null}
     </div>
-    <SegmentedTabs className="rail-summary" label={pt(t, 'ck.railTitle')} value={filter} onChange={onFilter}
-      items={[
-        { value: 'active', label: `${pt(t, 'ck.filter.active')} ${counts.active}`, title: String(counts.active) },
-        { value: 'needs', label: `${pt(t, 'ck.filter.needs')} ${counts.needs}`, title: `${counts.needs} · ${pt(t, 'ck.filter.needsTitle')}` },
-        { value: 'stopped', label: `${pt(t, 'ck.filter.stopped')} ${counts.stopped}`, title: String(counts.stopped) },
-      ]} />
-    <div className="sa-ck-goals goal-list">
-      {visible.map(goal => {
-        const state = stateOf(goal)
+    <div className="sa-ck2-grid">
+      <div className="sa-ck2-head" aria-hidden="true">
+        <span>{pt(t, 'ck2.col.goal')}</span>
+        <span>{pt(t, 'ck2.col.ticket')}</span>
+        <span>{pt(t, 'ck2.col.state')}</span>
+        <span>{pt(t, 'ck2.col.owner')}</span>
+        <span>{pt(t, 'ck2.col.activity')}</span>
+        <span className="sa-ck2-head-num">{pt(t, 'ck2.col.todo')}</span>
+      </div>
+      {visible.length ? visible.map(goal => {
+        const ticket = phaseLaneTickets(goal, queue)[0] ?? null
+        const phase = phaseOf(goal)
         const progress = progressOf(goal)
         const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
         const pct = total > 0 ? Math.min(100, Math.round(passed / total * 100)) : 0
-        const max = maxRoundsOf(goal)
+        const todo = todoCountOf(goal)
+        const owner = ownerOf(t, goal)
         const selected = goal.id === selectedId
-        const status = state === 'needs' ? 'blocked' : state === 'bootstrap' ? 'active' : state
-        return <button key={goal.id} type="button"
-          className={`sa-ck-goal goal-item${selected ? ' is-active' : ''}${state === 'stopped' ? ' is-stopped' : ''}`}
-          data-status={status}
+        return <button key={goal.id} type="button" className="sa-ck2-row"
           aria-current={selected ? 'true' : undefined}
+          aria-label={pt(t, 'ck2.openGoal', { id: goal.id })}
           onClick={() => onSelect(goal.id)}>
-          <div className="sa-ck-goal-top goal-top">
-            <StatusIcon state={state === 'done' ? 'done' : state === 'stopped' ? 'idle' : state === 'queued' ? 'queued' : state === 'blocked' || state === 'needs' ? 'warning' : 'ongoing'} size={8} />
-            <span className="sa-mono goal-id">{goal.id}</span>
-            <span className="goal-kind">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</span>
-          </div>
-          <div className="sa-ck-goal-title goal-title">{titleOf(goal)}</div>
-          <div className="sa-ck-goal-meta goal-meta">
-            {[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}
-            {stateOf(goal) === 'queued' ? <Tag tone="outline">{pt(t, 'ck.queuedBadge')}</Tag> : null}
-            {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
-          </div>
-          {state !== 'queued' && state !== 'done'
-            ? <div className="sa-ck-goal-state">{state === 'bootstrap' ? roundTextOf(t, goal) : <>
-              {(state === 'active' || state === 'needs') && phaseOf(goal)
-                ? pt(t, `ck.phase.${phaseOf(goal)}`)
-                : pt(t, `ck.state.${state}`)}<span aria-hidden="true"> · </span>{roundTextOf(t, goal)}</>}</div>
-            : null}
-          {(total > 0 || (Array.isArray(goal.issues) && goal.issues.length)) ? <div className="sa-ck-goal-foot goal-foot">
-            <div className="sa-ck-bar goal-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
-            {total > 0 ? <span className="sa-ck-goal-ac">{passed}/{total} AC</span> : null}
-            {Array.isArray(goal.issues) && goal.issues.length
-              ? <span className="sa-ck-goal-issues">{pt(t, 'ck.issues', { count: goal.issues.length })}</span> : null}
-          </div> : null}
+          <span className="sa-ck2-main">
+            <b className="sa-ck2-title">{titleOf(goal)}</b>
+            <span className="sa-ck2-sub">
+              <span className="sa-mono">{goal.id}</span>
+              <span aria-hidden="true"> · </span>{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}
+              <span aria-hidden="true"> · </span>{roundTextOf(t, goal)}
+              {[goal?.repo, goal?.env].filter(Boolean).length ? <>
+                <span aria-hidden="true"> · </span>{[goal?.repo, goal?.env].filter(Boolean).join(' · ')}
+              </> : null}
+            </span>
+            {total > 0 ? <span className="sa-ck2-ac">
+              <span className="sa-ck2-ac-track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+              <span className="sa-mono">{passed}/{total} AC</span>
+            </span> : null}
+          </span>
+          <span className="sa-mono sa-ck2-ticket">{ticket?.id ?? '—'}</span>
+          <span className="sa-ck2-state">
+            <StatePill goal={goal} />
+            {phase ? <small className="sa-ck2-phase">{pt(t, `ck.phase.${phase}`)}</small> : null}
+          </span>
+          <span className="sa-ck2-owner">{owner || '—'}</span>
+          <span className="sa-ck2-when">{goal?.lastActivityAt ? <When at={goal.lastActivityAt} /> : '—'}</span>
+          <span className="sa-mono sa-ck2-todo" aria-label={pt(t, 'ck2.col.todo')}>{todo || '—'}</span>
         </button>
-      })}
-      {!visible.length ? <p className="sa-hint">{pt(t, 'ck.railEmpty')}</p> : null}
+      }) : <p className="sa-hint sa-ck2-empty">{pt(t, 'ck.railEmpty')}</p>}
     </div>
-    <Button variant="outline" icon={<Icon name="plus" size={14} />} className="rail-new" onClick={onNew}>{pt(t, 'ck.newGoal')}</Button>
-    {/* The prototype's rail ends on where goals actually start, so the panel does not read as the only entry (§13.6). */}
-    <p className="rail-note">{pt(t, 'ck.railNote')}</p>
-  </aside>
+    <p className="rail-note sa-ck2-note sa-hint">{pt(t, 'ck2.railNote')}</p>
+  </section>
 }
 
 function phaseLaneTickets(goal, queue) {
@@ -1843,7 +1865,7 @@ function Banner({ tone = 'info', title, hint, action }) {
 }
 
 /** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
-function GoalSheet({ goal, route, queue, actions, onSelect }) {
+function GoalSheet({ goal, route, queue, actions, onSelect, onClose }) {
   const { t, navigate } = usePanel()
   const state = stateOf(goal)
   const phase = phaseOf(goal)
@@ -1883,6 +1905,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect }) {
       <div className="sa-ck-title-row title-row">
         <h2 className="sa-ck-title page-title">{titleOf(goal)}</h2>
         <div className="sa-ck-head-actions actions">
+        {onClose ? <IconButton icon={<Icon name="close" size={14} />} label={t('close')} title={t('close')} onClick={onClose} /> : null}
         {show('augment') ? <Button variant="ghost" icon={<Icon name="message" size={14} />} onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
         {show('negate') ? <Button variant="ghost" icon={<Icon name="x" size={14} />} onClick={() => actions.focusComposer('negate')}>{pt(t, 'ck.action.negate')}</Button> : null}
         {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
@@ -2095,11 +2118,13 @@ export function CockpitPage({ route }) {
   const closeQueue = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}) })
 
   useEffect(() => {
-    if (!(openTicket || route.queue === '1')) return undefined
+    if (!(openTicket || route.queue === '1' || route.goal)) return undefined
     const onKeyDown = event => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
-      if (openTicket) closeTicket(); else closeQueue()
+      if (openTicket) closeTicket()
+      else if (route.queue === '1') closeQueue()
+      else navigate({ page: 'cockpit' })
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -2115,6 +2140,7 @@ export function CockpitPage({ route }) {
       ? <EmptyState icon="decision" title={pt(t, 'ck.unsupported.title')} hint={pt(t, 'ck.unsupported.hint')} />
       : <ErrorState error={list.error} onRetry={() => { void reloadAll() }} />
   } else if (!list.data) body = <div className="sa-ck-skeleton" role="status" aria-busy="true" aria-label={t('loading')}>
+    <span className="sa-sr-only">{t('loading')}</span>
     {/* §13.9: the prototype's loading state is a pair of short bars over one tall block, not a stack of lines. */}
     <div className="skeleton-pair"><div className="skeleton" /><div className="skeleton" /></div>
     <div className="skeleton skeleton-board" />
@@ -2134,17 +2160,26 @@ export function CockpitPage({ route }) {
       <Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>
     </div>
   </div>
-  else body = <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select} />
+  // 没有数据/未支持时保留整页状态；正常时表是主视图，详情进右侧抽屉（route.goal 决定抽屉是否打开）。
+  const drawerGoal = route.goal ? selected : undefined
+  const closeDrawer = () => navigate({ page: 'cockpit', ...(route.queue === '1' ? { queue: '1' } : {}) })
 
   return <div className="sa-cockpit-page">
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
       action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
-    <div className="sa-cockpit sa-proto">
-      <Rail goals={goals} selectedId={selected?.id} filter={filter} onFilter={setFilter}
-        loading={!list.data && !list.error} error={unsupported ? undefined : list.error}
-        onRetry={() => { void reloadAll() }}
-        onSelect={select} onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />
-      <div className="sa-ck-body">{body}</div>
+    <div className="sa-ck2-shell sa-proto">
+      {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
+        filter={filter} onFilter={setFilter} selectedId={drawerGoal?.id} onSelect={select}
+        onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
+      {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
+      {list.data && goals.length
+        ? <aside className="sa-ck2-drawer" aria-label={pt(t, 'ck.railTitle')} hidden={!drawerGoal}>
+          <div className="sa-ck2-drawer-body">
+            <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select}
+              onClose={drawerGoal ? closeDrawer : undefined} />
+          </div>
+        </aside>
+        : null}
     </div>
     {route.queue === '1' && !openTicket ? <QueueDrawer route={route} onClose={closeQueue} /> : null}
     {openTicket ? <TicketDrawer id={route.id} goal={route.goal} run={route.run} onClose={closeTicket} /> : null}
