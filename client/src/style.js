@@ -1302,6 +1302,64 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* ── Goal cockpit (§13.4) ────────────────────────────────────────────────────────────────────────────────────────
    Rail + goal sheet. Built on the existing type/space tokens; no new fonts, no new colours beyond the state aliases. */
 .sa-cockpit-page { display: flex; flex-direction: column; gap: var(--sa-sp-16); min-width: 0; }
+
+/* 目标表 + 详情抽屉（direction contract FIRST VIEWPORT）：表是主视图，详情进右侧抽屉；选中行 2px 蓝线。
+   行是 button，表头与行共用一套网格列。 */
+.sa-ck2-shell { display: flex; align-items: flex-start; gap: 0; min-width: 0; }
+.sa-ck2 { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-ck2-bar { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-ck2-bar-title { flex: none; font-size: var(--sa-fs-caption); color: var(--sa-ink-3); letter-spacing: 0.02em; }
+.sa-ck2-chips { display: flex; align-items: center; gap: var(--sa-sp-4); flex-wrap: wrap; }
+.sa-ck2-chip { display: inline-flex; align-items: center; gap: var(--sa-sp-4); height: var(--sa-size-24);
+  padding: 0 var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-pill);
+  background: var(--sa-surface); color: var(--sa-ink-2); font: inherit; font-size: var(--sa-fs-caption); cursor: pointer; }
+.sa-ck2-chip:hover { background: var(--sa-hover); color: var(--sa-ink); }
+.sa-ck2-chip[aria-selected='true'] { background: var(--sa-ink); border-color: var(--sa-ink); color: var(--sa-surface); }
+.sa-ck2-chip:focus-visible { outline: var(--sa-focus); outline-offset: 2px; }
+.sa-ck2-chip-count { font-size: var(--sa-fs-caption); }
+.sa-ck2-meta { margin-left: auto; font-size: var(--sa-fs-caption); color: var(--sa-ink-3); }
+.sa-ck2-grid { border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-surface); overflow: hidden; }
+.sa-ck2-head, .sa-ck2-row { display: grid; grid-template-columns: minmax(0, 2.2fr) 104px 152px 88px 104px 56px;
+  align-items: center; gap: var(--sa-sp-12); padding: var(--sa-sp-8) var(--sa-sp-12); }
+.sa-ck2-head { background: var(--sa-fill-subtle); border-bottom: 0.5px solid var(--sa-line);
+  font-size: var(--sa-fs-caption); color: var(--sa-ink-3); letter-spacing: 0.02em; }
+.sa-ck2-head-num { text-align: right; }
+.sa-ck2-row { width: 100%; border: 0; border-bottom: 0.5px solid var(--sa-line); background: none; color: inherit;
+  text-align: left; cursor: pointer; }
+.sa-ck2-row:last-child { border-bottom: 0; }
+.sa-ck2-row:hover { background: var(--sa-hover); }
+.sa-ck2-row[aria-current='true'] { background: var(--sa-fill-selected);
+  box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary, #3B6FE0); }
+.sa-ck2-row:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
+.sa-ck2-main { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck2-title { font-size: var(--sa-fs-body); font-weight: 500; line-height: 1.4;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-ck2-sub { font-size: var(--sa-fs-caption); color: var(--sa-ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sa-ck2-ac { display: inline-flex; align-items: center; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption);
+  color: var(--sa-ink-3); }
+.sa-ck2-ac-track { flex: 0 0 112px; height: 2px; border-radius: 0; background: var(--sa-line); overflow: hidden; }
+.sa-ck2-ac-track > i { display: block; height: 100%; background: var(--dsw-alias-brand-primary, #3B6FE0); }
+.sa-ck2-ticket, .sa-ck2-owner { font-size: var(--sa-fs-caption); color: var(--sa-ink-2); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-ck2-state { display: flex; align-items: center; gap: var(--sa-sp-4); min-width: 0; flex-wrap: wrap; }
+.sa-ck2-phase { font-size: var(--sa-fs-caption); color: var(--sa-ink-3); }
+.sa-ck2-when { font-size: var(--sa-fs-caption); color: var(--sa-ink-3); white-space: nowrap; }
+.sa-ck2-todo { text-align: right; font-size: var(--sa-fs-caption); color: var(--sa-ink-2); }
+.sa-ck2-empty { padding: var(--sa-sp-24) var(--sa-sp-16); text-align: center; }
+.sa-ck2-drawer { flex: 0 0 clamp(380px, 32vw, 480px); min-width: 0; margin-left: var(--sa-sp-16);
+  border-left: 0.5px solid var(--sa-line); padding-left: var(--sa-sp-16); }
+.sa-ck2-drawer-body { padding-top: var(--sa-sp-8); }
+.sa-ck-dark { min-width: 0; }
+@container (max-width: 980px) {
+  .sa-ck2-head, .sa-ck2-row { grid-template-columns: minmax(0, 1.8fr) 96px 128px 64px; }
+  .sa-ck2-owner, .sa-ck2-when,
+  .sa-ck2-head > :nth-child(4), .sa-ck2-head > :nth-child(5) { display: none; }
+}
+@container (max-width: 720px) {
+  .sa-ck2-shell { flex-direction: column; }
+  .sa-ck2-drawer { flex: 1 1 auto; margin-left: 0; border-left: 0; padding-left: 0; border-top: 0.5px solid var(--sa-line); }
+}
 /* The prototype's base typography lives on its body rule, which the sync script deliberately does not carry (it
    copies component rules). Without this the sheet inherits the host's text colour instead of the prototype text one,
    and a computed-style comparison reports every text block as "not the prototype's number". */

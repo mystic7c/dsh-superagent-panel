@@ -1034,28 +1034,27 @@ check('cockpit opens on the goal that needs you',
     PANEL_CSS.match(/\.sa-form-grid \.sa-field[^{]*\{[^}]*\}/g)?.join('\n') ?? 'no rule')
 }
 {
-  const rail = rootElement.querySelector('.sa-main .sa-ck-rail')
-  const railTabs = [...(rail?.querySelectorAll('[role="tab"]') ?? [])]
-  const railReset = rail?.querySelector('.sa-ck-rail-head .sa-ck-rail-reset')
-  check('the cockpit rail keeps three group filters and puts 全部 in the header (§13.9)',
-    (rail?.querySelector('.sa-ck-rail-title')?.textContent ?? '').trim() === '目标'
-      && rail?.querySelectorAll('.sa-ck-goal').length === 5
-      && railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
-      && /^全部$/.test((railReset?.textContent ?? '').trim()) && railReset?.getAttribute('aria-pressed') === 'true',
-    `${rail?.querySelectorAll('.sa-ck-goal').length} goals · ${railTabs.map(node => node.textContent).join('|')} · reset=${railReset?.textContent?.trim()}`)
-  check('each rail group filter carries its count',
-    railTabs.map(node => (node.textContent ?? '').trim()).join('|') === '进行中 3|需要你 2|已停止 1'
-      && railTabs.map(node => parseInt(node.getAttribute('title') ?? '', 10)).join('|') === '3|2|1'
-      && (rail?.querySelector('.sa-ck-rail-head .sa-count')?.textContent ?? '').trim() === '5',
-    railTabs.map(node => `${node.textContent}=${node.getAttribute('title')}`).join(' '))
+  // 驾驶舱主视图是目标表，详情在右侧抽屉：先点一行把抽屉打开，后面的断言都在抽屉里。
+  const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
+  goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const table = rootElement.querySelector('.sa-ck2')
+  const rows = [...(table?.querySelectorAll('.sa-ck2-row') ?? [])]
+  const chips = [...(table?.querySelectorAll('.sa-ck2-chip') ?? [])]
+  const chipText = node => (node.textContent ?? '').replace(/\s+/g, '')
+  check('the cockpit table keeps the three group filters and puts 全部 in the bar (§13.9)',
+    (table?.querySelector('.sa-ck2-bar-title')?.textContent ?? '').trim() === '目标'
+      && rows.length === 5
+      && chips.map(node => `${node.dataset.filter}:${chipText(node)}`).join('|') === 'all:全部5|active:进行中3|needs:需要你2|stopped:已停止1'
+      && chips.find(node => node.dataset.filter === 'all')?.getAttribute('aria-selected') === 'true',
+    `${rows.length} rows · ${chips.map(node => chipText(node)).join('|')}`)
   // The host sidebar can leave less than a prototype-width page. A tall goal list once flex-shrank the filter row to
   // zero height; the responsive layout must keep the filters visible and let the list itself scroll.
-  check('the cockpit rail keeps its filters visible and adapts inside the host sidebar',
-    /\.sa-proto\.sa-cockpit \.rail-summary,[\s\S]*?\.sa-proto\.sa-cockpit \.rail-note \{ flex-shrink: 0; \}/.test(PANEL_CSS)
-      && /\.sa-proto\.sa-cockpit \.sa-ck-goals \{ min-height: 0; overflow-y: auto; \}/.test(PANEL_CSS)
-      && /@container \(max-width: 1360px\) \{[\s\S]*?\.sa-proto\.sa-cockpit \{ grid-template-columns: minmax\(0, 1fr\)/.test(PANEL_CSS)
-      && /\.sa-proto\.sa-cockpit \.sa-ck-lanes \{\s*grid-template-columns: repeat\(6, minmax\(176px, 1fr\)\)/.test(PANEL_CSS),
-    'filter stays fixed; goals and six readable stage lanes scroll when needed')
+  check('the cockpit table adapts inside the host sidebar',
+    /\.sa-ck2-shell \{ display: flex;/.test(PANEL_CSS)
+      && /@container \(max-width: 980px\) \{[\s\S]*?\.sa-ck2-owner, \.sa-ck2-when,/.test(PANEL_CSS)
+      && /@container \(max-width: 720px\) \{[\s\S]*?\.sa-ck2-shell \{ flex-direction: column; \}/.test(PANEL_CSS),
+    'narrow hides owner/when columns; the drawer stacks under the table')
   check('all four pages share the same compact topbar rule',
     rootElement.querySelector('.sa-page-cockpit .sa-topbar') !== null
       && /\.sa-topbar \{[^}]*gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\)/.test(PANEL_CSS)
@@ -1085,18 +1084,18 @@ check('cockpit opens on the goal that needs you',
       && /\.sa-menu-item \{[^}]*border-radius: var\(--sa-r-inset\)/.test(PANEL_CSS)
       && /\.sa-proto \.spec-step\s*\{[^}]*border-radius:max\(0px, calc\(var\(--outer-radius\) - var\(--inset\)\)\)/.test(PROTOTYPE_CSS),
     'menu and spec step nested radii')
-  const selectedRail = rail?.querySelector('.sa-ck-goal[aria-current="true"]')
-  check('the rail marks the selected goal and states its round, mode and repo',
-    Boolean(selectedRail) && /G-000001/.test(selectedRail.textContent ?? '')
-      && /收敛型/.test(selectedRail.textContent ?? '') && /第 2 \/ 5 轮/.test(selectedRail.textContent ?? '')
-      && (selectedRail.textContent ?? '').includes(primaryRepoId) && /24\/29 AC/.test(selectedRail.textContent ?? ''),
-    selectedRail?.textContent?.slice(0, 160) ?? 'no selected goal')
-  check('the rail ends where the prototype ends it: goals start in the group',
-    /主入口在群里/.test(rail?.querySelector('.rail-note')?.textContent ?? ''),
-    (rail?.querySelector('.rail-note')?.textContent ?? 'no rail note').slice(0, 40))
-  check('the rail progress bar tracks the AC ratio',
-    selectedRail?.querySelector('.sa-ck-bar i')?.style?.width === '83%',
-    selectedRail?.querySelector('.sa-ck-bar i')?.style?.width ?? 'no bar')
+  check('the selected row marks the goal, its round, mode, repo and AC ratio',
+    Boolean(goalRow) && goalRow.getAttribute('aria-current') === 'true'
+      && /G-000001/.test(goalRow.textContent ?? '') && /收敛型/.test(goalRow.textContent ?? '')
+      && /第 2 \/ 5 轮/.test(goalRow.textContent ?? '') && (goalRow.textContent ?? '').includes(primaryRepoId)
+      && /24\/29/.test(goalRow.textContent ?? ''),
+    goalRow?.textContent?.slice(0, 160) ?? 'no selected row')
+  check('the table ends with the entry hint',
+    /主入口在群里/.test(table?.querySelector('.sa-ck2-note')?.textContent ?? ''),
+    (table?.querySelector('.sa-ck2-note')?.textContent ?? 'no note').slice(0, 40))
+  check('the row carries the AC ratio bar',
+    goalRow?.querySelector('.sa-ck2-ac-track > i')?.style?.width === '83%',
+    goalRow?.querySelector('.sa-ck2-ac-track > i')?.style?.width ?? 'no bar')
   const main = rootElement.querySelector('.sa-ck-main')
   const mainText = main?.textContent ?? ''
   check('the sheet names the goal, its round and its scope',
@@ -1109,7 +1108,7 @@ check('cockpit opens on the goal that needs you',
   // The head row is the one place the actions live (the prototype has no action row in the banner): the banner states
   // why a person is needed, and the sheet offers exactly the goal-level verbs — never a Ticket verb like 去验收.
   const headActions = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
-    .map(node => (node.textContent ?? '').trim())
+    .map(node => (node.textContent ?? '').trim()).filter(Boolean)
   check('the needs-you banner states the reason and the sheet offers only the three goal-level actions',
     /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
       && headActions.includes('叫停') && headActions.length <= 3 && !headActions.includes('改范围')
@@ -1345,17 +1344,18 @@ check('cockpit opens on the goal that needs you',
     `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
   check('group activity lists what landed instead of an empty state',
     /把导出页也算进来/.test(mainText) && !/还没有动态/.test(mainText), mainText.slice(0, 160))
-  railTabs.find(node => /^需要你 /.test((node.textContent ?? '').trim()))
+  chips.find(node => node.dataset.filter === 'needs')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  check('the needs-you filter narrows the rail to the blocked goal',
-    rail?.querySelectorAll('.sa-ck-goal').length === 2 && /G-000001/.test(rail?.textContent ?? ''),
-
-    String(rail?.querySelectorAll('.sa-ck-goal').length))
-  railReset?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  const needsRows = [...(rootElement.querySelectorAll('.sa-ck2-row') ?? [])]
+  check('the needs-you filter narrows the table to the blocked goals',
+    needsRows.length === 2 && /G-000001/.test(needsRows.map(node => node.textContent ?? '').join(' ')),
+    String(needsRows.length))
+  chips.find(node => node.dataset.filter === 'all')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
   // §12: a queued goal says which one it is waiting behind, and offers only 取消目标 — never a「开」that answers 409.
-  const queuedCard = [...(rail?.querySelectorAll('.sa-ck-goal') ?? [])].find(node => /G-000004/.test(node.textContent ?? ''))
+  const queuedCard = [...(rootElement.querySelectorAll('.sa-ck2-row') ?? [])].find(node => /G-000004/.test(node.textContent ?? ''))
   queuedCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
   const queuedMain = rootElement.querySelector('.sa-ck-main')?.textContent ?? ''
@@ -1382,7 +1382,7 @@ check('cockpit opens on the goal that needs you',
   await sleep(400)
   tab('驾驶舱')
   await sleep(800)
-  const freeCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000004/.test(node.textContent ?? ''))
+  const freeCard = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000004/.test(node.textContent ?? ''))
   freeCard?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(400)
   const headButtons = [...(rootElement.querySelectorAll('.sa-ck-head-actions button') ?? [])].map(node => (node.textContent ?? '').trim())
@@ -1402,7 +1402,7 @@ check('cockpit opens on the goal that needs you',
 }
 {
   // A stopped goal offers 沿用范围建新目标 / 收口归档; selecting it proves the rail drives the sheet.
-  const stoppedGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
+  const stoppedGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000002/.test(node.textContent ?? ''))
   stoppedGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const stoppedMain = rootElement.querySelector('.sa-ck-main')
@@ -1512,7 +1512,7 @@ check('cockpit opens on the goal that needs you',
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await sleep(300)
   check('the reuse card closes and leaves the page', !document.querySelector('.sa-modal'), 'modal still open')
-  const stoppedCard = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000002/.test(node.textContent ?? ''))
+  const stoppedCard = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000002/.test(node.textContent ?? ''))
   check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
     stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')
   // §13.3「新增范围走新目标并链接原目标证据」: the projection carries `from`, so the sheet has to show the origin and open it.
@@ -1525,7 +1525,7 @@ check('cockpit opens on the goal that needs you',
     /G-000001/.test(rootElement.querySelector('.sa-ck-main .sa-ck-idline')?.textContent ?? ''),
     rootElement.querySelector('.sa-ck-main .sa-ck-idline')?.textContent?.slice(0, 80) ?? 'no id line')
   // §12: done is final. The sheet must not offer 叫停/改范围 on a closed goal, but the scope is still reusable.
-  const doneGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000005/.test(node.textContent ?? ''))
+  const doneGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000005/.test(node.textContent ?? ''))
   doneGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const doneMain = rootElement.querySelector('.sa-ck-main')
@@ -1533,13 +1533,16 @@ check('cockpit opens on the goal that needs you',
   check('a finished goal offers reuse and nothing that pretends it is still running',
     doneButtons.includes('沿用范围建新目标') && !doneButtons.includes('叫停') && !doneButtons.includes('改范围')
       && !doneButtons.includes('收口归档'), doneButtons.join('|'))
-  const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  const backToGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   // §13.1: an empty `scope` means the whole table, so the sheet must say that instead of showing no scope at all.
   const savedScopeItems = goalsState.items
   goalsState.items = [{ id: savedScopeItems[0].id, projection: { ...savedScopeItems[0].projection, scope: [] } }]
   tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
+  // 抽屉默认关闭：点一行把带 meta 的详情打开。
+  ;[...rootElement.querySelectorAll('.sa-ck2-row')][0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
   const scopeNone = rootElement.querySelector('.sa-ck-meta .sa-ck-scope-none')
   check('an empty scope says it follows the whole table instead of showing nothing (§13.1)',
     /沿用仓库的规格范围/.test(scopeNone?.textContent ?? ''), scopeNone?.textContent ?? 'no scope hint')
@@ -1549,7 +1552,7 @@ check('cockpit opens on the goal that needs you',
 {
   // §5.3/§13.5: a self-bootstrapping goal offers the drafting ticket, the group nudge and the MR chase — and round 0,
   // because no convergence round has run yet.
-  const bootGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  const bootGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000003/.test(node.textContent ?? ''))
   bootGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const main = rootElement.querySelector('.sa-ck-main')
@@ -1578,10 +1581,10 @@ check('cockpit opens on the goal that needs you',
   check('the drafting button posts spec.draft with the goal it belongs to',
     lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'spec.draft',
     JSON.stringify(lastGoalAction))
-  const back = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  const back = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
-  const bootstrapAgain = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  const bootstrapAgain = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000003/.test(node.textContent ?? ''))
   bootstrapAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
@@ -1622,7 +1625,7 @@ check('cockpit opens on the goal that needs you',
   await sleep(300)
   await clickByText('驾驶舱')
   await sleep(300)
-  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000003/.test(node.textContent ?? ''))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const acRows = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.spec-ac-row') ?? [])]
@@ -1648,7 +1651,7 @@ check('cockpit opens on the goal that needs you',
   await sleep(300)
   await clickByText('驾驶舱')
   await sleep(300)
-  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000003/.test(node.textContent ?? ''))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const longHead = rootElement.querySelector('.sa-ck-main .spec-ac-head')?.textContent ?? ''
@@ -1662,7 +1665,7 @@ check('cockpit opens on the goal that needs you',
   await sleep(300)
   await clickByText('驾驶舱')
   await sleep(300)
-  ;[...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000003/.test(node.textContent ?? ''))
+  ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000003/.test(node.textContent ?? ''))
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const groupStep = [...(rootElement.querySelectorAll('.sa-ck-main .spec-step') ?? [])]
@@ -1672,7 +1675,7 @@ check('cockpit opens on the goal that needs you',
     `${groupStep?.className ?? 'missing'} · ${(groupStep?.textContent ?? '').slice(0, 60)}`)
   goalsState.items[2].projection.ackedAt = null
   // The package assertions that follow run on the closed goal, so leave the sheet where it started.
-  const backToGoal = [...rootElement.querySelectorAll('.sa-ck-goal')].find(node => /G-000001/.test(node.textContent ?? ''))
+  const backToGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
 }
@@ -1786,7 +1789,7 @@ check('cockpit opens on the goal that needs you',
   check('the deliverable package closes with Escape', !rootElement.querySelector('.sa-modal'), 'still open')
 }
 {
-  const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
     .find(node => (node.textContent ?? '').trim() === '新建目标')
   newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(600)
@@ -1858,7 +1861,7 @@ check('cockpit opens on the goal that needs you',
 {
   // §13.6: the bootstrap card is not just「规格待补」— it names the drafting step, the first 12 ACs to confirm, and that
   // the same goal converges after the merge. A card that stopped at the gap would leave the group agreeing to a blank.
-  const newButton = [...rootElement.querySelectorAll('.sa-ck-rail button')]
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
     .find(node => (node.textContent ?? '').trim() === '新建目标')
   newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(600)
@@ -3379,19 +3382,19 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
     React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
   await sleep(400)
-  const railText = host.querySelector('.sa-ck-rail')?.textContent ?? ''
-  check('a rail without a goals payload says it is reading instead of claiming zero goals (§13.7)',
-    /读取中/.test(railText) && !/目标 0/.test(railText) && !/这个筛选下没有目标/.test(railText)
-      && !/新建目标/.test(railText) && Boolean(host.querySelector('.sa-ck-skeleton')),
-    railText.slice(0, 160) || 'no rail')
+  const loadingText = host.textContent ?? ''
+  check('a cockpit without a goals payload says it is reading instead of claiming zero goals (§13.7)',
+    /读取中|正在读取/.test(loadingText) && !/目标 0/.test(loadingText) && !/这个筛选下没有目标/.test(loadingText)
+      && !/新建目标/.test(loadingText) && Boolean(host.querySelector('.sa-ck-skeleton')),
+    loadingText.slice(0, 160) || 'no skeleton')
   root.unmount()
   host.remove()
 }
 {
   // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client
   // used to keep its own copy of the host's kind list; a kind added on the host would have shown as 进行中.
-  const needed = () => Number.parseInt([...(rootElement.querySelector('.sa-main .sa-ck-rail')?.querySelectorAll('[role="tab"]') ?? [])]
-    .find(node => /需要你/.test(node.textContent ?? ''))?.getAttribute('title') ?? '')
+  const needed = () => Number.parseInt(([...(rootElement.querySelectorAll('.sa-ck2-chip') ?? [])]
+    .find(node => /需要你/.test(node.textContent ?? ''))?.textContent ?? '').replace(/\D/g, ''), 10) || 0
   const saved = goalsState.items
   const target = saved.find(item => item.id === 'G-000004') ?? saved[0]
   const savedProjection = target.projection
