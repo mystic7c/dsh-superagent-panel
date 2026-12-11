@@ -894,12 +894,17 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
   const endpoint = String(wf.endpoint ?? '')
   const endpointKey = `ck.wf.endpoint.${endpoint.replace(/-/g, '')}`
   const endpointLabel = endpoint ? (t(endpointKey) === endpointKey ? endpoint : pt(t, endpointKey)) : ''
-  const open = (kind, acId, findingId) => { setTarget(''); setReason(''); setDialog({ kind, acId, findingId }) }
+  const open = (kind, acId, findingId) => {
+    setTarget(''); setReason('')
+    setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
+      expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest })
+  }
   const submit = () => {
     if (!dialog) return
     if (dialog.kind === 'confirm') confirmTarget(target.trim(), contract.environment || goal.env || 'uat')
     else if (dialog.kind === 'finding') resolveFinding?.(dialog.findingId, reason.trim())
-    else acceptException(dialog.acId, reason.trim())
+    else acceptException(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
+      expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
     setDialog(undefined)
   }
   const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
@@ -981,7 +986,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
           ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
             {pt(t, 'ck.wf.reviewRun')}</Button> : null}
         {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
-          ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled || !ac.failureDigest} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
           : null}
       </div>)}
     </div>
@@ -2056,8 +2061,8 @@ export function CockpitPage({ route }) {
     confirmTarget: (target, environment) => {
       void run.run('workflow.confirm', { target, environment }, 'ck.wf.confirmedToast', { target })
     },
-    acceptException: (acId, reason) => {
-      void run.run('workflow.decide', { acId, reason }, 'ck.wf.exceptedToast', { ac: acId })
+    acceptException: (acId, reason, expected) => {
+      void run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId })
     },
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。

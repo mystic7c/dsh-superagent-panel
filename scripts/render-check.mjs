@@ -413,7 +413,8 @@ const goalsState = {
           reason: '导出按钮偶发无响应，下一版修' },
         { id: 'AC-3', title: '财务核对合计行', evidence: '人工', state: 'unverified', validity: 'stale',
           reason: '验证绑定的版本已变' },
-        { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页' },
+        { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页',
+          failureDigest: 'failure-ac4-snapshot' },
       ],
       // T04：节点行也要覆盖 lastError 的形状——投影给的是 {class, reason}，不是字符串（React #31 回归）。
       nodes: [
@@ -1261,6 +1262,8 @@ check('cockpit opens on the goal that needs you',
   await sleep(700)
   check('the exception posts workflow.decide for that AC with the reason',
     lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
+      && lastGoalAction?.payload?.expectedFailureDigest === 'failure-ac4-snapshot'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
       && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
   // F06/AC-022：重试节点要带上页面看到的契约修订/被测版本；旧页面不能把重试落到新目标版本上。
   const retryWf = main?.querySelector('.sa-ck-wf')

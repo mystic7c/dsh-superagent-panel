@@ -20,6 +20,8 @@
 
 fullVerify 准入已本地提交 `90b1307`。部署记录随后补齐 Job id、平台完成时间和独立的 checkedAt，同一 Job 的轮询不再推进首次观察 at；列表截断保持部署待核对，部署身份检查拒绝截断/尚未成功 Job。GitLab/executor 221/221、集成 gates 14/14、Host 1183/1183、发布工具 12/12 通过，渲染夹具 1 项 UAT 跳过，日志 `/tmp/superagent-convergence-integrated-gates.log`。该轮也覆盖当前尝试证据隔离修复；其后新增的例外失败绑定仍需新一轮完整验证，不能沿用这个门禁结论。
 
+部署身份已本地提交 `5cb0bd2`。当前尝试证据隔离与例外失败绑定完成新一轮 gates 14/14、Host 1183/1183、发布工具 12/12，渲染夹具 1 项 UAT 跳过。例外保存准确 failureDigest，新失败不继承旧例外；缺失败绑定的旧例外保留历史但须重新决定。API 定向验证当前决定成功、旧摘要及缺摘要 409。独立 DSH 0.2.3-alpha.2 + ego-browser 实测：打开旧弹窗后导入新失败，旧决定被拒且例外计数为 0；刷新后通过真实界面接受当前失败，台账摘要准确；再导入第三份失败，界面恢复未通过与接受例外。模型运行 0，测试实例和浏览器已关闭。证据 `verification/convergence-hardening-2026-12-11/`（ignored），含来源文件摘要、台账、截图、门禁与清理记录。本项是隔离合成观察，不是 C3 真实部署/UAT 或 Desktop 安装验收。
+
 ### 2026-12-11 集成：PR #165 已合入 develop
 
 修复及验收记录已提交为 `424c5fb`，随后 `117bd35` 补齐 goals.test.js 规格写入竞态，推至 `feature/tkt_205e437cc80948c4`。[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) 在该 head 的必需检查（`test (22)`、`test (24)`）全绿后，由用户明确授权的 Agent 留证评审（评审正文见 PR 的 Agent 留证评审 comment）并合入 `develop`，merge commit `b4a38dd`。合并不发版，包版本保持 1.5.340。
