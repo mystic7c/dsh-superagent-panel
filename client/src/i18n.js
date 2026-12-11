@@ -74,6 +74,9 @@ export const TEXT = {
   loadFailed: ['读取失败：{error}', 'Could not load: {error}'],
   pageLabel: ['超级智能体页面', 'Superagent pages'],
   tab: {
+    cockpit: ['驾驶舱', 'Cockpit'],
+    flow: ['流水', 'Flow'],
+    members: ['成员', 'Members'],
     overview: ['概览', 'Overview'],
     source: ['来源', 'Source'],
     trigger: ['触发', 'Trigger'],
@@ -596,10 +599,19 @@ export const readableMarkers = (t, value) => String(value ?? '')
   .replace(/@_user_\d+/g, '［未知提及］')
 
 export const timeLocale = lang => lang === 'en' ? 'en' : 'zh-CN'
+/**
+ * §13.2: goal ledgers store epoch SECONDS (`lib/live/goals.js` `seconds()`), while the rest of the host writes ISO
+ * strings or milliseconds. `new Date(1765000000)` reads that as milliseconds and renders 1970 — so every second-based
+ * projection field (lastActivityAt, activity[].at, acEvidence[].at) showed the wrong day. Normalise here, once.
+ */
+const toDate = value => {
+  const numeric = typeof value === 'number' ? value : NaN
+  return new Date(Number.isFinite(numeric) && Math.abs(numeric) < 1e11 ? numeric * 1000 : value)
+}
 /** Relative time for recent values and an absolute time for older ones. */
 export function when(value, lang) {
   if (!value) return ''
-  const date = new Date(value)
+  const date = toDate(value)
   if (Number.isNaN(date.getTime())) return value
   const seconds = Math.round((date.getTime() - Date.now()) / 1000)
   if (Math.abs(seconds) < 86_400) {
@@ -614,6 +626,6 @@ export function when(value, lang) {
   return date.toLocaleString(timeLocale(lang), { ...sameYear ? {} : { year: 'numeric' }, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 export const fullTime = (value, lang) => {
-  const date = new Date(value ?? '')
+  const date = toDate(value ?? '')
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(timeLocale(lang))
 }

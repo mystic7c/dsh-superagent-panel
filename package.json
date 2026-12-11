@@ -1,6 +1,6 @@
 {
   "name": "@mystic7c/dsh-superagent-panel",
-  "version": "1.5.38",
+  "version": "1.5.340",
   "type": "module",
   "description": "Superagent 管理面板：待办/工单/运行观测/自动化/验收/来源与部署设置（DSH 插件）。",
   "license": "MIT",
@@ -48,10 +48,19 @@
     "check": "node --check index.js && node scripts/build-client.mjs --check",
     "types": "tsc -p tsconfig.json",
     "test": "node --test lib/live/*.test.js",
-    "verify": "node scripts/build-client.mjs --check && node scripts/check-keys.mjs",
+    "verify": "node scripts/gates.mjs",
     "dev": "node scripts/dev.mjs",
+    "release": "node scripts/release.mjs",
     "pack:release": "node scripts/pack-release.mjs",
-    "check:js": "tsc -p tsconfig.check.json"
+    "check:js": "tsc -p tsconfig.check.json",
+    "proto:parity": "node scripts/proto-parity.mjs",
+    "proto:coverage": "node scripts/proto-coverage.mjs --strict",
+    "proto:values": "node scripts/proto-values.mjs --strict",
+    "check:states": "node scripts/check-states.mjs",
+    "check:routes": "node scripts/check-routes.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "gates": "node scripts/gates.mjs",
+    "proto:pixel": "node scripts/proto-pixel.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*"

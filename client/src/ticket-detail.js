@@ -11,6 +11,7 @@ import { ThreadRuleRows } from "./thread-detail.js"
 import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
+  'ticket.goalTitle': ['所属目标', 'Goal'],
   // §13.1: a run says which bot ran it, who chose it and what the choice was based on.
   'detail.botLabel': ['Bot', 'Bot'],
   'detail.botAdhoc': ['现拉（{id}）', 'Synthesised ({id})'],
@@ -127,6 +128,13 @@ Object.assign(PAGE_TEXT, {
   'ticket.diffEmpty': ['这次执行没有留下改动。', 'This run left no changes.'],
   'ticket.diffSummary': ['{files} 个文件 · +{additions} −{deletions}', '{files} files · +{additions} −{deletions}'],
   'ticket.diffRun': ['运行 {run}', 'Run {run}'],
+  'ticket.diffCandidate': ['候选 {candidate} · {sha}', 'Candidate {candidate} · {sha}'],
+  'ticket.diffCandidateOpen': ['审阅候选差异', 'Review candidate diff'],
+  'ticket.diffPinnedUnavailable': ['所选运行或候选的原始差异不可用。请从运行记录选择可审阅的候选。',
+    'The original diff for this run or candidate is unavailable. Select a reviewable candidate from the run history.'],
+  'ticket.diffWorktree': ['当前工作树（未冻结）', 'Current worktree (unfrozen)'],
+  'ticket.diffSavedPatch': ['交付时保存的工单补丁', 'Ticket patch saved at delivery'],
+  'ticket.previousRun': ['接手自 {run}', 'Continued from {run}'],
   'ticket.diffBase': ['基线 {sha}', 'Base {sha}'],
   'ticket.diffCopy': ['复制 diff', 'Copy diff'],
   'ticket.diffTruncated': ['diff 超过 {limit}，只显示前面一部分；{omitted} 个文件未显示。',
@@ -171,6 +179,8 @@ Object.assign(PAGE_TEXT, {
   'detail.gateReleased': ['闸门已放行，继续执行。', 'Gate released; the run continues.'],
   'detail.gateRetried': ['闸门重跑完成，结果见运行记录。', 'Gates re-run; see Run records.'],
   'detail.gateStopped': ['工单已终止。', 'Ticket stopped.'],
+  'detail.restoreCandidate': ['回到候选版本', 'Rework from candidate'],
+  'detail.candidateRestored': ['已回到候选版本，冻结后的修改已丢弃。', 'Back on the candidate; later edits were discarded.'],
   'detail.gatePendingTag': ['未通过 · 待处理', 'Failed · pending'],
   'detail.gatePolicy': ['失败策略：{policy}', 'Failure policy: {policy}'],
   'detail.gatePolicyMixed': ['失败策略按闸门不同', 'Failure policy differs per gate'],
@@ -201,6 +211,37 @@ Object.assign(PAGE_TEXT, {
   // ---- P1-2: operation detail (trigger, handoff, worker report) -------------------------------------------------
   'detail.handoff': ['交接摘要', 'Handoff'],
   'detail.handoffNext': ['下一步：{next}', 'Next: {next}'],
+
+  // ---- 任务交接卡：一个人接手前要核对的事实聚合（docs/handoff.md §面板中的任务交接）-----------------------------
+  'ticket.handoffCard': ['任务交接', 'Handover'],
+  'detail.handoffContract': ['契约', 'Contract'],
+  'detail.handoffRun': ['运行', 'Run'],
+  'detail.handoffCandidate': ['冻结候选', 'Frozen candidate'],
+  'detail.handoffDelivery': ['交付', 'Delivery'],
+  'detail.handoffCompleted': ['已完成', 'Completed'],
+  'detail.handoffOpen': ['未决', 'Open'],
+  'detail.handoffNextStep': ['下一步', 'Next'],
+  'detail.handoffFiles': ['{count} 个文件', '{count} files'],
+  'detail.handoffPrevRun': ['上一次 {run}', 'previous {run}'],
+  'detail.handoffNoCandidate': ['还没有冻结候选', 'No frozen candidate yet'],
+  'detail.handoffNoSummary': ['这一次运行没有留下交接摘要', 'This run left no handover summary'],
+  'detail.handoffOpenNone': ['没有记录在案的等待项', 'Nothing recorded is waiting'],
+  'detail.handoffOpenAnswer': ['执行在等你回答', 'The run is waiting for your answer'],
+  'detail.handoffOpenGate': ['闸门待决定', 'A gate is waiting for a decision'],
+  'detail.handoffOpenFailed': ['失败待处理', 'Failed, needs handling'],
+  'detail.handoffOpenUnknownExit': ['无法直接恢复（未知退出）', 'Cannot resume (unknown exit)'],
+  'detail.handoffOpenHeld': ['目标额度冻结，不能新派发', 'Goal budget frozen: no new dispatch'],
+  'detail.handoffNextWait': ['等这一轮跑完', 'Wait for this run to finish'],
+  'detail.handoffNextAnswer': ['回答后以新运行继续', 'Answer to continue as a new run'],
+  'detail.handoffNextGate': ['选择放行、重试或停止', 'Release, retry or stop the gate'],
+  'detail.handoffNextResume': ['恢复被中断的运行', 'Resume the interrupted run'],
+  'detail.handoffNextRerun': ['无法直接恢复，按新运行重跑', 'Cannot resume directly; replay it as a new run'],
+  'detail.handoffNextRetry': ['重试失败的运行', 'Retry the failed run'],
+  'detail.handoffNextPublish': ['发布到 MR', 'Publish to an MR'],
+  'detail.handoffNextAccept': ['审阅证据并验收', 'Review the evidence and sign off'],
+  'detail.handoffNextAccepted': ['已验收，无待办', 'Accepted; nothing is waiting'],
+  'detail.handoffNextEnded': ['工单已结束', 'The Ticket is closed'],
+  'detail.handoffNextIdle': ['没有待办动作', 'Nothing to do'],
   'detail.report': ['执行报告', 'Worker report'],
   'detail.reportProgress': ['进度（{count}）', 'Progress ({count})'],
   'detail.reportArtifacts': ['产物（{count}）', 'Artifacts ({count})'],
@@ -264,6 +305,8 @@ Object.assign(PAGE_TEXT, {
     'Continues from the interrupted checkpoint (re-runs the Ticket when there is none): {title}'],
   'detail.stoppedHint': ['上一次运行已按人工请求停止，工作树与检查点保留，可以继续执行。',
     'The last run was stopped by a person; its worktree and checkpoint are kept and it can resume.'],
+  'detail.resumeUnverified': ['原运行是否退出仍待核对。确认前不能接手。',
+    'The previous run’s exit is unverified. Takeover is blocked until verified.'],
   'detail.interruptedHint': ['上一次运行被插件重载或宿主重启中断，可以从检查点继续。',
     'The last run was interrupted by a plugin reload or host restart; it can resume from its checkpoint.'],
 
@@ -562,6 +605,152 @@ export function RunHandoff({ run }) {
     {changed.length ? <p className="sa-hint"><span className="sa-mono">{changed.join(' · ')}</span></p> : null}
     {nextAction ? <p className="sa-hint">{pt(t, 'detail.handoffNext', { next: nextAction })}</p> : null}
   </Folded>
+}
+
+/**
+ * What the person taking over this Ticket can do next, derived only from what the Ticket and its latest run recorded —
+ * never an action the page does not offer. A run's own `nextAction` wins when it left one (`TicketHandoffCard`); this is
+ * the fallback for a Ticket whose last run left no handover at all.
+ * @param {any} t @param {any} ticket @param {any} latest
+ */
+export function handoffNextStep(t, ticket, latest) {
+  const status = typeof ticket?.status === 'string' ? ticket.status : ''
+  if (['queued', 'preparing', 'working'].includes(status)) return pt(t, 'detail.handoffNextWait')
+  if (status === 'awaiting-answer') return pt(t, 'detail.handoffNextAnswer')
+  if (status === 'gate-blocked') return pt(t, 'detail.handoffNextGate')
+  const interrupted = latest?.status === 'interrupted' || latest?.status === 'stopped'
+  if (interrupted) return pt(t, latest?.interruption?.canResume === false ? 'detail.handoffNextRerun' : 'detail.handoffNextResume')
+  if (status === 'failed') return pt(t, 'detail.handoffNextRetry')
+  if (['ready', 'gates-passed'].includes(status)) return pt(t, 'detail.handoffNextPublish')
+  const acceptance = ticketAcceptanceOf(ticket)
+  if (acceptance.state === 'pending') return pt(t, 'detail.handoffNextAccept')
+  if (acceptance.state === 'accepted') return pt(t, 'detail.handoffNextAccepted')
+  if (['dismissed', 'closed'].includes(status)) return pt(t, 'detail.handoffNextEnded')
+  return pt(t, 'detail.handoffNextIdle')
+}
+
+/**
+ * What is still open on this Ticket, newest evidence first: each item names a wait that a person owns and, when the page
+ * can act on it, the section where the action lives. Empty means nothing recorded is waiting (not that everything is
+ * known) — the card prints that distinction instead of an empty list.
+ * @param {any} t @param {any} ticket @param {any} latest
+ */
+export function handoffOpenItems(t, ticket, latest) {
+  const items = []
+  const status = typeof ticket?.status === 'string' ? ticket.status : ''
+  if (status === 'awaiting-answer') items.push({ key: 'answer', text: pt(t, 'detail.handoffOpenAnswer'), jump: 'sa-answer' })
+  if (status === 'gate-blocked') items.push({ key: 'gate', text: pt(t, 'detail.handoffOpenGate'), jump: 'sa-ticket-gates' })
+  if (latest?.status === 'failed') items.push({ key: 'failed', text: pt(t, 'detail.handoffOpenFailed'), jump: 'sa-ticket-runs' })
+  if ((latest?.status === 'interrupted' || latest?.status === 'stopped') && latest?.interruption?.canResume === false) {
+    items.push({ key: 'exit', text: pt(t, 'detail.handoffOpenUnknownExit') })
+  }
+  if (status === 'workflow-held') items.push({ key: 'held', text: pt(t, 'detail.handoffOpenHeld') })
+  if (ticketAcceptanceOf(ticket).state === 'pending') items.push({ key: 'accept', text: pt(t, 'detail.acceptLinePending'), jump: 'sa-acceptance' })
+  return items
+}
+
+const HANDOFF_SUMMARY_LENGTH = 240
+
+/**
+ * One readable line from a run's handover summary for the card: the worker writes markdown, and a card that prints `##`
+ * and `**` reads as a raw dump. The first prose line carries the meaning; the headings and list bullets above it do not.
+ * @param {string} text
+ */
+export function handoffExcerpt(text) {
+  const lines = String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean)
+  const prose = lines.find(line => !/^#{1,6}\s/.test(line) && !/^[-*]\s*$/.test(line)) ?? lines[0] ?? ''
+  return prose.replace(/^#{1,6}\s*/, '').replace(/^[-*]\s+/, '').replace(/\*\*/g, '').replace(/`/g, '').trim()
+}
+
+/**
+ * The handover card: one glance for the person who takes this Ticket over (docs/handoff.md §面板中的任务交接). It
+ * composes facts the page already loaded — the goal served, the contract it was dispatched under, the run chain, the
+ * frozen candidate, what the latest run finished, what is still open and what can be done next — and each fact keeps the
+ * link that proves it. Nothing is invented: an absent fact reads as a stated gap, never as a guess.
+ * @param {{ ticket: any, runs?: any[], decision?: any, onOpenRun?: (runId: string) => void,
+ *   onJump?: (id: string) => void }} props
+ */
+export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump }) {
+  const { t, navigate } = usePanel()
+  const latest = latestRunFor(ticket, runs)
+  const handoff = latest?.handoff && typeof latest.handoff === 'object' ? latest.handoff : undefined
+  const summary = typeof handoff?.summary === 'string' ? handoff.summary.trim() : ''
+  const recordedNext = typeof handoff?.nextAction === 'string' ? handoff.nextAction.trim() : ''
+  const changed = Array.isArray(handoff?.changedPaths) ? handoff.changedPaths.filter(path => typeof path === 'string') : []
+  const candidate = latest?.candidate?.commit && !latest.candidate.error ? latest.candidate : undefined
+  const previous = latest?.previousRunId && latest.previousRunId !== latest.id ? String(latest.previousRunId) : ''
+  const open = handoffOpenItems(t, ticket, latest)
+  const rows = []
+  if (ticket?.goalId) {
+    rows.push([pt(t, 'ticket.goalTitle'), <Button variant="ghost" size="sm"
+      onClick={() => navigate({ page: 'cockpit', goal: ticket.goalId })}>{String(ticket.goalId)}</Button>])
+  }
+  const contract = [ticket?.scope, decision?.policyVersion, decision?.strength ? pt(t, `strength.${decision.strength}`) : '']
+    .filter(Boolean)
+  rows.push([pt(t, 'detail.handoffContract'), contract.length ? contract.join(' · ') : '—'])
+  if (latest) {
+    // The run's own status wording, exactly what the run row under 运行记录 prints — not the Ticket's.
+    const runLabel = runView(t, latest).label
+    const stop = runStopLabel(t, latest)
+    // Plain inline text, not a nested flex row: a value cell wraps a flex box down to its narrowest item and the run id
+    // then breaks one character per line (ui review, 任务交接卡).
+    rows.push([pt(t, 'detail.handoffRun'), <>
+      {runLabel}{' · '}
+      <button type="button" className="sa-textlink sa-mono" title={latest.id}
+        onClick={() => (onOpenRun ? onOpenRun(latest.id) : onJump?.('sa-ticket-runs'))}>{liveShortId(latest.id, 10)}</button>
+      {stop ? <> <span className="sa-hint">{stop.label}</span></> : null}
+    </>])
+  }
+  rows.push([pt(t, 'detail.handoffCandidate'), candidate
+    ? <>
+      <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>
+      {candidate.files != null ? <> <span className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(candidate.files) })}</span></> : null}
+    </>
+    : pt(t, 'detail.handoffNoCandidate')])
+  const mr = ticket?.links?.mergeRequest
+  const mrUrl = safeHttpUrl(mr?.webUrl)
+  const mrLabel = mr?.iid ? `MR #${mr.iid}` : ''
+  if (mrLabel) rows.push([pt(t, 'detail.handoffDelivery'),
+    mrUrl ? <ExternalLink href={mrUrl}>{mrLabel}</ExternalLink> : <span className="sa-mono">{mrLabel}</span>])
+  // A finished Ticket's next step is "nothing is waiting", not the sentence its last run left behind: the run recorded
+  // that line when it handed off, and the Ticket has moved on since (folded handoff on the run keeps the original).
+  const settled = ['accepted', 'merged', 'deployed', 'dismissed', 'closed'].includes(String(ticket?.status ?? ''))
+    || ticketAcceptanceOf(ticket).state === 'accepted'
+  const nextText = (!settled && recordedNext) || handoffNextStep(t, ticket, latest)
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-12)' }}>
+    <KeyValues rows={rows} />
+    <div>
+      <p className="sa-hint">{pt(t, 'detail.handoffCompleted')}</p>
+      {summary
+        ? <p className="sa-event-text">{(() => {
+          const excerpt = handoffExcerpt(summary)
+          return excerpt.length > HANDOFF_SUMMARY_LENGTH ? `${excerpt.slice(0, HANDOFF_SUMMARY_LENGTH)}…` : excerpt
+        })()}</p>
+        : <p className="sa-hint">{pt(t, 'detail.handoffNoSummary')}</p>}
+      {changed.length
+        ? <p className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(changed.length) })}</p>
+        : null}
+      {previous
+        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRun', { run: previous })}</p>
+        : null}
+    </div>
+    <div>
+      <p className="sa-hint">{pt(t, 'detail.handoffOpen')}</p>
+      {open.length
+        ? <ul className="sa-list">{open.map(item => <li key={item.key} className="sa-row">
+          <div className="sa-row-main"><div className="sa-row-title">
+            {item.jump && onJump
+              ? <button type="button" className="sa-textlink" onClick={() => onJump(item.jump)}>{item.text}</button>
+              : <span>{item.text}</span>}
+          </div></div>
+        </li>)}</ul>
+        : <p className="sa-hint">{pt(t, 'detail.handoffOpenNone')}</p>}
+    </div>
+    <div>
+      <p className="sa-hint">{pt(t, 'detail.handoffNextStep')}</p>
+      <p>{nextText}</p>
+    </div>
+  </div>
 }
 
 /** P1-4: the worker's own report (progress / artifacts / verify). A parked question is handled by the answer banner. */
@@ -900,7 +1089,7 @@ export function RunWorkerChat({ run }) {
 
 /** Run records, newest first: status, stop reason, start time, branch/commit and the failure cause in plain words (the raw
     text is on hover; gates live in their own section; a worker trace folds out under its run). */
-export function TicketRunRows({ runs, choices = [], onRerun }) {
+export function TicketRunRows({ runs, choices = [], onRerun, onReviewCandidate, onOpenRun }) {
   const { t } = usePanel()
   return <ul className="sa-list">{runs.map(run => {
     const view = runView(t, run)
@@ -938,6 +1127,14 @@ export function TicketRunRows({ runs, choices = [], onRerun }) {
         <div className="sa-row-meta">
           {run.branch ? <span className="sa-mono">{run.branch}</span> : null}
           {commit ? <span className="sa-mono">{liveShortId(commit, 8)}</span> : null}
+          {run.previousRunId && onOpenRun
+            ? <Button variant="ghost" size="sm" onClick={() => onOpenRun(run.previousRunId)}>
+              {pt(t, 'ticket.previousRun', { run: liveShortId(run.previousRunId, 10) })}</Button>
+            : null}
+          {run.candidate?.commit && onReviewCandidate
+            ? <Button variant="ghost" size="sm" onClick={() => onReviewCandidate(run)}>
+              {pt(t, 'ticket.diffCandidateOpen')}</Button>
+            : null}
           {Array.isArray(run.steps) ? <span className="sa-hint">{pt(t, 'ticket.stepsCount', { count: run.steps.length })}</span> : null}
         </div>
         {run.error
@@ -1041,6 +1238,7 @@ export function DiffBody({ text }) {
  *   loading?: boolean,
  *   error?: any,
  *   path?: string,
+ *   request?: { path?: string, runId?: string, candidateId?: string },
  *   gone?: boolean,
  *   data?: {
  *     available?: boolean,
@@ -1051,6 +1249,7 @@ export function DiffBody({ text }) {
  *     baseMissing?: boolean,
  *     ticketId?: string,
  *     runId?: string,
+ *     source?: string, candidate?: string, candidateCommit?: string,
  *     diff?: string,
  *     bytes?: number,
  *     omitted?: number,
@@ -1086,9 +1285,16 @@ export function DiffCard({ state = {}, onRetry }) {
   const placeholder = diffPlaceholderKey(state)
   if (placeholder) return <Hint>{pt(t, placeholder)}</Hint>
   const data = state.data
+  const expectedCandidate = state.request?.candidateId
+  const expectedRun = state.request?.runId
+  if ((expectedRun && data.runId !== expectedRun)
+    || (expectedCandidate && (data.source !== 'candidate' || data.candidate !== expectedCandidate))) {
+    return <Hint>{pt(t, 'ticket.diffPinnedUnavailable')}</Hint>
+  }
   if (data.available !== true) {
     return <Hint>{data.reason === 'not-a-worktree' ? pt(t, 'ticket.diffNotGit')
       : data.reason === 'git-failed' ? pt(t, 'ticket.diffFailed')
+      : expectedRun || expectedCandidate || data.source === 'candidate' ? pt(t, 'ticket.diffPinnedUnavailable')
       : pt(t, 'ticket.diffUnavailable')}</Hint>
   }
   const files = Array.isArray(data.files) ? data.files : []
@@ -1102,6 +1308,11 @@ export function DiffCard({ state = {}, onRetry }) {
   const head = <div className="sa-actions" style={{ flexWrap: 'wrap' }}>
     <span className="sa-hint">{pt(t, 'ticket.diffSummary', { files: files.length, additions, deletions })}</span>
     {data.runId ? <span className="sa-hint">{pt(t, 'ticket.diffRun', { run: shortId(data.runId, 10) })}</span> : null}
+    {data.source === 'candidate' ? <span className="sa-hint" title={data.candidateCommit}>
+      {pt(t, 'ticket.diffCandidate', { candidate: data.candidate ?? '—', sha: shortId(data.candidateCommit, 10) })}
+    </span> : data.source === 'saved-patch'
+      ? <span className="sa-hint">{pt(t, 'ticket.diffSavedPatch')}</span>
+      : <span className="sa-hint">{pt(t, 'ticket.diffWorktree')}</span>}
     {data.baseSha ? <span className="sa-hint">{pt(t, 'ticket.diffBase', { sha: String(data.baseSha).slice(0, 8) })}</span> : null}
     <CopyButton value={String(data.diff ?? '')} label={pt(t, 'ticket.diffCopy')} />
   </div>
@@ -1337,6 +1548,8 @@ export const TIMELINE_FOLD_AFTER = 10
 export const DETAIL_JUMPS = [
   // R2-09: the request is what the Ticket is about, so it owns its own section above the change summary.
   { id: 'sa-ticket-request', labelKey: 'ticket.request' },
+  // 任务交接：接手前要核对的事实聚合，紧跟需求之后（它是「我该做什么」，不是又一份证据）。
+  { id: 'sa-ticket-handoff', labelKey: 'ticket.handoffCard' },
   { id: 'sa-ticket-changes', labelKey: 'ticket.changes' },
   { id: 'sa-acceptance', labelKey: 'ticket.acceptCard' },
   { id: 'sa-automation', labelKey: 'auto.section' },
@@ -1401,7 +1614,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // request state instead of the page poll.
   const [diffOpen, setDiffOpen] = useState(false)
   const [diff, setDiff] = useState({})
-  useEffect(() => { setDiff({}); setDiffOpen(false) }, [id])
+  useEffect(() => { setDiff({}); setDiffOpen(false) }, [id, focusRun])
   // AC-07: an Eval/source record's run link opens this page pinned to that run; scroll to it once the ledger loads.
   const focusedRun = useRef(null)
   useEffect(() => {
@@ -1454,21 +1667,22 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // The diff dialog fetches once, on first open; a retry button re-issues the same read.
   // Clicking through files quickly used to leave the slowest (oldest) read on screen: only the newest request may write.
   const diffSeq = useRef(0)
-  const loadDiff = useCallback(async (path) => {
+  const loadDiff = useCallback(async (request = {}) => {
     if (!act?.ticketDiff) return
     const seq = (diffSeq.current = (diffSeq.current ?? 0) + 1)
-    setDiff({ loading: true, path })
+    const { path } = request
+    setDiff({ loading: true, path, request })
     try {
-      const data = await act.ticketDiff(id, { path })
+      const data = await act.ticketDiff(id, request)
       if (seq !== diffSeq.current) return
-      setDiff(data === undefined ? { path, gone: true } : { path, data })
+      setDiff(data === undefined ? { path, request, gone: true } : { path, request, data })
     }
-    catch (error) { if (seq === diffSeq.current) setDiff({ error, path }) }
+    catch (error) { if (seq === diffSeq.current) setDiff({ error, path, request }) }
   }, [act, id])
-  // One file at a time: the row the operator clicked is the only thing the dialog fetches and shows.
-  const openDiff = (path) => {
+  const openDiff = (path, run) => {
     setDiffOpen(true)
-    if (path) void loadDiff(path)
+    void loadDiff({ path, ...(run?.id ? { runId: run.id } : {}),
+      ...(run?.candidate?.id ? { candidateId: run.candidate.id } : {}) })
   }
   const revision = useAction(async () => {
     const text = String(revisionText ?? '').trim()
@@ -1524,7 +1738,14 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const gateStop = useAction(async () => { await act.gateAction(id, 'stop'); notify(pt(t, 'detail.gateStopped')) },
     { reload: refreshAll })
   // P1-5: resume an interrupted run from its checkpoint (the host falls back to re-running the whole Ticket).
-  const resume = useAction(async () => { await act.resumeTicket(id); notify(pt(t, 'detail.resumed')) }, { reload: refreshAll })
+  const resume = useAction(async () => {
+    await act.resumeTicket(id, latestRunFor(data?.ticket ?? {}, sortRunsNewestFirst(data?.runs))?.id)
+    notify(pt(t, 'detail.resumed'))
+  }, { reload: refreshAll })
+  // T03/N04 AC-SDLC-015: rework continues from the frozen candidate the run verified, not from whatever the worktree
+  // looks like now; the button only exists while a run really froze one.
+  const restoreCandidate = useAction(async () => { await act.restoreCandidate(id); notify(pt(t, 'detail.candidateRestored')) },
+    { reload: refreshAll })
   // §7.6: rerun under another bot is a new run with an explicit override; the Ticket keeps its own fields.
   const rerunBot = useAction(async bot => {
     await act.runTicket(id, { dryRun: false, wait: false, bot })
@@ -1623,8 +1844,10 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     || (Array.isArray(acceptanceChecks) && acceptanceChecks.length > 0)
   // P1: the newest operation decides whether the run can be resumed; the parked question decides the answer banner.
   const latestRun = latestRunFor(ticket, runs)
+  const frozenCandidate = latestRun?.candidate?.commit && !latestRun.candidate.error ? latestRun.candidate : undefined
   // AC-04: a stopped run keeps its checkpoint too, so the same resume action serves interrupted and stopped runs.
   const interrupted = latestRun?.status === 'interrupted' || latestRun?.status === 'stopped'
+  const resumeUnverified = interrupted && latestRun?.interruption?.canResume === false
   // A run in flight has nothing to launch: the dry-run action belongs to the ⋯ menu, not the primary slot (T3).
   const running = latestRun?.status === 'running' || ticket.status === 'working'
   const awaitingAnswer = ticket.status === 'awaiting-answer'
@@ -1635,7 +1858,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const failedRun = view.state === 'error' ? runs.find(run => run.status === 'failed') : undefined
   const failedSteps = (failedRun?.steps ?? [])
     .filter(step => step.state === 'failed' && step.name !== 'error').map(step => ticketStepLabel(t, step.name))
-  const canRun = executorOn(config)
+  const canRun = !resumeUnverified && executorOn(config)
   // R2-10: match the server's PUBLISHABLE_STATUSES (ready/failed/pushed) — a queued Ticket has not run yet, so
   // offering "发布 MR" on it promised an action the API rejects.
   const canPush = canRun && config.executor?.allowPush === true && publishableStatusOf(ticket)
@@ -1742,15 +1965,23 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     ? <Button variant="primary" size="sm" onClick={() =>
       scrollPanelTo('sa-answer', { behavior: ticketReduceMotion() ? 'auto' : 'smooth' })}>{pt(t, 'primary.answer')}</Button>
     : failed
-    ? canRun
-      ? <ConfirmButton label={pt(t, 'ticket.retry')} title={pt(t, 'retryTitle')}
-        message={pt(t, 'retryConfirm', { title: ticket.title ?? ticket.id })} variant="primary" icon="refresh"
-        confirmLabel={pt(t, 'detail.confirmRetry')} onConfirm={async () => { await retry.run() }} />
-      // A disabled control still has to say why; the reason is a focusable InfoTip next to it, not a title tooltip.
-      : <>
-        <Button variant="primary" size="sm" disabled>{pt(t, 'ticket.retry')}</Button>
-        <InfoTip text={pt(t, 'ticket.retryUnavailable')} warn />
-      </>
+    ? <>
+      {canRun
+        ? <ConfirmButton label={pt(t, 'ticket.retry')} title={pt(t, 'retryTitle')}
+          message={pt(t, 'retryConfirm', { title: ticket.title ?? ticket.id })} variant="primary" icon="refresh"
+          confirmLabel={pt(t, 'detail.confirmRetry')} onConfirm={async () => { await retry.run() }} />
+        // A disabled control still has to say why; the reason is a focusable InfoTip next to it, not a title tooltip.
+        : <>
+          <Button variant="primary" size="sm" disabled>{pt(t, 'ticket.retry')}</Button>
+          <InfoTip text={pt(t, 'ticket.retryUnavailable')} warn />
+        </>}
+      {/* T03/N04 AC-SDLC-015: a failed run keeps its frozen candidate, so rework can continue from what was verified
+          instead of from whatever the worktree holds now. */}
+      {frozenCandidate
+        ? <Button variant="outline" size="sm" icon="refresh" disabled={restoreCandidate.busy || running}
+          onClick={() => { void restoreCandidate.run() }}>{pt(t, 'detail.restoreCandidate')}</Button>
+        : null}
+    </>
     : accepted
       // An accepted Ticket has nothing left to run: the merged MR is a real link, otherwise only the ⋯ menu stays.
       ? (safeHttpUrl(mrUrl) ? <a className="sa-btn sa-btn-primary sa-btn-sm"
@@ -1769,7 +2000,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
           // P1-5: an interrupted run is resumable, so it outranks the generic dry-run action.
           : interrupted
             ? <>
-              <Button variant="primary" size="sm" disabled={resume.busy || !canRun}
+              <Button variant="primary" size="sm" disabled={resume.busy || !canRun || resumeUnverified}
                 onClick={() => { void resume.run() }}>{pt(t, resume.busy ? 'detail.resumeBusy' : 'detail.resume')}</Button>
               {!canRun ? <InfoTip text={pt(t, 'ticket.retryUnavailable')} warn /> : null}
             </>
@@ -1853,11 +2084,14 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const diffDialog = diffOpen
     ? <Modal open onClose={() => setDiffOpen(false)} title={pt(t, 'ticket.diffTitle')}
       closeLabel={t('close')} className="sa-diff-modal">
-      <DiffCard state={diff} onRetry={() => { if (diff.path) void loadDiff(diff.path) }} />
+      <DiffCard state={diff} onRetry={() => { if (diff.request) void loadDiff(diff.request) }} />
     </Modal>
     : null
 
-  const changes = changesOf(runs)
+  const evidenceRun = focusRun ? runs.find(run => run.id === focusRun) : latestRun?.candidate?.commit ? latestRun : undefined
+  const changes = changesOf(evidenceRun ? [evidenceRun] : focusRun ? [] : runs)
+  const reviewFiles = evidenceRun?.candidate?.files
+  if (Array.isArray(reviewFiles)) changes.files = reviewFiles.map(file => file.path).filter(Boolean)
   const events = ticketEvents(t, ticket, runs)
   // The banner names the cause in one short sentence; the original text of a recognised failure sits one fold below it,
   // so mapping the wording never hides the raw error (C9).
@@ -1980,7 +2214,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         <strong style={{ fontSize: 'var(--sa-fs-body)', lineHeight: 1.5 }}>
           {interruptedStop ? interruptedStop.label : pt(t, 'ticketState.interrupted')}
         </strong>
-        <p className="sa-hint">{pt(t, latestRun?.status === 'stopped' ? 'detail.stoppedHint' : 'detail.interruptedHint')}</p>
+        <p className="sa-hint">{pt(t, resumeUnverified ? 'detail.resumeUnverified'
+          : latestRun?.status === 'stopped' ? 'detail.stoppedHint' : 'detail.interruptedHint')}</p>
       </div>
     </div>
     : null
@@ -2087,6 +2322,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         {ticket.id ? <CopyButton value={ticket.id} label={pt(t, 'detail.copyTicketId')} /> : null}
         {ticket.updatedAt ? <When at={ticket.updatedAt} /> : null}
         {repoName ? <span className="sa-hint">{`${pt(t, 'repo.label')}：${repoName}`}</span> : null}
+        {/* A goal's ticket should say which goal it serves; this is the reverse of the cockpit's ticket card link. */}
+        {ticket.goalId ? <button type="button" className="chip outline mono sa-ticket-goal"
+          title={pt(t, 'ticket.goalTitle')} onClick={() => navigate({ page: 'cockpit', goal: ticket.goalId })}>{ticket.goalId}</button> : null}
       </>} />
     {error ? <ErrorState error={error} onRetry={reload} /> : null}
     {answerBanner}
@@ -2118,6 +2356,12 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       : <Section id="sa-ticket-request" title={pt(t, 'ticket.request')}>
         <div className="sa-ticket-request"><MarkdownLite text={ticket.body} /></div>
       </Section>}
+
+    {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
+    <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
+      <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} onJump={jumpTo}
+        onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
+    </Section>
 
     {/* 1. What changed: repository, changed files and the worker's summary — gates stay in their section. */}
     <Section id="sa-ticket-changes" title={pt(t, 'ticket.changes')}>
@@ -2153,7 +2397,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
                   {changes.files.slice(0, CHANGES_FILES_RECENT).map((file, index) => <li key={index} className="sa-row">
                     <button type="button" className="sa-file-diff"
                       title={pt(t, 'ticket.diffOpenFile', { path: file })}
-                      onClick={() => openDiff(file)}>
+                      onClick={() => openDiff(file, evidenceRun ?? (focusRun ? { id: focusRun } : undefined))}>
                       <Icon name="diff" size={13} /><span className="sa-mono">{file}</span>
                     </button>
                   </li>)}
@@ -2165,7 +2409,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
                     {changes.files.slice(CHANGES_FILES_RECENT).map((file, index) => <li key={index} className="sa-row">
                       <button type="button" className="sa-file-diff"
                         title={pt(t, 'ticket.diffOpenFile', { path: file })}
-                        onClick={() => openDiff(file)}>
+                        onClick={() => openDiff(file, evidenceRun ?? (focusRun ? { id: focusRun } : undefined))}>
                         <Icon name="diff" size={13} /><span className="sa-mono">{file}</span>
                       </button>
                     </li>)}
@@ -2297,7 +2541,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       onToggle={next => setSectionOpen('sa-ticket-runs', next)}>
       {runs.length
         ? <TicketRunRows runs={runs} choices={Array.isArray(data?.botChoices) ? data.botChoices : []}
-          onRerun={rerunBot.run} />
+          onRerun={rerunBot.run} onReviewCandidate={run => openDiff(undefined, run)}
+          onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
         : <Hint>{pt(t, 'ticket.noRuns')}</Hint>}
     </Section>
     {/* P1-7: the host's own activity stream rides inside the timeline as a fold instead of being a second, identical-

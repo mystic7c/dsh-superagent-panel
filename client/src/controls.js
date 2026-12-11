@@ -48,15 +48,21 @@ export function StatusText({ state = 'idle', children }) {
 
 /** @param {{ variant?: string, size?: string, icon?: any, className?: string, children?: any, type?: string, [attribute: string]: any }} props */
 export function Button({ variant = 'ghost', size = 'md', icon, className, children, type = 'button', ...rest }) {
-  return <button type={type} className={cx('sa-btn', `sa-btn-${variant}`, `sa-btn-${size}`, className)} {...rest}>
+  // The prototype's button is `.btn` + a variant (`btn-primary`/`btn-outline`/`btn-ghost`) + `btn-sm`; the panel's own
+  // classes stay beside them so its denser rows keep their overrides. `danger` has no prototype twin and stays ours.
+  return <button type={type}
+    className={cx('sa-btn', `sa-btn-${variant}`, `sa-btn-${size}`, 'btn',
+      variant === 'primary' ? 'btn-primary' : variant === 'outline' ? 'btn-outline' : variant === 'ghost' ? 'btn-ghost' : undefined,
+      size === 'sm' ? 'btn-sm' : undefined, className)}
+    {...rest}>
     {icon !== undefined && icon !== null ? <span className="sa-btn-icon">{controlIcon(icon, size === 'sm' ? 14 : 16)}</span> : null}
     {children !== undefined && children !== null ? children : null}
   </button>
 }
 
 /** @param {{ icon?: any, label?: any, onClick?: any, disabled?: any, title?: any, variant?: string, [attribute: string]: any }} props */
-export function IconButton({ icon, label, onClick, disabled, title, variant = 'ghost', ...rest }) {
-  return <button type="button" className="sa-icon-btn" data-variant={variant}
+export function IconButton({ icon, label, onClick, disabled, title, variant = 'ghost', className, ...rest }) {
+  return <button type="button" className={cx('sa-icon-btn', className)} data-variant={variant}
     aria-label={label ?? title} title={title ?? label} disabled={disabled} onClick={onClick} {...rest}>{controlIcon(icon, 16)}</button>
 }
 
@@ -126,15 +132,18 @@ export function SegmentedControl({ options = [], value, onChange, label, disable
     identifier fields (repo, branch, ref, path) default to spellCheck=false so the browser stops underlining them. */
 /** @param {{ icon?: any, className?: string, inputRef?: any, label?: any, spellCheck?: boolean, [attribute: string]: any }} props */
 export function Input({ icon, className, inputRef, label, spellCheck, ...rest }) {
+  // The prototype's `.text-input` is the input element itself (height/border/focus), not the wrapper, so it rides on
+  // the <input>; the wrapper keeps the panel's own icon layout.
   return <span className={cx('sa-input', className)}>
     {icon !== undefined ? <span className="sa-input-icon">{controlIcon(icon, 14)}</span> : null}
-    <input ref={inputRef} spellCheck={spellCheck ?? false} {...rest} aria-label={rest['aria-label'] ?? label} />
+    <input ref={inputRef} className="sa-input-field text-input" spellCheck={spellCheck ?? false} {...rest}
+      aria-label={rest['aria-label'] ?? label} />
   </span>
 }
 
 /** @param {{ options?: any[], value?: string, onChange?: (value: string) => void, label?: any, className?: string, disabled?: any }} props */
 export function Select({ options = [], value, onChange, label, className, disabled }) {
-  return <select className={cx('sa-select', className)} value={value ?? ''} aria-label={label} disabled={disabled}
+  return <select className={cx('sa-select', 'select-input', className)} value={value ?? ''} aria-label={label} disabled={disabled}
     onChange={event => onChange(event.target.value)}>
     {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
   </select>
@@ -208,11 +217,13 @@ export function ModelPicker({ groups = [], value, valueLabel, label, searchLabel
 export function Switch({ checked, onChange, label, className, disabled, inputRef }) {
   // The track itself is the label: it is a real toggle target for pointer and keyboard, while the row text beside it
   // stays plain text — a click on a long explanation must not change a setting.
-  return <label className={cx('sa-switch', className)}>
+  // The prototype's switch is `label.switch` = a full-size invisible input + one span whose ::after is the thumb, so
+  // the DOM is two layers here too (our old third span made the prototype's `.switch span` rule restyle the thumb).
+  return <label className={cx('sa-switch', 'switch', className)}>
     <input ref={inputRef} type="checkbox" role="switch" className="sa-switch-input"
       checked={Boolean(checked)} disabled={disabled} aria-label={typeof label === 'string' ? label : undefined}
       onChange={event => onChange(event.target.checked)} />
-    <span className="sa-switch-track" aria-hidden="true"><span className="sa-switch-thumb" /></span>
+    <span className="sa-switch-track" aria-hidden="true" />
   </label>
 }
 
@@ -279,17 +290,21 @@ export function Modal({ open, onClose, title, closeLabel, description, footer, c
     }
   }, [open])
   if (!open) return null
-  return <div className="sa-modal-root" role="presentation">
+  // The overlay and the card carry the prototype's own class names as well as ours: `modal-backdrop is-open` is the
+  // state the prototype's CSS keys on (opacity/pointer-events), and the panel only renders a dialog while it is open.
+  // The dialog is portalled to the body, i.e. outside the page's `sa-proto` subtree, so the scope is repeated here —
+  // without it the prototype markup inside would be styled by nothing but our own fallback rules.
+  return <div className="sa-modal-root sa-proto modal-backdrop is-open" role="presentation">
     <div className="sa-modal-mask" aria-hidden="true" onClick={onClose} />
-    <div ref={dialog} className={cx('sa-modal', className)} role="dialog" aria-modal="true" aria-label={title}
+    <div ref={dialog} className={cx('sa-modal', 'modal', className)} role="dialog" aria-modal="true" aria-label={title}
       aria-describedby={description ? descId : undefined} tabIndex={-1}>
-      <div className="sa-modal-header">
+      <div className="sa-modal-header modal-head">
         <h2>{title}</h2>
         <button type="button" className="sa-modal-close" aria-label={closeLabel} onClick={onClose}><Icon name="close" size={14} /></button>
       </div>
-      {description ? <p id={descId} className="sa-modal-description">{description}</p> : null}
+      {description ? <p id={descId} className="sa-modal-description modal-sub">{description}</p> : null}
       {children !== undefined ? <div className="sa-modal-body">{children}</div> : null}
-      {footer !== undefined ? <div className="sa-modal-footer">{footer}</div> : null}
+      {footer !== undefined ? <div className="sa-modal-footer modal-actions">{footer}</div> : null}
     </div>
   </div>
 }

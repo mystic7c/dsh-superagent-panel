@@ -44,10 +44,12 @@ node scripts/check-keys.mjs                        # 中英文 key 覆盖
 npm run types                                      # types/dsh.d.ts 自身能否通过 tsc
 npm run check:js                                   # checkJs 已清零的那一档（清单在 tsconfig.check.json）
 node --test lib/live/*.test.js   # Host 测试（全量）
+node --test scripts/release.test.mjs               # 发布工具单元测试
 node scripts/render-check.mjs                      # jsdom 渲染回归（247 条；固定用 test/fixtures 建临时状态，CI 同源）
 ```
 
-CI 在干净 clone 上跑的就是这八条。`npm run check:js` 用的是「分档清单」：`tsconfig.check.json` 的 `files`
+CI 在干净 clone 上跑的还有原型/路由/状态/文档闸门（见 `.github/workflows/ci.yml`），本地等价命令是 `npm run gates`。
+`npm run check:js` 用的是「分档清单」：`tsconfig.check.json` 的 `files`
 列出已经补完 JSDoc 的文件。从 0.9.12 起这一档**覆盖全部代码**：Host 半（`index.js` + `lib/`）与客户端入口
 `client/src/index.js`（它 import 进来的每个片段都会被检查）。修好一个新文件就加进去，
 **不要为了让 CI 变绿把文件移出去**。`scripts/isolated-verify.mjs` 与 `scripts/verify-panel.mjs` 需要本机桌面
@@ -75,15 +77,22 @@ hotfix/<name>   ──PR──>  main
 
 - 一个 PR 只做一件事；面向 `develop` 提 PR。`main` 只接受 release/hotfix 的 PR。
 - 合并请用 **merge commit**，不要 squash——面板用 `git merge-base --is-ancestor` 判断工单是否已进集成分支。
-- 提交信息：`feat(0.4.x): 一句话` / `fix(0.4.x): 一句话` / `docs: …` / `test: …` / `chore: …`。
-- **每个改动**都要在 `CHANGELOG.md` 顶部新增一节（最新在上），写清根因、修改点、验证数字，并把
-  `package.json` 的 `version` 升一个 patch；改了 `client/src` 时 `client/index.js` 与源码同一次提交。
+- 提交信息：`feat(<工单号或模块>): 一句话` / `fix(...)` / `docs: …` / `test: …` / `chore: …`，不带版本号。
+- **每个改动**都在 `changelog.d/` 新增一个碎片（格式见 `changelog.d/README.md`），写清背景、修改点、验证数字；
+  不升 `package.json` 版本、不改 `CHANGELOG.md`。改了 `client/src` 时 `client/index.js` 与源码同一次提交。
 - 改了 Host 半或任何可见行为，必须补/改测试（`lib/live/*.test.js` 或 `scripts/render-check.mjs` 里的断言）。
 
 ## 发布（维护者）
 
-`develop` → `main` 的 PR 合入后打 tag `vX.Y.Z`，并把本机安装用的 tarball 附到 Release。本机安装只认 `main`
-的打包产物：安装新 tarball 后重载插件。
+版本只在发布时确定，日常改动只写 `changelog.d/` 碎片。
+
+1. 在 `develop` 上运行 `node scripts/release.mjs --dry-run`，确认将聚合出的版本（1.x 从 1.6.0 起按批次发版）。
+2. `git switch -c release/<x.y.z>`，运行 `node scripts/release.mjs`：聚合碎片、定版、同步 `package.json` 与
+   `package-lock.json`、删除碎片并跑 gates；任一步失败会恢复全部文件。
+3. 提交 `chore(release): <x.y.z>` 并推送；auto-pr 按 `release/*` 向 `main` 开 PR，人评审合并。
+4. 合并后打 tag `vX.Y.Z`，用 `npm run pack:release` 生成 tarball 附到 Release。本机安装只认 `main` 的打包产物：
+   安装新 tarball 后重载插件。
+5. 用 `chore/backmerge-X.Y.Z` 从 `main` 开 PR 回 `develop`。
 
 ## 行为准则
 
