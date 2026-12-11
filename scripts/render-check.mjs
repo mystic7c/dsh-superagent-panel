@@ -240,6 +240,7 @@ engine.state.state.ticketOrder.push(demoFailedId)
 engine.state.tickets[demoFailedId].runId = 'run_demo_candidate'
 engine.state.runs.unshift({ id: 'run_demo_candidate', ticketId: demoFailedId, status: 'failed', startedAt: failedAt,
   completedAt: failedAt, endedAt: failedAt, error: fixtureFailure, stopReason: 'gate-failed',
+  previousRunId: 'run_demo_failed',
   steps: [{ name: 'candidate', state: 'ok', id: 'cand_demo1', commit: 'abc1234', files: 2, at: failedAt },
     { name: 'gate:standards', state: 'failed', at: failedAt, exitCode: 1 }],
   candidate: { id: 'cand_demo1', commit: 'abc1234', tree: 'tree_demo1', baseSha: 'base_demo1', files: 2,
@@ -1915,6 +1916,45 @@ check('a failed Ticket still offers 忽略并清理 from its queue drawer',
   rootElement.querySelector('.sa-menu-pop')?.textContent ?? 'no menu')
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 {
+  // 任务交接卡：冻结候选不是只读的 hash——点它直接打开同一 Run / 候选的精确差异，不用先翻到运行记录。
+  const handoff = rootElement.querySelector('#sa-ticket-handoff')
+  const candidateLink = handoff?.querySelector('button[title="审阅候选差异"]')
+  check('the handover card opens the frozen candidate diff in place', Boolean(candidateLink),
+    handoff?.textContent?.slice(0, 240) ?? 'no handover card')
+  candidateLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('the handover candidate link pins the run and candidate',
+    calls.some(call => call === 'GET /superagent/api/engine/ticket/tkt_demo_failed/diff?runId=run_demo_candidate&candidateId=cand_demo1'),
+    calls.filter(call => call.includes('/diff')).join(','))
+  rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+}
+{
+  // 任务交接卡：下一步不只是句子——失败的工单把「重试失败的运行」直接带到运行记录。
+  const nextGo = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+    .find(node => (node.textContent ?? '').trim() === '去处理')
+  check('the handover next step offers the section it names', Boolean(nextGo),
+    rootElement.querySelector('#sa-ticket-handoff')?.textContent?.slice(-200) ?? 'no handover card')
+  nextGo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('the handover next step jumps to the run ledger',
+    (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '运行记录',
+    rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+}
+{
+  // 交接链：卡片上的「上一次运行」直接固定到原 Run，接手人不用去运行记录里找。
+  const previous = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+    .find(node => (node.textContent ?? '').trim() === 'run_demo_failed')
+  check('the handover card links back to the previous run', Boolean(previous),
+    rootElement.querySelector('#sa-ticket-handoff')?.textContent?.slice(-240) ?? 'no handover card')
+  previous?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  let remembered = null
+  try { remembered = JSON.parse(window.sessionStorage.getItem('superagent-panel/route') ?? 'null') } catch { /* ignore */ }
+  check('the previous run link pins that run in the route',
+    remembered?.route?.run === 'run_demo_failed', JSON.stringify(remembered))
+}
+{
   // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
   const restore = [...rootElement.querySelectorAll('button')]
     .find(node => (node.textContent ?? '').trim() === '回到候选版本')
@@ -1966,6 +2006,43 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
   check('a delivered Ticket still waiting for sign-off is told to sign off, not to redo what its run finished',
     /待你验收/.test(handoffText) && /审阅证据并验收/.test(handoffText) && !/刷新 UAT 证据/.test(handoffText),
     handoffText.slice(-240))
+  check('handover card summarizes gate results and acceptance evidence',
+    /闸门/.test(handoffText) && /2\/2 通过/.test(handoffText) && /验收证据/.test(handoffText)
+      && /已合入目标分支/.test(handoffText) && /UAT 可访问/.test(handoffText) && /构建已更新/.test(handoffText),
+    handoffText.slice(0, 500))
+  {
+    // 闸门深链接：卡片直接说清通过/失败，并把读者带到完整的闸门结果。
+    const gateLink = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .find(node => (node.textContent ?? '').trim() === '查看闸门结果')
+    check('the handover gate link is present', Boolean(gateLink), handoffText.slice(0, 500))
+    gateLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(200)
+    check('the handover gate link jumps to the gate results',
+      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '闸门结果',
+      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+  }
+  {
+    // 验收证据：卡片给出合并/UAT/构建变化，完整证据仍在验收卡。
+    const evidenceLink = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .find(node => (node.textContent ?? '').trim() === '查看验收证据')
+    check('the handover evidence link is present', Boolean(evidenceLink), handoffText.slice(0, 500))
+    evidenceLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(200)
+    check('the handover evidence link jumps to the acceptance card',
+      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '验收',
+      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+  }
+  {
+    // 证据深链接：交接卡的「下一步」直接把人带到验收证据，而不是只留一句话。
+    const nextGo = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .find(node => (node.textContent ?? '').trim() === '去处理')
+    check('the handover next step links to the acceptance evidence', Boolean(nextGo), handoffText.slice(-240))
+    nextGo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(200)
+    check('the handover next step jumps to the acceptance card',
+      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '验收',
+      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+  }
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
   const firstRunRow = rootElement.querySelector('#sa-ticket-runs .sa-row')
