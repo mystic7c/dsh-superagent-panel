@@ -16,6 +16,8 @@
 
 定向 findings/workflow-run 55/55 通过，已覆盖真实 WorkflowStore 落盘重载；全量 gates 14/14、Host 1169/1169、发布工具 12/12 通过，渲染夹具保留 1 项 UAT 跳过；日志 `/tmp/superagent-findings-gates.log`。此项为 C3 基础修复，不扩大 C1 放行范围，不启用 C2/C3 试点。未发布、未安装 Desktop、未作真实部署或 UAT。下一项核对部署后全范围验证命令失败、超时和结构化结果冲突时的证据写入。
 
+观察去重已本地提交 `8d47d73`。随后修复 fullVerify 的证据准入：非零/未知退出、超时或停止不能采纳 stdout 的通过声明，重复/未声明/缺失/无效条款拒绝整份报告，不留下部分通过。新反例先失败再通过，完整 workflow-run 测试 56/56（含子测试）；本次全量 gates 14/14、Host 1180/1180、发布工具 12/12，渲染夹具 1 项 UAT 跳过，日志 `/tmp/superagent-fullverify-gates.log`。部署 Job 身份、完成时间与当前尝试证据隔离另在本轮推进中，尚不能用上述闸门结果替代它们的集成验证。
+
 ### 2026-12-11 集成：PR #165 已合入 develop
 
 修复及验收记录已提交为 `424c5fb`，随后 `117bd35` 补齐 goals.test.js 规格写入竞态，推至 `feature/tkt_205e437cc80948c4`。[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) 在该 head 的必需检查（`test (22)`、`test (24)`）全绿后，由用户明确授权的 Agent 留证评审（评审正文见 PR 的 Agent 留证评审 comment）并合入 `develop`，merge commit `b4a38dd`。合并不发版，包版本保持 1.5.340。
