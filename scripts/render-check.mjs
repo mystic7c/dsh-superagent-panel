@@ -1060,7 +1060,9 @@ check('cockpit opens on the goal that needs you',
   // zero height; the responsive layout must keep the filters visible and let the list itself scroll.
   check('the cockpit table adapts inside the host sidebar',
     /\.sa-ck2-shell \{ display: flex;/.test(PANEL_CSS)
-      && /@container \(max-width: 980px\) \{[\s\S]*?\.sa-ck2-owner, \.sa-ck2-when,/.test(PANEL_CSS)
+      && /\.sa-ck2 \{[^}]*container: sa-goals \/ inline-size;/.test(PANEL_CSS)
+      && /@container sa-goals \(max-width: 980px\) \{[\s\S]*?\.sa-ck2-owner, \.sa-ck2-when,/.test(PANEL_CSS)
+      && /@container sa-goals \(max-width: 560px\) \{[\s\S]*?\.sa-ck2-ticket, \.sa-ck2-todo,/.test(PANEL_CSS)
       && /@container \(max-width: 720px\) \{[\s\S]*?\.sa-ck2-shell \{ flex-direction: column; \}/.test(PANEL_CSS),
     'narrow hides owner/when columns; the drawer stacks under the table')
   check('all four pages share the same compact topbar rule',
