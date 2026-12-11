@@ -1915,6 +1915,20 @@ check('a failed Ticket still offers 忽略并清理 from its queue drawer',
   rootElement.querySelector('.sa-menu-pop')?.textContent ?? 'no menu')
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 {
+  // 任务交接卡：冻结候选不是只读的 hash——点它直接打开同一 Run / 候选的精确差异，不用先翻到运行记录。
+  const handoff = rootElement.querySelector('#sa-ticket-handoff')
+  const candidateLink = handoff?.querySelector('button[title="审阅候选差异"]')
+  check('the handover card opens the frozen candidate diff in place', Boolean(candidateLink),
+    handoff?.textContent?.slice(0, 240) ?? 'no handover card')
+  candidateLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('the handover candidate link pins the run and candidate',
+    calls.some(call => call === 'GET /superagent/api/engine/ticket/tkt_demo_failed/diff?runId=run_demo_candidate&candidateId=cand_demo1'),
+    calls.filter(call => call.includes('/diff')).join(','))
+  rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+}
+{
   // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
   const restore = [...rootElement.querySelectorAll('button')]
     .find(node => (node.textContent ?? '').trim() === '回到候选版本')

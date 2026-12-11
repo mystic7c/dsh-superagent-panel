@@ -668,9 +668,9 @@ export function handoffExcerpt(text) {
  * frozen candidate, what the latest run finished, what is still open and what can be done next — and each fact keeps the
  * link that proves it. Nothing is invented: an absent fact reads as a stated gap, never as a guess.
  * @param {{ ticket: any, runs?: any[], decision?: any, onOpenRun?: (runId: string) => void,
- *   onJump?: (id: string) => void }} props
+ *   onReviewCandidate?: (run: any) => void, onJump?: (id: string) => void }} props
  */
-export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump }) {
+export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewCandidate, onJump }) {
   const { t, navigate } = usePanel()
   const latest = latestRunFor(ticket, runs)
   const handoff = latest?.handoff && typeof latest.handoff === 'object' ? latest.handoff : undefined
@@ -703,7 +703,12 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump })
   }
   rows.push([pt(t, 'detail.handoffCandidate'), candidate
     ? <>
-      <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>
+      {onReviewCandidate
+        // The same exact-candidate diff the run row opens: the card names the frozen candidate, so it must reach it
+        // without making the reader find the run again (docs/handoff.md §面板中的任务交接).
+        ? <button type="button" className="sa-textlink sa-mono" title={pt(t, 'ticket.diffCandidateOpen')}
+          onClick={() => onReviewCandidate(latest)}>{liveShortId(candidate.commit, 10)}</button>
+        : <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>}
       {candidate.files != null ? <> <span className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(candidate.files) })}</span></> : null}
     </>
     : pt(t, 'detail.handoffNoCandidate')])
@@ -2360,6 +2365,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
     <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
       <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} onJump={jumpTo}
+        onReviewCandidate={run => openDiff(undefined, run)}
         onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
     </Section>
 
