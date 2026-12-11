@@ -437,7 +437,7 @@ export function PanelShell({ location, openTab }) {
     // Focus is stranded when it sits on <body> or on a control the navigation just unmounted (the row that opened the
     // page). A control that survived the change — a tab, a menu item — keeps focus and needs nothing.
     const active = document.activeElement
-    const stranded = !active || active === document.body || !document.body.contains(active)
+    const stranded = !active || active.tagName === 'BODY' || !active.isConnected
     if (!stranded) return
     // Only a page that renders its own title announces a destination. A page without one (Overview, the desks) keeps
     // focus where it already is: falling back to the panel heading rang a UA focus ring around 超级智能体 on every tab
@@ -448,7 +448,7 @@ export function PanelShell({ location, openTab }) {
     let frame = 0
     let tries = 0
     const focusHead = () => {
-      const head = document.querySelector('.sa-page-head-title')
+      const head = scroller.current?.querySelector('.sa-page-head-title')
       if (head instanceof HTMLElement) {
         if (!head.hasAttribute('tabindex')) head.setAttribute('tabindex', '-1')
         head.focus()

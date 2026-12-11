@@ -804,7 +804,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
-  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, ticketVisibleJumps,
+  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   PanelProvider,
   botToForm, formToBot,
@@ -851,6 +851,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   ovQualityOf: 'overview.js',
   ConfirmButton: 'widgets.js',
   Modal: 'controls.js',
+  CopyButton: 'controls.js',
   HistoryChanges: 'settings.js',
   AutomationBar: 'live-ui.js',
   failureReasonTextOf: 'overview.js',
@@ -1745,8 +1746,8 @@ check('cockpit opens on the goal that needs you',
   check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
   collabNode?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
-  // The drawer is portalled to body (its close button must not be clipped by the page scroller), so search the document.
-  const membersDrawer = window.document.querySelector('.sa-members-drawer')
+  // The drawer escapes the page scroller but stays inside the plugin-owned surface.
+  const membersDrawer = rootElement.querySelector('.sa-surface > .sa-ck-drawer .sa-members-drawer')
   check('a collab node opens the participant drawer with member rows',
     Boolean(membersDrawer) && (membersDrawer.querySelectorAll('.member-row .member-row-name').length ?? 0) >= 1
       && Boolean(membersDrawer.querySelector('.member-row .member-row-desc')),
@@ -3318,8 +3319,8 @@ const manualModal = rootElement.querySelector('.sa-modal')
   check('a dialog announces its consequence sentence (U-01)',
     Boolean(described) && Boolean(sentence) && (sentence.textContent ?? '').trim().length > 0,
     JSON.stringify({ described, sentence: sentence?.textContent?.slice(0, 80) ?? null }))
-  check('an open dialog locks the page scroll behind it (U-01)', document.body.style.overflow === 'hidden',
-    `overflow=${document.body.style.overflow}`)
+  check('an open dialog locks the page scroll behind it (U-01)', rootElement.querySelector('.sa-scroll')?.style.overflow === 'hidden' && document.body.style.overflow === '',
+    `panel=${rootElement.querySelector('.sa-scroll')?.style.overflow}; host=${document.body.style.overflow}`)
 }
 check('manual Ticket opens in place, without leaving Execution', Boolean(manualModal)
   && Boolean(manualModal.querySelector('input')) && /建单/.test(manualModal.textContent ?? ''), (manualModal?.textContent ?? '').slice(0, 160))
@@ -3379,8 +3380,8 @@ if (!rootElement.querySelector('.sa-modal')) { clickByText('手工建单'); awai
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await sleep(500)
 check('manual Ticket modal closes with Escape', !rootElement.querySelector('.sa-modal'), 'modal still open')
-check('closing the last dialog releases the page scroll (U-01)', document.body.style.overflow === '',
-  `overflow=${document.body.style.overflow}`)
+check('closing the last dialog releases the page scroll (U-01)', rootElement.querySelector('.sa-scroll')?.style.overflow === '' && document.body.style.overflow === '',
+  `panel=${rootElement.querySelector('.sa-scroll')?.style.overflow}; host=${document.body.style.overflow}`)
 
 // AC-03: while a run is active the stop entry sits in the header, states "正在停止" only after the request is recorded,
 // and never pretends the worker has already finished.
@@ -5108,6 +5109,60 @@ console.log('STEP pure projections')
     String(confirmButton?.className ?? 'no confirm button'))
   confirmRoot.unmount()
   confirmHost.remove()
+}
+
+// Plugin overlays and clipboard fallbacks must stay within the owned surface, including unusual close orders.
+{
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const probe = ReactDOM.createRoot(host)
+  const bodyOverflow = document.body.style.overflow
+  const clipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+  const execCommand = document.execCommand
+  const render = (first, second) => probe.render(React.createElement(PanelProvider, { t },
+    React.createElement('div', { className: 'sa-scroll', style: { overflow: 'auto' } }, 'page'),
+    React.createElement(Modal, { open: first, title: 'First', onClose() {} }),
+    React.createElement(Modal, { open: second, title: 'Second', onClose() {} }),
+    React.createElement(CopyButton, { value: '中文 regression', label: 'Copy probe' })))
+  try {
+    document.body.style.overflow = 'clip'
+    render(false, false); await sleep(60)
+    render(true, false); await sleep(60)
+    render(true, true); await sleep(60)
+    render(false, true); await sleep(60)
+    check('nested dialogs keep the panel locked when a lower dialog closes',
+      host.querySelector('.sa-scroll')?.style.overflow === 'hidden' && document.body.style.overflow === 'clip',
+      `${host.querySelector('.sa-scroll')?.style.overflow}/${document.body.style.overflow}`)
+    render(false, false); await sleep(60)
+    check('the final dialog restores the panel overflow and preserves host overflow',
+      host.querySelector('.sa-scroll')?.style.overflow === 'auto' && document.body.style.overflow === 'clip',
+      `${host.querySelector('.sa-scroll')?.style.overflow}/${document.body.style.overflow}`)
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: undefined })
+    let owned = false
+    document.execCommand = () => {
+      const area = host.querySelector('textarea')
+      owned = Boolean(area?.parentElement?.classList.contains('sa-surface')) && area?.value === '中文 regression'
+      throw new Error('clipboard denied')
+    }
+    const button = host.querySelector('.sa-copy-btn')
+    button.focus(); button.click(); await sleep(60)
+    check('a denied legacy copy removes its owned temporary field and restores focus',
+      owned && !host.querySelector('textarea') && document.activeElement === button && !button.textContent.includes(t('copied')),
+      `owned=${owned}, temporary=${Boolean(host.querySelector('textarea'))}`)
+    document.execCommand = () => true
+    button.click(); await sleep(60)
+    check('successful legacy copy still announces completion',
+      host.querySelector('[role="status"]')?.textContent === t('copied'), host.querySelector('[role="status"]')?.textContent)
+    render(true, false); await sleep(60)
+  } finally {
+    probe.unmount()
+    check('unmounting an open dialog preserves the host scroll style', document.body.style.overflow === 'clip', document.body.style.overflow)
+    host.remove()
+    document.body.style.overflow = bodyOverflow
+    document.execCommand = execCommand
+    if (clipboard) Object.defineProperty(window.navigator, 'clipboard', clipboard)
+    else delete window.navigator.clipboard
+  }
 }
 
 // A request that never answers used to leave the polling queue pending forever: no error, no next attempt.

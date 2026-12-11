@@ -11,7 +11,7 @@ export const PANEL_CSS = `
 
 /* Scale tokens. Defined on the page (and on the two surfaces that can render outside it: the crash fallback and the
    toast), so every component below resolves them through inheritance. --sa-line is the single border-color alias. */
-.sa-page, .sa-main, .sa-toast {
+.sa-surface, .sa-page, .sa-main, .sa-toast {
   --sa-fs-caption: 11px;
   --sa-fs-meta: 12px;
   --sa-fs-sm: var(--sa-fs-meta);
@@ -73,6 +73,7 @@ export const PANEL_CSS = `
 }
 
 /* ---------- page frame ---------- */
+.sa-surface { height: 100%; min-height: 0; font-family: inherit; color: var(--dsw-alias-label-primary); }
 .sa-page { box-sizing: border-box; height: 100%; overflow: hidden;
   container-type: inline-size; background: var(--dsw-alias-bg-base, transparent); color: var(--dsw-alias-label-primary);
   font-family: inherit; font-size: var(--sa-fs-body); line-height: 1.5; }

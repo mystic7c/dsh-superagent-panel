@@ -1993,7 +1993,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose }) {
 }
 
 export function CockpitPage({ route }) {
-  const { t, navigate, call, notify } = usePanel()
+  const { t, navigate, call, notify, surface } = usePanel()
   const panel = usePanelData()
   const list = useLiveResource('engine/goals', {}, 30000)
   const [filter, setFilter] = useState('all')
@@ -2224,8 +2224,8 @@ export function CockpitPage({ route }) {
     </Modal>
     {/* Portalled: the members drawer is opened from the collab chain inside the scrolling page, and its close button
         at 1440 sat outside `.sa-scroll`'s clip for hit-testing even though a real mouse could reach it. */}
-    {membersOpen && typeof document !== 'undefined'
-      ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, document.body)
+    {membersOpen && surface.current
+      ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, surface.current)
       : null}
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
     <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />

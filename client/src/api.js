@@ -179,6 +179,7 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   copy.current = t
   const call = useMemo(() => caller(key => copy.current(key)), [])
   const [toast, setToast] = useState()
+  const surface = useRef(null)
   // `tone` was accepted and dropped by callers (`notify(errorText(failure), 'error')`), so a failed save and a saved
   // save looked the same. A failure now keeps the message on screen as an alert with the danger colour.
   // Monotonic, not Date.now(): two notifies in the same millisecond shared a React key, so the second toast inherited
@@ -186,12 +187,12 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   const toastSeq = useRef(0)
   const notify = useCallback((text, tone) => setToast({ text, tone, id: (toastSeq.current += 1) }), [])
   const context = useMemo(() => ({ t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId,
-    terminalView }),
+    terminalView, surface }),
   [t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId, terminalView])
   return h(Panel.Provider, { value: context },
     h('style', null, PANEL_CSS),
     h('style', null, PROTOTYPE_CSS),
-    children,
-    toast && h(Toast, { key: toast.id, toastKey: toast.id, text: toast.text, tone: toast.tone,
-      onDone: () => setToast(undefined) }))
+    h('div', { ref: surface, className: 'sa-surface' }, children,
+      toast && h(Toast, { key: toast.id, toastKey: toast.id, text: toast.text, tone: toast.tone,
+        onDone: () => setToast(undefined) })))
 }
