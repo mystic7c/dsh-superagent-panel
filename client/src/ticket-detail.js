@@ -239,6 +239,7 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffNextRetry': ['重试失败的运行', 'Retry the failed run'],
   'detail.handoffNextPublish': ['发布到 MR', 'Publish to an MR'],
   'detail.handoffNextAccept': ['审阅证据并验收', 'Review the evidence and sign off'],
+  'detail.handoffNextGo': ['去处理', 'Go'],
   'detail.handoffNextAccepted': ['已验收，无待办', 'Accepted; nothing is waiting'],
   'detail.handoffNextEnded': ['工单已结束', 'The Ticket is closed'],
   'detail.handoffNextIdle': ['没有待办动作', 'Nothing to do'],
@@ -630,6 +631,22 @@ export function handoffNextStep(t, ticket, latest) {
 }
 
 /**
+ * The section that carries the next step's action, when the page renders one: the same destinations the open items
+ * use, so the sentence and the link cannot disagree. Empty means the action lives in the header (publish) or there is
+ * nothing to do.
+ * @param {any} ticket @param {any} latest
+ */
+export function handoffNextJump(ticket, latest) {
+  const status = typeof ticket?.status === 'string' ? ticket.status : ''
+  if (status === 'awaiting-answer') return 'sa-answer'
+  if (status === 'gate-blocked') return 'sa-ticket-gates'
+  if (latest?.status === 'interrupted' || latest?.status === 'stopped') return 'sa-ticket-runs'
+  if (status === 'failed') return 'sa-ticket-runs'
+  if (ticketAcceptanceOf(ticket).state === 'pending') return 'sa-acceptance'
+  return ''
+}
+
+/**
  * What is still open on this Ticket, newest evidence first: each item names a wait that a person owns and, when the page
  * can act on it, the section where the action lives. Empty means nothing recorded is waiting (not that everything is
  * known) — the card prints that distinction instead of an empty list.
@@ -680,6 +697,7 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
   const candidate = latest?.candidate?.commit && !latest.candidate.error ? latest.candidate : undefined
   const previous = latest?.previousRunId && latest.previousRunId !== latest.id ? String(latest.previousRunId) : ''
   const open = handoffOpenItems(t, ticket, latest)
+  const nextJump = handoffNextJump(ticket, latest)
   const rows = []
   if (ticket?.goalId) {
     rows.push([pt(t, 'ticket.goalTitle'), <Button variant="ghost" size="sm"
@@ -753,7 +771,10 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
     </div>
     <div>
       <p className="sa-hint">{pt(t, 'detail.handoffNextStep')}</p>
-      <p>{nextText}</p>
+      <p>{nextText}{nextJump && onJump
+        ? <> <button type="button" className="sa-textlink" onClick={() => onJump(nextJump)}>
+          {pt(t, 'detail.handoffNextGo')}</button></>
+        : null}</p>
     </div>
   </div>
 }

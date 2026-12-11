@@ -1929,6 +1929,18 @@ rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { ke
   await sleep(300)
 }
 {
+  // 任务交接卡：下一步不只是句子——失败的工单把「重试失败的运行」直接带到运行记录。
+  const nextGo = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+    .find(node => (node.textContent ?? '').trim() === '去处理')
+  check('the handover next step offers the section it names', Boolean(nextGo),
+    rootElement.querySelector('#sa-ticket-handoff')?.textContent?.slice(-200) ?? 'no handover card')
+  nextGo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('the handover next step jumps to the run ledger',
+    (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '运行记录',
+    rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+}
+{
   // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
   const restore = [...rootElement.querySelectorAll('button')]
     .find(node => (node.textContent ?? '').trim() === '回到候选版本')
@@ -1980,6 +1992,17 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
   check('a delivered Ticket still waiting for sign-off is told to sign off, not to redo what its run finished',
     /待你验收/.test(handoffText) && /审阅证据并验收/.test(handoffText) && !/刷新 UAT 证据/.test(handoffText),
     handoffText.slice(-240))
+  {
+    // 证据深链接：交接卡的「下一步」直接把人带到验收证据，而不是只留一句话。
+    const nextGo = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .find(node => (node.textContent ?? '').trim() === '去处理')
+    check('the handover next step links to the acceptance evidence', Boolean(nextGo), handoffText.slice(-240))
+    nextGo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(200)
+    check('the handover next step jumps to the acceptance card',
+      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '验收',
+      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+  }
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
   const firstRunRow = rootElement.querySelector('#sa-ticket-runs .sa-row')
