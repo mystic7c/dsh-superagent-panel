@@ -6,13 +6,17 @@
 
 超级智能体面板是 DeepSeek Harness（DSH）插件。它把工单及其来源、执行、闸门、候选版本、交付和验收串进一个工作台，让操作者知道当前在推进什么、哪些结果有证据、何时需要接手。现有页面和配置见[页面说明](pages.md)及[快速开始](quickstart.md)。
 
-当前优先级是 C1。先用一个已核验的后端和一条真实工单，验证审阅、停止后接手以及交付：操作者能找到生效契约、原 Run 与新 Run、同一个冻结候选和逐项证据，并作出一次实际决定。多 Agent 扩展、C2 并行写入和 C3 浏览器取证各按自己的条件推进。范围和接受条件以[产品设计 1.9](product-design.md#81-准确范围)为准。
+当前优先级是 C1。先用一个已核验的后端和一条真实工单，验证审阅、停止后接手以及交付：操作者能找到生效契约、原 Run 与新 Run、同一个冻结候选和逐项证据，并作出一次实际决定。**C1 首交已通过并合入 `develop`（见下）；本阶段剩余工作是发布批次与试点 PR 处置。** 多 Agent 扩展、C2 并行写入和 C3 浏览器取证各按自己的条件推进。范围和接受条件以[产品设计 1.9](product-design.md#81-准确范围)为准。
 
 ## 已完成与待验证
 
-### 提交与集成 CI
+### 2026-12-11 集成：PR #165 已合入 develop
 
-修复及验收记录已提交为 `424c5fb` 并推送至指定分支，PR #165 已更新。该 head 的 Node 22 CI 暴露既有测试竞态：goals.test.js 修改规格时未 await writeFile，刷新可能先读到旧文件。本次补齐等待，并定向复验。后续提交为同分支快进更新，集成 CI 以 PR 当前 head 为准；在新 head 的必需检查全部通过前暂缓集成放行。C1 隔离试点证据结论保留，不能代替集成检查。账户 5 小时额度最近剩余约 3%。
+修复及验收记录已提交为 `424c5fb`，随后 `117bd35` 补齐 goals.test.js 规格写入竞态，推至 `feature/tkt_205e437cc80948c4`。[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) 在该 head 的必需检查（`test (22)`、`test (24)`）全绿后，由用户明确授权的 Agent 留证评审（评审正文见 PR 的 Agent 留证评审 comment）并合入 `develop`，merge commit `b4a38dd`。合并不发版，包版本保持 1.5.340。
+
+合入前在同一 head `117bd35` 本地重跑 `npm run gates`：14/14 通过，Host 1166/1166，发布工具 12/12；渲染夹具保留 1 项 UAT 跳过，不计为真实 UAT。评审范围限于最新两次修复与针对性命中，未逐文件复核本分支累计 179 文件全部历史提交，依赖同一 head 的 CI 与本地闸门。
+
+C1 隔离试点证据结论保留，不能代替集成检查。本合入只完成集成，未打 tag、未触发发布批次、未安装 Desktop。
 
 ### 2026-12-11 本轮更新：保守冻结与 Agent 验收
 
@@ -22,7 +26,7 @@
 
 授权 Agent 另以新进程只读持久材料，重建同工单三个 Run 的前后关系、已确认退出、同 Codex 后端、当前候选、PR head 与既有 CI 结果、目标全部节点成功和读取撤权反例。明确下一步是审阅已有 PR #168；目标没有可用于新模型调用的额度。记录 `verification/c1-retest-2026-12-11/token-reconciliation/{report.json,check-handoff.py,agent-acceptance.json}`。独立 Codex 复核和逐 AC 5/5 沿用原候选的既有证据，未改成真人操作声明。
 
-**当前判断：C1 首交通过，放行已验证的隔离 DSH + Codex、单仓库、PR 可审阅组合。** 放行不表示未知用量已核实，也不允许冻结目标继续派发；不扩大到 A0、C2/C3、Octo、多 Agent、逐账号权限或真实部署。本轮修复与本交接一并提交到 `feature/tkt_205e437cc80948c4`，由 [PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) 交付，尚未合并或发布。可随 Git 阅读的 [C1 验收记录](c1-acceptance-2026-12-11.md) 汇总实际范围、结果与原件位置；修复集成 CI 以 [PR 当前 head 的检查](https://github.com/mystic7c/dsh-superagent-panel/pull/165/checks) 为准，试点 PR #168 的 CI 不替代它。
+**当前判断：C1 首交通过，放行已验证的隔离 DSH + Codex、单仓库、PR 可审阅组合。** 放行不表示未知用量已核实，也不允许冻结目标继续派发；不扩大到 A0、C2/C3、Octo、多 Agent、逐账号权限或真实部署。本轮修复与本交接一并提交到 `feature/tkt_205e437cc80948c4`，由 [PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) 交付（时点状态；其后已于 2026-12-11 合入 `develop`，见上节）。可随 Git 阅读的 [C1 验收记录](c1-acceptance-2026-12-11.md) 汇总实际范围、结果与原件位置；修复集成 CI 以 [PR 当前 head 的检查](https://github.com/mystic7c/dsh-superagent-panel/pull/165/checks) 为准，试点 PR #168 的 CI 不替代它。
 
 账户 5 小时额度最近已用 93%，剩余约 7%。本轮 gates 14/14、Host 1166/1166、发布工具 12/12 通过。渲染夹具保留 1 项 UAT 跳过，不计为真实 UAT。原始输出见本轮 token-reconciliation/gates.log。
 
@@ -90,9 +94,9 @@ C1 放行结论继续为待验。已通过的真实正常路径、退出未知�
 
 ## 下一步
 
-1. **交付与评审。** 核对 PR #165 的当前 head、必需检查与评审决定，把新增意见或阻塞落回对应工作项。只有同一 head 的结果支持该次集成。
-2. **补 C1 首交证据。** 在获准的真实工单上贯通有效契约、原 Run 退出、接手后的 Run、额度变化、候选与逐 AC、准确 PR head 及有权人的决定。以 [ADE-01 至 ADE-04](product-design.md#1135-增量验收场景)记录结果，明确采用的工作流和证据来源。
-3. **更新交接。** 核实后更新本页的基线、通过范围和下一步。原有试点与集成结果各自引用。只有首交证据齐全且获授权人确认，才更新 C1 放行状态。
+1. **试点 PR 处置。** [PR #168](https://github.com/mystic7c/dsh-superagent-panel/pull/168)（G-000002 试点交付，head `f23a0752d650e970ba5ebb7fe467744da9a649a3`）与 [PR #167](https://github.com/mystic7c/dsh-superagent-panel/pull/167)（G-000001）仍开放。`#168` 对 `docs/delivery.md` 的说明已被 `#165` 的集成版覆盖并扩写，直接合并会产出重复段落：保留为交付证据并关闭，或 rebase 后只留增量，二选一；`#167` 的 README 安装节改写与 `#165` 无重叠，可单独评审。
+2. **发布批次。** `develop` 已含本次集成，包版本仍为 1.5.340、未打 tag、未发版。按[交付说明](delivery.md)在 `release/x.y.z` 聚合 `changelog.d/` 并定版；发布与 Desktop 安装需维护者授权，安装后按[快速开始](quickstart.md)核对。
+3. **下一阶段能力。** C2 并行写入与 C3 浏览器取证各按[试点门槛](product-design.md#113-ade-能力对照与分期)推进。面板「任务交接卡」仍是设计建议（见本页末节）：先在一个 C1 工单上核实现有摘要能否支撑接手，记录反复翻找的对象与实际障碍，再决定是否实现与扩大。
 
 ## 开始与接手
 
