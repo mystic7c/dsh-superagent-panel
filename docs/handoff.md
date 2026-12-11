@@ -10,6 +10,12 @@
 
 ## 已完成与待验证
 
+### 2026-12-11 续做：发现观察持久去重
+
+接续时工作树干净，`develop` 为 `a288344`，已包含 PR #171 与 #172；UI 重设计进度另见 [界面续做](ui-redesign.md)，其余页面的信息架构仍未定。本轮从该基线开 `fix/findings-observation-idempotency`，先修设计 §11.2.2 已记录的 A、B、A 重放缺陷：观察来源和版本随目标台账持久保存，旧报告重放不重复计数、不覆盖处理结论，新来源仍可重开同一发现。旧数据无法补回未保存的历史来源。
+
+定向 findings/workflow-run 55/55 通过，已覆盖真实 WorkflowStore 落盘重载；全量 gates 14/14、Host 1169/1169、发布工具 12/12 通过，渲染夹具保留 1 项 UAT 跳过；日志 `/tmp/superagent-findings-gates.log`。此项为 C3 基础修复，不扩大 C1 放行范围，不启用 C2/C3 试点。未发布、未安装 Desktop、未作真实部署或 UAT。下一项核对部署后全范围验证命令失败、超时和结构化结果冲突时的证据写入。
+
 ### 2026-12-11 集成：PR #165 已合入 develop
 
 修复及验收记录已提交为 `424c5fb`，随后 `117bd35` 补齐 goals.test.js 规格写入竞态，推至 `feature/tkt_205e437cc80948c4`。[PR #165](https://github.com/mystic7c/dsh-superagent-panel/pull/165) 在该 head 的必需检查（`test (22)`、`test (24)`）全绿后，由用户明确授权的 Agent 留证评审（评审正文见 PR 的 Agent 留证评审 comment）并合入 `develop`，merge commit `b4a38dd`。合并不发版，包版本保持 1.5.340。
