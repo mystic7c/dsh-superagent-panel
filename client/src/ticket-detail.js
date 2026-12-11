@@ -217,6 +217,15 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffContract': ['契约', 'Contract'],
   'detail.handoffRun': ['运行', 'Run'],
   'detail.handoffCandidate': ['冻结候选', 'Frozen candidate'],
+  'detail.handoffGate': ['闸门', 'Gates'],
+  'detail.handoffGatePending': ['待决定：{name}', 'Waiting: {name}'],
+  'detail.handoffGateSummary': ['{passed}/{total} 通过', '{passed}/{total} passed'],
+  'detail.handoffGateSummaryFailed': ['{passed}/{total} 通过 · {failed} 未通过', '{passed}/{total} passed · {failed} failed'],
+  'detail.handoffGateLink': ['查看闸门结果', 'View gate results'],
+  'detail.handoffEvidence': ['验收证据', 'Acceptance evidence'],
+  'detail.handoffEvidenceChanged': ['构建已更新', 'Build updated'],
+  'detail.handoffEvidenceSame': ['构建未变化', 'Build unchanged'],
+  'detail.handoffEvidenceLink': ['查看验收证据', 'View acceptance evidence'],
   'detail.handoffDelivery': ['交付', 'Delivery'],
   'detail.handoffCompleted': ['已完成', 'Completed'],
   'detail.handoffOpen': ['未决', 'Open'],
@@ -698,6 +707,11 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
   const previous = latest?.previousRunId && latest.previousRunId !== latest.id ? String(latest.previousRunId) : ''
   const open = handoffOpenItems(t, ticket, latest)
   const nextJump = handoffNextJump(ticket, latest)
+  const links = ticket?.links && typeof ticket.links === 'object' ? ticket.links : {}
+  const verification = links.verification && typeof links.verification === 'object' ? links.verification : {}
+  const gateView = latestGatesOf({ ...ticket, runs: Array.isArray(runs) ? runs : ticket?.runs })
+  const parkedGate = ticket?.pendingGate ?? gateView.run?.pendingGate
+  const gates = gateView.gates
   const rows = []
   if (ticket?.goalId) {
     rows.push([pt(t, 'ticket.goalTitle'), <Button variant="ghost" size="sm"
@@ -730,7 +744,39 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
       {candidate.files != null ? <> <span className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(candidate.files) })}</span></> : null}
     </>
     : pt(t, 'detail.handoffNoCandidate')])
-  const mr = ticket?.links?.mergeRequest
+  if (parkedGate || gates.length) {
+    const passed = gates.filter(gate => gate.exitCode === 0 && !gate.timedOut).length
+    const failed = gates.length - passed
+    const label = parkedGate
+      ? pt(t, 'detail.handoffGatePending', { name: ticketGateLabel(t, parkedGate.name) })
+      : failed
+        ? pt(t, 'detail.handoffGateSummaryFailed', { passed, total: gates.length, failed })
+        : pt(t, 'detail.handoffGateSummary', { passed, total: gates.length })
+    rows.push([pt(t, 'detail.handoffGate'), <>
+      {label}
+      {onJump ? <> <button type="button" className="sa-textlink"
+        onClick={() => onJump('sa-ticket-gates')}>{pt(t, 'detail.handoffGateLink')}</button></> : null}
+    </>])
+  }
+  // The acceptance evidence the handoff reader is about to judge: merge, UAT reachability and whether the build moved.
+  // The full cards stay under 验收; this only names what exists so the link is worth following.
+  const evidence = []
+  if (verification.merged === true || links.mergeRequest?.state === 'merged') evidence.push(pt(t, 'ticket.mergedYes'))
+  const uat = verification.uat && typeof verification.uat === 'object' ? verification.uat : undefined
+  if (uat) {
+    const uatDetail = uat.ok ? uat.status : uat.error
+    evidence.push(`${uat.ok ? '✓' : '✗'} ${pt(t, uat.ok ? 'ticket.uatReachable' : 'ticket.uatUnreachable')}${uatDetail ? ` · ${uatDetail}` : ''}`)
+  }
+  if (verification.changed === true) evidence.push(pt(t, 'detail.handoffEvidenceChanged'))
+  else if (verification.changed === false) evidence.push(pt(t, 'detail.handoffEvidenceSame'))
+  if (evidence.length) {
+    rows.push([pt(t, 'detail.handoffEvidence'), <>
+      {evidence.join(' · ')}
+      {onJump ? <> <button type="button" className="sa-textlink"
+        onClick={() => onJump('sa-acceptance')}>{pt(t, 'detail.handoffEvidenceLink')}</button></> : null}
+    </>])
+  }
+  const mr = links.mergeRequest
   const mrUrl = safeHttpUrl(mr?.webUrl)
   const mrLabel = mr?.iid ? `MR #${mr.iid}` : ''
   if (mrLabel) rows.push([pt(t, 'detail.handoffDelivery'),

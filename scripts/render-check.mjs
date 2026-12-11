@@ -2006,6 +2006,32 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
   check('a delivered Ticket still waiting for sign-off is told to sign off, not to redo what its run finished',
     /待你验收/.test(handoffText) && /审阅证据并验收/.test(handoffText) && !/刷新 UAT 证据/.test(handoffText),
     handoffText.slice(-240))
+  check('handover card summarizes gate results and acceptance evidence',
+    /闸门/.test(handoffText) && /2\/2 通过/.test(handoffText) && /验收证据/.test(handoffText)
+      && /已合入目标分支/.test(handoffText) && /UAT 可访问/.test(handoffText) && /构建已更新/.test(handoffText),
+    handoffText.slice(0, 500))
+  {
+    // 闸门深链接：卡片直接说清通过/失败，并把读者带到完整的闸门结果。
+    const gateLink = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .find(node => (node.textContent ?? '').trim() === '查看闸门结果')
+    check('the handover gate link is present', Boolean(gateLink), handoffText.slice(0, 500))
+    gateLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(200)
+    check('the handover gate link jumps to the gate results',
+      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '闸门结果',
+      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+  }
+  {
+    // 验收证据：卡片给出合并/UAT/构建变化，完整证据仍在验收卡。
+    const evidenceLink = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .find(node => (node.textContent ?? '').trim() === '查看验收证据')
+    check('the handover evidence link is present', Boolean(evidenceLink), handoffText.slice(0, 500))
+    evidenceLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(200)
+    check('the handover evidence link jumps to the acceptance card',
+      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '验收',
+      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+  }
   {
     // 证据深链接：交接卡的「下一步」直接把人带到验收证据，而不是只留一句话。
     const nextGo = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
