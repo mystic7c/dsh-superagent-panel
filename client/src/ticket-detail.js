@@ -217,12 +217,21 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffContract': ['契约', 'Contract'],
   'detail.handoffRun': ['运行', 'Run'],
   'detail.handoffCandidate': ['冻结候选', 'Frozen candidate'],
+  'detail.handoffGate': ['闸门', 'Gates'],
+  'detail.handoffGatePending': ['待决定：{name}', 'Waiting: {name}'],
+  'detail.handoffGateSummary': ['{passed}/{total} 通过', '{passed}/{total} passed'],
+  'detail.handoffGateSummaryFailed': ['{passed}/{total} 通过 · {failed} 未通过', '{passed}/{total} passed · {failed} failed'],
+  'detail.handoffGateLink': ['查看闸门结果', 'View gate results'],
+  'detail.handoffEvidence': ['验收证据', 'Acceptance evidence'],
+  'detail.handoffEvidenceChanged': ['构建已更新', 'Build updated'],
+  'detail.handoffEvidenceSame': ['构建未变化', 'Build unchanged'],
+  'detail.handoffEvidenceLink': ['查看验收证据', 'View acceptance evidence'],
   'detail.handoffDelivery': ['交付', 'Delivery'],
   'detail.handoffCompleted': ['已完成', 'Completed'],
   'detail.handoffOpen': ['未决', 'Open'],
   'detail.handoffNextStep': ['下一步', 'Next'],
   'detail.handoffFiles': ['{count} 个文件', '{count} files'],
-  'detail.handoffPrevRun': ['上一次 {run}', 'previous {run}'],
+  'detail.handoffPrevRunLabel': ['上一次运行', 'Previous run'],
   'detail.handoffNoCandidate': ['还没有冻结候选', 'No frozen candidate yet'],
   'detail.handoffNoSummary': ['这一次运行没有留下交接摘要', 'This run left no handover summary'],
   'detail.handoffOpenNone': ['没有记录在案的等待项', 'Nothing recorded is waiting'],
@@ -239,6 +248,7 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffNextRetry': ['重试失败的运行', 'Retry the failed run'],
   'detail.handoffNextPublish': ['发布到 MR', 'Publish to an MR'],
   'detail.handoffNextAccept': ['审阅证据并验收', 'Review the evidence and sign off'],
+  'detail.handoffNextGo': ['去处理', 'Go'],
   'detail.handoffNextAccepted': ['已验收，无待办', 'Accepted; nothing is waiting'],
   'detail.handoffNextEnded': ['工单已结束', 'The Ticket is closed'],
   'detail.handoffNextIdle': ['没有待办动作', 'Nothing to do'],
@@ -630,6 +640,22 @@ export function handoffNextStep(t, ticket, latest) {
 }
 
 /**
+ * The section that carries the next step's action, when the page renders one: the same destinations the open items
+ * use, so the sentence and the link cannot disagree. Empty means the action lives in the header (publish) or there is
+ * nothing to do.
+ * @param {any} ticket @param {any} latest
+ */
+export function handoffNextJump(ticket, latest) {
+  const status = typeof ticket?.status === 'string' ? ticket.status : ''
+  if (status === 'awaiting-answer') return 'sa-answer'
+  if (status === 'gate-blocked') return 'sa-ticket-gates'
+  if (latest?.status === 'interrupted' || latest?.status === 'stopped') return 'sa-ticket-runs'
+  if (status === 'failed') return 'sa-ticket-runs'
+  if (ticketAcceptanceOf(ticket).state === 'pending') return 'sa-acceptance'
+  return ''
+}
+
+/**
  * What is still open on this Ticket, newest evidence first: each item names a wait that a person owns and, when the page
  * can act on it, the section where the action lives. Empty means nothing recorded is waiting (not that everything is
  * known) — the card prints that distinction instead of an empty list.
@@ -668,9 +694,9 @@ export function handoffExcerpt(text) {
  * frozen candidate, what the latest run finished, what is still open and what can be done next — and each fact keeps the
  * link that proves it. Nothing is invented: an absent fact reads as a stated gap, never as a guess.
  * @param {{ ticket: any, runs?: any[], decision?: any, onOpenRun?: (runId: string) => void,
- *   onJump?: (id: string) => void }} props
+ *   onReviewCandidate?: (run: any) => void, onJump?: (id: string) => void }} props
  */
-export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump }) {
+export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewCandidate, onJump }) {
   const { t, navigate } = usePanel()
   const latest = latestRunFor(ticket, runs)
   const handoff = latest?.handoff && typeof latest.handoff === 'object' ? latest.handoff : undefined
@@ -680,6 +706,12 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump })
   const candidate = latest?.candidate?.commit && !latest.candidate.error ? latest.candidate : undefined
   const previous = latest?.previousRunId && latest.previousRunId !== latest.id ? String(latest.previousRunId) : ''
   const open = handoffOpenItems(t, ticket, latest)
+  const nextJump = handoffNextJump(ticket, latest)
+  const links = ticket?.links && typeof ticket.links === 'object' ? ticket.links : {}
+  const verification = links.verification && typeof links.verification === 'object' ? links.verification : {}
+  const gateView = latestGatesOf({ ...ticket, runs: Array.isArray(runs) ? runs : ticket?.runs })
+  const parkedGate = ticket?.pendingGate ?? gateView.run?.pendingGate
+  const gates = gateView.gates
   const rows = []
   if (ticket?.goalId) {
     rows.push([pt(t, 'ticket.goalTitle'), <Button variant="ghost" size="sm"
@@ -703,11 +735,48 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump })
   }
   rows.push([pt(t, 'detail.handoffCandidate'), candidate
     ? <>
-      <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>
+      {onReviewCandidate
+        // The same exact-candidate diff the run row opens: the card names the frozen candidate, so it must reach it
+        // without making the reader find the run again (docs/handoff.md §面板中的任务交接).
+        ? <button type="button" className="sa-textlink sa-mono" title={pt(t, 'ticket.diffCandidateOpen')}
+          onClick={() => onReviewCandidate(latest)}>{liveShortId(candidate.commit, 10)}</button>
+        : <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>}
       {candidate.files != null ? <> <span className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(candidate.files) })}</span></> : null}
     </>
     : pt(t, 'detail.handoffNoCandidate')])
-  const mr = ticket?.links?.mergeRequest
+  if (parkedGate || gates.length) {
+    const passed = gates.filter(gate => gate.exitCode === 0 && !gate.timedOut).length
+    const failed = gates.length - passed
+    const label = parkedGate
+      ? pt(t, 'detail.handoffGatePending', { name: ticketGateLabel(t, parkedGate.name) })
+      : failed
+        ? pt(t, 'detail.handoffGateSummaryFailed', { passed, total: gates.length, failed })
+        : pt(t, 'detail.handoffGateSummary', { passed, total: gates.length })
+    rows.push([pt(t, 'detail.handoffGate'), <>
+      {label}
+      {onJump ? <> <button type="button" className="sa-textlink"
+        onClick={() => onJump('sa-ticket-gates')}>{pt(t, 'detail.handoffGateLink')}</button></> : null}
+    </>])
+  }
+  // The acceptance evidence the handoff reader is about to judge: merge, UAT reachability and whether the build moved.
+  // The full cards stay under 验收; this only names what exists so the link is worth following.
+  const evidence = []
+  if (verification.merged === true || links.mergeRequest?.state === 'merged') evidence.push(pt(t, 'ticket.mergedYes'))
+  const uat = verification.uat && typeof verification.uat === 'object' ? verification.uat : undefined
+  if (uat) {
+    const uatDetail = uat.ok ? uat.status : uat.error
+    evidence.push(`${uat.ok ? '✓' : '✗'} ${pt(t, uat.ok ? 'ticket.uatReachable' : 'ticket.uatUnreachable')}${uatDetail ? ` · ${uatDetail}` : ''}`)
+  }
+  if (verification.changed === true) evidence.push(pt(t, 'detail.handoffEvidenceChanged'))
+  else if (verification.changed === false) evidence.push(pt(t, 'detail.handoffEvidenceSame'))
+  if (evidence.length) {
+    rows.push([pt(t, 'detail.handoffEvidence'), <>
+      {evidence.join(' · ')}
+      {onJump ? <> <button type="button" className="sa-textlink"
+        onClick={() => onJump('sa-acceptance')}>{pt(t, 'detail.handoffEvidenceLink')}</button></> : null}
+    </>])
+  }
+  const mr = links.mergeRequest
   const mrUrl = safeHttpUrl(mr?.webUrl)
   const mrLabel = mr?.iid ? `MR #${mr.iid}` : ''
   if (mrLabel) rows.push([pt(t, 'detail.handoffDelivery'),
@@ -731,7 +800,11 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump })
         ? <p className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(changed.length) })}</p>
         : null}
       {previous
-        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRun', { run: previous })}</p>
+        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRunLabel')}{' '}
+          {onOpenRun
+            ? <button type="button" className="sa-textlink sa-mono" title={previous}
+              onClick={() => onOpenRun(previous)}>{previous}</button>
+            : <span className="sa-mono">{previous}</span>}</p>
         : null}
     </div>
     <div>
@@ -748,7 +821,10 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onJump })
     </div>
     <div>
       <p className="sa-hint">{pt(t, 'detail.handoffNextStep')}</p>
-      <p>{nextText}</p>
+      <p>{nextText}{nextJump && onJump
+        ? <> <button type="button" className="sa-textlink" onClick={() => onJump(nextJump)}>
+          {pt(t, 'detail.handoffNextGo')}</button></>
+        : null}</p>
     </div>
   </div>
 }
@@ -2360,6 +2436,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
     <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
       <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} onJump={jumpTo}
+        onReviewCandidate={run => openDiff(undefined, run)}
         onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
     </Section>
 
