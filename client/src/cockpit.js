@@ -388,6 +388,8 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.acceptNote': ['实际核对与签收说明', 'Review and acceptance notes'],
   'ck.wf.acceptedToast': ['已签收当前验证报告', 'Verification report accepted'],
   'ck.wf.endpoint.reportdelivered': ['验证报告已签收', 'Verification report accepted'],
+  'ck.wf.signature.unavailable': ['签收原件待核对', 'Acceptance receipt needs review'],
+  'ck.wf.signature.recover': ['恢复签收原件后重新核对。', 'Restore the original acceptance receipt and review it again.'],
   'ck.wf.exceptedTag': ['例外', 'Excepted'],
   'ck.wf.confirmTitle': ['确认候选版本', 'Confirm candidate'],
   'ck.wf.confirmHint': ['填这次要验的提交或部署。确认后，绑定别的版本的记录会被标为过期，需要重验。', 'Name the commit or deploy under test. Records bound to another version become stale and must be re-verified.'],
@@ -899,7 +901,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const endpoint = String(wf.endpoint ?? '')
   const endpointKey = `ck.wf.endpoint.${endpoint.replace(/-/g, '')}`
   const translatedEndpoint = endpoint ? pt(t, endpointKey) : ''
-  const endpointLabel = translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
+  const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
+    : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
   const open = (kind, acId, findingId) => {
     setTarget(''); setReason('')
     setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
@@ -931,7 +934,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
       <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
       <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
       {endpointLabel
-        ? <Tag tone={endpoint === 'deployed' || endpoint === 'merged' ? 'success' : 'info'}>
+        ? <Tag tone={wf.signatureProblem ? 'warning' : endpoint === 'deployed' || endpoint === 'merged' ? 'success' : 'info'}>
             {pt(t, 'ck.wf.endpoint.label', { endpoint: endpointLabel })}
           </Tag>
         : null}
@@ -948,6 +951,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         ? pt(t, 'ck.wf.confirmed', { target: contract.target, env: contract.environment ?? '—', at: contract.confirmedAt })
         : pt(t, 'ck.wf.never')}
     </p>
+    {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
+      {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
+    </p> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>

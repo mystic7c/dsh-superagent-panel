@@ -1311,6 +1311,25 @@ check('cockpit opens on the goal that needs you',
       && lastGoalAction.payload.note === '已核对当前候选与全部证据' && Boolean(lastGoalAction.payload.requestId), JSON.stringify(lastGoalAction))
   goalsState.items[0].workflow = savedWorkflow
   restoreWorkflowAfterAcceptance = null
+  goalsState.items[0].workflow = { ...savedWorkflow, status: 'completed', endpoint: 'report-delivered',
+    signature: null, signatureProblem: '签收决定原件缺失' }
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const missingReceipt = rootElement.querySelector('.sa-ck-wf')
+  check('a missing signature original shows review and recovery instead of a signed terminal badge',
+    missingReceipt?.querySelector('[role="alert"]')?.textContent.includes('恢复签收原件')
+      && missingReceipt.querySelector('.sa-ck-manual-head')?.textContent.includes('签收原件待核对')
+      && !missingReceipt.querySelector('.sa-ck-manual-head')?.textContent.includes('验证报告已签收'),
+    missingReceipt?.querySelector('[role="alert"]')?.textContent)
+  check('the verification header wraps controls and lets long candidate identities use a readable line',
+    /\.sa-ck-wf > \.sa-ck-manual-head \{ flex-wrap: wrap; \}/.test(PANEL_CSS)
+      && /\.sa-ck-wf > \.sa-ck-manual-head > \.sa-mono \{[^}]*min-width: 0; overflow-wrap: anywhere;/.test(PANEL_CSS),
+    'candidate identity wraps without compressing the ledger title or terminal badge')
+  goalsState.items[0].workflow = savedWorkflow
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',

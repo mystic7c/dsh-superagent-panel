@@ -1540,6 +1540,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-wf-reason { flex: 1 1 200px; min-width: 0; }
 .sa-ck-manual { display: flex; flex-direction: column; gap: var(--sa-sp-4); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); }
 .sa-ck-manual-head { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); display: flex; align-items: center; gap: var(--sa-sp-4); }
+.sa-ck-wf > .sa-ck-manual-head { flex-wrap: wrap; }
+.sa-ck-wf > .sa-ck-manual-head > .sa-ck-evidence-title,
+.sa-ck-wf > .sa-ck-manual-head > .sa-tag,
+.sa-ck-wf > .sa-ck-manual-head > .sa-btn { flex: none; }
+.sa-ck-wf > .sa-ck-manual-head > .sa-mono { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.sa-ck-wf > p { overflow-wrap: anywhere; }
 .sa-ck-manual-row { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-4) 0;
   font-size: var(--sa-fs-meta); }
 .sa-ck-manual-title { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
