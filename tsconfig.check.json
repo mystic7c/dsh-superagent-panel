@@ -27,6 +27,7 @@
     "index.js",
     "lib/util.js",
     "lib/live/repo.js",
+    "lib/live/goal-access.js",
     "lib/live/worker-tools.js",
     "lib/live/acceptance.js",
     "lib/live/evidence.js",

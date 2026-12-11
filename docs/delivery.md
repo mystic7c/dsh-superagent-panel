@@ -16,7 +16,7 @@
 | `release/**` | `main` |
 | `hotfix/**` | `main` |
 
-由 Actions 开的 PR 不能被同一个 token 合并，必须由人评审后合并。
+由 Actions 开的 PR 不能被同一个 token 合并，必须由有权审阅者或用户明确授权的 Agent 留证评审后合并。
 
 - 对 github.com 推送**不要带 GitLab push options**（`-o merge_request.*`）：GitHub 忽略它们，且实测带 options
   的推送会被服务端以 `no voting servers succeeded` 拒绝。

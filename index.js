@@ -7,6 +7,7 @@
  * `README.md` is the capability contract; this file should not claim more than that.
  */
 import { homedir } from 'node:os'
+import { goalAccessStatus } from './lib/live/goal-access.js'
 import { join } from 'node:path'
 import { createEngine } from './lib/live/engine.js'
 import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-json.js'
@@ -80,7 +81,7 @@ function requirePush(engine) {
     + '改动已保留在工作树里：可打开「允许推送」后再发布，或忽略并清理这张工单。')
 }
 
-function send(res, status, value) {
+function sendResponse(res, status, value) {
   const body = `${JSON.stringify(value)}\n`
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -143,7 +144,17 @@ export function apply(ctx, config = {}) {
     }
   })()
 
-  const handler = async (req, res) => {
+  const handler = async (req, res, peer) => {
+    let segments = []
+    const requireAccess = () => {
+      const status = goalAccessStatus(stateDir, peer, segments, engine)
+      if (status) throw new ActionError(status, status === 404 ? 'not found'
+        : status === 503 ? 'goal access policy unavailable' : 'goal access denied')
+    }
+    const send = (response, status, value) => {
+      requireAccess()
+      sendResponse(response, status, value)
+    }
     try {
       await ready
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -158,14 +169,20 @@ export function apply(ctx, config = {}) {
         if (originHost !== req.headers.host) { send(res, 403, { error: 'same-origin request required' }); return }
       }
       if (req.headers['x-superagent-request'] !== '1') { send(res, 403, { error: 'x-superagent-request header required' }); return }
-      const segments = segmentsOf(url.pathname)
+      segments = segmentsOf(url.pathname)
+      requireAccess()
       const method = req.method ?? 'GET'
       const body = method === 'GET' ? undefined : await readJson(req)
+      requireAccess()
       // Entity routes with one id segment after a known collection.
       const [first, second, third] = segments
       // Live-engine control and observation surface (separate from the demo management API).
       if (first === 'engine') {
         if (!engine) throw new ActionError(503, 'live engine is not ready')
+        if (method === 'GET' && second === 'access' && third === undefined) {
+          send(res, 200, { peerId: peer?.id ?? null })
+          return
+        }
         if (method === 'GET' && second === 'status') {
           // P0: the status poll is the panel's clock, so derive the actionable inbox here (cheap, writes only on change).
           try { await engine.refreshInbox?.() } catch (error) {
@@ -898,15 +915,22 @@ export function apply(ctx, config = {}) {
       }
       send(res, 404, { error: `未知接口：${method} ${segments.join('/')}` })
     } catch (error) {
-      if (error instanceof BodyTooLarge) { send(res, 413, { error: '请求体过大' }); return }
-      if (error instanceof ActionError) { send(res, error.status, { error: error.message, ...error.extra }); return }
+      // A slow read may fail after a grant was revoked. Even error bodies must not expose target details.
+      const accessStatus = goalAccessStatus(stateDir, peer, segments, engine)
+      if (accessStatus) {
+        sendResponse(res, accessStatus, { error: accessStatus === 404 ? 'not found'
+          : accessStatus === 503 ? 'goal access policy unavailable' : 'goal access denied' })
+        return
+      }
+      if (error instanceof BodyTooLarge) { sendResponse(res, 413, { error: '请求体过大' }); return }
+      if (error instanceof ActionError) { sendResponse(res, error.status, { error: error.message, ...error.extra }); return }
       // Engine-level conflicts (one action per Ticket at a time) carry their own client status instead of a 500.
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
-        send(res, error.httpStatus, { error: error.message })
+        sendResponse(res, error.httpStatus, { error: error.message })
         return
       }
       ctx.logger?.warn?.('superagent api failed: %s', error instanceof Error ? error.stack ?? error.message : String(error))
-      send(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      sendResponse(res, 500, { error: error instanceof Error ? error.message : String(error) })
     }
   }
 

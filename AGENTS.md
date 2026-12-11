@@ -84,8 +84,8 @@ node scripts/render-check.mjs                  # jsdom 渲染回归（固定用 
 
 | 方式 | 谁写代码 | 谁提交与推送 | 怎么进 `develop` |
 | --- | --- | --- | --- |
-| **面板自开发**（工单驱动） | 执行器开 worktree；worker 只改工作树 | 执行器：闸门 → 提交 → 推 `feature/<ticketId>` | auto-pr 开 PR（base `develop`）→ 人评审合并 |
-| **DSH 会话里直接开发** | 会话里的 Agent 或人改本仓库工作树 | 自己提交、推交付分支（`fix/**`、`feature/**`、`chore/**`、`docs/**`） | 同上：auto-pr 开 PR（base `develop`）→ 人评审合并 |
+| **面板自开发**（工单驱动） | 执行器开 worktree；worker 只改工作树 | 执行器：闸门 → 提交 → 推 `feature/<ticketId>` | auto-pr 开 PR（base `develop`）→ 授权评审后合并 |
+| **DSH 会话里直接开发** | 会话里的 Agent 或人改本仓库工作树 | 自己提交、推交付分支（`fix/**`、`feature/**`、`chore/**`、`docs/**`） | 同上：auto-pr 开 PR（base `develop`）→ 授权评审后合并 |
 
 第二种不是「本地开发就能随便推」：只是换成交付者自己提交，仍必须走交付分支 + PR。
 
@@ -95,7 +95,7 @@ node scripts/render-check.mjs                  # jsdom 渲染回归（固定用 
   required status checks，直推会绕过检查（本地绿 ≠ CI 绿）。交付分支上改自己未合并的提交可以 `--force-with-lease`；
   进了 `develop` 就不再改写历史。
 - 不 squash，合并用 merge commit（fast-forward 也算）；面板用 `git merge-base --is-ancestor` 判断是否已进集成分支。
-- PR 合并前 `ci.yml` 必须绿；Actions 开的 PR 不能被同一个 token 合并，须人评审后合并。
+- PR 合并前 `ci.yml` 必须绿；Actions 开的 PR 不能被同一个 token 合并，须由有权审阅者或用户明确授权的 Agent 留证评审后合并。
 - 渲染闸门本地跑的就是 CI 那份（固定 `test/fixtures/live.json`），本地绿与 CI 绿是同一件事；只有排障才用
   `DSH_SUPERAGENT_STATE_DIR` 指向真实状态，脚本会警告「结果可能与 CI 不同」。
 

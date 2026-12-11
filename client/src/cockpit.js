@@ -204,7 +204,7 @@ Object.assign(PAGE_TEXT, {
   'ck.package.acs': ['AC {passed} / {total}', 'AC {passed} / {total}'],
   'ck.package.usedTokens': ['本轮已用 {tokens} tokens（{runs} 次执行上报）', 'Used {tokens} tokens this goal ({runs} runs reported)'],
   'ck.package.budgetUsed': ['预算：本轮已用 {tokens} tokens（{runs} 次执行上报，上限 {limit}）', 'Budget: {tokens} tokens used ({runs} runs reported; cap {limit})'],
-  'ck.package.budgetUnreported': ['预算 {limit} tokens：还没有执行上报用量，按 0 计', 'Budget {limit} tokens: no run has reported usage yet, counted as 0'],
+  'ck.package.budgetUnreported': ['预算 {limit} tokens：尚无执行上报用量；实际消耗未知', 'Budget {limit} tokens: no run has reported usage yet; actual usage unknown'],
   'ck.package.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
   'ck.package.other': ['其他', 'Other'],
@@ -416,6 +416,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.validity.missingevidence': ['缺证据引用', 'Missing evidence'],
   // T04：节点台账与预算——驾驶舱要看到每个节点做到哪、为什么等、谁在做、还剩多少额度。
   'ck.wf.nodes': ['节点', 'Nodes'],
+  'ck.wf.tokenHold': [' · 用量待核对，剩余 token 额度冻结（可用 0）', ' · Usage unresolved; remaining token allowance frozen (0 available)'],
   'ck.wf.budget': ['预算：派单 {tickets}{ticketsLimit} · 智能体运行 {runs}{runsLimit}', 'Budget: dispatches {tickets}{ticketsLimit} · agent runs {runs}{runsLimit}'],
   'ck.wf.noBudget': ['未设上限', 'No cap'],
   'ck.wf.node.bot': ['{bot}{source}', '{bot}{source}'],
@@ -848,6 +849,7 @@ function budgetText(budget) {
     ? pt(t, 'ck.wf.noBudget') : `/${budget.limits[key]}`
   return pt(t, 'ck.wf.budget', { tickets: budget.tickets ?? 0, ticketsLimit: limit('tickets'),
     runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
+    + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
 }
 
 function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
