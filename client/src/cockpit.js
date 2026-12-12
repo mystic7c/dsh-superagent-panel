@@ -911,17 +911,16 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   }
   const submit = async () => {
     if (!dialog) return
+    let saved = false
     if (dialog.kind === 'accept') {
-      const saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
+      saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
         expectedTarget: dialog.expectedTarget, expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
-      if (saved) setDialog(undefined)
-      return
     }
-    if (dialog.kind === 'confirm') confirmTarget(target.trim(), contract.environment || goal.env || 'uat')
-    else if (dialog.kind === 'finding') resolveFinding?.(dialog.findingId, reason.trim())
-    else acceptException(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
+    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat')
+    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim())
+    else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
       expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
-    setDialog(undefined)
+    if (saved) setDialog(undefined)
   }
   const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
   const acceptNode = (wf.nodes ?? []).find(node => node.taskRole === 'accept' && node.kind === 'human')
@@ -2087,12 +2086,8 @@ export function CockpitPage({ route }) {
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
-    confirmTarget: (target, environment) => {
-      void run.run('workflow.confirm', { target, environment }, 'ck.wf.confirmedToast', { target })
-    },
-    acceptException: (acId, reason, expected) => {
-      void run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId })
-    },
+    confirmTarget: (target, environment) => run.run('workflow.confirm', { target, environment }, 'ck.wf.confirmedToast', { target }),
+    acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
     acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
@@ -2101,9 +2096,7 @@ export function CockpitPage({ route }) {
       void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
         expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
     },
-    resolveFinding: (findingId, note) => {
-      void run.run('workflow.resolve-finding', { findingId, note }, 'ck.wf.finding.resolvedToast', { id: findingId })
-    },
+    resolveFinding: (findingId, note) => run.run('workflow.resolve-finding', { findingId, note }, 'ck.wf.finding.resolvedToast', { id: findingId }),
     correction,
     // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
     specAsk: async () => {

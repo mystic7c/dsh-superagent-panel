@@ -535,6 +535,7 @@ let lastUatBody = null
 let lastGoalDraftRequest = null
 let lastGoalStartRequest = null
 let lastGoalAction = null
+let rejectNextGoalAction = null
 let restoreWorkflowAfterAcceptance = null
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
@@ -598,6 +599,12 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    if (rejectNextGoalAction?.action === lastGoalAction.action) {
+      const rejection = rejectNextGoalAction
+      rejectNextGoalAction = null
+      return new Response(JSON.stringify({ error: '回归：当前版本已变，请重新核对' }),
+        { status: rejection.status, headers: { 'content-type': 'application/json' } })
+    }
     if (lastGoalAction?.action === 'workflow.accept' && restoreWorkflowAfterAcceptance) {
       goalsState.items[0].workflow = restoreWorkflowAfterAcceptance
       restoreWorkflowAfterAcceptance = null
@@ -1222,6 +1229,20 @@ check('cockpit opens on the goal that needs you',
   check('a node waiting on the environment renders its reason text, not the lastError object',
     /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? '').slice(0, 260))
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '确认候选版本')?.click()
+  await sleep(100)
+  const targetInput = rootElement.querySelector('.sa-modal input')
+  const targetProps = targetInput && Object.keys(targetInput).find(name => name.startsWith('__reactProps'))
+  if (targetProps) targetInput[targetProps].onChange({ target: { value: 'candidate-next' } })
+  await sleep(100)
+  rejectNextGoalAction = { action: 'workflow.confirm', status: 409 }
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
+  await sleep(250)
+  check('a refused target confirmation keeps its dialog and typed candidate',
+    rootElement.querySelector('.sa-modal input')?.value === 'candidate-next', 'confirmation must remain editable after 409')
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
+  await sleep(250)
+  check('a successful target confirmation closes the dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
     /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
       && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')
@@ -1242,11 +1263,17 @@ check('cockpit opens on the goal that needs you',
   await sleep(150)
   const recordFinding = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认')
+  rejectNextGoalAction = { action: 'workflow.resolve-finding', status: 503 }
   recordFinding?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('a failed finding update keeps the typed recovery note',
+    rootElement.querySelector('.sa-modal textarea')?.value === 'UAT 环境已恢复，重新跑通导出', 'finding note lost after 503')
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
   await sleep(700)
   check('the resolution posts workflow.resolve-finding with the finding id and the note',
     lastGoalAction?.action === 'workflow.resolve-finding' && lastGoalAction?.payload?.findingId === 'fnd_env1'
       && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出', JSON.stringify(lastGoalAction))
+  check('a successful finding resolution closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // 动作后重查一次台账节点：上一步可能触发目标重载，旧引用未必还在文档里。
   const exceptions = [...((main?.querySelector('.sa-ck-wf'))?.querySelectorAll('button') ?? [])]
   const exceptionButton = exceptions.find(node => (node.textContent ?? '').trim() === '接受例外')
@@ -1266,13 +1293,19 @@ check('cockpit opens on the goal that needs you',
   await sleep(150)
   const recordException = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认')
+  rejectNextGoalAction = { action: 'workflow.decide', status: 409 }
   recordException?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('a stale exception request keeps its dialog and reason',
+    rootElement.querySelector('.sa-modal textarea')?.value === '分页缺陷下一版修，本次带例外验收', 'exception reason lost after 409')
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
   await sleep(700)
   check('the exception posts workflow.decide for that AC with the reason',
     lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
       && lastGoalAction?.payload?.expectedFailureDigest === 'failure-ac4-snapshot'
       && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
       && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
+  check('a successful exception decision closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // F06/AC-022：重试节点要带上页面看到的契约修订/被测版本；旧页面不能把重试落到新目标版本上。
   const retryWf = main?.querySelector('.sa-ck-wf')
   const retryButton = [...(retryWf?.querySelectorAll('button') ?? [])]
