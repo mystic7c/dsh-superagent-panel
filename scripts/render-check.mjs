@@ -5232,13 +5232,16 @@ console.log('STEP pure projections')
 // A manual refresh belongs to this panel instance and only its mounted resources.
 {
   const counts = { a: 0, removed: 0, failed: 0, b: 0 }
+  const mounted = new Set()
+  let completed = 0
   const Probe = ({ id }) => {
     const poll = usePoll(async () => { counts[id] += 1; if (id === 'failed') throw new Error('probe read failed'); return counts[id] }, [], 600000)
-    return React.createElement('span', null, poll.error?.message ?? poll.data ?? '')
+    React.useEffect(() => { mounted.add(id); return () => mounted.delete(id) }, [id])
+    return React.createElement('span', { 'data-refresh-probe': id }, poll.error?.message ?? poll.data ?? '')
   }
   const Refresh = () => {
     const { refreshPanel } = usePanel()
-    return React.createElement('button', { onClick: () => { void refreshPanel() } }, 'refresh probe')
+    return React.createElement('button', { onClick: () => { void refreshPanel().then(() => { completed += 1 }) } }, 'refresh probe')
   }
   const a = document.createElement('div'), b = document.createElement('div')
   document.body.append(a, b)
@@ -5249,16 +5252,23 @@ console.log('STEP pure projections')
   try {
     renderA(true)
     rootB.render(React.createElement(PanelProvider, { t }, React.createElement(Probe, { id: 'b' })))
-    await sleep(80)
+    // Roots commit independently. A late initial read in B is not a refresh issued by A.
+    const ready = await waitFor(() => ['a', 'removed', 'failed', 'b'].every(id => mounted.has(id))
+      && [...a.querySelectorAll('[data-refresh-probe]'), ...b.querySelectorAll('[data-refresh-probe]')]
+        .every(node => node.textContent !== ''), { reason: 'refresh probes initially loaded' })
     const before = { ...counts }
-    a.querySelector('button')?.click(); await sleep(80)
+    a.querySelector('button')?.click()
+    const refreshed = await waitFor(() => completed === 1, { reason: 'first panel refresh settled' })
     check('manual refresh is isolated per panel and a failed read does not block other resources',
-      counts.a === before.a + 1 && counts.removed === before.removed + 1 && counts.failed === before.failed + 1
-        && counts.b === before.b, JSON.stringify(counts))
-    renderA(false); await sleep(60)
+      ready && refreshed && counts.a === before.a + 1 && counts.removed === before.removed + 1 && counts.failed === before.failed + 1
+        && counts.b === before.b, JSON.stringify({ counts, before, completed }))
+    renderA(false)
+    // This effect follows usePoll's cleanup, so disappearance proves unregister ran too.
+    const removed = await waitFor(() => !mounted.has('removed'), { reason: 'removed refresh probe cleaned up' })
     const removedAt = counts.removed
-    a.querySelector('button')?.click(); await sleep(80)
-    check('unmounted resources leave the manual refresh registry', counts.removed === removedAt && counts.a === before.a + 2,
+    a.querySelector('button')?.click()
+    const refreshedAgain = await waitFor(() => completed === 2, { reason: 'second panel refresh settled' })
+    check('unmounted resources leave the manual refresh registry', removed && refreshedAgain && counts.removed === removedAt && counts.a === before.a + 2,
       JSON.stringify(counts))
   } finally { rootA.unmount(); rootB.unmount(); a.remove(); b.remove() }
 }
