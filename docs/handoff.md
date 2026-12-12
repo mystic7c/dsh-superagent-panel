@@ -74,6 +74,10 @@
 
 已知下一窗口事项：OperationStore.save 直接保留可变 Run。实际探针保存 running 后，调用方把 Run 改为 succeeded/trace1，保存失败仍显示 succeeded/1，磁盘 running/0；`/tmp/superagent-operation-alias-before.json`，仅合成对象，无真实执行。需要区分实际执行对象与持久投影，验证保存/读取快照隔离、resume/publish/session 继续以及大记录性能；不能简单回滚真实已发生的 worker 结果，也不能据此重新执行模型。此项未修复，不混算本窗口门禁或包验收。
 
+停机目标服务已提交 `9145ac0`。其首版包 `10ce205d3bd590af27d771690c115856316d5c0905a4dfc339035388d3b99409` 已完成 224 文件全量 Git 字节匹配及独立 DSH L3/L4 激活/恢复，端口关闭、bundle 移除，证据 `verification/continuation-finish-2026-12-12/`。它不是下述最后修复的最终候选，产物保留不覆盖。
+
+收尾复核又检出关闭前已排队的 workflow.atomic 在关闭后仍返回成功：内存出现摘要但磁盘未写；按首版 Git 候选实际重放得到 rejected=false。最后补上队列内/底层写入关闭检查，接管/恢复也重新检查，临时文件同步后再检查；当前得到409、内存回滚、磁盘不变。台账 **82/82**，含排队变更/原件/恢复和等待中的关闭，完整 gates **14/14、Host 1408/1408、发布工具12/12**，真实 UAT 检查仍跳过1项。证据 `verification/queued-close-2026-12-12/`；最近账户额度 **93%**，不再扩展实现，完成本修复和最终重打包收尾。
+
 ### 2026-12-12 本窗口最终包与清理
 
 功能候选 `22195fe`，分支 `fix/findings-observation-idempotency`；本窗口已提交六批修复，逐项及反例见下方「新窗口」记录。最终 gates **14/14、Host 1306/1306、发布工具 12/12**，保留 1 项真实 UAT 跳过。52 份碎片仅预览为 1.6.0，实际包版本仍 1.5.340。
