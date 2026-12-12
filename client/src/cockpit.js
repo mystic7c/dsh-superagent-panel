@@ -375,6 +375,8 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.title': ['验证台账', 'Verification ledger'],
   'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
   'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
+  'ck.wf.unavailable': ['验证台账暂不可用。恢复台账原件后刷新核对；当前不能确认候选或签收报告。', 'The verification ledger is unavailable. Restore the original ledger and refresh to review it before confirming a candidate or signing the report.'],
+  'ck.progress.unavailable': ['台账待恢复，验收进度暂不可核对。', 'Restore the ledger before reviewing acceptance progress.'],
   'ck.wf.legacy': ['这是旧口径目标：只按工单验收记录，不生成逐 AC 实测记录。', 'This goal predates per-AC verification: only the Ticket acceptance is recorded; no per-AC evidence is invented.'],
   'ck.wf.noTarget': ['未确认候选版本', 'No candidate confirmed'],
   'ck.wf.target': ['{target} · 修订 {revision}', '{target} · r{revision}'],
@@ -641,7 +643,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
             </span>
             {total > 0 ? <span className="sa-ck2-ac">
               <span className="sa-ck2-ac-track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
-              <span className="sa-mono">{passed}/{total} AC</span>
+              <span className="sa-mono" title={progress.readProblem ? pt(t, 'ck.progress.unavailable') : undefined}>{progress.readProblem ? '—' : passed}/{total} AC</span>
             </span> : null}
           </span>
           <span className="sa-mono sa-ck2-ticket">{ticket?.id ?? '—'}</span>
@@ -896,6 +898,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
       : null
   }
   if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
+  if (wf.readProblem) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+    <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.unavailable')} {wf.readProblem}</p>
+  </section>
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
   const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
@@ -1056,6 +1061,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
 function EvidenceBlock({ goal, confirm, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
+  if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+    <p className="sa-hint sa-info-warn">{pt(t, 'ck.progress.unavailable')}</p>
+  </section>
   const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
   const rows = TYPE_ROWS.map(row => ({ row, pair: pairOf(progress.byType, row.aliases) })).filter(item => item.pair)
   return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
@@ -1330,7 +1338,7 @@ function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
       </div>
       <div className="detail-section">
         <h3>{pt(t, 'ck.package.done')}</h3>
-        <ul><li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
+        <ul><li>{progress.readProblem ? pt(t, 'ck.progress.unavailable') : pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
           <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
       {/* §13.1 budgetTokens had no reader; the worker's own usage is the only measurement, so report what it saw. A
           budget that is set but that no run has reported against must say so: showing nothing reads as "no budget". */}
@@ -1888,7 +1896,7 @@ function StoppedSheet({ goal, reason, nextAction, actions, show }) {
       </div>)}
     </div>
     {kept.length ? <div className="stop-assets">{kept.map(id => <span key={id} className="chip outline">{id}</span>)}</div> : null}
-    {total
+    {progress.readProblem ? <div className="stop-note">{pt(t, 'ck.progress.unavailable')}</div> : total
       ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
       : null}
     {reason ? <div className="stop-note">{reason}</div> : null}

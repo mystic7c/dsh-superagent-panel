@@ -1364,6 +1364,27 @@ check('cockpit opens on the goal that needs you',
       && lastGoalAction.payload.note === '已核对当前候选与全部证据' && Boolean(lastGoalAction.payload.requestId), JSON.stringify(lastGoalAction))
   goalsState.items[0].workflow = savedWorkflow
   restoreWorkflowAfterAcceptance = null
+  const availableProgress = goalsState.items[0].projection.progress
+  goalsState.items[0].projection.progress = { ...availableProgress, readProblem: '工作流台账缺失' }
+  goalsState.items[0].workflow = { status: 'blocked', outcome: 'blocked', readProblem: '工作流台账缺失' }
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const unavailableLedger = rootElement.querySelector('.sa-ck-wf')
+  check('an unreadable ledger explains recovery and hides candidate and acceptance actions',
+    unavailableLedger?.querySelector('[role="alert"]')?.textContent.includes('恢复台账原件后刷新核对')
+      && unavailableLedger.querySelectorAll('button').length === 0,
+    unavailableLedger?.textContent)
+  check('unavailable evidence shows unknown progress without offering human verdicts',
+    rootElement.querySelector('.sa-ck-evidence')?.textContent.includes('台账待恢复')
+      && rootElement.querySelectorAll('.sa-ck-evidence button').length === 0
+      && rootElement.querySelector('.sa-ck2-ac')?.textContent.includes('—/'),
+    rootElement.querySelector('.sa-ck-evidence')?.textContent)
+  goalsState.items[0].workflow = savedWorkflow
+  goalsState.items[0].projection.progress = availableProgress
+  // The unavailable view has no mutation controls; refresh its mounted read model through the page header.
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(400)
   goalsState.items[0].workflow = { ...savedWorkflow, status: 'completed', endpoint: 'report-delivered',
     signature: null, signatureProblem: '签收决定原件缺失' }
   ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
