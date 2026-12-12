@@ -391,6 +391,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.signature.unavailable': ['签收原件待核对', 'Acceptance receipt needs review'],
   'ck.wf.signature.recover': ['恢复签收原件后重新核对。', 'Restore the original acceptance receipt and review it again.'],
   'ck.wf.finding.reobserve': ['先在当前候选重新观察，再记录处理结论。', 'Observe this finding on the current candidate before recording a resolution.'],
+  'ck.wf.finding.receiptMissing': ['原处理依据待核对；可恢复原件，或重新审阅后记录新的处理结论。', 'Restore the original decision, or review this observation again and record a new resolution.'],
   'ck.wf.exceptedTag': ['例外', 'Excepted'],
   'ck.wf.confirmTitle': ['确认候选版本', 'Confirm candidate'],
   'ck.wf.confirmHint': ['填这次要验的提交或部署。确认后，绑定别的版本的记录会被标为过期，需要重验。', 'Name the commit or deploy under test. Records bound to another version become stale and must be re-verified.'],
@@ -986,6 +987,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-mono">{finding.id}</span>
         <span className="sa-ck-manual-title">{pt(t, `ck.wf.finding.category.${String(finding.category ?? 'codedefect').replace(/-/g, '')}`)}</span>
         <span className="sa-hint">{finding.summary}</span>
+        {finding.resolutionProblem ? <span className="sa-hint sa-info-warn">
+          {pt(t, 'ck.wf.finding.receiptMissing')} {finding.resolutionProblem}
+        </span> : null}
         {(finding.acIds ?? []).length ? <span className="sa-hint sa-mono">{(finding.acIds ?? []).join(' ')}</span> : null}
         <Tag tone={finding.state === 'verified' ? 'success' : finding.state === 'fixed' ? 'info' : 'warning'}>
           {pt(t, `ck.wf.finding.state.${String(finding.state ?? 'open')}`)}
