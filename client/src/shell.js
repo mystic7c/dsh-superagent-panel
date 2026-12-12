@@ -319,8 +319,9 @@ export function GlobalSearch({ open, onClose }) {
 
 /** Page header: title, the one global status line, the two fixed status actions (check / refresh), then the glossary. */
 export function Header({ onOpenSearch }) {
-  const { t, notify, navigate, route } = usePanel()
+  const { t, notify, navigate, route, refreshPanel } = usePanel()
   const model = usePanelData()
+  const refresh = () => { void (refreshPanel ? refreshPanel() : model.reload()) }
   const [glossaryOpen, setGlossaryOpen] = useState(false)
   const poll = useAction(async () => {
     const result = await model.actions.poll({ dryRun: true })
@@ -341,7 +342,7 @@ export function Header({ onOpenSearch }) {
           <Menu label={pt(t, 'actions.more')} iconName="more" items={[
             { key: 'search', label: pt(t, 'actions.search'), onSelect: onOpenSearch },
             { key: 'check', label: pt(t, 'actions.checkNow'), disabled: poll.busy, onSelect: () => { void poll.run() } },
-            { key: 'refresh', label: pt(t, 'actions.refreshStatus'), onSelect: () => { void model.reload() } },
+            { key: 'refresh', label: pt(t, 'actions.refreshStatus'), onSelect: refresh },
             { key: 'glossary', label: t('glossary'), onSelect: () => setGlossaryOpen(true) },
           ]} />
         </div>
@@ -361,7 +362,7 @@ export function Header({ onOpenSearch }) {
           title={pt(t, 'actions.checkNow')} variant="outline" disabled={poll.busy} aria-busy={poll.busy ? 'true' : undefined}
           onClick={() => { void poll.run() }} />
         <IconButton icon={<Icon name="refresh" size={16} />} label={pt(t, 'actions.refreshStatus')}
-          title={pt(t, 'actions.refreshStatus')} variant="outline" onClick={() => { void model.reload() }} />
+          title={pt(t, 'actions.refreshStatus')} variant="outline" onClick={refresh} />
         <IconButton icon={<Icon name="question" size={16} />} label={t('glossary')} title={t('glossary')}
           variant="outline" onClick={() => setGlossaryOpen(true)} />
       </div>

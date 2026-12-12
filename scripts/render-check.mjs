@@ -813,7 +813,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  PanelProvider,
+  PanelProvider, usePoll,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage,
@@ -857,6 +857,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   durationText: 'overview.js',
   ovQualityOf: 'overview.js',
   ConfirmButton: 'widgets.js',
+  usePoll: 'api.js',
   Modal: 'controls.js',
   CopyButton: 'controls.js',
   HistoryChanges: 'settings.js',
@@ -1050,6 +1051,19 @@ check('cockpit opens on the goal that needs you',
 }
 {
   // 驾驶舱主视图是目标表，详情在右侧抽屉：先点一行把抽屉打开，后面的断言都在抽屉里。
+  const savedTitle = goalsState.items[0].projection.title
+  const beforeGoals = calls.filter(call => call === 'GET /superagent/api/engine/goals').length
+  const beforeStatus = calls.filter(call => call === 'GET /superagent/api/engine/status').length
+  goalsState.items[0].projection.title = `${savedTitle}（刷新探针）`
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(250)
+  check('refresh status immediately refreshes the cockpit goal data as well as the header',
+    calls.filter(call => call === 'GET /superagent/api/engine/goals').length > beforeGoals
+      && calls.filter(call => call === 'GET /superagent/api/engine/status').length > beforeStatus
+      && rootElement.querySelector('.sa-ck2-title')?.textContent.includes('刷新探针'), 'goal list was not refreshed')
+  goalsState.items[0].projection.title = savedTitle
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(250)
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -5169,6 +5183,40 @@ console.log('STEP pure projections')
     String(confirmButton?.className ?? 'no confirm button'))
   confirmRoot.unmount()
   confirmHost.remove()
+}
+
+// A manual refresh belongs to this panel instance and only its mounted resources.
+{
+  const counts = { a: 0, removed: 0, failed: 0, b: 0 }
+  const Probe = ({ id }) => {
+    const poll = usePoll(async () => { counts[id] += 1; if (id === 'failed') throw new Error('probe read failed'); return counts[id] }, [], 600000)
+    return React.createElement('span', null, poll.error?.message ?? poll.data ?? '')
+  }
+  const Refresh = () => {
+    const { refreshPanel } = usePanel()
+    return React.createElement('button', { onClick: () => { void refreshPanel() } }, 'refresh probe')
+  }
+  const a = document.createElement('div'), b = document.createElement('div')
+  document.body.append(a, b)
+  const rootA = ReactDOM.createRoot(a), rootB = ReactDOM.createRoot(b)
+  const renderA = removed => rootA.render(React.createElement(PanelProvider, { t },
+    React.createElement(Probe, { id: 'a' }), removed ? React.createElement(Probe, { id: 'removed' }) : null,
+    React.createElement(Probe, { id: 'failed' }), React.createElement(Refresh)))
+  try {
+    renderA(true)
+    rootB.render(React.createElement(PanelProvider, { t }, React.createElement(Probe, { id: 'b' })))
+    await sleep(80)
+    const before = { ...counts }
+    a.querySelector('button')?.click(); await sleep(80)
+    check('manual refresh is isolated per panel and a failed read does not block other resources',
+      counts.a === before.a + 1 && counts.removed === before.removed + 1 && counts.failed === before.failed + 1
+        && counts.b === before.b, JSON.stringify(counts))
+    renderA(false); await sleep(60)
+    const removedAt = counts.removed
+    a.querySelector('button')?.click(); await sleep(80)
+    check('unmounted resources leave the manual refresh registry', counts.removed === removedAt && counts.a === before.a + 2,
+      JSON.stringify(counts))
+  } finally { rootA.unmount(); rootB.unmount(); a.remove(); b.remove() }
 }
 
 // Plugin overlays and clipboard fallbacks must stay within the owned surface, including unusual close orders.
