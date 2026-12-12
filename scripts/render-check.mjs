@@ -1243,6 +1243,9 @@ check('cockpit opens on the goal that needs you',
   ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
   await sleep(250)
   check('a successful target confirmation closes the dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
+  check('target confirmation submits the revision and previous candidate captured when the dialog opened',
+    lastGoalAction?.action === 'workflow.confirm' && lastGoalAction?.payload?.expectedRevision === 2
+      && lastGoalAction?.payload?.expectedTarget === 'abc1234', JSON.stringify(lastGoalAction))
   check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
     /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
       && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')

@@ -916,7 +916,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
       saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
         expectedTarget: dialog.expectedTarget, expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
     }
-    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat')
+    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
+      { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget })
     else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim())
     else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
       expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
@@ -2086,7 +2087,7 @@ export function CockpitPage({ route }) {
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
-    confirmTarget: (target, environment) => run.run('workflow.confirm', { target, environment }, 'ck.wf.confirmedToast', { target }),
+    confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
     acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
     acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
     retryNode: nodeId => {
