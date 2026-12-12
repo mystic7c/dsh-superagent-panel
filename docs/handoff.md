@@ -18,6 +18,8 @@
 
 证据 `verification/operation-final-2026-12-12/`（ignored）。本轮无真实模型/测试外部消息；真实 git push 仅用户授权的当前交付分支，不合并/发布/打 tag/改 Desktop，未重置额度。未创建浏览器空间；最终包是 L3/L4，不冒充 L5/L6 或业务 UAT。最终文档提交只改交接，功能包锁定 `a6b16b4`。PR #173 的当前头与 Node 22/24 CI 最后在会话回读，不用之前 `d919424` 的绿色代替。
 
+下一轮优先处理的具体反例已确认（尚未修复）：实际 Engine 的 `refreshTicketCi` 在等待流水线 jobs 时 stop/load，迟到回调仍调用 1 次假 merge API 并改写重载后的 Root。候选 `a6b16b4`，配置为 web-uat + allowMerge；证据 `verification/operation-final-2026-12-12/ci-lifecycle-next.json`（ignored），脚本 `/tmp/superagent-ci-lifecycle-probe.mjs`。真实合并/消息/模型均 0，临时目录已清理。不可据本轮测试放行该未覆盖路径；下一轮应先给 CI 刷新/自动合并捕获原生命周期并在异步预检后拒绝旧动作，再验证部署与其他后台路径。
+
 下一轮：发布批次仍按原流程准备，C2/C3 不因本轮稳定性测试而放行。先独立核对群指令/评审回答内部、自动合并与其他后台异步路径跨 stop/load 的实际反例；本轮只覆盖已列测试的路径。旧版本已经存在的「processed 但 Root 缺件」不自动复活，须区分保留清理与失败；已有动作结果不明时继续保守核对，不重做模型或外部动作。真实业务 UAT、最终包浏览器/桌面端及发布签收仍按各自证据条件验证。
 
 
