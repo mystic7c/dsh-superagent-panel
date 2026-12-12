@@ -430,7 +430,7 @@ const goalsState = {
         counts: { total: 3, open: 2, fixed: 0, verified: 1, environment: 1, business: 0, code: 2 },
         items: [
           { id: 'fnd_env1', category: 'environment', state: 'open', summary: 'UAT 部署环境 502',
-            acIds: ['AC-3'], verifiedTarget: '', occurrences: 2 },
+            acIds: ['AC-3'], verifiedTarget: '', occurrences: 2, target: 'abc1234', digest: 'finding-env-snapshot' },
           { id: 'fnd_code1', category: 'code-defect', state: 'open', summary: '导出分页少一页',
             acIds: ['AC-4'], verifiedTarget: '', occurrences: 1 },
           { id: 'fnd_ok1', category: 'code-defect', state: 'verified', summary: '合计行舍入不对',
@@ -1275,7 +1275,10 @@ check('cockpit opens on the goal that needs you',
   await sleep(700)
   check('the resolution posts workflow.resolve-finding with the finding id and the note',
     lastGoalAction?.action === 'workflow.resolve-finding' && lastGoalAction?.payload?.findingId === 'fnd_env1'
-      && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出', JSON.stringify(lastGoalAction))
+      && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出'
+      && lastGoalAction?.payload?.expectedFindingDigest === 'finding-env-snapshot'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && Boolean(lastGoalAction?.payload?.requestId), JSON.stringify(lastGoalAction))
   check('a successful finding resolution closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // 动作后重查一次台账节点：上一步可能触发目标重载，旧引用未必还在文档里。
   const exceptions = [...((main?.querySelector('.sa-ck-wf'))?.querySelectorAll('button') ?? [])]

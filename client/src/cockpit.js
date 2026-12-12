@@ -390,6 +390,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.endpoint.reportdelivered': ['验证报告已签收', 'Verification report accepted'],
   'ck.wf.signature.unavailable': ['签收原件待核对', 'Acceptance receipt needs review'],
   'ck.wf.signature.recover': ['恢复签收原件后重新核对。', 'Restore the original acceptance receipt and review it again.'],
+  'ck.wf.finding.reobserve': ['先在当前候选重新观察，再记录处理结论。', 'Observe this finding on the current candidate before recording a resolution.'],
   'ck.wf.exceptedTag': ['例外', 'Excepted'],
   'ck.wf.confirmTitle': ['确认候选版本', 'Confirm candidate'],
   'ck.wf.confirmHint': ['填这次要验的提交或部署。确认后，绑定别的版本的记录会被标为过期，需要重验。', 'Name the commit or deploy under test. Records bound to another version become stale and must be re-verified.'],
@@ -907,7 +908,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     setTarget(''); setReason('')
     setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
-      expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `accept-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+      expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
+      expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
   }
   const submit = async () => {
     if (!dialog) return
@@ -918,7 +920,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     }
     else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
       { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget })
-    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim())
+    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim(), {
+      expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget,
+      expectedFindingDigest: dialog.expectedFindingDigest, requestId: dialog.requestId })
     else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
       expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
     if (saved) setDialog(undefined)
@@ -987,8 +991,10 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
           {pt(t, `ck.wf.finding.state.${String(finding.state ?? 'open')}`)}
         </Tag>
         {finding.state === 'open' && finding.category !== 'code-defect'
-          ? <Button size="sm" variant="ghost" disabled={busy || disabled}
+          ? finding.digest && finding.target && finding.target === contract.target
+            ? <Button size="sm" variant="ghost" disabled={busy || disabled}
               onClick={() => open('finding', undefined, finding.id)}>{pt(t, 'ck.wf.finding.resolve')}</Button>
+            : <span className="sa-hint">{pt(t, 'ck.wf.finding.reobserve')}</span>
           : null}
       </div>)}
     </div> : null}
@@ -2097,7 +2103,7 @@ export function CockpitPage({ route }) {
       void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
         expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
     },
-    resolveFinding: (findingId, note) => run.run('workflow.resolve-finding', { findingId, note }, 'ck.wf.finding.resolvedToast', { id: findingId }),
+    resolveFinding: (findingId, note, expected) => run.run('workflow.resolve-finding', { findingId, note, ...expected }, 'ck.wf.finding.resolvedToast', { id: findingId }),
     correction,
     // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
     specAsk: async () => {
