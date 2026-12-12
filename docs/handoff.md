@@ -60,6 +60,12 @@
 
 下一项已由实际 Engine 方法确认：AcceptanceStore.update 写失败后，markAcceptanceDelivered 重试读到内存 delivered 提前返回，磁盘仍 verifying。反例 `/tmp/superagent-acceptance-retry-before.json`；下一批修验收事务与重试，同样保留实际已落盘但丢回执的事实。OperationStore.save 接收外部可变 Run，需另核对保存前已被调用方改动的引用，不能靠保存入口的浅回滚宣称全面修复。
 
+根状态修复已提交 `4845772`。验收事务随后完成：save/update 失败按实际磁盘回滚/保留，未知结果阻止本实例写入；load 共用队列，未知时不重建原件。get/all 在事务期间返回此前已提交快照，交付幂等判断进入事务，失败后的排队重试会真实落盘，健康重复不写。定向 **52/52**，含实际 Engine 交付/人工决定、EISDIR、丢回执、未知结果恢复、并发重试和重载。
+
+实际文件探针修复前 delivered/verifying；修复后失败仍 verifying，重试内存/磁盘均 delivered。无真实业务签收、消息或模型。第一轮 gates 检出 persistIf 回调的 checkJs 推断错误，已补明确 JSDoc 签名并重跑；最终 gates **14/14、Host 1398/1398、发布工具 12/12**，真实 UAT 检查仍跳过 1 项。证据 `verification/acceptance-atomic-2026-12-12/`（ignored）。最近账户额度 **76%**，继续本轮。
+
+下一批 C1 停机防护已有实际反例：绑定真实 Engine 的旧 GoalStore.atomic 在异步等待后，engine.stop 仍允许它把新实例 next=99 覆盖回42；`/tmp/superagent-stopped-goal-writer-before.json`。GoalStore 原先只清理 workflow 缓存，没有在根写入/工作流写入准入检查所属 Engine 已 disposed。应拒绝旧实例待提交及后续写入，保留新索引和新 writer；仍不冒充全量跨实例原子 fencing。OperationStore 外部可变 Run 隔离需要单独设计/验证，不在剩余窗口草率改写。
+
 ### 2026-12-12 本窗口最终包与清理
 
 功能候选 `22195fe`，分支 `fix/findings-observation-idempotency`；本窗口已提交六批修复，逐项及反例见下方「新窗口」记录。最终 gates **14/14、Host 1306/1306、发布工具 12/12**，保留 1 项真实 UAT 跳过。52 份碎片仅预览为 1.6.0，实际包版本仍 1.5.340。
