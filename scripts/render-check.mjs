@@ -3559,6 +3559,29 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   await sleep(800)
 }
 {
+  // A reset index is an incomplete history, not a first-use onboarding board. The notice also stays above new goals.
+  for (const kind of ['corrupt-index', 'missing-index']) for (const populated of [false, true]) {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = ReactDOM.createRoot(host)
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (route) => {
+      if (/engine\/goals/.test(String(route))) return { goals: populated ? goalsState.items : [], queue: [], recovery: { kind } }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'cockpit' } } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
+    await sleep(200)
+    const text = host.textContent ?? ''
+    const notice = host.querySelector('.sa-ck-banner[data-tone="warning"]')
+    check(`index recovery remains explicit for ${kind}/${populated ? 'populated' : 'empty'} history`,
+      /目标历史待恢复/.test(notice?.textContent ?? '') && /当前列表可能不完整/.test(text)
+        && /重新加载插件/.test(text) && (populated ? Boolean(host.querySelector('.sa-ck2-chip'))
+          : /当前索引没有目标/.test(text) && !/还没有目标|说清范围/.test(text)), text.slice(0, 240))
+    root.unmount()
+    host.remove()
+  }
+}
+{
   // §13.7 `host offline`: the cockpit must say the host is unreachable instead of leaving the skeleton spinning, and the
   // message has to admit the data is the last read rather than pretending it is current.
   const host = document.createElement('div')

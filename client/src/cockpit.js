@@ -34,6 +34,11 @@ function useDialogKeys(open, onClose, panelRef) {
 }
 
 Object.assign(PAGE_TEXT, {
+  'ck.recovery.title': ['目标历史待恢复', 'Goal history needs recovery'],
+  'ck.recovery.corrupt': ['目标索引损坏后已重建，当前列表可能不完整。请恢复经核对的目标索引，再重新加载插件；损坏原件已备份供核对。', 'The goal index was rebuilt after corruption, so this list may be incomplete. Restore a verified goal index and reload the plugin. The damaged original was backed up for inspection.'],
+  'ck.recovery.missing': ['目标索引丢失，但仍有工作流台账目录，当前列表可能不完整。请核对备份并恢复目标索引，再重新加载插件。', 'The goal index was missing while workflow ledger directories remain, so this list may be incomplete. Check your backups, restore the goal index, and reload the plugin.'],
+  'ck.recovery.emptyTitle': ['当前索引没有目标', 'No goals in the current index'],
+  'ck.recovery.emptyHint': ['历史目标可能仍在备份中。新建目标不会恢复原有历史。', 'Historical goals may remain in backups. Creating a new goal will not restore that history.'],
   // Rail
   'ck.railTitle': ['目标', 'Goals'],
   'ck.newGoal': ['新建目标', 'New goal'],
@@ -2031,6 +2036,7 @@ export function CockpitPage({ route }) {
   const composerRef = useRef(null)
 
   const goals = Array.isArray(list.data?.goals) ? list.data.goals.filter(goal => goal && goal.id).map(viewOf) : []
+  const recovery = ['corrupt-index', 'missing-index'].includes(list.data?.recovery?.kind) ? list.data.recovery : null
   const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
@@ -2193,6 +2199,9 @@ export function CockpitPage({ route }) {
     <div className="skeleton skeleton-board" />
   </div>
   // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
+  else if (!goals.length && recovery) body = <EmptyState icon="scope" title={pt(t, 'ck.recovery.emptyTitle')}
+    hint={pt(t, 'ck.recovery.emptyHint')}
+    action={<Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>} />
   else if (!goals.length) body = <div className="sa-ck-empty empty-wrap">
     <span className="sa-ck-empty-mark empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
     <h2 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h2>
@@ -2214,6 +2223,8 @@ export function CockpitPage({ route }) {
   return <div className="sa-cockpit-page">
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
       action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
+    {recovery ? <Banner tone="warning" title={pt(t, 'ck.recovery.title')}
+      hint={pt(t, recovery.kind === 'corrupt-index' ? 'ck.recovery.corrupt' : 'ck.recovery.missing')} /> : null}
     <div className="sa-ck2-shell sa-proto">
       {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
         filter={filter} onFilter={setFilter} selectedId={drawerGoal?.id} onSelect={select}
