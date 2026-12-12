@@ -11,7 +11,7 @@ export const PANEL_CSS = `
 
 /* Scale tokens. Defined on the page (and on the two surfaces that can render outside it: the crash fallback and the
    toast), so every component below resolves them through inheritance. --sa-line is the single border-color alias. */
-.sa-page, .sa-main, .sa-toast {
+.sa-surface, .sa-page, .sa-main, .sa-toast {
   --sa-fs-caption: 11px;
   --sa-fs-meta: 12px;
   --sa-fs-sm: var(--sa-fs-meta);
@@ -73,6 +73,7 @@ export const PANEL_CSS = `
 }
 
 /* ---------- page frame ---------- */
+.sa-surface { height: 100%; min-height: 0; font-family: inherit; color: var(--dsw-alias-label-primary); }
 .sa-page { box-sizing: border-box; height: 100%; overflow: hidden;
   container-type: inline-size; background: var(--dsw-alias-bg-base, transparent); color: var(--dsw-alias-label-primary);
   font-family: inherit; font-size: var(--sa-fs-body); line-height: 1.5; }
@@ -1306,7 +1307,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* 目标表 + 详情抽屉（direction contract FIRST VIEWPORT）：表是主视图，详情进右侧抽屉；选中行 2px 蓝线。
    行是 button，表头与行共用一套网格列。 */
 .sa-ck2-shell { display: flex; align-items: flex-start; gap: 0; min-width: 0; }
-.sa-ck2 { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-ck2 { flex: 1 1 auto; min-width: 0; width: 100%; container: sa-goals / inline-size;
+  display: flex; flex-direction: column; gap: var(--sa-sp-8); }
 .sa-ck2-bar { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; }
 .sa-ck2-bar-title { flex: none; font-size: var(--sa-fs-caption); color: var(--sa-ink-3); letter-spacing: 0.02em; }
 .sa-ck2-chips { display: flex; align-items: center; gap: var(--sa-sp-4); flex-wrap: wrap; }
@@ -1338,7 +1340,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sa-ck2-ac { display: inline-flex; align-items: center; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption);
   color: var(--sa-ink-3); }
-.sa-ck2-ac-track { flex: 0 0 112px; height: 2px; border-radius: 0; background: var(--sa-line); overflow: hidden; }
+.sa-ck2-ac-track { flex: 0 1 112px; min-width: 24px; height: 2px; border-radius: 0; background: var(--sa-line); overflow: hidden; }
+.sa-ck2-ac > .sa-mono { flex: none; white-space: nowrap; }
 .sa-ck2-ac-track > i { display: block; height: 100%; background: var(--dsw-alias-brand-primary, #3B6FE0); }
 .sa-ck2-ticket, .sa-ck2-owner { font-size: var(--sa-fs-caption); color: var(--sa-ink-2); min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1351,14 +1354,19 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   border-left: 0.5px solid var(--sa-line); padding-left: var(--sa-sp-16); }
 .sa-ck2-drawer-body { padding-top: var(--sa-sp-8); }
 .sa-ck-dark { min-width: 0; }
-@container (max-width: 980px) {
+@container sa-goals (max-width: 980px) {
   .sa-ck2-head, .sa-ck2-row { grid-template-columns: minmax(0, 1.8fr) 96px 128px 64px; }
   .sa-ck2-owner, .sa-ck2-when,
   .sa-ck2-head > :nth-child(4), .sa-ck2-head > :nth-child(5) { display: none; }
 }
+@container sa-goals (max-width: 560px) {
+  .sa-ck2-head, .sa-ck2-row { grid-template-columns: minmax(0, 1fr) 104px; }
+  .sa-ck2-ticket, .sa-ck2-todo,
+  .sa-ck2-head > :nth-child(2), .sa-ck2-head > :nth-child(6) { display: none; }
+}
 @container (max-width: 720px) {
   .sa-ck2-shell { flex-direction: column; }
-  .sa-ck2-drawer { flex: 1 1 auto; margin-left: 0; border-left: 0; padding-left: 0; border-top: 0.5px solid var(--sa-line); }
+  .sa-ck2-drawer { flex: 1 1 auto; width: 100%; margin-left: 0; border-left: 0; padding-left: 0; border-top: 0.5px solid var(--sa-line); }
 }
 /* The prototype's base typography lives on its body rule, which the sync script deliberately does not carry (it
    copies component rules). Without this the sheet inherits the host's text colour instead of the prototype text one,
@@ -1532,6 +1540,12 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-wf-reason { flex: 1 1 200px; min-width: 0; }
 .sa-ck-manual { display: flex; flex-direction: column; gap: var(--sa-sp-4); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); }
 .sa-ck-manual-head { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); display: flex; align-items: center; gap: var(--sa-sp-4); }
+.sa-ck-wf > .sa-ck-manual-head { flex-wrap: wrap; }
+.sa-ck-wf > .sa-ck-manual-head > .sa-ck-evidence-title,
+.sa-ck-wf > .sa-ck-manual-head > .sa-tag,
+.sa-ck-wf > .sa-ck-manual-head > .sa-btn { flex: none; }
+.sa-ck-wf > .sa-ck-manual-head > .sa-mono { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.sa-ck-wf > p { overflow-wrap: anywhere; }
 .sa-ck-manual-row { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-4) 0;
   font-size: var(--sa-fs-meta); }
 .sa-ck-manual-title { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
