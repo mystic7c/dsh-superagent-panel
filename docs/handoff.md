@@ -12,6 +12,8 @@
 
 ### 2026-12-12 再次继续：所有权写入失败
 
+**本窗口检查点：已完成 11 批修复，最新完整 gates 14/14、Host 1403/1403、发布工具 12/12，真实 UAT 仍跳过 1 项。最近额度 86%，正在冻结候选并做整包独立激活；无活跃浏览器或源码验证实例。实际版本 1.5.340、63 碎片仅预览 1.6.0。未推送、发布、安装 Desktop 或重置额度。下一项已知为 OperationStore 可变 Run 引用隔离，不能视为已解决，见本节末尾。**
+
 用户再次要求继续；核对账户已进入新窗口，开始读数 4%，上一节 100% 为旧窗口历史，不使用重置。基线 `a7d1a79`、原交付分支、实际包版本 1.5.340。继续 C1 稳定性修复，未推送、发布或改 Desktop。
 
 接管、人工恢复与释放三项写盘失败反例均已复现：原实现提前改变 owner/generation、解除阻塞或清空 owner，使重试错误。现在失败恢复状态原对象及引用和本地所有权标记，沿用队列、锁和代际隔离。台账测试 64/64，真实临时目录 EISDIR 注入确认三项内存/磁盘不变、锁清理、同动作重试成功，模型运行 0；完整 gates **14/14、Host 1309/1309、发布工具 12/12**，真实 UAT 检查仍跳过 1 项。证据 `verification/ownership-rollback-2026-12-12/`（ignored）。
@@ -65,6 +67,12 @@
 实际文件探针修复前 delivered/verifying；修复后失败仍 verifying，重试内存/磁盘均 delivered。无真实业务签收、消息或模型。第一轮 gates 检出 persistIf 回调的 checkJs 推断错误，已补明确 JSDoc 签名并重跑；最终 gates **14/14、Host 1398/1398、发布工具 12/12**，真实 UAT 检查仍跳过 1 项。证据 `verification/acceptance-atomic-2026-12-12/`（ignored）。最近账户额度 **76%**，继续本轮。
 
 下一批 C1 停机防护已有实际反例：绑定真实 Engine 的旧 GoalStore.atomic 在异步等待后，engine.stop 仍允许它把新实例 next=99 覆盖回42；`/tmp/superagent-stopped-goal-writer-before.json`。GoalStore 原先只清理 workflow 缓存，没有在根写入/工作流写入准入检查所属 Engine 已 disposed。应拒绝旧实例待提交及后续写入，保留新索引和新 writer；仍不冒充全量跨实例原子 fencing。OperationStore 外部可变 Run 隔离需要单独设计/验证，不在剩余窗口草率改写。
+
+验收修复已提交 `68c6c49`。停机目标服务随后完成：根加载/写入、变更排队前后、工作流写入准入和可变笔记检查所属 Engine 已 disposed，旧动作 409、事务回滚，仍可读已加载历史；根临时文件加随机后缀。五项回归及目标/引擎/验收定向 **212/212**，完整 gates **14/14、Host 1403/1403、发布工具 12/12**，真实 UAT 检查仍跳过 1 项。
+
+实际文件反例由旧写成功/新 next99被改42，变为旧写409/next99保留；旧服务不能接管替代工作流 writer，字节不变，笔记写拒绝且原文保留。无消息或模型。首轮新断言误用了 status，生产 goalError 使用 httpStatus，已更正新断言后通过；保留该失败日志。证据 `verification/stopped-goals-2026-12-12/`（ignored）。当前安装事实复核仍 DSH 0.2.3-alpha.2；bundle compose 通过，保留原 client.js 文件名启发式警告，实际入口 client/index.js。最近额度 **86%**，进入整包验证，仍不声明所有 native IO 阶段/C2 全局 fencing 已完成。
+
+已知下一窗口事项：OperationStore.save 直接保留可变 Run。实际探针保存 running 后，调用方把 Run 改为 succeeded/trace1，保存失败仍显示 succeeded/1，磁盘 running/0；`/tmp/superagent-operation-alias-before.json`，仅合成对象，无真实执行。需要区分实际执行对象与持久投影，验证保存/读取快照隔离、resume/publish/session 继续以及大记录性能；不能简单回滚真实已发生的 worker 结果，也不能据此重新执行模型。此项未修复，不混算本窗口门禁或包验收。
 
 ### 2026-12-12 本窗口最终包与清理
 
