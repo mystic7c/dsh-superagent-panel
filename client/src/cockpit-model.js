@@ -46,3 +46,9 @@ export function goalMembers(goal, tickets) {
   }
   return [...members.values()]
 }
+
+/** Completed history remains on the board, but is not a member's current assignment. */
+export function memberTickets(tickets, bot) {
+  return tickets.filter(ticket => ticket.bot === bot
+    && ['queued', 'ready', 'preparing', 'working', 'running', 'awaiting-answer', 'gate-blocked', 'waiting'].includes(ticket.state))
+}

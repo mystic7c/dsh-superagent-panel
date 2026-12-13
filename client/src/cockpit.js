@@ -7,7 +7,7 @@
 
 import { useBoardMotion } from "./board-motion.js"
 import { recallPageState, rememberPageState } from "./router.js"
-import { goalTickets, goalMembers, matchesAcReceipt } from "./cockpit-model.js"
+import { goalTickets, goalMembers, memberTickets, matchesAcReceipt } from "./cockpit-model.js"
 import { Icon, safeHttpUrl } from "./util.js"
 import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
@@ -1365,7 +1365,7 @@ function CollabStrip({ goal, queue, onOpenMembers }) {
       {participants.map((item, index) => {
         const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
         if (!bot) return null
-        const held = tickets.filter(ticket => ticket.bot === bot)
+        const held = memberTickets(tickets, bot)
         const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
         return <React.Fragment key={`${bot}-${index}`}>
 
@@ -1397,7 +1397,7 @@ function MembersDrawer({ goal, queue, open, onClose }) {
   const rows = participants.map(item => {
     const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
     const role = typeof item === 'string' ? '' : item?.role ?? ''
-    const held = bot ? tickets.filter(ticket => ticket.bot === bot) : []
+    const held = bot ? memberTickets(tickets, bot) : []
     const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
     return { bot, role, work: working
       ? pt(t, 'ck.collab.working', { id: working.id })
