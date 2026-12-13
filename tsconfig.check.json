@@ -26,6 +26,7 @@
     "client/src/terminal.js",
     "index.js",
     "lib/util.js",
+    "lib/orchestration/store.js",
     "lib/live/repo.js",
     "lib/live/goal-access.js",
     "lib/live/worker-tools.js",

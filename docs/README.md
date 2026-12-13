@@ -16,6 +16,8 @@
 
 ## 实现参考
 
+- [A0-A 存储分片](plans/a0/storage-slice.md)记录独立内核基础、真实子进程锁验证及尚未接入的服务/迁移边界。
+
 - [评估、接单与决策模型](reference/intake-and-eval.md)覆盖规则、重放和评估配置。
 - [Worker 与 Bot](reference/worker-bots-direction.md)记录 v3 派单与后端实现基线，具体行为可沿源码核对。
 - [通知](reference/notifications.md)记录投递、去重、摘要及相关设计边界。
