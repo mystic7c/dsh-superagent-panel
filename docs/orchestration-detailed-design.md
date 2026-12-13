@@ -1,6 +1,6 @@
 # Superagent 多 Agent 编排详细设计
 
-> 版本 1.0 · 2026-12-10 · 按分片实施、完整 A0 待实证。产品依据为[产品设计 1.9](product-design.md)及[系统需求 1.6](system-requirements.md)。本文的接口、模块和表名是拟实现契约。现有工作流模板与交付规则沿用[开发工作流设计](workflow/development-workflow-design.md)和[仓库交付规则](delivery.md)。
+> 版本 1.0 · 2026-12-10 · 按分片实施、完整 A0 待实证。产品依据为[产品设计 1.9](product-design.md)及[系统需求 1.6](system-requirements.md)。本文的接口、模块和表名是拟实现契约。现有工作流模板与交付规则沿用[固定工作流兼容契约](reference/workflow-contract.md)和[仓库交付规则](delivery.md)。
 
 | 实现任务 | 对应章节 |
 | --- | --- |

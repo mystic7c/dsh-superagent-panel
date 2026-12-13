@@ -1,5 +1,4 @@
-> **状态**：1.5.0 实现基线。当前界面见[成员和设置说明](../pages.md)。
-> 本文描述 1.5.0 起的派单与后端形态，是这一版的实现依据；与旧文档冲突时以本文为准。
+> 本页说明现有 Bot 定义与派单兼容入口。新岗位、实例、专职协调和交接按 [产品设计](../product-design.md)；页面结构按 [UI 规格](../ui-redesign.md)。实际配置与迁移以当前源码和已核验证据为准。
 
 # Worker + Bot：派单与后端
 
@@ -95,7 +94,7 @@
 | `model` | `{provider, model}` | 可选覆盖，缺省跟随执行器 |
 | `preset` | string | 可选，DSH 预设 |
 | `skills` | object | 可选偏好 |
-| `budget` | `{timeoutMs, idleTimeoutMs, maxRepairRounds}` | 可选。范围 60s–2h / 60s–1h / 0–6，缺省继承执行器。只有时间与次数，不提供 token / 金额预算 |
+| `budget` | `{timeoutMs, idleTimeoutMs, maxRepairRounds}` | 可选。范围 60s–2h / 60s–1h / 0–6，缺省继承执行器。该旧 Bot 层配置时间与次数；目标 token 预算及未知用量见快速开始 |
 
 - 文件版本 `BOT_FILE_VERSION = 3`。
 - 内置只有两个：`generalist`（通用实现）与 `reviewer`（只评审）。`BOT_BUILTIN_IDS = ['generalist', 'reviewer']`。
@@ -117,14 +116,13 @@
 
 ## 5. 系统层约束
 
-Bot 拿全部工具，「只读」是执行器的事，不是 Bot 的属性：
+工具可用性与实际隔离范围按已核验后端和当前许可说明，Bot 自述不授予权限。现有交付物检查包括以下约束。
 
 - **交付物契约**（`lib/live/routing.js` 的 `checkDeliverable`）：类型只约束"交付什么、能不能碰工作树"，不限制 worker 的工具——后端解绑，`report` 也能用 Bash 和浏览器。
 - **判定在事后**：`report` 改了工作树、正文为空 → 直接停车（不提交、不推送），不再"悄悄改判成 change 交付"。
 - **工具不参与判定**（1.5.34）：worker 中途用了哪些工具既不进判定也不进 stopping reason。交付物只对产物本身负责；"这单该不该交给会动手的 Bot"由派单解决，不由交付判定兜。
 - 历史包袱：route 里的 `bot: 'read-only'` / `execProfile` 现在只是台账标签（表示工作树只读），不再决定任何工具权限。
-- **闸门**（`standards` / `backend` / `frontend`）与沙箱边界是唯一的交付裁决权。
-- **拒绝规则**：危险命令、越界路径在这里拦，Bot 不参与、也不申请权限。
+- 工具、文件及外部动作的约束按实际执行后端和许可核验；产物检查与运行隔离分别报告。
 - UI 口径：不承诺隔离，工具面是契约不是沙箱。
 
 ## 6. UI
@@ -132,31 +130,16 @@ Bot 拿全部工具，「只读」是执行器的事，不是 Bot 的属性：
 | 页签 | 内容 |
 | --- | --- |
 | Bot | 左列表（内置 / 自建 / 待沉淀）；右详情五项 + 预算只读：名称、后端、一句话说明、什么时候派给它、角色提示词；「谁会把活派给它」只读区（默认 Bot / 仓库指定 / 工单手动指定）；最近表现（通过率、平均返工、闸门通过率、中位耗时、最近一次）；待沉淀列表（`adhoc:<hash>` 出现 ≥3 次，点击预填编辑器，不自动写入） |
-| 执行 | 三层逐条命中理由：1 EXPLICIT / 2 PICK / 3 DEFAULT；「这一单如果没有仓库指定」展示候选、模型读到什么、答案与理由；「为什么不是它们」；后端不可用时理由写清原因 |
+| 工单详情 | 三层逐条命中理由：1 EXPLICIT / 2 PICK / 3 DEFAULT；「这一单如果没有仓库指定」展示候选、模型读到什么、答案与理由；「为什么不是它们」；后端不可用时理由写清原因 |
 | 设置 → 派单 | 候选怎么来、怎么选、什么时候不调模型、失败怎么办、危险行为在哪拦；两种显式指定 |
 | 设置 → 模型与后端 | 三张后端卡（`派单 可用` / `复核期间跳过` + 原因 + CLI 路径 + 核验时间）；默认后端与降级后端（降级只在派单时生效，运行中不重试） |
 
-## 7. 迁移与回滚
+## 7. 旧文件迁移核对
 
 1. 首次启动读 v2 文件：未知键丢弃并在启动日志列一次 `droppedKeys`；写回时升 v3。
 2. 写回前备份 `worker-bots.json.bak`。旧版本读 v3 会丢弃 `whenToUse`，回滚必须用备份恢复——这是唯一不可自动补救的降级。
 3. `live.json` 里失效的派单键读时忽略、写回一次净值，日志各提示一行。
 4. 指向已移除内置 id（`surgical`）的 `repos[].bot` 与 `ticket.botOverride` 加载时丢弃并记 warning，这一单落到默认 Bot，不报错。
 
-## 8. 切片
 
-| 切片 | 工作量 | 内容 | 验收 |
-| --- | --- | --- | --- |
-| **P0 契约** | 0.5 天 | `BOT_FILE_VERSION` 3、`whenToUse` 归一化与校验、内置名单收敛为两个、迁移与 `.bak`、`normalizeDispatch` 只留缓存/限流/adhoc 三个旋钮 | `worker-bot.test.js`：`whenToUse` 超长被拒、v2 加载后键进 `droppedKeys`、`BOT_BUILTIN_IDS` 不再含 `surgical`；`config.test.js`：dispatch 只剩 `cacheSeconds` / `maxPerPoll` / `adhoc` / `adhocOrder`、指向 `surgical` 的 `repos[].bot` 被丢弃 |
-| **P1 派单** | 1 天 | 候选（`backendAvailability`）→ 显式 → 单候选短路 → 缓存 → 决策模型 → `validateChoice` → 兜底；run 记 `dispatch` | 新增 `dispatch.test.js`：候选不含未核验后端；单候选不发起调用；同单二次命中缓存；返回候选外 id → `pick-invalid` 且落默认；五种 `degraded` 码各一例 |
-| **P2 Bot 页** | 1 天 | `whenToUse` 编辑；认领只读区；统计聚合（`run.botId` + `run.bot` 快照）；待沉淀列表 | API 测试：`POST /engine/bots` 接受 `whenToUse`、拒绝超长；统计接口无 run 时返回空结构 |
-| **P3 核验与理由** | 0.5 天 | 保存后端与引擎启动各自动核验；四态与原因细化；执行页三层理由文案 | `backend-capability.test.js`：CLI 版本变化使旧证据失效；原因字符串包含具体原因 |
-
-顺序 P0 → P1：候选口径依赖 P0 的契约。
-
-## 9. 已定
-
-1. **移除内置 `surgical`**：内置留 `generalist` 与 `reviewer`，两个各有真实差别。
-2. **`whenToUse` 与 `description` 都保留**：前者给模型判归属，后者给人扫列表，一段文字服务不了两边。
-3. **缓存 key 含 `whenToUse` 摘要**：改说明即失效。
-4. **只做时间与次数预算**：不提供 token / 金额预算。
+当前字段和归一化核对 [worker-bot.js](../../lib/live/worker-bot.js)、[bot-catalog.js](../../lib/live/bot-catalog.js)、[dispatch.js](../../lib/live/dispatch.js)。运行预算、停止和恢复按 [快速开始](../quickstart.md) 核对。
