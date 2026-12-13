@@ -209,6 +209,7 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'POST' && second === 'goals' && third === undefined) {
           const goal = await engine.openGoal({ draft: body?.draft ?? body })
+          if (goal?.skipped === 'stopped') { send(res, 409, { ...goal, error: '引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。' }); return }
           send(res, 200, { ok: true, goal })
           return
         }
@@ -216,7 +217,12 @@ export function apply(ctx, config = {}) {
         // + M12 workflow.confirm|workflow.validation.import|workflow.decide（payload 支持 expectedRevision/requestId）
         if (method === 'POST' && second === 'goal' && third && segments[3] === 'action') {
           if (typeof body?.action !== 'string' || !body.action) throw new ActionError(400, 'action 不能为空')
-          send(res, 200, await engine.goalAction(third, body.action, body?.payload ?? {}))
+          const result = await engine.goalAction(third, body.action, body?.payload ?? {})
+          if (result?.skipped === 'stopped') {
+            send(res, 409, { ...result, error: `${result.sent ? '群消息已发出；' : ''}引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。` })
+            return
+          }
+          send(res, 200, result)
           return
         }
         // M12：验证台账记录（投影背后的原始记录，含被拒/过期/例外）。
