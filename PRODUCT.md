@@ -29,7 +29,7 @@ web
 
 ## Capabilities and Constraints
 
-- 四个页签：驾驶舱（目标与队列）/ 流水（来源 / 触发 / 评估）/ 成员（Bot / 会话）/ 设置；工单详情与执行队列走抽屉。
+- 当前页面包含驾驶舱、流水、成员、设置。新版设计在驾驶舱内提供“需要你 / 全部目标”，目标工作区呈现协作链与泳道，候选与 AC 审阅使用宽内容区，工单快速交接使用抽屉。详细页面与交互要求见 `docs/ui-redesign.md`。
 - 客户端是宿主内嵌的 ES 模块 + JSX，esbuild 打成单文件 `client/index.js`（宿主只认 `window.__ModuleLoader__.load(...)`）；样式是一段 CSS 模板字符串 `client/src/style.js`。
 - 配色必须接宿主 `--dsw-alias-*` 变量；面板自建的 `--sa-*` 层在此之上。宿主提供 light / dark 两套主题，浅色已按 AA 抬升，深色对比度尚未实测。
 - 中英双语（`locale/zh.json`、`en.json`），中文为主。
@@ -40,13 +40,16 @@ web
 
 - 名称「超级智能体」/ SuperAgent Panel；它是宿主左侧栏的固定入口，关闭界面不等于停止目标。
 - 语气：结论与下一步优先，执行过程逐层展开；状态靠语义色与文字表达，不用 emoji 或彩色图标做状态指示。
-- 当前视觉契约在 `DESIGN.md`，本轮重设计会替换它（用户已知晓并确认）。
+- 新版 UI 的开发依据为 `docs/ui-redesign.md` 及 `docs/prototypes/c1-review/`。视觉与交互以 `docs/prototypes/goal-cockpit.html` 为参考，重视协作、交接和推进的动态表现。
+- `DESIGN.md` 记录既有实现，后续 UI 落地时按实际组件与 token 更新设计系统及生成 sidecar。
 
 ## Evidence on Hand
 
-- `docs/pages.md`：逐页信息架构与必须表达的状态。
-- `docs/goals-direction.md` §13：目标契约与投影数据。
-- `docs/prototypes/`：18 张 1440 宽原型截图 + 可交互 `goal-cockpit.html`（内置 fixture，不连 Host）。
+- `docs/ui-redesign.md`：2026-12-13 固化的新版 UI/UX 设计规格、动效、数据衔接与验收路径。
+- `docs/prototypes/c1-review/`：真实 C1 素材的独立交互原型，包含演示交接、卡片流转、阻塞、AC 审阅和模拟回执。
+- `docs/pages.md`：当前逐页信息架构与必须表达的状态。
+- `docs/reference/goal-contract.md`：现有目标兼容语义、动作、状态和投影。
+- `docs/prototypes/`：既有状态截图与可交互 `goal-cockpit.html`（内置 fixture，不连 Host）。
 - `docs/images/`：真实运行截图；`docs/ui-workflow.md`：UI 改动流程（impeccable 编辑 + web-design-guidelines 审查）。
 - `.impeccable/critique/2026-11-23T10-23-15Z__client-src.md`：上一轮诊断。
 - 无真实多租户、定价或客户证据；后续工作不得编造。
@@ -58,6 +61,8 @@ web
 3. 每次人工干预与自动化判定都留下可回放的证据。
 4. 人的决定权高于自动化：权限、预算、范围与人工 AC 始终由有权人决定。
 5. 密度是功能：这是小团队的高频操作界面，不为留白牺牲信息。
+6. 协作可见，交接方向、任务责任者、工单位置、证据和阻塞原因在同一上下文内可读。
+7. 动态解释实际变化，卡片移动、节点接手和结果反馈由有效状态触发，演示和历史回放标明其上下文。
 
 ## Accessibility & Inclusion
 

@@ -413,7 +413,8 @@ const goalsState = {
           reason: '导出按钮偶发无响应，下一版修' },
         { id: 'AC-3', title: '财务核对合计行', evidence: '人工', state: 'unverified', validity: 'stale',
           reason: '验证绑定的版本已变' },
-        { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页' },
+        { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页',
+          failureDigest: 'failure-ac4-snapshot' },
       ],
       // T04：节点行也要覆盖 lastError 的形状——投影给的是 {class, reason}，不是字符串（React #31 回归）。
       nodes: [
@@ -429,7 +430,7 @@ const goalsState = {
         counts: { total: 3, open: 2, fixed: 0, verified: 1, environment: 1, business: 0, code: 2 },
         items: [
           { id: 'fnd_env1', category: 'environment', state: 'open', summary: 'UAT 部署环境 502',
-            acIds: ['AC-3'], verifiedTarget: '', occurrences: 2 },
+            acIds: ['AC-3'], verifiedTarget: '', occurrences: 2, target: 'abc1234', digest: 'finding-env-snapshot' },
           { id: 'fnd_code1', category: 'code-defect', state: 'open', summary: '导出分页少一页',
             acIds: ['AC-4'], verifiedTarget: '', occurrences: 1 },
           { id: 'fnd_ok1', category: 'code-defect', state: 'verified', summary: '合计行舍入不对',
@@ -534,6 +535,8 @@ let lastUatBody = null
 let lastGoalDraftRequest = null
 let lastGoalStartRequest = null
 let lastGoalAction = null
+let rejectNextGoalAction = null
+let restoreWorkflowAfterAcceptance = null
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
 let nudgeUnsent = false
@@ -596,6 +599,16 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    if (rejectNextGoalAction?.action === lastGoalAction.action) {
+      const rejection = rejectNextGoalAction
+      rejectNextGoalAction = null
+      return new Response(JSON.stringify({ error: '回归：当前版本已变，请重新核对' }),
+        { status: rejection.status, headers: { 'content-type': 'application/json' } })
+    }
+    if (lastGoalAction?.action === 'workflow.accept' && restoreWorkflowAfterAcceptance) {
+      goalsState.items[0].workflow = restoreWorkflowAfterAcceptance
+      restoreWorkflowAfterAcceptance = null
+    }
     if (lastGoalAction?.action === 'spec.nudge') {
       return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     }
@@ -798,9 +811,9 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
-  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, ticketVisibleJumps,
+  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  PanelProvider,
+  PanelProvider, usePoll,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage,
@@ -844,7 +857,9 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   durationText: 'overview.js',
   ovQualityOf: 'overview.js',
   ConfirmButton: 'widgets.js',
+  usePoll: 'api.js',
   Modal: 'controls.js',
+  CopyButton: 'controls.js',
   HistoryChanges: 'settings.js',
   AutomationBar: 'live-ui.js',
   failureReasonTextOf: 'overview.js',
@@ -1036,6 +1051,19 @@ check('cockpit opens on the goal that needs you',
 }
 {
   // 驾驶舱主视图是目标表，详情在右侧抽屉：先点一行把抽屉打开，后面的断言都在抽屉里。
+  const savedTitle = goalsState.items[0].projection.title
+  const beforeGoals = calls.filter(call => call === 'GET /superagent/api/engine/goals').length
+  const beforeStatus = calls.filter(call => call === 'GET /superagent/api/engine/status').length
+  goalsState.items[0].projection.title = `${savedTitle}（刷新探针）`
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(250)
+  check('refresh status immediately refreshes the cockpit goal data as well as the header',
+    calls.filter(call => call === 'GET /superagent/api/engine/goals').length > beforeGoals
+      && calls.filter(call => call === 'GET /superagent/api/engine/status').length > beforeStatus
+      && rootElement.querySelector('.sa-ck2-title')?.textContent.includes('刷新探针'), 'goal list was not refreshed')
+  goalsState.items[0].projection.title = savedTitle
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(250)
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -1053,7 +1081,9 @@ check('cockpit opens on the goal that needs you',
   // zero height; the responsive layout must keep the filters visible and let the list itself scroll.
   check('the cockpit table adapts inside the host sidebar',
     /\.sa-ck2-shell \{ display: flex;/.test(PANEL_CSS)
-      && /@container \(max-width: 980px\) \{[\s\S]*?\.sa-ck2-owner, \.sa-ck2-when,/.test(PANEL_CSS)
+      && /\.sa-ck2 \{[^}]*container: sa-goals \/ inline-size;/.test(PANEL_CSS)
+      && /@container sa-goals \(max-width: 980px\) \{[\s\S]*?\.sa-ck2-owner, \.sa-ck2-when,/.test(PANEL_CSS)
+      && /@container sa-goals \(max-width: 560px\) \{[\s\S]*?\.sa-ck2-ticket, \.sa-ck2-todo,/.test(PANEL_CSS)
       && /@container \(max-width: 720px\) \{[\s\S]*?\.sa-ck2-shell \{ flex-direction: column; \}/.test(PANEL_CSS),
     'narrow hides owner/when columns; the drawer stacks under the table')
   check('all four pages share the same compact topbar rule',
@@ -1213,6 +1243,23 @@ check('cockpit opens on the goal that needs you',
   check('a node waiting on the environment renders its reason text, not the lastError object',
     /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? '').slice(0, 260))
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '确认候选版本')?.click()
+  await sleep(100)
+  const targetInput = rootElement.querySelector('.sa-modal input')
+  const targetProps = targetInput && Object.keys(targetInput).find(name => name.startsWith('__reactProps'))
+  if (targetProps) targetInput[targetProps].onChange({ target: { value: 'candidate-next' } })
+  await sleep(100)
+  rejectNextGoalAction = { action: 'workflow.confirm', status: 409 }
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
+  await sleep(250)
+  check('a refused target confirmation keeps its dialog and typed candidate',
+    rootElement.querySelector('.sa-modal input')?.value === 'candidate-next', 'confirmation must remain editable after 409')
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
+  await sleep(250)
+  check('a successful target confirmation closes the dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
+  check('target confirmation submits the revision and previous candidate captured when the dialog opened',
+    lastGoalAction?.action === 'workflow.confirm' && lastGoalAction?.payload?.expectedRevision === 2
+      && lastGoalAction?.payload?.expectedTarget === 'abc1234', JSON.stringify(lastGoalAction))
   check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
     /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
       && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')
@@ -1233,11 +1280,20 @@ check('cockpit opens on the goal that needs you',
   await sleep(150)
   const recordFinding = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认')
+  rejectNextGoalAction = { action: 'workflow.resolve-finding', status: 503 }
   recordFinding?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('a failed finding update keeps the typed recovery note',
+    rootElement.querySelector('.sa-modal textarea')?.value === 'UAT 环境已恢复，重新跑通导出', 'finding note lost after 503')
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
   await sleep(700)
   check('the resolution posts workflow.resolve-finding with the finding id and the note',
     lastGoalAction?.action === 'workflow.resolve-finding' && lastGoalAction?.payload?.findingId === 'fnd_env1'
-      && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出', JSON.stringify(lastGoalAction))
+      && lastGoalAction?.payload?.note === 'UAT 环境已恢复，重新跑通导出'
+      && lastGoalAction?.payload?.expectedFindingDigest === 'finding-env-snapshot'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && Boolean(lastGoalAction?.payload?.requestId), JSON.stringify(lastGoalAction))
+  check('a successful finding resolution closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // 动作后重查一次台账节点：上一步可能触发目标重载，旧引用未必还在文档里。
   const exceptions = [...((main?.querySelector('.sa-ck-wf'))?.querySelectorAll('button') ?? [])]
   const exceptionButton = exceptions.find(node => (node.textContent ?? '').trim() === '接受例外')
@@ -1257,11 +1313,19 @@ check('cockpit opens on the goal that needs you',
   await sleep(150)
   const recordException = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认')
+  rejectNextGoalAction = { action: 'workflow.decide', status: 409 }
   recordException?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('a stale exception request keeps its dialog and reason',
+    rootElement.querySelector('.sa-modal textarea')?.value === '分页缺陷下一版修，本次带例外验收', 'exception reason lost after 409')
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')?.click()
   await sleep(700)
   check('the exception posts workflow.decide for that AC with the reason',
     lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
+      && lastGoalAction?.payload?.expectedFailureDigest === 'failure-ac4-snapshot'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
       && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
+  check('a successful exception decision closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // F06/AC-022：重试节点要带上页面看到的契约修订/被测版本；旧页面不能把重试落到新目标版本上。
   const retryWf = main?.querySelector('.sa-ck-wf')
   const retryButton = [...(retryWf?.querySelectorAll('button') ?? [])]
@@ -1273,6 +1337,73 @@ check('cockpit opens on the goal that needs you',
       && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
       && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
     JSON.stringify(lastGoalAction))
+  const savedWorkflow = goalsState.items[0].workflow
+  goalsState.items[0].workflow = { ...savedWorkflow, status: 'active', outcome: 'passed',
+    acceptanceDigest: 'acceptance-render-snapshot', nodes: [
+      { id: 'verify-acs', kind: 'program', taskRole: 'verify-acs', status: 'succeeded' },
+      { id: 'accept', kind: 'human', taskRole: 'accept', status: 'waiting-human', dependsOn: ['verify-acs'] },
+    ] }
+  restoreWorkflowAfterAcceptance = savedWorkflow
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const acceptButton = [...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '签收验证报告')
+  check('ready validation-only evidence offers a separate explicit signature', Boolean(acceptButton))
+  acceptButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(100)
+  const acceptanceNote = rootElement.querySelector('textarea[aria-label="实际核对与签收说明"]')
+  const acceptanceProps = acceptanceNote && Object.keys(acceptanceNote).find(name => name.startsWith('__reactProps'))
+  if (acceptanceProps) acceptanceNote[acceptanceProps].onChange({ target: { value: '已核对当前候选与全部证据' } })
+  await sleep(100)
+  ;[...rootElement.querySelectorAll('.sa-modal button')].find(node => node.textContent === '确认')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(350)
+  check('signature submits exact candidate, contract, evidence snapshot and idempotency key',
+    lastGoalAction?.action === 'workflow.accept' && lastGoalAction.payload.expectedTarget === 'abc1234'
+      && lastGoalAction.payload.expectedRevision === 2 && lastGoalAction.payload.expectedAcceptanceDigest === 'acceptance-render-snapshot'
+      && lastGoalAction.payload.note === '已核对当前候选与全部证据' && Boolean(lastGoalAction.payload.requestId), JSON.stringify(lastGoalAction))
+  goalsState.items[0].workflow = savedWorkflow
+  restoreWorkflowAfterAcceptance = null
+  const availableProgress = goalsState.items[0].projection.progress
+  goalsState.items[0].projection.progress = { ...availableProgress, readProblem: '工作流台账缺失' }
+  goalsState.items[0].workflow = { status: 'blocked', outcome: 'blocked', readProblem: '工作流台账缺失' }
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const unavailableLedger = rootElement.querySelector('.sa-ck-wf')
+  check('an unreadable ledger explains recovery and hides candidate and acceptance actions',
+    unavailableLedger?.querySelector('[role="alert"]')?.textContent.includes('恢复台账原件后刷新核对')
+      && unavailableLedger.querySelectorAll('button').length === 0,
+    unavailableLedger?.textContent)
+  check('unavailable evidence shows unknown progress without offering human verdicts',
+    rootElement.querySelector('.sa-ck-evidence')?.textContent.includes('台账待恢复')
+      && rootElement.querySelectorAll('.sa-ck-evidence button').length === 0
+      && rootElement.querySelector('.sa-ck2-ac')?.textContent.includes('—/'),
+    rootElement.querySelector('.sa-ck-evidence')?.textContent)
+  goalsState.items[0].workflow = savedWorkflow
+  goalsState.items[0].projection.progress = availableProgress
+  // The unavailable view has no mutation controls; refresh its mounted read model through the page header.
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(400)
+  goalsState.items[0].workflow = { ...savedWorkflow, status: 'completed', endpoint: 'report-delivered',
+    signature: null, signatureProblem: '签收决定原件缺失' }
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const missingReceipt = rootElement.querySelector('.sa-ck-wf')
+  check('a missing signature original shows review and recovery instead of a signed terminal badge',
+    missingReceipt?.querySelector('[role="alert"]')?.textContent.includes('恢复签收原件')
+      && missingReceipt.querySelector('.sa-ck-manual-head')?.textContent.includes('签收原件待核对')
+      && !missingReceipt.querySelector('.sa-ck-manual-head')?.textContent.includes('验证报告已签收'),
+    missingReceipt?.querySelector('[role="alert"]')?.textContent)
+  check('the verification header wraps controls and lets long candidate identities use a readable line',
+    /\.sa-ck-wf > \.sa-ck-manual-head \{ flex-wrap: wrap; \}/.test(PANEL_CSS)
+      && /\.sa-ck-wf > \.sa-ck-manual-head > \.sa-mono \{[^}]*min-width: 0; overflow-wrap: anywhere;/.test(PANEL_CSS),
+    'candidate identity wraps without compressing the ledger title or terminal badge')
+  goalsState.items[0].workflow = savedWorkflow
+  ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',
@@ -1710,8 +1841,8 @@ check('cockpit opens on the goal that needs you',
   check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
   collabNode?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
-  // The drawer is portalled to body (its close button must not be clipped by the page scroller), so search the document.
-  const membersDrawer = window.document.querySelector('.sa-members-drawer')
+  // The drawer escapes the page scroller but stays inside the plugin-owned surface.
+  const membersDrawer = rootElement.querySelector('.sa-surface > .sa-ck-drawer .sa-members-drawer')
   check('a collab node opens the participant drawer with member rows',
     Boolean(membersDrawer) && (membersDrawer.querySelectorAll('.member-row .member-row-name').length ?? 0) >= 1
       && Boolean(membersDrawer.querySelector('.member-row .member-row-desc')),
@@ -3283,8 +3414,8 @@ const manualModal = rootElement.querySelector('.sa-modal')
   check('a dialog announces its consequence sentence (U-01)',
     Boolean(described) && Boolean(sentence) && (sentence.textContent ?? '').trim().length > 0,
     JSON.stringify({ described, sentence: sentence?.textContent?.slice(0, 80) ?? null }))
-  check('an open dialog locks the page scroll behind it (U-01)', document.body.style.overflow === 'hidden',
-    `overflow=${document.body.style.overflow}`)
+  check('an open dialog locks the page scroll behind it (U-01)', rootElement.querySelector('.sa-scroll')?.style.overflow === 'hidden' && document.body.style.overflow === '',
+    `panel=${rootElement.querySelector('.sa-scroll')?.style.overflow}; host=${document.body.style.overflow}`)
 }
 check('manual Ticket opens in place, without leaving Execution', Boolean(manualModal)
   && Boolean(manualModal.querySelector('input')) && /建单/.test(manualModal.textContent ?? ''), (manualModal?.textContent ?? '').slice(0, 160))
@@ -3344,8 +3475,8 @@ if (!rootElement.querySelector('.sa-modal')) { clickByText('手工建单'); awai
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await sleep(500)
 check('manual Ticket modal closes with Escape', !rootElement.querySelector('.sa-modal'), 'modal still open')
-check('closing the last dialog releases the page scroll (U-01)', document.body.style.overflow === '',
-  `overflow=${document.body.style.overflow}`)
+check('closing the last dialog releases the page scroll (U-01)', rootElement.querySelector('.sa-scroll')?.style.overflow === '' && document.body.style.overflow === '',
+  `panel=${rootElement.querySelector('.sa-scroll')?.style.overflow}; host=${document.body.style.overflow}`)
 
 // AC-03: while a run is active the stop entry sits in the header, states "正在停止" only after the request is recorded,
 // and never pretends the worker has already finished.
@@ -3426,6 +3557,29 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   await sleep(400)
   tab('驾驶舱')
   await sleep(800)
+}
+{
+  // A reset index is an incomplete history, not a first-use onboarding board. The notice also stays above new goals.
+  for (const kind of ['corrupt-index', 'missing-index']) for (const populated of [false, true]) {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = ReactDOM.createRoot(host)
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (route) => {
+      if (/engine\/goals/.test(String(route))) return { goals: populated ? goalsState.items : [], queue: [], recovery: { kind } }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'cockpit' } } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route: { page: 'cockpit' } }))))
+    await sleep(200)
+    const text = host.textContent ?? ''
+    const notice = host.querySelector('.sa-ck-banner[data-tone="warning"]')
+    check(`index recovery remains explicit for ${kind}/${populated ? 'populated' : 'empty'} history`,
+      /目标历史待恢复/.test(notice?.textContent ?? '') && /当前列表可能不完整/.test(text)
+        && /重新加载插件/.test(text) && (populated ? Boolean(host.querySelector('.sa-ck2-chip'))
+          : /当前索引没有目标/.test(text) && !/还没有目标|说清范围/.test(text)), text.slice(0, 240))
+    root.unmount()
+    host.remove()
+  }
 }
 {
   // §13.7 `host offline`: the cockpit must say the host is unreachable instead of leaving the skeleton spinning, and the
@@ -5073,6 +5227,104 @@ console.log('STEP pure projections')
     String(confirmButton?.className ?? 'no confirm button'))
   confirmRoot.unmount()
   confirmHost.remove()
+}
+
+// A manual refresh belongs to this panel instance and only its mounted resources.
+{
+  const counts = { a: 0, removed: 0, failed: 0, b: 0 }
+  const mounted = new Set()
+  let completed = 0
+  const Probe = ({ id }) => {
+    const poll = usePoll(async () => { counts[id] += 1; if (id === 'failed') throw new Error('probe read failed'); return counts[id] }, [], 600000)
+    React.useEffect(() => { mounted.add(id); return () => mounted.delete(id) }, [id])
+    return React.createElement('span', { 'data-refresh-probe': id }, poll.error?.message ?? poll.data ?? '')
+  }
+  const Refresh = () => {
+    const { refreshPanel } = usePanel()
+    return React.createElement('button', { onClick: () => { void refreshPanel().then(() => { completed += 1 }) } }, 'refresh probe')
+  }
+  const a = document.createElement('div'), b = document.createElement('div')
+  document.body.append(a, b)
+  const rootA = ReactDOM.createRoot(a), rootB = ReactDOM.createRoot(b)
+  const renderA = removed => rootA.render(React.createElement(PanelProvider, { t },
+    React.createElement(Probe, { id: 'a' }), removed ? React.createElement(Probe, { id: 'removed' }) : null,
+    React.createElement(Probe, { id: 'failed' }), React.createElement(Refresh)))
+  try {
+    renderA(true)
+    rootB.render(React.createElement(PanelProvider, { t }, React.createElement(Probe, { id: 'b' })))
+    // Roots commit independently. A late initial read in B is not a refresh issued by A.
+    const ready = await waitFor(() => ['a', 'removed', 'failed', 'b'].every(id => mounted.has(id))
+      && [...a.querySelectorAll('[data-refresh-probe]'), ...b.querySelectorAll('[data-refresh-probe]')]
+        .every(node => node.textContent !== ''), { reason: 'refresh probes initially loaded' })
+    const before = { ...counts }
+    a.querySelector('button')?.click()
+    const refreshed = await waitFor(() => completed === 1, { reason: 'first panel refresh settled' })
+    check('manual refresh is isolated per panel and a failed read does not block other resources',
+      ready && refreshed && counts.a === before.a + 1 && counts.removed === before.removed + 1 && counts.failed === before.failed + 1
+        && counts.b === before.b, JSON.stringify({ counts, before, completed }))
+    renderA(false)
+    // This effect follows usePoll's cleanup, so disappearance proves unregister ran too.
+    const removed = await waitFor(() => !mounted.has('removed'), { reason: 'removed refresh probe cleaned up' })
+    const removedAt = counts.removed
+    a.querySelector('button')?.click()
+    const refreshedAgain = await waitFor(() => completed === 2, { reason: 'second panel refresh settled' })
+    check('unmounted resources leave the manual refresh registry', removed && refreshedAgain && counts.removed === removedAt && counts.a === before.a + 2,
+      JSON.stringify(counts))
+  } finally { rootA.unmount(); rootB.unmount(); a.remove(); b.remove() }
+}
+
+// Plugin overlays and clipboard fallbacks must stay within the owned surface, including unusual close orders.
+{
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const probe = ReactDOM.createRoot(host)
+  const bodyOverflow = document.body.style.overflow
+  const clipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+  const execCommand = document.execCommand
+  const render = (first, second) => probe.render(React.createElement(PanelProvider, { t },
+    React.createElement('div', { className: 'sa-scroll', style: { overflow: 'auto' } }, 'page'),
+    React.createElement(Modal, { open: first, title: 'First', onClose() {} }),
+    React.createElement(Modal, { open: second, title: 'Second', onClose() {} }),
+    React.createElement(CopyButton, { value: '中文 regression', label: 'Copy probe' })))
+  try {
+    document.body.style.overflow = 'clip'
+    render(false, false); await sleep(60)
+    render(true, false); await sleep(60)
+    render(true, true); await sleep(60)
+    render(false, true); await sleep(60)
+    check('nested dialogs keep the panel locked when a lower dialog closes',
+      host.querySelector('.sa-scroll')?.style.overflow === 'hidden' && document.body.style.overflow === 'clip',
+      `${host.querySelector('.sa-scroll')?.style.overflow}/${document.body.style.overflow}`)
+    render(false, false); await sleep(60)
+    check('the final dialog restores the panel overflow and preserves host overflow',
+      host.querySelector('.sa-scroll')?.style.overflow === 'auto' && document.body.style.overflow === 'clip',
+      `${host.querySelector('.sa-scroll')?.style.overflow}/${document.body.style.overflow}`)
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: undefined })
+    let owned = false
+    document.execCommand = () => {
+      const area = host.querySelector('textarea')
+      owned = Boolean(area?.parentElement?.classList.contains('sa-surface')) && area?.value === '中文 regression'
+      throw new Error('clipboard denied')
+    }
+    const button = host.querySelector('.sa-copy-btn')
+    button.focus(); button.click(); await sleep(60)
+    check('a denied legacy copy removes its owned temporary field and restores focus',
+      owned && !host.querySelector('textarea') && document.activeElement === button && !button.textContent.includes(t('copied')),
+      `owned=${owned}, temporary=${Boolean(host.querySelector('textarea'))}`)
+    document.execCommand = () => true
+    button.click(); await sleep(60)
+    check('successful legacy copy still announces completion',
+      host.querySelector('[role="status"]')?.textContent === t('copied'), host.querySelector('[role="status"]')?.textContent)
+    render(true, false); await sleep(60)
+  } finally {
+    probe.unmount()
+    check('unmounting an open dialog preserves the host scroll style', document.body.style.overflow === 'clip', document.body.style.overflow)
+    host.remove()
+    document.body.style.overflow = bodyOverflow
+    document.execCommand = execCommand
+    if (clipboard) Object.defineProperty(window.navigator, 'clipboard', clipboard)
+    else delete window.navigator.clipboard
+  }
 }
 
 // A request that never answers used to leave the polling queue pending forever: no error, no next attempt.

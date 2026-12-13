@@ -34,6 +34,11 @@ function useDialogKeys(open, onClose, panelRef) {
 }
 
 Object.assign(PAGE_TEXT, {
+  'ck.recovery.title': ['目标历史待恢复', 'Goal history needs recovery'],
+  'ck.recovery.corrupt': ['目标索引损坏后已重建，当前列表可能不完整。请恢复经核对的目标索引，再重新加载插件；损坏原件已备份供核对。', 'The goal index was rebuilt after corruption, so this list may be incomplete. Restore a verified goal index and reload the plugin. The damaged original was backed up for inspection.'],
+  'ck.recovery.missing': ['目标索引丢失，但仍有工作流台账目录，当前列表可能不完整。请核对备份并恢复目标索引，再重新加载插件。', 'The goal index was missing while workflow ledger directories remain, so this list may be incomplete. Check your backups, restore the goal index, and reload the plugin.'],
+  'ck.recovery.emptyTitle': ['当前索引没有目标', 'No goals in the current index'],
+  'ck.recovery.emptyHint': ['历史目标可能仍在备份中。新建目标不会恢复原有历史。', 'Historical goals may remain in backups. Creating a new goal will not restore that history.'],
   // Rail
   'ck.railTitle': ['目标', 'Goals'],
   'ck.newGoal': ['新建目标', 'New goal'],
@@ -375,6 +380,8 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.title': ['验证台账', 'Verification ledger'],
   'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
   'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
+  'ck.wf.unavailable': ['验证台账暂不可用。恢复台账原件后刷新核对；当前不能确认候选或签收报告。', 'The verification ledger is unavailable. Restore the original ledger and refresh to review it before confirming a candidate or signing the report.'],
+  'ck.progress.unavailable': ['台账待恢复，验收进度暂不可核对。', 'Restore the ledger before reviewing acceptance progress.'],
   'ck.wf.legacy': ['这是旧口径目标：只按工单验收记录，不生成逐 AC 实测记录。', 'This goal predates per-AC verification: only the Ticket acceptance is recorded; no per-AC evidence is invented.'],
   'ck.wf.noTarget': ['未确认候选版本', 'No candidate confirmed'],
   'ck.wf.target': ['{target} · 修订 {revision}', '{target} · r{revision}'],
@@ -383,6 +390,15 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.drift': ['规格已变，待确认', 'Spec changed — confirm again'],
   'ck.wf.confirm': ['确认候选版本', 'Confirm candidate'],
   'ck.wf.exception': ['接受例外', 'Accept risk'],
+  'ck.wf.accept': ['签收验证报告', 'Accept verification report'],
+  'ck.wf.acceptHint': ['核对当前候选与逐项证据后签收。签收完成本次验证报告，不代表已合并或已部署。', 'Review the candidate and per-AC evidence. This accepts the verification report; it does not declare a merge or deployment.'],
+  'ck.wf.acceptNote': ['实际核对与签收说明', 'Review and acceptance notes'],
+  'ck.wf.acceptedToast': ['已签收当前验证报告', 'Verification report accepted'],
+  'ck.wf.endpoint.reportdelivered': ['验证报告已签收', 'Verification report accepted'],
+  'ck.wf.signature.unavailable': ['签收原件待核对', 'Acceptance receipt needs review'],
+  'ck.wf.signature.recover': ['恢复签收原件后重新核对。', 'Restore the original acceptance receipt and review it again.'],
+  'ck.wf.finding.reobserve': ['先在当前候选重新观察，再记录处理结论。', 'Observe this finding on the current candidate before recording a resolution.'],
+  'ck.wf.finding.receiptMissing': ['原处理依据待核对；可恢复原件，或重新审阅后记录新的处理结论。', 'Restore the original decision, or review this observation again and record a new resolution.'],
   'ck.wf.exceptedTag': ['例外', 'Excepted'],
   'ck.wf.confirmTitle': ['确认候选版本', 'Confirm candidate'],
   'ck.wf.confirmHint': ['填这次要验的提交或部署。确认后，绑定别的版本的记录会被标为过期，需要重验。', 'Name the commit or deploy under test. Records bound to another version become stale and must be re-verified.'],
@@ -632,7 +648,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
             </span>
             {total > 0 ? <span className="sa-ck2-ac">
               <span className="sa-ck2-ac-track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
-              <span className="sa-mono">{passed}/{total} AC</span>
+              <span className="sa-mono" title={progress.readProblem ? pt(t, 'ck.progress.unavailable') : undefined}>{progress.readProblem ? '—' : passed}/{total} AC</span>
             </span> : null}
           </span>
           <span className="sa-mono sa-ck2-ticket">{ticket?.id ?? '—'}</span>
@@ -874,7 +890,7 @@ function budgetText(budget) {
     + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -887,28 +903,53 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
       : null
   }
   if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
+  if (wf.readProblem) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+    <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.unavailable')} {wf.readProblem}</p>
+  </section>
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
   const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
   // 达到的终点（pr-ready / merged / deployed / completed）单独展示：链上收口不等于已合并或已部署。
   const endpoint = String(wf.endpoint ?? '')
   const endpointKey = `ck.wf.endpoint.${endpoint.replace(/-/g, '')}`
-  const endpointLabel = endpoint ? (t(endpointKey) === endpointKey ? endpoint : pt(t, endpointKey)) : ''
-  const open = (kind, acId, findingId) => { setTarget(''); setReason(''); setDialog({ kind, acId, findingId }) }
-  const submit = () => {
+  const translatedEndpoint = endpoint ? pt(t, endpointKey) : ''
+  const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
+    : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
+  const open = (kind, acId, findingId) => {
+    setTarget(''); setReason('')
+    setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
+      expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
+      expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
+      expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const submit = async () => {
     if (!dialog) return
-    if (dialog.kind === 'confirm') confirmTarget(target.trim(), contract.environment || goal.env || 'uat')
-    else if (dialog.kind === 'finding') resolveFinding?.(dialog.findingId, reason.trim())
-    else acceptException(dialog.acId, reason.trim())
-    setDialog(undefined)
+    let saved = false
+    if (dialog.kind === 'accept') {
+      saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
+        expectedTarget: dialog.expectedTarget, expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
+    }
+    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
+      { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget })
+    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim(), {
+      expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget,
+      expectedFindingDigest: dialog.expectedFindingDigest, requestId: dialog.requestId })
+    else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
+      expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
+    if (saved) setDialog(undefined)
   }
   const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
+  const acceptNode = (wf.nodes ?? []).find(node => node.taskRole === 'accept' && node.kind === 'human')
+  const canAccept = wf.template?.id === 'validation-only' && wf.status !== 'completed' && acceptNode
+    && (wf.nodes ?? []).every(node => node.id === acceptNode.id || node.status === 'succeeded')
+    && (acceptNode.dependsOn ?? []).every(id => (wf.nodes ?? []).find(node => node.id === id)?.status === 'succeeded')
+    && ['passed', 'accepted-with-exceptions'].includes(wf.outcome) && !contract.specDrift && wf.acceptanceDigest
   return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
     <div className="sa-ck-manual-head">
       <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
       <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
       {endpointLabel
-        ? <Tag tone={endpoint === 'deployed' || endpoint === 'merged' ? 'success' : 'info'}>
+        ? <Tag tone={wf.signatureProblem ? 'warning' : endpoint === 'deployed' || endpoint === 'merged' ? 'success' : 'info'}>
             {pt(t, 'ck.wf.endpoint.label', { endpoint: endpointLabel })}
           </Tag>
         : null}
@@ -925,6 +966,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
         ? pt(t, 'ck.wf.confirmed', { target: contract.target, env: contract.environment ?? '—', at: contract.confirmedAt })
         : pt(t, 'ck.wf.never')}
     </p>
+    {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
+      {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
+    </p> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>
@@ -953,13 +997,18 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
         <span className="sa-mono">{finding.id}</span>
         <span className="sa-ck-manual-title">{pt(t, `ck.wf.finding.category.${String(finding.category ?? 'codedefect').replace(/-/g, '')}`)}</span>
         <span className="sa-hint">{finding.summary}</span>
+        {finding.resolutionProblem ? <span className="sa-hint sa-info-warn">
+          {pt(t, 'ck.wf.finding.receiptMissing')} {finding.resolutionProblem}
+        </span> : null}
         {(finding.acIds ?? []).length ? <span className="sa-hint sa-mono">{(finding.acIds ?? []).join(' ')}</span> : null}
         <Tag tone={finding.state === 'verified' ? 'success' : finding.state === 'fixed' ? 'info' : 'warning'}>
           {pt(t, `ck.wf.finding.state.${String(finding.state ?? 'open')}`)}
         </Tag>
         {finding.state === 'open' && finding.category !== 'code-defect'
-          ? <Button size="sm" variant="ghost" disabled={busy || disabled}
+          ? finding.digest && finding.target && finding.target === contract.target
+            ? <Button size="sm" variant="ghost" disabled={busy || disabled}
               onClick={() => open('finding', undefined, finding.id)}>{pt(t, 'ck.wf.finding.resolve')}</Button>
+            : <span className="sa-hint">{pt(t, 'ck.wf.finding.reobserve')}</span>
           : null}
       </div>)}
     </div> : null}
@@ -981,13 +1030,15 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
           ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
             {pt(t, 'ck.wf.reviewRun')}</Button> : null}
         {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
-          ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled || !ac.failureDigest} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
           : null}
       </div>)}
     </div>
+    {canAccept ? <Button size="sm" variant="outline" disabled={busy || disabled}
+      onClick={() => open('accept')}>{pt(t, 'ck.wf.accept')}</Button> : null}
     <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
       title={pt(t, dialog?.kind === 'exception' ? 'ck.wf.exceptionTitle'
-        : dialog?.kind === 'finding' ? 'ck.wf.finding.title' : 'ck.wf.confirmTitle')}
+        : dialog?.kind === 'accept' ? 'ck.wf.accept' : dialog?.kind === 'finding' ? 'ck.wf.finding.title' : 'ck.wf.confirmTitle')}
       closeLabel={t('cancel')}
       footer={<>
         <Button variant="ghost" size="sm" onClick={() => { setDialog(undefined) }}>{pt(t, 'ck.wf.cancel')}</Button>
@@ -1001,8 +1052,10 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
             onChange={event => setTarget(event.target.value)} />
         </>
         : <>
-          <p className="sa-hint">{pt(t, dialog?.kind === 'finding' ? 'ck.wf.finding.hint' : 'ck.wf.exceptionHint')}</p>
-          <textarea className="sa-textarea" rows={4} value={reason} aria-label={pt(t, 'ck.wf.reasonLabel')}
+          <p className="sa-hint">{pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptHint' : dialog?.kind === 'finding' ? 'ck.wf.finding.hint' : 'ck.wf.exceptionHint')}</p>
+          {dialog?.kind === 'accept' ? <p className="sa-hint sa-mono">{pt(t, 'ck.wf.target', {
+            target: dialog.expectedTarget, revision: dialog.expectedRevision })}</p> : null}
+          <textarea className="sa-textarea" rows={4} value={reason} aria-label={pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptNote' : 'ck.wf.reasonLabel')}
             onChange={event => setReason(event.target.value)} />
         </>}
     </Modal>
@@ -1013,6 +1066,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, retryNode, resolv
 function EvidenceBlock({ goal, confirm, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
+  if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+    <p className="sa-hint sa-info-warn">{pt(t, 'ck.progress.unavailable')}</p>
+  </section>
   const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
   const rows = TYPE_ROWS.map(row => ({ row, pair: pairOf(progress.byType, row.aliases) })).filter(item => item.pair)
   return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
@@ -1287,7 +1343,7 @@ function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
       </div>
       <div className="detail-section">
         <h3>{pt(t, 'ck.package.done')}</h3>
-        <ul><li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
+        <ul><li>{progress.readProblem ? pt(t, 'ck.progress.unavailable') : pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
           <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
       {/* §13.1 budgetTokens had no reader; the worker's own usage is the only measurement, so report what it saw. A
           budget that is set but that no run has reported against must say so: showing nothing reads as "no budget". */}
@@ -1845,7 +1901,7 @@ function StoppedSheet({ goal, reason, nextAction, actions, show }) {
       </div>)}
     </div>
     {kept.length ? <div className="stop-assets">{kept.map(id => <span key={id} className="chip outline">{id}</span>)}</div> : null}
-    {total
+    {progress.readProblem ? <div className="stop-note">{pt(t, 'ck.progress.unavailable')}</div> : total
       ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
       : null}
     {reason ? <div className="stop-note">{reason}</div> : null}
@@ -1951,6 +2007,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose }) {
     <IssuesBlock goal={goal} onOpen={openTicket} />
     <EvidenceBlock goal={goal} confirm={actions.confirmAc} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
+      acceptWorkflow={actions.acceptWorkflow}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket} />
     <SpecBar goal={goal} />
@@ -1965,7 +2022,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose }) {
 }
 
 export function CockpitPage({ route }) {
-  const { t, navigate, call, notify } = usePanel()
+  const { t, navigate, call, notify, surface } = usePanel()
   const panel = usePanelData()
   const list = useLiveResource('engine/goals', {}, 30000)
   const [filter, setFilter] = useState('all')
@@ -1979,6 +2036,7 @@ export function CockpitPage({ route }) {
   const composerRef = useRef(null)
 
   const goals = Array.isArray(list.data?.goals) ? list.data.goals.filter(goal => goal && goal.id).map(viewOf) : []
+  const recovery = ['corrupt-index', 'missing-index'].includes(list.data?.recovery?.kind) ? list.data.recovery : null
   const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
@@ -2053,12 +2111,9 @@ export function CockpitPage({ route }) {
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
-    confirmTarget: (target, environment) => {
-      void run.run('workflow.confirm', { target, environment }, 'ck.wf.confirmedToast', { target })
-    },
-    acceptException: (acId, reason) => {
-      void run.run('workflow.decide', { acId, reason }, 'ck.wf.exceptedToast', { ac: acId })
-    },
+    confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
+    acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
+    acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
       const contract = selected?.workflow?.contract ?? {}
@@ -2066,9 +2121,7 @@ export function CockpitPage({ route }) {
       void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
         expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
     },
-    resolveFinding: (findingId, note) => {
-      void run.run('workflow.resolve-finding', { findingId, note }, 'ck.wf.finding.resolvedToast', { id: findingId })
-    },
+    resolveFinding: (findingId, note, expected) => run.run('workflow.resolve-finding', { findingId, note, ...expected }, 'ck.wf.finding.resolvedToast', { id: findingId }),
     correction,
     // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
     specAsk: async () => {
@@ -2146,6 +2199,9 @@ export function CockpitPage({ route }) {
     <div className="skeleton skeleton-board" />
   </div>
   // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
+  else if (!goals.length && recovery) body = <EmptyState icon="scope" title={pt(t, 'ck.recovery.emptyTitle')}
+    hint={pt(t, 'ck.recovery.emptyHint')}
+    action={<Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>} />
   else if (!goals.length) body = <div className="sa-ck-empty empty-wrap">
     <span className="sa-ck-empty-mark empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
     <h2 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h2>
@@ -2167,6 +2223,8 @@ export function CockpitPage({ route }) {
   return <div className="sa-cockpit-page">
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
       action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
+    {recovery ? <Banner tone="warning" title={pt(t, 'ck.recovery.title')}
+      hint={pt(t, recovery.kind === 'corrupt-index' ? 'ck.recovery.corrupt' : 'ck.recovery.missing')} /> : null}
     <div className="sa-ck2-shell sa-proto">
       {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
         filter={filter} onFilter={setFilter} selectedId={drawerGoal?.id} onSelect={select}
@@ -2195,8 +2253,8 @@ export function CockpitPage({ route }) {
     </Modal>
     {/* Portalled: the members drawer is opened from the collab chain inside the scrolling page, and its close button
         at 1440 sat outside `.sa-scroll`'s clip for hit-testing even though a real mouse could reach it. */}
-    {membersOpen && typeof document !== 'undefined'
-      ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, document.body)
+    {membersOpen && surface.current
+      ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, surface.current)
       : null}
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
     <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />

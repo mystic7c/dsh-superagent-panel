@@ -6,8 +6,6 @@
 
 > DeepSeek Harness 插件：在 Web UI 里管理主动型编码智能体（Superagent）——从群消息接单，到执行、闸门、验收与发布。
 
-![执行器队列：现位于驾驶舱的队列抽屉](docs/images/panel-execution.png)
-
 Superagent 的循环（读消息 → 判是否接单 → 开 worktree 干活 → 跑闸门 → 发 MR → 等人验收）散落在命令行、
 聊天记录和一堆台账文件里。这个面板把它收进一个页面：哪个请求被接了、为什么被忽略、哪一步卡住了、接下来该谁动手。
 面板以**目标**为中心：一个目标一轮轮把工单推进到声明的终点，工单只是它的工作单元。
@@ -89,7 +87,7 @@ npm run gates                          # 上面全部 + 原型对齐/路由/状�
 | 常用入口 | 内容 |
 | --- | --- |
 | [页面说明](docs/pages.md) · [快速开始](docs/quickstart.md) | 现有功能、配置与排障 |
-| [产品设计](docs/product-design.md) · [系统需求](docs/system-requirements.md) | 产品分期、设计决定与验收要求 |
+| [产品设计](docs/product-design.md) · [UI/UX 规格](docs/ui-redesign.md) · [系统需求](docs/system-requirements.md) | 业务分期、前后端联合交付、视觉交互与验收要求 |
 | [开发交接](docs/handoff.md) | 项目现状、下一步与 Agent 交接规范 |
 | [自开发](docs/self-development.md) · [交付与发布](docs/delivery.md) | 用面板开发本仓库、分支与发布流程 |
 | [变更记录](CHANGELOG.md) | 已发布版本及历史 |

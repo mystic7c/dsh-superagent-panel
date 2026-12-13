@@ -16,5 +16,5 @@ export const useContext = React.useContext
 export const createContext = React.createContext
 export const Fragment = React.Fragment
 /* Drawers rendered under `.sa-page` inherit its `container-type` containing block, so a `position: fixed` panel is
-   clipped by the shell scroller. Portalling them to body puts the hit target where the mouse sees it. */
+   clipped by the shell scroller. Portalling them to the owned surface root escapes that scroller. */
 export const createPortal = ReactDOMModule.createPortal

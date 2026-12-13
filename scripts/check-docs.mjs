@@ -3,6 +3,7 @@
 // so pin the claims that name a visible string: the phrase must be in the doc AND its marker in the client source.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { latestReleaseVersion, parseFragment } from './release-lib.mjs'
+import { auditOrchestrationProgress } from './orchestration-progress.mjs'
 
 const pages = readFileSync(new URL('../docs/pages.md', import.meta.url), 'utf8')
 const client = ['cockpit.js', 'shell.js', 'flow.js', 'settings.js', 'members.js', 'live-model.js', 'controls.js',
@@ -59,8 +60,20 @@ for (const className of DOC_CLASSES) {
   if (!client.includes(className)) missing.push(`docs/pages.md names ${className}, but no client source emits it`)
 }
 
+const repoRoot = new URL('../', import.meta.url)
+const progressAudit = auditOrchestrationProgress({
+  requirements: readFileSync(new URL('../docs/system-requirements.md', import.meta.url), 'utf8'),
+  progress: readFileSync(new URL('../docs/ac-orch-progress.md', import.meta.url), 'utf8'),
+  exists: path => {
+    const target = new URL(path, new URL('../docs/', import.meta.url))
+    return target.href.startsWith(repoRoot.href) && existsSync(target)
+  },
+})
+missing.push(...progressAudit.errors.map(error => `AC progress: ${error}`))
+
 if (missing.length) {
   for (const line of missing) console.error(`STALE ${line}`)
   process.exit(1)
 }
 console.log(`OK: ${CLAIMS.length} documented labels still exist in the client; CHANGELOG ${pkg.version}; ${fragmentFiles.length} pending fragment(s)`)
+console.log(`OK: ${progressAudit.rowCount} AC-ORCH statuses, evidence references and summary counts agree; this is not AC acceptance`)

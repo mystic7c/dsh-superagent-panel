@@ -1,10 +1,8 @@
-# T06 受控真实缺陷：deliver 节点发布失败的处理
+# T06 发布失败归类与重试回归规格
 
 ## 背景
 
-`lib/live/workflow-run.js` 的 `advanceWorkflow` 在程序节点 `deliver` 上调用 `publish`（`publishHeld`）。
-当前没有捕获 `publish` 抛出的错误：异常冒泡到 `goals.tick` 的 try/catch 只写一行日志，节点状态与失败分类都不落账。
-结果是失败不可见、下一次 tick 又会重新派发同一动作，也无法让人工按失败类别处理（违反设计 §8 的失败路由）。
+本规格保留发布抛错后应如何等待和重试的回归场景，关联 [固定工作流契约](../../reference/workflow-contract.md)。当前 `lib/live/workflow-run.js` 已有 `publish-failed` 的环境失败处理和重试检查，对应测试见 `lib/live/workflow-run.test.js`。本页定义需要保持的行为，实际通过范围按运行证据核对。
 
 ## 目标行为
 
