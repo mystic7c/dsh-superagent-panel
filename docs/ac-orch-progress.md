@@ -108,7 +108,7 @@
 
 ### E-KERNEL
 
-[A0-A 存储分片与边界](plans/a0/storage-slice.md) · [SQLite 存储](../lib/orchestration/store.js) · [本地持久回执](../lib/orchestration/receipts.js) · [请求编码](../lib/orchestration/request.js) · [回执/升级回归](../lib/live/orchestration-receipts.test.js) · [跨进程/事务回归](../lib/live/orchestration-store.test.js)。真实子进程锁、崩溃释放、持久 epoch、本地同事务回执/重启去重与显式 schema 升级的局部实证；尚未接 Engine、服务、后端桥或迁移，不代表 A0.1 或独立内核已通过。
+[A0-A 存储分片与边界](plans/a0/storage-slice.md) · [SQLite 存储](../lib/orchestration/store.js) · [本地持久回执](../lib/orchestration/receipts.js) · [请求编码](../lib/orchestration/request.js) · [回执/升级回归](../lib/live/orchestration-receipts.test.js) · [跨进程/事务回归](../lib/live/orchestration-store.test.js) · [目录与 SQLite 侧车路径回归](../lib/live/orchestration-store-paths.test.js)。真实子进程锁、崩溃释放、持久 epoch、本地同事务回执/重启去重与显式 schema 升级的局部实证；尚未接 Engine、服务、后端桥或迁移，不代表 A0.1 或独立内核已通过。
 
 ### E-USAGE
 
@@ -148,7 +148,7 @@
 2. GAP-GOAL-CHANNEL：已取消旧目标短命令的全局目标/草案回退，要求来源群匹配，活跃/停止目标匹配多个时提示面板指定；显式仓库只在同群内消歧。合成状态回归覆盖跨群、无来源绑定、不同仓库草案与停止目标，同群正常命令仍生效。对应 010/022/023/035/051 的旧命令路径；完整可信身份/版本决定和真实渠道仍待验。
 3. GAP-UNKNOWN-TEMPLATE：已保留显式未知模板值供诊断；启用工作流时新草案/开启目标在持久写入前返回 400，不再静默改用 validation-only，也不消耗已有确认草案。16 项专项覆盖无规格、正常/缺省模板、冻结旧目标读取和关闭工作流兼容，对应 001/031/037 的配置路径；完整迁移及真实试点仍待验。
 4. 群目标命令及子工单停止循环已补原生命周期检查，12 项专项阻止 stop/load 后旧回复、AC 判定、草案纠偏和后续子工单写入；已提交的早期停止事实保留。面板规格动作已补原生命周期与目标/仓库材料核对，人工建单在 Root 内复核原生命周期与仓库身份；25 项回归覆盖停止、范围/仓库变化、已发送确认迟到及重载。其它动作内部续接、外部 unknown 持久核对与定时队列恢复仍按实际反例分批处理。
-5. A0-A 已落独立存储基础：存储/请求/回执专项合计 61 项，Node 22/24 均通过；新 SQLite 1→2 需显式升级，旧 Engine 材料不自动迁移，独立服务、兼容执行与受保护控制入口下一片再接。完整协同依 A0 验证顺序推进独立控制、跨后端、岗位实例、专职协调、消息与计划采用。C2/C3 满足各自真实触发门槛后再试点。
+5. A0-A 已落独立存储基础：存储/请求/回执/路径专项合计 72 项，Node 22/24 均通过；新 SQLite 1→2 需显式升级，旧 Engine 材料不自动迁移，独立服务、兼容执行与受保护控制入口下一片再接。完整协同依 A0 验证顺序推进独立控制、跨后端、岗位实例、专职协调、消息与计划采用。C2/C3 满足各自真实触发门槛后再试点。
 
 ## 证据取得与历史限制
 
