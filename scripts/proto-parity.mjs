@@ -18,11 +18,12 @@ const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', '
 // Prototype classes the panel emits under its own name; sync-prototype-css.mjs gives the alias the prototype rule too.
 
 // Blocks the panel renders as the prototype renders them (markup shape included), grouped by page.
+// Collaboration connectors require real handoff records (UI-02); member order alone carries no direction.
 const BLOCKS = {
   cockpit: ['page-head', 'crumb', 'title-row', 'page-title', 'actions', 'meta-row', 'chip', 'next-action',
     'cond', 'cond-body', 'cond-label', 'cond-value', 'cond-detail', 'cond-link',
     'evidence', 'evidence-head', 'ev-legend', 'ev-bar', 'ev-seg',
-    'scope-bar', 'collab', 'collab-flow', 'node', 'node-name', 'connector',
+    'scope-bar', 'collab', 'collab-flow', 'node', 'node-name',
     'board', 'board-head', 'board-title', 'board-tools', 'seg', 'lanes', 'lane', 'lane-head', 'lane-no',
     'lane-name', 'lane-count', 'lane-body', 'card', 'card-top', 'card-id', 'card-title', 'card-meta',
     'kv', 'kv-row', 'phase-chip', 'state', 'bot-lanes', 'bot-lane', 'bot-lane-label', 'bot-label-body', 'bot-name', 'bot-role',

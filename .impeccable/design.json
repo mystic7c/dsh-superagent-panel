@@ -1,41 +1,179 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-08T10:25:19+08:00",
+  "generatedAt": "2026-12-13T15:13:49.813333+00:00",
   "title": "Design System: SuperAgent Panel",
   "extensions": {
-    "geometryScale": {"sizes": {"16": "16px","24": "24px","32": "32px","40": "40px"},"spacing": {"4": "4px","8": "8px","12": "12px","16": "16px","24": "24px","32": "32px","40": "40px"},"radii": {"sm": "4px","md": "8px","lg": "12px","xl": "24px","pill": "999px"},"nestedRadius": "max(0px, calc(var(--outer-radius) - var(--inset)))","firstLineIconAlignment": "max(0px, calc((1lh - var(--sa-size-16)) / 2))"},
     "colorMeta": {
-      "brand-primary": { "role": "primary", "displayName": "Harness Brand Blue", "canonical": "var(--dsw-alias-brand-primary)" },
-      "surface-base": { "role": "neutral", "displayName": "Panel Base", "canonical": "var(--dsw-alias-bg-base)" },
-      "surface-layer-1": { "role": "neutral", "displayName": "Layer 1", "canonical": "var(--dsw-alias-bg-layer-1)" },
-      "surface-layer-2": { "role": "neutral", "displayName": "Layer 2", "canonical": "var(--dsw-alias-bg-layer-2)" },
-      "surface-overlay": { "role": "neutral", "displayName": "Overlay", "canonical": "var(--dsw-alias-bg-overlay)" },
-      "border-line": { "role": "neutral", "displayName": "Hairline", "canonical": "var(--dsw-alias-border-l2)" },
-      "text-primary": { "role": "neutral", "displayName": "Label Primary", "canonical": "var(--dsw-alias-label-primary)" },
-      "text-secondary": { "role": "neutral", "displayName": "Label Secondary", "canonical": "var(--dsw-alias-label-secondary)" },
-      "text-tertiary-aa": { "role": "neutral", "displayName": "Raised Tertiary", "canonical": "var(--sa-label-tertiary)" },
-      "danger-text": { "role": "secondary", "displayName": "Raised Danger", "canonical": "var(--sa-danger-text)" },
-      "success-text": { "role": "secondary", "displayName": "Raised Success", "canonical": "var(--sa-success-text)" }
+      "brand-primary": {
+        "role": "primary",
+        "displayName": "brand-primary",
+        "canonical": "var(--dsw-alias-brand-primary)"
+      },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "primary-foreground",
+        "canonical": "var(--dsw-alias-label-primary-foreground)"
+      },
+      "surface-base": {
+        "role": "neutral",
+        "displayName": "surface-base",
+        "canonical": "var(--dsw-alias-bg-base)"
+      },
+      "surface-layer-1": {
+        "role": "neutral",
+        "displayName": "surface-layer-1",
+        "canonical": "var(--dsw-alias-bg-layer-1)"
+      },
+      "surface-layer-2": {
+        "role": "neutral",
+        "displayName": "surface-layer-2",
+        "canonical": "var(--dsw-alias-bg-layer-2)"
+      },
+      "surface-overlay": {
+        "role": "neutral",
+        "displayName": "surface-overlay",
+        "canonical": "var(--dsw-alias-bg-overlay)"
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "surface-raised",
+        "canonical": "var(--sa-surface-raised)"
+      },
+      "border-line": {
+        "role": "neutral",
+        "displayName": "border-line",
+        "canonical": "var(--dsw-alias-border-l2)"
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "text-primary",
+        "canonical": "var(--dsw-alias-label-primary)"
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "text-secondary",
+        "canonical": "var(--dsw-alias-label-secondary)"
+      },
+      "text-tertiary": {
+        "role": "neutral",
+        "displayName": "text-tertiary",
+        "canonical": "var(--dsw-alias-label-tertiary)"
+      },
+      "text-tertiary-aa": {
+        "role": "neutral",
+        "displayName": "text-tertiary-aa",
+        "canonical": "var(--sa-label-tertiary)"
+      },
+      "link-text": {
+        "role": "neutral",
+        "displayName": "link-text",
+        "canonical": "var(--sa-link-text)"
+      },
+      "danger-text": {
+        "role": "neutral",
+        "displayName": "danger-text",
+        "canonical": "var(--sa-danger-text)"
+      },
+      "warn-text": {
+        "role": "neutral",
+        "displayName": "warn-text",
+        "canonical": "var(--sa-warn-text)"
+      },
+      "success-text": {
+        "role": "neutral",
+        "displayName": "success-text",
+        "canonical": "var(--sa-success-text)"
+      },
+      "info-text": {
+        "role": "neutral",
+        "displayName": "info-text",
+        "canonical": "var(--sa-info-text)"
+      }
     },
     "typographyMeta": {
-      "page": { "displayName": "Page", "purpose": "面板页标题，每页一个。" },
-      "title": { "displayName": "Title", "purpose": "区块标题、工单标题、卡片标题。" },
-      "body": { "displayName": "Body", "purpose": "正文与表格内容，默认档。" },
-      "meta": { "displayName": "Meta", "purpose": "次要说明、字段值、时间戳。" },
-      "caption": { "displayName": "Caption", "purpose": "徽标、计数、短标签，最小值。" },
-      "mono": { "displayName": "Mono", "purpose": "ID、commit、diff、路径等要照抄的内容。" }
+      "page": {
+        "displayName": "page",
+        "purpose": "page text from DESIGN.md"
+      },
+      "title": {
+        "displayName": "title",
+        "purpose": "title text from DESIGN.md"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "body text from DESIGN.md"
+      },
+      "meta": {
+        "displayName": "meta",
+        "purpose": "meta text from DESIGN.md"
+      },
+      "caption": {
+        "displayName": "caption",
+        "purpose": "caption text from DESIGN.md"
+      },
+      "mono": {
+        "displayName": "mono",
+        "purpose": "mono text from DESIGN.md"
+      }
     },
+    "shadows": [],
     "motion": [
-      { "name": "state-fast", "value": "140ms ease", "purpose": "开关 track/thumb 等状态位移。" },
-      { "name": "enter-overlay", "value": "120ms ease-out", "purpose": "弹窗入场（opacity + 4px 位移）。" },
-      { "name": "spin", "value": "1s linear infinite", "purpose": "进行中图标；prefers-reduced-motion 下停止。" }
+      {
+        "name": "state-fast",
+        "value": "140ms ease",
+        "purpose": "已有控件状态反馈"
+      },
+      {
+        "name": "enter-overlay",
+        "value": "120ms ease-out",
+        "purpose": "已有弹层入场"
+      },
+      {
+        "name": "task-movement",
+        "value": "650ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "真实任务位置变化；临时副本清理；reduced-motion 取消空间移动；多卡遮挡仍待打磨"
+      }
     ],
     "breakpoints": [
-      { "name": "container-480", "value": "480px", "purpose": "单列、按钮占满宽度。" },
-      { "name": "container-600", "value": "600px", "purpose": "KV 表由两列转一列。" },
-      { "name": "container-760", "value": "760px", "purpose": "卡片双列转单列。" },
-      { "name": "container-960", "value": "960px", "purpose": "概览双栏、KV 行内布局的分界。" }
-    ]
+      {
+        "name": "workspace-rail",
+        "value": "900px"
+      },
+      {
+        "name": "workspace-single-column",
+        "value": "700px"
+      },
+      {
+        "name": "review-single-column",
+        "value": "640px"
+      }
+    ],
+    "geometryScale": {
+      "sizes": {
+        "16": "16px",
+        "24": "24px",
+        "32": "32px",
+        "40": "40px"
+      },
+      "spacing": {
+        "4": "4px",
+        "8": "8px",
+        "12": "12px",
+        "16": "16px",
+        "24": "24px",
+        "32": "32px",
+        "40": "40px"
+      },
+      "radii": {
+        "sm": "4px",
+        "md": "8px",
+        "lg": "12px",
+        "xl": "24px",
+        "pill": "999px"
+      },
+      "nestedRadius": "max(0px, calc(var(--outer-radius) - var(--inset)))",
+      "firstLineIconAlignment": "max(0px, calc((1lh - var(--sa-size-16)) / 2))"
+    }
   },
   "components": [
     {
@@ -112,38 +250,64 @@
     }
   ],
   "narrative": {
+    "overview": "**Creative North Star: \"The Quiet Instrument Panel\"**\n\n这块面板不是一个要被浏览的页面，而是一个在值班时被反复切开看的工作台：用户一天里要点开它十几次，每次都带着一个具体问题\n（这条工单卡在哪、这次运行为什么失败、这条消息该不该接单）。所以整套视觉的目标是**让答案在一瞥之内出现，并且第二次打开时\n长得和第一次一模一样**。表达欲全部收进细节：0.5px 的描边、对齐的数字、只在对的时候出现的焦点环。\n\n面板不拥有自己的品牌色，它运行在 DSH 宿主主题里，颜色、字体、浮层背景全部来自 `--dsw-alias-*`。这套设计系统的职责不是\n定义颜色，而是**约束怎么用**：哪一层用哪一档、什么情况下才允许出现阴影、小字号文本必须抬到哪个对比度。\n\n实现形态：客户端是 ES 模块 + JSX（`jsxFactory: 'h'`，React 只从 `client/src/react.js` 引入），由 esbuild 从\n`client/src/index.js` bundle 成单一 `client/index.js`；样式是 `client/src/style.js` 里的一段模板字符串，没有 Tailwind、\nCSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast` 上，靠继承生效。\n\n**Key Characteristics:**\n- 密度优先：正文 13px、行高 1.5，一屏能读完的东西不折行、不换页。\n- 平面为主：卡片、行、输入框一律无阴影，阴影只属于浮层。\n- 一条描边：所有边框都是 `0.5px solid var(--sa-line)`。\n- 语义色只出现在状态上，不作装饰。\n- 数字一律 `tabular-nums`，时间线、计数、百分比上下对齐。",
     "northStar": "The Quiet Instrument Panel",
-    "overview": "这块面板不是一个要被浏览的页面，而是一个在值班时被反复切开看的工作台：用户一天里要点开它十几次，每次都带着一个具体问题。所以整套视觉的目标是让答案在一瞥之内出现，并且第二次打开时长得和第一次一模一样。表达欲全部收进细节：0.5px 的描边、对齐的数字、只在对的时候出现的焦点环。面板不拥有自己的品牌色，它运行在 DSH 宿主主题里，颜色、字体、浮层背景全部来自 --dsw-alias-*。这套设计系统的职责不是定义颜色，而是约束怎么用。",
     "keyCharacteristics": [
-      "密度优先：正文 13px、行高 1.5，一屏能读完的东西不折行、不换页。",
-      "平面为主：卡片、行、输入框一律无阴影，阴影只属于浮层。",
-      "一条描边：所有边框都是 0.5px solid var(--sa-line)。",
-      "语义色只出现在状态上，不作装饰。",
-      "数字一律 tabular-nums，时间线、计数、百分比上下对齐。"
+      "Host token 映射的目标工作区",
+      "同一任务集合的两种分组",
+      "候选绑定审阅与真实回执"
     ],
     "rules": [
-      { "name": "The One Border Rule", "body": "任何边框只有一种写法：0.5px solid var(--sa-line)。不新增边框色，不用 1px 表达分隔。", "section": "colors" },
-      { "name": "The Raised Text Rule", "body": "11–12px 的文本不许直接用 tertiary / link / state 原值，必须用对应的 --sa-* 抬升变体；形状与填充不受此限。", "section": "colors" },
-      { "name": "The One Accent Rule", "body": "品牌色只用于：主操作、当前选中、焦点环。屏幕上同时出现的品牌色块不超过一个。", "section": "colors" },
-      { "name": "The Scale-Only Rule", "body": "只有 11 / 12 / 13 / 15 / 20 五档字号。介于两者之间的值属于控件高度或边框宽度，不属于文字。", "section": "typography" },
-      { "name": "The Tabular Rule", "body": "任何会纵向对齐的数字加 font-variant-numeric: tabular-nums；正文段落显式 opt out。", "section": "typography" },
-      { "name": "The Two-Weight Rule", "body": "字重只用 400 / 500 / 600。600 是标题或当前项，500 是可点的，400 是其余。", "section": "typography" },
-      { "name": "The Flat-By-Default Rule", "body": "阴影是「这个元素浮在页面之上」的信号，不是美化手段。给卡片加阴影等于宣称它会移动。", "section": "elevation" }
+      {
+        "name": "The One Border Rule",
+        "body": "任何边框只有一种写法：0.5px solid var(--sa-line)。不新增边框色，不用 1px 表达分隔。",
+        "section": "colors"
+      },
+      {
+        "name": "The Raised Text Rule",
+        "body": "11–12px 的文本不许直接用 tertiary / link / state 原值，必须用对应的 --sa-* 抬升变体；形状与填充不受此限。",
+        "section": "colors"
+      },
+      {
+        "name": "The One Accent Rule",
+        "body": "品牌色只用于：主操作、当前选中、焦点环。屏幕上同时出现的品牌色块不超过一个。",
+        "section": "colors"
+      },
+      {
+        "name": "The Scale-Only Rule",
+        "body": "只有 11 / 12 / 13 / 15 / 20 五档字号。介于两者之间的值属于控件高度或边框宽度，不属于文字。",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "任何会纵向对齐的数字加 font-variant-numeric: tabular-nums；正文段落显式 opt out。",
+        "section": "typography"
+      },
+      {
+        "name": "The Two-Weight Rule",
+        "body": "字重只用 400 / 500 / 600。600 是标题或当前项，500 是可点的，400 是其余。",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "阴影是「这个元素浮在页面之上」的信号，不是美化手段。给卡片加阴影等于宣称它会移动。",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "Do 所有间距从 2/4/8/12/16/24/32 里取，字号从 11/12/13/15/20 里取，圆角从 4/8/12/999 里取。",
-      "Do 用 --sa-line 画一切分隔线，宽度 0.5px。",
-      "Do 给每个可点元素配 :focus-visible 的 2px 焦点环，并在 hover 之外保留键盘路径。",
-      "Do 用语义色表达状态，并同时给文字，不只给颜色。",
-      "Do 数字加 tabular-nums；时间统一用一个 Intl.DateTimeFormat 实例。"
+      "所有间距从 `2 / 4 / 8 / 12 / 16 / 24 / 32` 里取，字号从 `11 / 12 / 13 / 15 / 20` 里取，圆角从 `4 / 8 / 12 / 999` 里取。",
+      "用 `--sa-line` 画一切分隔线，宽度 0.5px。",
+      "给每个可点元素配 `:focus-visible` 的 2px 焦点环，并在 hover 之外保留键盘路径。",
+      "用语义色表达状态，并同时给文字（不只给颜色），保证色觉障碍用户可读。",
+      "数字加 `tabular-nums`；时间统一用一个 `Intl.DateTimeFormat` 实例。"
     ],
     "donts": [
-      "Don't 给卡片、行、输入框加阴影——阴影是浮层专属信号。",
-      "Don't 新增字号、间距、圆角档位，或为单个页面发明一个新变量。",
-      "Don't 在 11–12px 文本上直接用 --dsw-alias-label-tertiary / --dsw-alias-link，用 --sa-* 抬升变体。",
-      "Don't 用 outline: none 去掉焦点环；要么换成 var(--sa-focus)，要么连焦点一起删掉。",
-      "Don't 用 emoji 或彩色图标做状态指示。",
-      "Don't 假设深色主题已验证：浅色已按 AA 抬升，深色主题的对比度尚未实测。"
+      "给卡片、行、输入框加阴影——阴影是浮层专属信号。",
+      "新增字号、间距、圆角档位，或为单个页面发明一个新变量。",
+      "在 11–12px 文本上直接用 `--dsw-alias-label-tertiary` / `--dsw-alias-link`（浅色底不达 AA），用 `--sa-*` 抬升变体。",
+      "用 `outline: none` 去掉焦点环；要么换成 `var(--sa-focus)`，要么连焦点一起删掉（不可聚焦）。",
+      "用 emoji 或彩色图标做状态指示；状态用 `--sa-*-text` 的文字 + `state-*` 色的图形。",
+      "假设深色主题已验证：浅色已按 AA 抬升，深色主题的对比度**尚未实测**，新增颜色时先按两种主题各算一次。"
     ]
   }
 }

@@ -536,6 +536,7 @@ let lastGoalDraftRequest = null
 let lastGoalStartRequest = null
 let lastGoalAction = null
 let rejectNextGoalAction = null
+let lastAcReceipt = null
 let restoreWorkflowAfterAcceptance = null
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
@@ -597,8 +598,16 @@ window.fetch = global.fetch = async (input, init = {}) => {
     lastGoalStartRequest = JSON.parse(String(init.body ?? '{}'))
     return json({ goal: { id: 'G-000009' } })
   }
+  if (method === 'GET' && /^engine\/goal\/[^/]+\/validations$/.test(p)) return json({ records: lastAcReceipt ? [lastAcReceipt] : [], unreadable: 0 })
   if (method === 'POST' && /^engine\/goal\/[^/]+\/action$/.test(p)) {
     lastGoalAction = { id: p.split('/')[2], ...JSON.parse(String(init.body ?? '{}')) }
+    if (lastGoalAction.action === 'ac.confirm' && rejectNextGoalAction?.status !== 409) {
+      const payload = lastGoalAction.payload
+      lastAcReceipt = { id: 'verification-ui-receipt', kind: 'verification', goalId: lastGoalAction.id,
+        acId: payload.acId, result: payload.result, observed: payload.evidence, target: payload.expectedTarget,
+        contractRevision: payload.expectedRevision, attempt: `req-${payload.requestId.slice(0, 48)}`,
+        by: { id: 'local-operator', kind: 'local-operator' }, at: nowIso }
+    }
     if (rejectNextGoalAction?.action === lastGoalAction.action) {
       const rejection = rejectNextGoalAction
       rejectNextGoalAction = null
@@ -609,6 +618,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
       goalsState.items[0].workflow = restoreWorkflowAfterAcceptance
       restoreWorkflowAfterAcceptance = null
     }
+    if (lastGoalAction.action === 'ac.confirm') return json({ ok: true, receipt: lastAcReceipt })
     if (lastGoalAction?.action === 'spec.nudge') {
       return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     }
@@ -1067,6 +1077,13 @@ check('cockpit opens on the goal that needs you',
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
+  check('UI-01 needs-you goals open first from the Host projection',
+    rootElement.querySelector('.sa-ck2-chip[data-filter="needs"]')?.getAttribute('aria-selected') === 'true')
+  rootElement.querySelector('.sa-ck2-chip[data-filter="all"]')?.click()
+  await sleep(100)
+  check('UI-02 selected goals have a wide workspace and explicit return',
+    rootElement.querySelector('.sa-ck2-shell')?.dataset.workspace === 'true'
+      && /全部目标/.test(rootElement.querySelector('.sa-goal-workspace-nav')?.textContent ?? ''))
   const table = rootElement.querySelector('.sa-ck2')
   const rows = [...(table?.querySelectorAll('.sa-ck2-row') ?? [])]
   const chips = [...(table?.querySelectorAll('.sa-ck2-chip') ?? [])]
@@ -1161,6 +1178,7 @@ check('cockpit opens on the goal that needs you',
   check('each Ticket sits in the lane its own status points at, not the goal phase',
     /已合并等待部署/.test(deployLane?.textContent ?? '') && /^04\s*部署\s*1$/.test((deployLane?.querySelector('.sa-ck-lane-head')?.textContent ?? '').trim().replace(/\s+/g, ' '))
       && !/已合并等待部署/.test(currentLane?.textContent ?? ''), deployLane?.textContent?.slice(0, 160) ?? 'no deploy lane')
+  check('UI-02 member order does not invent a directed handoff', !main?.querySelector('.sa-ck-collab .connector'))
   const boardHead = main?.querySelector('.sa-ck-board-head')
   check('the board reads as the prototype: title, phase count, activity count',
     /状态泳道/.test(boardHead?.textContent ?? '') && /按阶段 · 2 条/.test(boardHead?.textContent ?? '')
@@ -1225,15 +1243,41 @@ check('cockpit opens on the goal that needs you',
   await sleep(150)
   const recordVerdict = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '记下并确认')
-  recordVerdict?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(700)
+  check('UI-01 requires evidence and explicit candidate acknowledgement', recordVerdict?.disabled === true)
+  rootElement.querySelector('.sa-ac-review input[type="checkbox"]')?.click()
+  await sleep(100)
+  rejectNextGoalAction = { action: 'ac.confirm', status: 409 }
+  rootElement.querySelector('.sa-ac-review .sa-btn-primary')?.click()
+  await sleep(250)
+  check('UI-04 rejected AC keeps the reason and review context',
+    rootElement.querySelector('.sa-ac-review textarea')?.value === 'UAT 导出合计行与页面一致'
+      && /当前版本已变/.test(rootElement.querySelector('.sa-ac-review')?.textContent ?? ''))
+  rejectNextGoalAction = { action: 'ac.confirm', status: 503 }
+  rootElement.querySelector('.sa-ac-review .sa-btn-primary')?.click()
+  await sleep(250)
+  const uncertainRequest = lastGoalAction?.payload?.requestId
+  check('UI-04 lost response retains input and blocks a blind second submission',
+    /提交结果待核对/.test(rootElement.querySelector('.sa-ac-review')?.textContent ?? '')
+      && rootElement.querySelector('.sa-ac-review .sa-btn-primary')?.disabled === true
+      && rootElement.querySelector('.sa-ac-review textarea')?.value === 'UAT 导出合计行与页面一致')
+  ;[...rootElement.querySelectorAll('.sa-ac-review button')].find(node => node.textContent === '核对服务端回执')?.click()
+  await sleep(350)
+  check('UI-01 reads the durable receipt after a lost response without posting another decision',
+    /verification-ui-receipt/.test(rootElement.querySelector('.sa-ac-review')?.textContent ?? '')
+      && /local-operator/.test(rootElement.querySelector('.sa-ac-review')?.textContent ?? '')
+      && lastGoalAction?.payload?.requestId === uncertainRequest)
+
   check('a manual verdict posts ac.confirm for that AC with the evidence',
     lastGoalAction?.action === 'ac.confirm' && lastGoalAction?.payload?.acId === 'ac_manual_1'
       && lastGoalAction?.payload?.result === 'passed'
-      && lastGoalAction?.payload?.evidence === 'UAT 导出合计行与页面一致', JSON.stringify(lastGoalAction))
+      && lastGoalAction?.payload?.evidence === 'UAT 导出合计行与页面一致'
+      && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && Boolean(lastGoalAction?.payload?.requestId), JSON.stringify(lastGoalAction))
   check('a goal action refetches the status the top bar counts from',
     calls.filter(entry => entry.includes('/engine/status')).length > statusCallsBefore,
     `${statusCallsBefore} status reads before the verdict`)
+  rootElement.querySelector('.sa-ac-review .sa-modal-close')?.click()
+  await sleep(100)
   const wf = main?.querySelector('.sa-ck-wf')
   check('M1 验证台账 shows per-AC state, the stale record and the accepted exception without claiming all passed',
     /验证台账/.test(wf?.textContent ?? '') && /带例外验收/.test(wf?.textContent ?? '')
@@ -2573,10 +2617,10 @@ check('a stylesheet rule makes [hidden] beat a class that sets display',
   /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(PANEL_CSS),
   PANEL_CSS.match(/\[hidden\][^}]*\}/)?.[0] ?? 'no [hidden] rule')
 // The prototype stylesheet ships fixed light hexes; under dark the panel remaps the prototype's own variables onto the
-// harness alias tokens, so the same component rules paint a dark page. jsdom cannot evaluate a color-scheme media query,
-// so the guard is on the rule: the dark block must exist and must remap the surface/text variables.
-const darkBlock = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\) \{\s*(?:\/\*[\s\S]*?\*\/\s*)*\.sa-proto\.sa-proto \{([^}]*)\}/)?.[1] ?? ''
-check('dark mode remaps the prototype variables onto harness tokens',
+// harness alias tokens independently of system preference. The host can explicitly select either theme;
+// a media-only override does not cover that path. Browser evidence covers actual computed colors.
+const darkBlock = PANEL_CSS.match(/\.sa-proto\.sa-proto \{([^}]*--bg:[^}]*)\}/)?.[1] ?? ''
+check('both Host themes remap the prototype variables without relying on system preference',
   /\.sa-proto/.test(PANEL_CSS) === false || (/--bg:\s*var\(--dsw-alias-bg-base\)/.test(darkBlock)
     && /--text-2:\s*var\(--dsw-alias-label-secondary\)/.test(darkBlock)
     && /--line:\s*color-mix\(in oklab, var\(--dsw-alias-label-primary\)/.test(darkBlock)),
@@ -2584,7 +2628,7 @@ check('dark mode remaps the prototype variables onto harness tokens',
 
 // Same trap one layer down: the prototype paints ink-filled buttons and avatars with a literal white, which turns into
 // white-on-white once --ink is remapped to a light label colour in dark.
-const onInk = PANEL_CSS.match(/@media \(prefers-color-scheme: dark\)[\s\S]*?\.sa-proto\.sa-proto \.btn-primary,[^{]*\{([^}]*)\}/)?.[1] ?? ''
+const onInk = PANEL_CSS.match(/\.sa-proto\.sa-proto \.btn-primary,[^{]*\{([^}]*)\}/)?.[1] ?? ''
 check('dark mode turns the on-ink white text into the page background',
   !/\.sa-proto/.test(PANEL_CSS) || /color:\s*var\(--dsw-alias-bg-base\)/.test(onInk),
   onInk.trim().slice(0, 120) || 'no on-ink override')

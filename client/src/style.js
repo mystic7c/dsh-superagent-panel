@@ -1372,10 +1372,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    copies component rules). Without this the sheet inherits the host's text colour instead of the prototype text one,
    and a computed-style comparison reports every text block as "not the prototype's number". */
 .sa-proto { color: var(--text); font-family: var(--sans); font-size: var(--fs-body); line-height: 1.5; }
-/* The prototype stylesheet is light-only by construction (it ships fixed hex values). In the host's dark theme those
-   hexes would paint a white page inside a dark app, so under dark we map the prototype's own variables onto the
-   harness alias tokens; the prototype's component rules keep reading them, and light mode stays byte-identical. */
-@media (prefers-color-scheme: dark) {
+/* UI-04: theme selection belongs to DSH, independently of the operating system's media preference.
+   Resolve prototype colors to Host aliases in both themes; a media-only override leaves manual dark mode unreadable. */
   /* Specificity, not order: the prototype stylesheet ships .sa-proto{--bg:#fff;…} and the panel injects it after this
      one, so an equal-specificity dark block lost and the sheet stayed a white page on a dark host. .sa-proto.sa-proto
      out-ranks it while leaving the light rendering byte-identical. */
@@ -1387,12 +1385,13 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
     --ink: var(--dsw-alias-label-primary);
     --text: var(--dsw-alias-label-primary);
     --text-2: var(--dsw-alias-label-secondary);
-    --text-3: var(--dsw-alias-text-tertiary);
+    --text-3: var(--sa-label-tertiary);
     --line: color-mix(in oklab, var(--dsw-alias-label-primary) 16%, transparent);
     --line-strong: color-mix(in oklab, var(--dsw-alias-label-primary) 28%, transparent);
     --brand: var(--dsw-alias-label-primary);
     --info: var(--dsw-alias-brand-primary);
-    --link: var(--dsw-alias-brand-primary);
+    --link: var(--sa-link-text);
+    --focus: var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
     --success: var(--dsw-alias-state-success-primary);
     --warn: var(--dsw-alias-state-warn-primary);
     --error: var(--dsw-alias-state-error-primary);
@@ -1407,7 +1406,6 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-proto.sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
   /* The toast paints ink with hard-coded white text, and it is outside the page subtree: scope it and out-rank it. */
   .sa-proto.sa-proto .toast.is-open { color: var(--dsw-alias-bg-base); }
-}
 
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
 /* The prototype narrows its rail below 1360/1180 (its app grid); the cockpit has its own grid, so mirror the numbers. */
@@ -1714,4 +1712,54 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-proto.sa-cockpit .sa-ck-title-row { display: block; }
   .sa-proto.sa-cockpit .sa-ck-head-actions { margin-top: var(--sa-sp-8); }
 }
+
+/* UI-01: candidate and evidence stay beside the decision, then the actual server receipt. */
+.sa-proto .sa-modal.sa-ac-review { box-sizing: border-box; width: min(960px, 100%); max-width: 960px; background: var(--sa-surface-raised); }
+.sa-ac-review-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sa-sp-24); }
+.sa-ac-review-context, .sa-ac-review-decision { min-width: 0; overflow-wrap: anywhere; }
+.sa-ac-review-grid h3 { margin: 0 0 var(--sa-sp-12); font-size: var(--sa-fs-title); }
+.sa-ac-review-grid p { margin: 0 0 var(--sa-sp-12); }
+.sa-ac-review-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sa-sp-8) var(--sa-sp-12); margin: var(--sa-sp-16) 0; }
+.sa-ac-review-facts dt { color: var(--sa-label-tertiary); font-size: var(--sa-fs-meta); }
+.sa-ac-review-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sa-ac-review-check { display: flex; align-items: flex-start; gap: var(--sa-sp-8); margin: var(--sa-sp-12) 0; }
+.sa-ac-review-check input { flex: none; margin-top: var(--sa-sp-4); accent-color: var(--dsw-alias-brand-primary); }
+.sa-ac-review-warning { color: var(--sa-warn-text); }
+@container (max-width: 640px) {
+  .sa-ac-review-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-16); }
+  .sa-ac-review-facts { grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-4); }
+}
+
+/* UI-01/02: the selected goal owns the working area; the table remains the overview. */
+.sa-ck2-shell[data-workspace='true'] { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: var(--sa-sp-24); }
+.sa-ck2-shell[data-workspace='true'] > .sa-ck2 { width: auto; }
+.sa-ck2-shell[data-workspace='true'] > .sa-ck2-drawer { margin: 0; padding: 0; border: 0; width: auto; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-drawer-body { padding: 0; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-head,
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-row > :not(.sa-ck2-main),
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-note,
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-meta { display: none; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-row { grid-template-columns: minmax(0, 1fr); padding: var(--sa-sp-12); }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-sub { white-space: normal; }
+.sa-goal-rail-state { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-4); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
+.sa-goal-rail-state > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-goal-workspace-nav { display: flex; align-items: center; gap: var(--sa-sp-12); margin-bottom: var(--sa-sp-16); }
+@container (max-width: 900px) {
+  .sa-ck2-shell[data-workspace='true'] { grid-template-columns: 212px minmax(0, 1fr); gap: var(--sa-sp-16); }
+}
+@container (max-width: 700px) {
+  .sa-ck2-shell[data-workspace='true'] { grid-template-columns: minmax(0, 1fr); }
+  .sa-ck2-shell[data-workspace='true'] > .sa-ck2 { display: none; }
+}
+
+.sa-goal-rail-state > :first-child { justify-self: start; }
+.sa-goal-version { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); overflow-wrap: anywhere; }
+
+/* Flight copies stay inside the owned board, outside the lane scroll clips. Both groupings keep card geometry. */
+.sa-proto .sa-ck-board { position: relative; }
+.sa-proto .sa-ck-board .sa-ck-ticket { box-sizing: border-box; width: 200px; flex: none; }
+.sa-board-flight-layer { position: absolute; inset: 0; z-index: 2; overflow: visible; pointer-events: none; }
+.sa-proto .sa-ck-board .sa-board-flight { pointer-events: none; }
+.sa-proto .sa-ck-board .bot-lanes { flex: none; max-height: none; overflow-y: visible; }
+.sa-proto .sa-ck-board .bot-lane-track { padding-bottom: var(--sa-sp-12); }
 `
