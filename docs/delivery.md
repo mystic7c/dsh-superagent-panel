@@ -16,6 +16,8 @@
 | `release/**` | `main` |
 | `hotfix/**` | `main` |
 
+自动创建前先比较来源分支相对目标分支的新增提交数。刚建立且没有新增提交的分支以成功状态跳过，后续推入实际改动时再创建 PR。比较查询失败保留失败状态，便于检查权限或连接问题。桥接行为的回归检查由 `scripts/auto-pr.test.mjs` 在工作流中执行。
+
 由 Actions 开的 PR 不能被同一个 token 合并，必须由有权审阅者或用户明确授权的 Agent 留证评审后合并。
 
 - 对 github.com 推送**不要带 GitLab push options**（`-o merge_request.*`）：GitHub 忽略它们，且实测带 options
