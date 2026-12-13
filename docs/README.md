@@ -9,6 +9,7 @@
 
 - [系统需求 1.6](system-requirements.md)维护需求、AC 和验收基线。
 - [产品设计 1.9](product-design.md)明确单 Agent 首交、后续协同及 ADE 试点门槛。
+- [59 条 AC 进度与证据](ac-orch-progress.md)逐条记录实现状态、已验证范围与剩余条件。
 - [编排详细设计 1.0](orchestration-detailed-design.md)是完整协同的技术基线，当前首交与试点范围见产品设计。
 - [开发工作流需求](workflow/development-workflow-requirements.md)和[开发工作流设计](workflow/development-workflow-design.md)保留五阶段工作流的需求与方案评审基线。现有执行情况见快速开始和页面说明。
 - [目标方向与契约](goals-direction.md)保留早期目标设计及测试依赖的原型和状态约定。
