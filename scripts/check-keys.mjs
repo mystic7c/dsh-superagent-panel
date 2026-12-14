@@ -112,9 +112,9 @@ if (phaseProblems.length) {
 // Host-side coded twins (`reasonI18n`/`summaryI18n`/`textI18n`/`errorI18n`) are rendered through `reason.<code>`:
 // every literal code emitted by the live host modules must exist in both shared dictionaries.
 const hostCodes = new Map()
-for (const name of ['workflow-run.js', 'executor.js', 'engine.js', 'ci.js']) {
+for (const name of ['workflow-run.js', 'executor.js', 'engine.js', 'ci.js', 'goals.js']) {
   const text = readFileSync(join(root, 'lib', 'live', name), 'utf8')
-  for (const match of text.matchAll(/(?:code:\s*'((?:workflow|executor|engine|ci)\.[a-z0-9-]+)'|\bcode:\s*[^\n?]*\?\s*'((?:workflow|executor|engine|ci)\.[a-z0-9-]+)'\s*:\s*'((?:workflow|executor|engine|ci)\.[a-z0-9-]+)')/g)) {
+  for (const match of text.matchAll(/(?:code:\s*'((?:workflow|executor|engine|ci|goals)\.[a-z0-9-]+)'|\bcode:\s*[^\n?]*\?\s*'((?:workflow|executor|engine|ci|goals)\.[a-z0-9-]+)'\s*:\s*'((?:workflow|executor|engine|ci|goals)\.[a-z0-9-]+)')/g)) {
     for (const code of [match[1], match[2], match[3]].filter(Boolean)) {
       if (!hostCodes.has(code)) hostCodes.set(code, new Set())
       hostCodes.get(code).add(name)

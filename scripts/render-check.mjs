@@ -1064,6 +1064,27 @@ check('UC-I18N-DELIVERY-REASONS-02 merge and execution failure reasons render in
     === 'Ticket tkt_1 is currently working; only tickets deployed to UAT can be accepted')
 check('UC-I18N-DELIVERY-REASONS-02 unknown executable reason code falls back to the Host sentence',
   codedText(tEn, '未知程序原因原文', { code: 'executor.future-code' }) === '未知程序原因原文')
+// UC-I18N-GOALS-ERRORS-02: goals.* program errors render in English across goal CRUD, waiver/budget validation and
+// ledger/workflow wrappers, Chinese keeps the original Host sentence, and an unknown code falls back verbatim.
+check('UC-I18N-GOALS-ERRORS-02 goal CRUD error renders in English',
+  codedText(tEn, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } })
+    === 'Unknown goal: G-000001',
+  codedText(tEn, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } }))
+check('UC-I18N-GOALS-ERRORS-02 waiver validation error renders in English',
+  codedText(tEn, '目标 G-000001 没有预留 r1', { code: 'goals.waiver-reservation-unknown', values: { goal: 'G-000001', id: 'r1' } })
+    === 'Goal G-000001 has no reservation r1')
+check('UC-I18N-GOALS-ERRORS-02 ledger and workflow wrapper errors render in English',
+  codedText(tEn, '目标的验证台账建立失败：ENOENT', { code: 'goals.ledger-init-failed', values: { detail: 'ENOENT' } })
+    === 'Failed to create the goal verification ledger: ENOENT'
+  && codedText(tEn, '被测版本已变（当前 abc1234）：请刷新后再操作',
+    { code: 'goals.workflow-target-changed-action', values: { target: 'abc1234' } })
+    === 'Candidate changed (currently abc1234); refresh before acting again')
+check('UC-I18N-GOALS-ERRORS-02 Chinese goals errors keep the original Host sentence',
+  codedText(t, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } }) === '未知目标：G-000001'
+  && codedText(t, '签收决定原件待核对：回执不一致', { code: 'goals.accept-receipt-mismatch' })
+    === '签收决定原件待核对：回执不一致')
+check('UC-I18N-GOALS-ERRORS-02 unknown goals code falls back to the Host sentence',
+  codedText(tEn, '未知目标：G-000001', { code: 'goals.future-code' }) === '未知目标：G-000001')
 {
   // UC-UI-REASON: Host reason/summary twins render through the shared codedText vocabulary in the active UI
   // language, an unknown code falls back to the Host sentence, legacy records keep failureLabel, and an empty
