@@ -241,9 +241,18 @@ async function main() {
     const boot = await booted
     log(`url ${boot.url}`)
 
+    // The Host protects its API with a browser auth cookie: exchanging the boot token sets it (303 + Set-Cookie).
+    let authCookie
+    try {
+      const login = await fetch(boot.url, { redirect: 'manual' })
+      const setCookie = login.headers.get('set-cookie')
+      if (setCookie) authCookie = setCookie.split(';')[0]
+    } catch {}
+    log(`auth cookie via boot token: ${authCookie ? 'yes' : 'no'}`)
+
     log('check the Host API answers and its state dir is isolated')
     const config = await fetchJson(`${boot.url.split('/?')[0]}/superagent/api/engine/config`,
-      { headers: { 'x-superagent-request': '1' } })
+      { headers: { 'x-superagent-request': '1', ...(authCookie ? { Cookie: authCookie } : {}) } })
     if (config.exists !== false) fail(`isolated state dir is not empty (exists=${config.exists}, file=${config.file})`)
     if (config.enabled !== false) fail(`live engine unexpectedly enabled in the isolated state (enabled=${config.enabled})`)
     log(`config file=${config.file} exists=${config.exists} enabled=${config.enabled}`)
