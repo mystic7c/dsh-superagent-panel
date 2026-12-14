@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T15:13:49.813333+00:00",
+  "generatedAt": "2026-12-14T04:09:51.811088+00:00",
   "title": "Design System: SuperAgent Panel",
   "extensions": {
     "colorMeta": {
@@ -247,6 +247,22 @@
       "description": "560px 上限、12px 圆角、overlay 底与 prominent 阴影；关掉背景滚动。",
       "html": "<div class=\"ds-modal\"><div class=\"ds-modal-header\"><h2>清理令牌</h2><button class=\"ds-icon-btn\" aria-label=\"关闭\">×</button></div><p class=\"ds-modal-desc\">清理后引擎会立刻停止轮询，直到重新粘贴令牌。</p><div class=\"ds-modal-footer\"><button class=\"ds-btn ds-btn-outline\">取消</button><button class=\"ds-btn ds-btn-primary\">清理</button></div></div>",
       "css": ".ds-modal{display:flex;flex-direction:column;gap:12px;width:min(560px,100%);max-height:min(80vh,720px);overflow:auto;overscroll-behavior:contain;padding:16px 24px;border-radius:12px;background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-overlay));color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-prominent)}.ds-modal-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.ds-modal-header h2{margin:0;font-size:15px;line-height:1.35;font-weight:600}.ds-modal-desc{margin:0;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-secondary)}.ds-modal-footer{display:flex;justify-content:flex-end;gap:8px}"
+    },
+    {
+      "name": "Status tag (updated)",
+      "kind": "badge",
+      "refersTo": "tag",
+      "description": "页头「状态已更新」标记：只在同一目标投影确实变化时出现，8 秒后收起，role=status 供读屏播报。",
+      "html": "<span class=\"sa-tag\" data-tone=\"outline\" role=\"status\">状态已更新</span>",
+      "css": ".sa-ck-updated{display:inline-flex;align-items:center;gap:4px;min-height:20px}.sa-tag{display:inline-flex;align-items:center;flex:none;border-radius:var(--sa-r-pill);padding:0 var(--sa-sp-8);height:20px;font-size:var(--sa-fs-caption);line-height:1}.sa-tag[data-tone='outline']{border:0.5px solid var(--sa-line);color:var(--sa-label-tertiary)}"
+    },
+    {
+      "name": "Read failed status",
+      "kind": "text",
+      "refersTo": "status",
+      "description": "页头读取失败：保留最后可信时间与刷新入口，不把缓存当成新数据。",
+      "html": "<span class=\"sa-status-error\">读取失败 · 最后可信 11:49</span>",
+      "css": ".sa-status-error{color:var(--sa-danger-text);font-weight:600}"
     }
   ],
   "narrative": {
@@ -292,7 +308,8 @@
         "name": "The Flat-By-Default Rule",
         "body": "阴影是「这个元素浮在页面之上」的信号，不是美化手段。给卡片加阴影等于宣称它会移动。",
         "section": "elevation"
-      }
+      },
+      "页头元信息同时给「最后活动 / 读取于」与「状态已更新」；读取失败保留最后可信时间与刷新入口，不把旧数据当新数据。"
     ],
     "dos": [
       "所有间距从 `2 / 4 / 8 / 12 / 16 / 24 / 32` 里取，字号从 `11 / 12 / 13 / 15 / 20` 里取，圆角从 `4 / 8 / 12 / 999` 里取。",
