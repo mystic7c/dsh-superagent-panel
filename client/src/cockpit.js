@@ -172,12 +172,15 @@ Object.assign(PAGE_TEXT, {
   "ck.review.legacySaved": ["已记录历史口径结论；该目标没有可回查的候选版本回执。", "Legacy verdict recorded. This goal has no candidate-bound receipt."],
   'ck.confirm.title': ['人工 AC 确认', 'Confirm a human AC'],
   'ck.confirm.hint': ['{ac} 判为{result}。写下你查了什么，下一轮会读它。', '{ac} reads as {result}. Say what you checked — the next round reads it.'],
+  // The button is an action ("Pass"), the sentence needs the verdict ("passed"); one key cannot serve both.
+  'ck.confirm.result.passed': ['通过', 'passed'],
+  'ck.confirm.result.failed': ['未达成', 'failed'],
   'ck.confirm.label': ['查了什么', 'What you checked'],
   'ck.confirm.placeholder': ['例：UAT 导出文件里合计行金额与页面一致', 'e.g. the exported total matches the page'],
   'ck.confirm.submit': ['记下并确认', 'Record and confirm'],
   'ck.confirm.cancel': ['取消', 'Cancel'],
-  'ck.action.passed': ['通过', 'passed'],
-  'ck.action.failed': ['未达成', 'failed'],
+  'ck.action.passed': ['通过', 'Pass'],
+  'ck.action.failed': ['未达成', 'Fail'],
   'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
   'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
   'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
@@ -992,7 +995,7 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
               <dt>{pt(t, 'ck.review.at')}</dt><dd><When at={receipt.at} /></dd>
             </dl> : <p>{pt(t, 'ck.review.legacySaved')}</p>}
           </div> : <>
-            <p>{pt(t, 'ck.confirm.hint', { ac: pending?.acId ?? '', result: pending ? pt(t, `ck.action.${pending.result}`) : '' })}</p>
+            <p>{pt(t, 'ck.confirm.hint', { ac: pending?.acId ?? '', result: pending ? pt(t, `ck.confirm.result.${pending.result}`) : '' })}</p>
             <textarea className="sa-textarea" rows={5} name="ac-evidence" autoComplete="off" maxLength={1000} value={text} disabled={locked || status === 'retry'} aria-label={pt(t, 'ck.confirm.label')}
               placeholder={pt(t, 'ck.confirm.placeholder')} onChange={event => setText(event.target.value)} />
             <label className="sa-ac-review-check"><input type="checkbox" checked={checked} disabled={locked || changed || status === 'retry'} onChange={event => setChecked(event.target.checked)} />{pt(t, 'ck.review.checked')}</label>

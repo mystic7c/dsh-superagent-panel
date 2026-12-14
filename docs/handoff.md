@@ -10,6 +10,14 @@
 
 ## 已完成与待验证
 
+### 2026-12-14 英语人工审阅表单复核与按钮文案
+
+补齐上一轮留下的“英语审阅表单逐字段视觉未实测”缺口；真实 C1 复验仍等授权，UI-03 仍等能力切片。
+
+- 隔离实例（独立 `DSH_HOME` + 独立状态目录，`Host locale preference=en`）打开 G-000001 的 AC-ORD-005 人工审阅表单：1500px 下标题/Goal/Candidate and contract/Decision effect/理由框/确认勾选/按钮全为英文，960px 宽两列；390px 单列、无横向溢出；理由与勾选齐备前提交按钮禁用。字段与尺寸记录在 `verification/ui-ux-2026-12-14/review-form-en-fields.json`。
+- 复核发现人工 AC 行的按钮把结论词当按钮文案（小写 `passed` / `failed`），而同一字典键还供「{ac} reads as {result}」句式使用。已拆键：`ck.action.passed/failed` 改为 `Pass` / `Fail`，新增 `ck.confirm.result.passed/failed` 保持句式里的 `passed` / `failed`；构建产物同步。
+- 未修、已记录：Host 投影的原因/摘要仍是中文字面量，英文界面原样显示（`没有验证记录`、`AC 验证还没有收口（incomplete）` 等）。客户端只翻译字典键，修它需要 Host/客户端之间的 stable reason code 契约，见 [UI 实施记录](plans/ui/implementation.md)未完成第 6 条。
+
 ### 2026-12-14 多卡同时换组改为原地淡入
 
 本轮在 `feature/ui-ux-implementation` 从 `41e4929` 继续，处理上一轮独立动效审阅的唯一阻塞项“同时移动的卡片互相遮住局部状态文字”。
