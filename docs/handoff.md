@@ -10,6 +10,16 @@
 
 ## 已完成与待验证
 
+### 2026-12-14 Host 原因双发稳定 code
+
+补上人为英文界面里仍露中文的根因：Host 投影只下发中文字面量，客户端只能翻译字典键。没有换掉字符串契约，按可回退方式加码。
+
+- Host 在 AC 原因、工作流节点原因/摘要、台账读问题上多带一个 `<field>I18n = {code, values}`，原文字段原样保留（日志、`.includes()`、旧客户端都不受影响）。共 19 条 code，AC 侧覆盖无记录/版本过期/规格摘要变化/AC 文本变化/目标过期/环境过期/人工 AC 需人验/冲突/失败/阻断/未执行/无结论/缺证据/原件不可读，工作流侧覆盖 AC 未收口/候选已确认/台账不可读/契约未确认。
+- 客户端 `client/src/i18n.js` 新增 `codedText(t, text, i18n)`：有 twin 且字典命中就按 code 渲染，否则原样回退，绝不按中文字符串猜；`client/src/cockpit.js` 的人工 AC 行、台账 AC 行、节点摘要/原因、台账读问题四处改用该函数。
+- 断言：`lib/live/verification.test.js` 校验每条 code 与中文原文并存与占位符取值，`lib/live/workflow-run.test.js` 校验 `workflow.ac-open` 与 `candidate-confirmed` 被持久化，`lib/live/goals.test.js` 校验读盘错误没有 code（保持原样）而计数式读问题有 `ledger.unreadable`；`scripts/render-check.mjs` 校验英文渲染、`{count}` 填充与未知 code 回退。
+- 完整本地 gates 14/14（216.3 秒），渲染检查含新增的 4 条英文断言。隔离实例真实浏览器复核：G-000001 台账显示 `Candidate confirmed: candidate-ui-1213-final`、`AC verification has not settled (incomplete)`、4 条 `No verification record`，截图在 `verification/ui-ux-2026-12-14/reason-codes-en-ledger.png`（gitignore）。
+- 仍未覆盖的原因族（工作流程序其余 `reason:`、交付持有、投递错误、读盘错误原文）记在 [UI 实施记录](plans/ui/implementation.md)未完成第 6 条，沿用同一加码约定即可。
+
 ### 2026-12-14 英语人工审阅表单复核与按钮文案
 
 补齐上一轮留下的“英语审阅表单逐字段视觉未实测”缺口；真实 C1 复验仍等授权，UI-03 仍等能力切片。

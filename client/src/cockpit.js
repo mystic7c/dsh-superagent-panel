@@ -13,6 +13,7 @@ import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedC
 import { useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
+import { codedText } from "./i18n.js"
 import { useLiveResource } from "./live-model.js"
 import { panelDefaultRepo, panelRepos } from "./live-ui.js"
 import { TicketDetail } from "./ticket-detail.js"
@@ -973,7 +974,8 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
               {pending?.expectedRevision != null ? ` · r${pending.expectedRevision}` : ''}</dd>
             <dt>{pt(t, 'ck.review.effect')}</dt><dd>{pt(t, 'ck.review.effectHint')}</dd>
           </dl>
-          {(goal.workflow?.acs ?? []).filter(ac => ac.id === pending?.acId).map(ac => <p key={ac.id}>{ac.reason || ac.state}</p>)}
+          {(goal.workflow?.acs ?? []).filter(ac => ac.id === pending?.acId).map(ac => <p key={ac.id}>
+            {codedText(t, ac.reason, ac.reasonI18n) || ac.state}</p>)}
           {changed ? <div role="alert" className="sa-ac-review-warning">
             <p>{pt(t, 'ck.review.changed', { target: contract?.target || '—', revision: contract?.revision ?? '—' })}</p>
             <Button variant="outline" size="sm" disabled={locked} onClick={() => {
@@ -1038,7 +1040,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   }
   if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
   if (wf.readProblem) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
-    <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.unavailable')} {wf.readProblem}</p>
+    <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.unavailable')} {codedText(t, wf.readProblem, wf.readProblemI18n)}</p>
   </section>
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
@@ -1110,7 +1112,11 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-mono">{node.lifecycleStage || node.id}</span>
         <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
         {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
-        <span className="sa-hint">{node.summary || (typeof node.lastError === 'string' ? node.lastError : node.lastError?.reason) || ''}</span>
+        <span className="sa-hint">{node.summary
+          ? codedText(t, node.summary, node.summaryI18n)
+          : typeof node.lastError === 'string'
+            ? node.lastError
+            : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)}</span>
         <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
           {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
         </Tag>
@@ -1159,7 +1165,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         {ac.validity && ac.validity !== 'current'
           ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
           : null}
-        {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{ac.reason}</span> : null}
+        {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{codedText(t, ac.reason, ac.reasonI18n)}</span> : null}
         {ac.reviewRun?.ticketId && ac.reviewRun?.runId
           ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
             {pt(t, 'ck.wf.reviewRun')}</Button> : null}

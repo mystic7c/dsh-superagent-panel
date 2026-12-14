@@ -442,6 +442,28 @@ export const TEXT = {
     modelSkip: ['模型判断这不是本仓库的任务', 'The model judged this is not a task for this repository'],
     modelRisk: ['模型判断属于高风险', 'The model judged this high risk'],
     modelUncertain: ['模型不确定，留给人工', 'The model was unsure, so a person decides'],
+    // Host projection texts carry a `<field>I18n` twin ({code, values}) so the reader's language wins over the Host's
+    // Chinese sentence; see `codedText`. Codes are per source family: `verification.*` (one AC), `workflow.*` (a node),
+    // `ledger.*` (the whole record set).
+    'verification.no-record': ['没有验证记录', 'No verification record'],
+    'verification.stale-revision': ['契约版本已变，需要重验', 'Contract revision changed, re-verify'],
+    'verification.stale-spec': ['规格摘要已变，需要重验', 'Spec digest changed, re-verify'],
+    'verification.stale-ac-text': ['AC 文本已变，需要重验', 'AC text changed, re-verify'],
+    'verification.stale-target': ['目标版本已变，需要重验', 'Candidate changed, re-verify'],
+    'verification.stale-environment': ['验证环境已变（{recorded} ≠ {current}），需要重验', 'Environment changed ({recorded} ≠ {current}), re-verify'],
+    'verification.manual-needs-human': ['人工 AC 需要人工验证记录', 'A manual AC needs a record made by a person'],
+    'verification.conflict': ['同一验证尝试里同一 AC 同时出现通过与失败', 'The same attempt both passed and failed this AC'],
+    'verification.failed': ['最近一次验证尝试为不通过', 'The latest attempt failed'],
+    'verification.blocked': ['最近一次验证尝试被阻塞', 'The latest attempt was blocked'],
+    'verification.not-run': ['最近一次验证尝试未执行', 'The latest attempt did not run'],
+    'verification.no-verdict': ['最近一次验证尝试没有结论', 'The latest attempt reached no verdict'],
+    'verification.missing-evidence': ['通过记录缺少证据引用（{count} 条），证据不足', 'The pass record cites no evidence ({count} missing), which is not enough'],
+    'verification.unreadable-evidence': ['证据不可读：{refs}', 'Evidence unreadable: {refs}'],
+    'workflow.ledger-unreadable': ['验证台账还不可读', 'The verification ledger is not readable yet'],
+    'workflow.ac-open': ['AC 验证还没有收口（{outcome}）', 'AC verification has not settled ({outcome})'],
+    'workflow.candidate-confirmed': ['确认被测版本 {target}', 'Candidate confirmed: {target}'],
+    'workflow.contract-missing': ['工作流契约缺失，无法核对当前验证状态', 'The workflow contract is missing, so the current verification state cannot be checked'],
+    'ledger.unreadable': ['验证台账有 {count} 条原件缺失、不可读或与固定摘要不符', 'The verification ledger has {count} record(s) missing, unreadable or not matching their digest'],
   },
   // Filters, statuses not covered above
   filter: { all: ['全部', 'All'] },
@@ -590,6 +612,14 @@ export function reasonLabel(t, reason) {
   }).filter(Boolean).join('；')
 }
 export const setupText = (t, problem) => problem ? t(`setup.${problem.code}`, problem.values ?? {}) : ''
+/** Host text with an optional `<field>I18n` twin ({code, values}): the dictionary wins, unknown codes keep the Host's
+    own sentence. Never guesses Chinese from the text, so a new Host message degrades to untranslated instead of wrong. */
+export const codedText = (t, text, i18n) => {
+  if (!i18n?.code) return String(text ?? '')
+  const key = `reason.${i18n.code}`
+  const label = t(key, i18n.values ?? {})
+  return label === key ? String(text ?? '') : label
+}
 /** Replace source content placeholders with localized labels. */
 export const readableMarkers = (t, value) => String(value ?? '')
   .replace(/!\[[^\]]*\]\([^)]*\)|\[Image: [^\]]*\]|\[image\]/g, '［图片］')

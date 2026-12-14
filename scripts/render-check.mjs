@@ -814,7 +814,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
 }
 
 // ---- load the real client modules ------------------------------------------------------------------------------
-const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, PROTOTYPE_CSS, settingsPatchOf,
+const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANEL_CSS, PROTOTYPE_CSS, settingsPatchOf,
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
@@ -830,6 +830,7 @@ const { App, translate, DICTS, PAGE_TEXT, MarkdownLite, diffPlaceholderKey, PANE
   inject: pluginInject, CockpitPage } = loadClient({
   App: 'shell.js',
   translate: 'i18n.js',
+  codedText: 'i18n.js',
   DICTS: 'i18n.js',
   PAGE_TEXT: 'localtext.js',
   MarkdownLite: 'widgets.js',
@@ -953,6 +954,20 @@ const check = (name, ok, detail = '') => { checks.push({ name, ok, detail }); if
 // change under review did not cause. Skips are printed and counted in the summary, never as failures.
 const skipped = []
 const skip = (name, reason) => { skipped.push({ name, reason }); console.log(`SKIP ${name} — ${reason}`) }
+// Host projection texts carry a `<field>I18n` twin; the English dictionary must win, and an unknown code must fall back
+// to the Host sentence instead of blanking the row (the twin is additive precisely so older Hosts keep working).
+const tEn = (key, values) => translate('en', key, values)
+check('a Host reason code renders in English',
+  codedText(tEn, '没有验证记录', { code: 'verification.no-record' }) === 'No verification record',
+  codedText(tEn, '没有验证记录', { code: 'verification.no-record' }))
+check('a code with values fills its placeholders',
+  codedText(tEn, '验证台账有 1 条原件缺失、不可读或与固定摘要不符', { code: 'ledger.unreadable', values: { count: 1 } })
+    === 'The verification ledger has 1 record(s) missing, unreadable or not matching their digest',
+  codedText(tEn, 'x', { code: 'ledger.unreadable', values: { count: 1 } }))
+check('an unknown code keeps the Host sentence',
+  codedText(tEn, '台账读不出来', { code: 'workflow.never-shipped' }) === '台账读不出来')
+check('a text without a twin passes through unchanged',
+  codedText(tEn, '没有验证记录', undefined) === '没有验证记录', codedText(tEn, '没有验证记录', undefined))
 // The gate must be hermetic: it reads the committed fixture in a temp dir, never the operator's ~/.dsh/superagent.
 // Silently picking up the operator's live.json is what let a red CI pass a green local gate at 1.0.4 — same command,
 // different state, different row counts, different check outcome. DSH_SUPERAGENT_STATE_DIR is an explicit opt-out.
