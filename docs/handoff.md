@@ -18,7 +18,7 @@
 - `client/src/board-motion.js` 先收集本帧移动再分流；淡入随 `reset`、reduced-motion、卸载一起取消。`docs/ui-redesign.md` 动效表与 [UI 实施记录](plans/ui/implementation.md)同步记录降级条件与升级路径（真需要并行泳道位移飞行时，再做逐对路径相交检查）。构建产物 `client/index.js` 已同步。
 - 新增 `lib/live/board-motion.test.js` 用例：两张同时移动只产生 opacity 淡入、不出现 `.sa-board-flight-layer`；随后单卡移动仍产生 `translate` 飞行；卸载取消全部动画。专项 2/2 通过。
 - 完整本地 gates 14/14（215.8 秒）、Host 1811/1811、发布工具 12/12；渲染夹具跳过 1 项 UAT。代码与文档提交 `9310f5f` 已推送，远端 CI（Node 22/24）通过；[草稿 PR #175](https://github.com/mystic7c/dsh-superagent-panel/pull/175) 仍以 develop 为 base，未合并。
-- 真实浏览器帧采样未重做：本轮只改代码与断言，视觉结论仍以结构化动效规格和后续实际页面复核为准，不声明 UI-02 已完整通过。
+- 隔离实例（`scripts/dev.mjs`，独立状态目录）真实浏览器复核通过：G-000001 的 3 张卡按成员↔按阶段切换只产生 3 个 160ms opacity 动画，零 `.sa-board-flight` 副本、零 `.sa-board-flight-layer`，55ms 采样三张卡同在 0.46 不透明度且各在自己泳道。证据截图与探测输出在 `verification/ui-ux-2026-12-14/`（gitignore）。单卡飞行只有 DOM 层断言，未做真实浏览器采样；UI-02 整体仍不作为完整通过。
 
 ### 2026-12-13 UI-01 / UI-02 正式接线与 UI-04 加固
 
