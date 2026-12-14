@@ -121,6 +121,13 @@ for (const name of ['workflow-run.js', 'executor.js', 'engine.js', 'ci.js', 'goa
     }
   }
 }
+// Route-level program errors in `index.js` carry a `routes.*` twin emitted via `routeI18n(...)`; scan every literal
+// so a new code cannot ship without both dictionary entries.
+const indexSource = readFileSync(join(root, 'index.js'), 'utf8')
+for (const match of indexSource.matchAll(/'((?:routes)\.[a-z0-9-]+)'/g)) {
+  if (!hostCodes.has(match[1])) hostCodes.set(match[1], new Set())
+  hostCodes.get(match[1]).add('index.js')
+}
 const missingHostCodes = []
 for (const [code, files] of hostCodes) {
   const key = `reason.${code}`

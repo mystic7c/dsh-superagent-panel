@@ -35,10 +35,21 @@ function stateDirOf(config) {
 /** Versioned machine limits the panel shows and edits through the prompts/settings pages. */
 class BodyTooLarge extends Error {}
 
+/** An internal program error that carries its own i18n twin (an outer route wraps it in a generic message). */
+class CodedError extends Error {
+  /** @param {string} message @param {{ code: string, values?: Record<string, any> }} i18n */
+  constructor(message, i18n) { super(message); this.i18n = i18n }
+}
+
 /** A failed request the API answers with a status and message instead of a 500. */
 class ActionError extends Error {
   /** @param {number} status @param {string} message @param {Record<string, any>} [extra] */
   constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra }
+}
+
+/** Stable code twin for a route-level program error; the Chinese message stays verbatim beside it. */
+function routeI18n(code, values) {
+  return values ? { code, values } : { code }
 }
 
 /** D2-02: a second mutating action on one Ticket is a conflict, not a server fault — refuse it with 409 before work
@@ -59,7 +70,8 @@ function requireExecutor(engine, { dryRun = false } = {}) {
   if (dryRun) return
   const config = engine.configView()
   if (!config.executor.enabled) {
-    throw new ActionError(403, '执行器未启用：请在「设置 → 执行器」里打开后再试；只做检查可以用干跑。')
+    throw new ActionError(403, '执行器未启用：请在「设置 → 执行器」里打开后再试；只做检查可以用干跑。',
+      { errorI18n: routeI18n('routes.executor-disabled') })
   }
 }
 
@@ -78,7 +90,8 @@ function ticketDryRun(engine, ticketId) {
 function requirePush(engine) {
   if (engine.configView().executor.allowPush === true) return
   throw new ActionError(409, '未允许推送：这次发布需要推送远端，而「设置 → 执行器」里「允许推送」是关闭的。'
-    + '改动已保留在工作树里：可打开「允许推送」后再发布，或忽略并清理这张工单。')
+    + '改动已保留在工作树里：可打开「允许推送」后再发布，或忽略并清理这张工单。',
+  { errorI18n: routeI18n('routes.push-not-allowed') })
 }
 
 function sendResponse(res, status, value) {
@@ -104,7 +117,7 @@ async function readJson(req) {
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'))
   } catch {
-    throw new ActionError(400, '请求体不是 JSON')
+    throw new ActionError(400, '请求体不是 JSON', { errorI18n: routeI18n('routes.body-not-json') })
   }
 }
 
@@ -209,17 +222,25 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'POST' && second === 'goals' && third === undefined) {
           const goal = await engine.openGoal({ draft: body?.draft ?? body })
-          if (goal?.skipped === 'stopped') { send(res, 409, { ...goal, error: '引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。' }); return }
+          if (goal?.skipped === 'stopped') {
+            send(res, 409, { ...goal, error: '引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。',
+              errorI18n: routeI18n('routes.engine-stopped-reload') })
+            return
+          }
           send(res, 200, { ok: true, goal })
           return
         }
         // goal.open|goal.cancel|goal.stop|goal.close|goal.range|correction.create|ac.confirm|spec.ask|spec.nudge
         // + M12 workflow.confirm|workflow.validation.import|workflow.decide（payload 支持 expectedRevision/requestId）
         if (method === 'POST' && second === 'goal' && third && segments[3] === 'action') {
-          if (typeof body?.action !== 'string' || !body.action) throw new ActionError(400, 'action 不能为空')
+          if (typeof body?.action !== 'string' || !body.action) {
+            throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
+          }
           const result = await engine.goalAction(third, body.action, body?.payload ?? {})
           if (result?.skipped === 'stopped') {
-            send(res, 409, { ...result, error: `${result.sent ? '群消息已发出；' : ''}引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。` })
+            send(res, 409, { ...result,
+              error: `${result.sent ? '群消息已发出；' : ''}引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。`,
+              errorI18n: routeI18n(result.sent ? 'routes.engine-stopped-reload-sent' : 'routes.engine-stopped-reload') })
             return
           }
           send(res, 200, result)
@@ -257,7 +278,7 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'POST' && second === 'inbox' && third && segments[3] === 'read') {
           const item = await engine.readInbox?.(third)
-          if (!item) throw new ActionError(404, `未知待办：${third}`)
+          if (!item) throw new ActionError(404, `未知待办：${third}`, { errorI18n: routeI18n('routes.inbox-unknown', { id: third }) })
           send(res, 200, { item })
           return
         }
@@ -265,12 +286,15 @@ export function apply(ctx, config = {}) {
           const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 500) : undefined
           try {
             const item = await engine.resolveInbox?.(third, { action: body?.action, note })
-            if (!item) throw new ActionError(404, `未知待办：${third}`)
+            if (!item) throw new ActionError(404, `未知待办：${third}`, { errorI18n: routeI18n('routes.inbox-unknown', { id: third }) })
             send(res, 200, { item })
             return
           } catch (error) {
             // A blocking item can only be settled by its real action (gate release/retry/stop, accept, dismiss).
-            if (error && error.code === 'inbox-blocking') throw new ActionError(409, '这是必须由动作解决的待办：请处理对应闸门或验收')
+            if (error && error.code === 'inbox-blocking') {
+              throw new ActionError(409, '这是必须由动作解决的待办：请处理对应闸门或验收',
+                { errorI18n: routeI18n('routes.inbox-blocking') })
+            }
             throw error
           }
         }
@@ -283,8 +307,13 @@ export function apply(ctx, config = {}) {
         // cannot be taken back. Returns 404 for an unknown id and 409 for a row that is not resendable.
         if (method === 'POST' && second === 'notification' && third && segments[3] === 'resend') {
           const changed = await engine.resendNotification?.(third)
-          if (changed === undefined) throw new ActionError(404, `未知通知：${third}`)
-          if (!changed) throw new ActionError(409, '这条通知当前不能重发（只有失败/结果未知的才能重发）')
+          if (changed === undefined) {
+            throw new ActionError(404, `未知通知：${third}`, { errorI18n: routeI18n('routes.notification-unknown', { id: third }) })
+          }
+          if (!changed) {
+            throw new ActionError(409, '这条通知当前不能重发（只有失败/结果未知的才能重发）',
+              { errorI18n: routeI18n('routes.notification-not-resendable') })
+          }
           send(res, 200, { ok: true })
           return
         }
@@ -305,14 +334,14 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'GET' && second === 'signal' && third) {
           const value = engine.signalView?.(third)
-          if (!value) throw new ActionError(404, `未知信号：${third}`)
+          if (!value) throw new ActionError(404, `未知信号：${third}`, { errorI18n: routeI18n('routes.signal-unknown', { id: third }) })
           send(res, 200, value)
           return
         }
         if (method === 'POST' && second === 'signal' && third && segments[3] === 'replay') {
           const result = await engine.replaySignal?.(third)
-          if (!result) throw new ActionError(503, '信号重放不可用')
-          if (result.missing) throw new ActionError(404, `未知信号：${third}`)
+          if (!result) throw new ActionError(503, '信号重放不可用', { errorI18n: routeI18n('routes.signal-replay-unavailable') })
+          if (result.missing) throw new ActionError(404, `未知信号：${third}`, { errorI18n: routeI18n('routes.signal-unknown', { id: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, result)
@@ -321,8 +350,8 @@ export function apply(ctx, config = {}) {
         // 人工接单：skip the rules and file the Ticket the operator says this message is (a misclassified demand).
         if (method === 'POST' && second === 'signal' && third && segments[3] === 'accept') {
           const result = await engine.acceptSignal?.(third)
-          if (!result) throw new ActionError(503, '信号接单不可用')
-          if (result.missing) throw new ActionError(404, `未知信号：${third}`)
+          if (!result) throw new ActionError(503, '信号接单不可用', { errorI18n: routeI18n('routes.signal-accept-unavailable') })
+          if (result.missing) throw new ActionError(404, `未知信号：${third}`, { errorI18n: routeI18n('routes.signal-unknown', { id: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, result)
@@ -334,8 +363,8 @@ export function apply(ctx, config = {}) {
             label: body?.label,
             note: typeof body?.note === 'string' ? body.note.trim().slice(0, 300) : undefined,
           })
-          if (!result) throw new ActionError(503, '信号标注不可用')
-          if (result.missing) throw new ActionError(404, `未知信号：${third}`)
+          if (!result) throw new ActionError(503, '信号标注不可用', { errorI18n: routeI18n('routes.signal-label-unavailable') })
+          if (result.missing) throw new ActionError(404, `未知信号：${third}`, { errorI18n: routeI18n('routes.signal-unknown', { id: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { signal: result.signal })
@@ -351,14 +380,16 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'GET' && second === 'operation' && third) {
           const value = engine.operationView?.(third)
-          if (!value) throw new ActionError(404, `未知运行：${third}`)
+          if (!value) throw new ActionError(404, `未知运行：${third}`, { errorI18n: routeI18n('routes.operation-unknown', { id: third }) })
           send(res, 200, value)
           return
         }
         // P2-9: run-quality rollup (no token/cost data; cost.available is false until the host exposes usage).
         if (method === 'GET' && second === 'metrics') {
           const window = url.searchParams.get('window') ?? '24h'
-          if (!['24h', '7d', 'all'].includes(window)) throw new ActionError(400, 'window 必须是 24h / 7d / all')
+          if (!['24h', '7d', 'all'].includes(window)) {
+            throw new ActionError(400, 'window 必须是 24h / 7d / all', { errorI18n: routeI18n('routes.metrics-window-invalid') })
+          }
           send(res, 200, engine.metricsView?.({ window }) ?? { window, generatedAt: new Date().toISOString() })
           return
         }
@@ -393,7 +424,9 @@ export function apply(ctx, config = {}) {
         if (method === 'GET' && second === 'octo' && third === 'groups') {
           try { send(res, 200, await engine.listGroups()); return }
           catch (error) {
-            throw new ActionError(400, `无法读取 Octo 群列表：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `无法读取 Octo 群列表：${detail}`,
+              { errorI18n: routeI18n('routes.octo-groups-read-failed', { detail }) })
           }
         }
         // Name → uid (and back) for the operator list: the settings page asks by name, stores the uid. Read-only.
@@ -405,17 +438,21 @@ export function apply(ctx, config = {}) {
             }))
             return
           } catch (error) {
-            throw new ActionError(400, `无法读取 Octo 成员：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `无法读取 Octo 成员：${detail}`,
+              { errorI18n: routeI18n('routes.octo-members-read-failed', { detail }) })
           }
         }
         if (method === 'GET' && second === 'octo' && third === 'user') {
           const uid = url.searchParams.get('uid') ?? ''
-          if (!uid) throw new ActionError(400, 'uid 不能为空')
+          if (!uid) throw new ActionError(400, 'uid 不能为空', { errorI18n: routeI18n('routes.uid-required') })
           try {
             send(res, 200, { uid, name: await engine.octoUserName(uid) })
             return
           } catch (error) {
-            throw new ActionError(400, `无法读取 Octo 用户：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `无法读取 Octo 用户：${detail}`,
+              { errorI18n: routeI18n('routes.octo-user-read-failed', { detail }) })
           }
         }
         // Add one repository definition; token values still go through the per-repo token route.
@@ -425,32 +462,48 @@ export function apply(ctx, config = {}) {
             send(res, 200, { ...result, config: engine.configView() })
             return
           } catch (error) {
-            throw new ActionError(400, `保存仓库失败：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `保存仓库失败：${detail}`,
+              { errorI18n: routeI18n('routes.repo-save-failed', { detail }) })
           }
         }
         // Store the Octo bot token in the configured token file (mode 600, never echoed back).
         if (method === 'POST' && second === 'octo' && third === 'token') {
-          if (typeof body?.token !== 'string') throw new ActionError(400, 'token 必须是字符串')
+          if (typeof body?.token !== 'string') {
+            throw new ActionError(400, 'token 必须是字符串', { errorI18n: routeI18n('routes.token-must-be-string') })
+          }
           try {
             const saved = await engine.setOctoToken(body.token)
             send(res, 200, { octo: { tokenConfigured: saved.configured, tokenSource: saved.configured ? 'file' : null } })
             return
           } catch (error) {
-            throw new ActionError(400, `保存 Octo token 失败：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `保存 Octo token 失败：${detail}`,
+              { errorI18n: routeI18n('routes.octo-token-save-failed', { detail }) })
           }
         }
         // Store the decision-model API key in the configured token file (mode 600, never echoed back). The shadow
         // judge reads it from there; the settings page's 评估 group is the one writer.
         if (method === 'POST' && second === 'eval' && third === 'token') {
-          if (typeof body?.token !== 'string') throw new ActionError(400, 'token 必须是字符串')
+          if (typeof body?.token !== 'string') {
+            throw new ActionError(400, 'token 必须是字符串', { errorI18n: routeI18n('routes.token-must-be-string') })
+          }
           try {
             const decision = engine.readConfig().config.eval?.decision
-            if (!decision?.tokenFile) throw new Error('eval.decision.tokenFile 未配置')
+            if (!decision?.tokenFile) {
+              throw new CodedError('eval.decision.tokenFile 未配置', routeI18n('routes.eval-token-file-missing'))
+            }
             const saved = await saveTokenFile(decision.tokenFile, body.token)
             send(res, 200, { eval: { decision: { tokenConfigured: saved.configured, tokenSource: saved.configured ? 'file' : null } } })
             return
           } catch (error) {
-            throw new ActionError(400, `保存 decision token 失败：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            const missingFile = error instanceof Error && /** @type {any} */ (error).i18n?.code === 'routes.eval-token-file-missing'
+            throw new ActionError(400, `保存 decision token 失败：${detail}`, {
+              errorI18n: missingFile
+                ? routeI18n('routes.eval-token-save-failed-missing-file')
+                : routeI18n('routes.eval-token-save-failed', { detail }),
+            })
           }
         }
         if (method === 'POST' && second === 'eval' && third === 'test') {
@@ -467,8 +520,17 @@ export function apply(ctx, config = {}) {
           const repo = repoId
             ? config.repos.find(item => item.id === repoId)
             : config.repos.find(item => item.verifyMode === 'web-uat') ?? config.repos[0]
-          if (repoId && !repo) throw new ActionError(404, `仓库不存在：${repoId}`)
-          if (!repo?.gitlab.uatUrl) throw new ActionError(400, `${repo?.name ?? '该仓库'} 没有配置 UAT 地址`)
+          if (repoId && !repo) {
+            throw new ActionError(404, `仓库不存在：${repoId}`, { errorI18n: routeI18n('routes.repo-not-found', { repo: repoId }) })
+          }
+          if (!repo?.gitlab.uatUrl) {
+            const repoName = repo?.name
+            if (repoName === undefined || repoName === null) {
+              throw new ActionError(400, '该仓库 没有配置 UAT 地址', { errorI18n: routeI18n('routes.uat-url-missing') })
+            }
+            throw new ActionError(400, `${repoName} 没有配置 UAT 地址`,
+              { errorI18n: routeI18n('routes.repo-uat-url-missing', { repo: repoName }) })
+          }
           send(res, 200, { uat: await checkUat(repo.gitlab.uatUrl) })
           return
         }
@@ -479,13 +541,15 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'POST' && second === 'settings' && third === 'history' && segments[4] === 'restore') {
           const id = segments[3]
-          if (!id) throw new ActionError(400, '缺少历史版本 id')
+          if (!id) throw new ActionError(400, '缺少历史版本 id', { errorI18n: routeI18n('routes.settings-history-id-required') })
           try {
             const restored = await engine.restoreSettings(id)
             send(res, 200, { restored, config: engine.configView() })
             return
           } catch (error) {
-            throw new ActionError(400, `恢复配置失败：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `恢复配置失败：${detail}`,
+              { errorI18n: routeI18n('routes.settings-restore-failed', { detail }) })
           }
         }
         // Exactly `POST engine/settings`: any deeper path is its own route (history/restore above) or unknown. Without
@@ -500,22 +564,29 @@ export function apply(ctx, config = {}) {
             const watchedPatch = patch['octo.watchChatIds']
             if ('octo.watchChatIds' in patch && !(Array.isArray(watchedPatch)
               && watchedPatch.every(chatId => typeof chatId === 'string' && chatId.trim()))) {
-              throw new ActionError(400, 'octo.watchChatIds 必须是非空字符串数组')
+              throw new ActionError(400, 'octo.watchChatIds 必须是非空字符串数组',
+                { errorI18n: routeI18n('routes.settings-watch-chats-invalid') })
             }
             const bindingsPatch = patch['octo.chatRepos']
             if ('octo.chatRepos' in patch && !(bindingsPatch !== null && typeof bindingsPatch === 'object'
               && !Array.isArray(bindingsPatch)
               && Object.values(bindingsPatch).every(repoId => typeof repoId === 'string' && repoId.trim()))) {
-              throw new ActionError(400, 'octo.chatRepos 必须是从非空字符串到非空字符串的映射')
+              throw new ActionError(400, 'octo.chatRepos 必须是从非空字符串到非空字符串的映射',
+                { errorI18n: routeI18n('routes.settings-chat-repos-invalid') })
             }
             const config = engine.readConfig().config
             const repoIds = new Set(config.repos.map(repo => repo.id))
             const watched = new Set('octo.watchChatIds' in patch ? patch['octo.watchChatIds'] : config.octo.watchChatIds ?? [])
             const bindings = 'octo.chatRepos' in patch ? patch['octo.chatRepos'] : config.octo.chatRepos ?? {}
             const unknownRepo = Object.values(bindings).find(repoId => !repoIds.has(repoId))
-            if (unknownRepo) throw new ActionError(400, `未知仓库：${unknownRepo}`)
+            if (unknownRepo) {
+              throw new ActionError(400, `未知仓库：${unknownRepo}`, { errorI18n: routeI18n('routes.repo-unknown', { repo: unknownRepo }) })
+            }
             const unboundChat = Object.keys(bindings).find(chatId => !watched.has(chatId))
-            if (unboundChat) throw new ActionError(400, `群 ${unboundChat} 不在监听列表里`)
+            if (unboundChat) {
+              throw new ActionError(400, `群 ${unboundChat} 不在监听列表里`,
+                { errorI18n: routeI18n('routes.settings-chat-not-watched', { chat: unboundChat }) })
+            }
           }
           const result = await updateLiveConfig(engine.stateDir, patch)
           const reloaded = await engine.refresh()
@@ -540,17 +611,21 @@ export function apply(ctx, config = {}) {
             send(res, 200, { ...result, config: engine.configView() })
             return
           } catch (error) {
-            throw new ActionError(400, `保存仓库失败：${error instanceof Error ? error.message : String(error)}`)
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `保存仓库失败：${detail}`,
+              { errorI18n: routeI18n('routes.repo-save-failed', { detail }) })
           }
         }
         if (method === 'POST' && second === 'repo' && third && segments[3] === 'token') {
           // A non-string value used to be taken as '' by saveTokenFile, which deletes the token file: a malformed
           // request silently wiped a working credential (the panel then showed "not configured" as if nobody had
           // filled it in). Refuse it like the octo/eval token routes do.
-          if (typeof body?.token !== 'string') throw new ActionError(400, 'token 必须是字符串')
+          if (typeof body?.token !== 'string') {
+            throw new ActionError(400, 'token 必须是字符串', { errorI18n: routeI18n('routes.token-must-be-string') })
+          }
           const config = engine.readConfig().config
           const repo = config.repos.find(item => item.id === third)
-          if (!repo) throw new ActionError(404, `未知仓库：${third}`)
+          if (!repo) throw new ActionError(404, `未知仓库：${third}`, { errorI18n: routeI18n('routes.repo-unknown', { repo: third }) })
           const saved = await saveRepoToken(repo, body.token)
           send(res, 200, { repo: { id: repo.id, tokenConfigured: saved.configured } })
           return
@@ -601,18 +676,20 @@ export function apply(ctx, config = {}) {
           const repoId = body?.repoId
           const config = engine.readConfig().config
           if (repoId !== undefined && !config.repos.some(repo => repo.id === repoId)) {
-            throw new ActionError(400, `未知仓库：${repoId}`)
+            throw new ActionError(400, `未知仓库：${repoId}`, { errorI18n: routeI18n('routes.repo-unknown', { repo: repoId }) })
           }
           // A manual routing choice is validated here (not silently ignored) and persisted on the Ticket.
           const selection = body?.route
           if (selection !== undefined && (typeof selection !== 'object' || selection === null || Array.isArray(selection))) {
-            throw new ActionError(400, 'route 必须是对象')
+            throw new ActionError(400, 'route 必须是对象', { errorI18n: routeI18n('routes.route-must-be-object') })
           }
           if (selection?.backend !== undefined && !enabledBackends(config).includes(selection.backend)) {
-            throw new ActionError(400, `后端未启用：${selection.backend}`)
+            throw new ActionError(400, `后端未启用：${selection.backend}`,
+              { errorI18n: routeI18n('routes.backend-disabled', { backend: selection.backend }) })
           }
           if (selection?.deliverable !== undefined && !DELIVERABLES.includes(selection.deliverable)) {
-            throw new ActionError(400, `未知交付类型：${selection.deliverable}`)
+            throw new ActionError(400, `未知交付类型：${selection.deliverable}`,
+              { errorI18n: routeI18n('routes.deliverable-unknown', { deliverable: selection.deliverable }) })
           }
           // 1.5.0 §3: a backend's fitness is no longer judged here — dispatch asks whether the backend is available
           // and the Bot names it, so creation only validates the fields it accepts.
@@ -626,13 +703,16 @@ export function apply(ctx, config = {}) {
           requireExecutor(engine, { dryRun })
           // Answer 404 here like /gate and /stop do: without it a mistyped id gets a 202 "started" and the executor's
           // "ticket not found" only reaches the host log.
-          if (!engine.state.tickets?.[third]) throw new ActionError(404, '工单不存在')
+          if (!engine.state.tickets?.[third]) {
+            throw new ActionError(404, '工单不存在', { errorI18n: routeI18n('routes.ticket-not-found') })
+          }
           assertTicketFree(third)
           const backend = typeof body?.backend === 'string' ? body.backend : undefined
           // Same rule as creating a Ticket: a run may only target a backend the operator enabled, otherwise the executor
           // dispatches to a switched-off bot and the only trace is a failed run.
           if (backend !== undefined && !enabledBackends(engine.readConfig().config).includes(backend)) {
-            throw new ActionError(400, `后端未启用：${backend}`)
+            throw new ActionError(400, `后端未启用：${backend}`,
+              { errorI18n: routeI18n('routes.backend-disabled', { backend }) })
           }
           const work = executeTicket({ ctx, engine, ticketId: third, dryRun,
             backend,
@@ -663,17 +743,22 @@ export function apply(ctx, config = {}) {
         // with a lease, so the open MR follows the new head and the normal auto-merge takes over again. Only a real
         // conflict is repairable — a policy block (approvals, protected branch) is a person's decision, not a rerun's.
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'merge-repair') {
-          if (!engine.state.tickets?.[third]) throw new ActionError(404, '工单不存在')
+          if (!engine.state.tickets?.[third]) {
+            throw new ActionError(404, '工单不存在', { errorI18n: routeI18n('routes.ticket-not-found') })
+          }
           requireExecutor(engine, { dryRun: false })
           if (engine.readConfig().config.executor?.allowPush !== true) {
-            throw new ActionError(400, '执行器未允许推送（executor.allowPush=false）')
+            throw new ActionError(400, '执行器未允许推送（executor.allowPush=false）',
+              { errorI18n: routeI18n('routes.merge-repair-push-disabled') })
           }
           const ticket = engine.state.tickets[third]
           if (ticket.status !== 'merge-blocked') {
-            throw new ActionError(409, `工单当前状态为 ${ticket.status}，没有可修复的合并阻塞`)
+            throw new ActionError(409, `工单当前状态为 ${ticket.status}，没有可修复的合并阻塞`,
+              { errorI18n: routeI18n('routes.merge-repair-not-blocked', { status: ticket.status }) })
           }
           if (ticket.links?.autoMerge?.reason !== 'conflict' && ticket.links?.mergeRequest?.hasConflicts !== true) {
-            throw new ActionError(409, '合并阻塞不是冲突，自动重推解决不了；请在 GitLab 处理后再核对合并')
+            throw new ActionError(409, '合并阻塞不是冲突，自动重推解决不了；请在 GitLab 处理后再核对合并',
+              { errorI18n: routeI18n('routes.merge-repair-not-conflict') })
           }
           assertTicketFree(third)
           const work = executeTicket({ ctx, engine, ticketId: third, trigger: 'merge-repair',
@@ -699,8 +784,11 @@ export function apply(ctx, config = {}) {
         // T03/N04 AC-SDLC-015: continue rework from the frozen candidate a reviewer read, discarding post-freeze edits.
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'candidate' && segments[4] === 'restore') {
           const live = engine.state?.tickets?.[third]
-          if (!live) throw new ActionError(404, `未知工单：${third}`)
-          if (live.status === 'working') throw new ActionError(409, '工单正在运行：先停止再回到候选')
+          if (!live) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
+          if (live.status === 'working') {
+            throw new ActionError(409, '工单正在运行：先停止再回到候选',
+              { errorI18n: routeI18n('routes.ticket-candidate-restore-running') })
+          }
           send(res, 200, await restoreTicketCandidate({ engine, ticketId: third,
             log: line => ctx.logger?.info?.('superagent candidate: %s', line) }))
           return
@@ -710,7 +798,8 @@ export function apply(ctx, config = {}) {
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'gate') {
           const action = body?.action
           if (!['release', 'retry', 'stop'].includes(action)) {
-            throw new ActionError(400, 'action 必须是 release / retry / stop')
+            throw new ActionError(400, 'action 必须是 release / retry / stop',
+              { errorI18n: routeI18n('routes.gate-action-invalid') })
           }
           const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 500) : undefined
           assertTicketFree(third)
@@ -721,7 +810,7 @@ export function apply(ctx, config = {}) {
           // Existence comes from the state document, not from `ticketView`, which assembles every run/diff/evidence
           // block just to answer "is this Ticket parked".
           const parked = engine.state.tickets?.[third]
-          if (!parked) throw new ActionError(404, `未知工单：${third}`)
+          if (!parked) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (parked.status !== 'gate-blocked') {
             throw new ActionError(409, `ticket ${third} is not waiting for a gate decision`)
           }
@@ -747,7 +836,7 @@ export function apply(ctx, config = {}) {
           const result = await resumeInterruptedTicket({ engine, ticketId: third,
             expectedRunId: typeof body?.runId === 'string' ? body.runId : undefined,
             log: line => ctx.logger?.info?.('superagent resume: %s', line) })
-          if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (result?.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result?.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { run: result.run, ticket: result.ticket })
@@ -758,7 +847,7 @@ export function apply(ctx, config = {}) {
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'stop') {
           const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 500) : undefined
           const result = await engine.requestStop(third, { note, by: body?.by })
-          if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (result?.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result?.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { ticket: engine.ticketView?.(third)?.ticket ?? result.ticket, stopping: result.stopping })
@@ -767,12 +856,12 @@ export function apply(ctx, config = {}) {
         // P1-4: answer a worker's parked question; the Ticket re-runs with the answer in context.
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'answer') {
           const answer = typeof body?.answer === 'string' ? body.answer.trim().slice(0, 4000) : ''
-          if (!answer) throw new ActionError(400, 'answer 不能为空')
+          if (!answer) throw new ActionError(400, 'answer 不能为空', { errorI18n: routeI18n('routes.answer-required') })
           requireExecutor(engine, { dryRun: ticketDryRun(engine, third) })
           assertTicketFree(third)
           const result = /** @type {any} */ (await answerTicket({ engine, ticketId: third, answer,
             log: line => ctx.logger?.info?.('superagent answer: %s', line) }))
-          if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (result?.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result?.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { run: result.run, ticket: result.ticket })
@@ -781,8 +870,11 @@ export function apply(ctx, config = {}) {
         // P2-1: per-Ticket automation (fixed interval / daily time), stored on the Ticket itself.
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'automation') {
           const result = await engine.setTicketAutomation?.(third, body ?? {})
-          if (!result) throw new ActionError(503, 'Ticket 自动化不可用')
-          if (result.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (!result) {
+            throw new ActionError(503, 'Ticket 自动化不可用',
+              { errorI18n: routeI18n('routes.ticket-automation-unavailable') })
+          }
+          if (result.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { ticket: result.ticket, automation: result.automation })
@@ -794,9 +886,10 @@ export function apply(ctx, config = {}) {
           // Everything the publisher can refuse synchronously is checked here first: a 202 followed by a warning in
           // the host log told the operator "publishing" for a Ticket that never had a run.
           const view = engine.ticketView(third)
-          if (!view) throw new ActionError(404, `未知工单：${third}`)
+          if (!view) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (!PUBLISHABLE_STATUSES.includes(view.ticket.status)) {
-            throw new ActionError(409, `工单当前状态为 ${view.ticket.status}，只有待执行、交付失败或已推送的工单可以发布 MR。`)
+            throw new ActionError(409, `工单当前状态为 ${view.ticket.status}，只有待执行、交付失败或已推送的工单可以发布 MR。`,
+              { errorI18n: routeI18n('routes.ticket-not-publishable', { status: view.ticket.status }) })
           }
           requireExecutor(engine, { dryRun: false })
           requirePush(engine)
@@ -822,7 +915,7 @@ export function apply(ctx, config = {}) {
             ? body.intents.filter(value => ['unmet', 'new-idea', 'no-evidence'].includes(value)).slice(0, 5)
             : undefined
           const result = await engine.acceptTicket({ ticketId: third, ok: body?.ok !== false, note: body?.note, intents })
-          if (result.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (result.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           // acceptTicket reports a failed worktree/branch cleanup as `cleanup.failed`; dismissTicket uses the older
@@ -837,7 +930,7 @@ export function apply(ctx, config = {}) {
         // Hide a failed/unused Ticket from the human queue; dismissal also removes its local branch/worktree.
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'dismiss') {
           const result = await engine.dismissTicket({ ticketId: third, note: body?.note })
-          if (result.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (result.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           if (result.cleanupFailed) throw new ActionError(409, result.cleanupFailed,
@@ -852,7 +945,7 @@ export function apply(ctx, config = {}) {
           // `ticket_busy` and only the host log saw it. Refuse up front, like `/run`, before appending the revision.
           assertTicketFree(third)
           const result = await engine.addRevision(third, body?.text)
-          if (result.missing) throw new ActionError(404, `未知工单：${third}`)
+          if (result.missing) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           if (result.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           void executeTicket({ ctx, engine, ticketId: third, dryRun: true, trigger: 'revise',
@@ -872,13 +965,13 @@ export function apply(ctx, config = {}) {
           const value = await engine.ticketDiff(third, { runId: url.searchParams.get('runId') ?? undefined,
             candidateId: url.searchParams.get('candidateId') ?? undefined,
             path: url.searchParams.get('path') ?? undefined })
-          if (!value) throw new ActionError(404, `未知工单：${third}`)
+          if (!value) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           send(res, 200, value)
           return
         }
         if (method === 'GET' && second === 'ticket' && third) {
           const value = engine.ticketView(third)
-          if (!value) throw new ActionError(404, `未知工单：${third}`)
+          if (!value) throw new ActionError(404, `未知工单：${third}`, { errorI18n: routeI18n('routes.ticket-unknown', { ticket: third }) })
           send(res, 200, value)
           return
         }
@@ -895,7 +988,7 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'GET' && second === 'thread' && third) {
           const value = engine.threadView(third)
-          if (!value) throw new ActionError(404, `未知线程：${third}`)
+          if (!value) throw new ActionError(404, `未知线程：${third}`, { errorI18n: routeI18n('routes.thread-unknown', { thread: third }) })
           send(res, 200, value)
           return
         }
@@ -919,7 +1012,10 @@ export function apply(ctx, config = {}) {
         if (method === 'GET' && second === 'evidence' && third) {
           if (segments[3] === 'compare') {
             const compared = engine.evidenceCompare(third, url.searchParams.get('from') ?? undefined, url.searchParams.get('to') ?? undefined)
-            if (!compared) throw new ActionError(404, '没有可比较的交付证据')
+            if (!compared) {
+              throw new ActionError(404, '没有可比较的交付证据',
+                { errorI18n: routeI18n('routes.evidence-compare-missing') })
+            }
             send(res, 200, compared)
             return
           }
@@ -928,11 +1024,15 @@ export function apply(ctx, config = {}) {
           // A ticket that exists but never delivered anything is an empty result, not a read failure: the detail page
           // renders `detail.evidenceEmpty` for it, while a real error would show the retry state instead.
           if (engine.state.tickets?.[third]) { send(res, 200, { ticketId: third, rounds: [] }); return }
-          throw new ActionError(404, '没有这段交付证据')
+          throw new ActionError(404, '没有这段交付证据', { errorI18n: routeI18n('routes.evidence-not-found') })
         }
-        throw new ActionError(404, `未知引擎接口：${method} ${segments.slice(1).join('/')}`)
+        const enginePath = segments.slice(1).join('/')
+        throw new ActionError(404, `未知引擎接口：${method} ${enginePath}`,
+          { errorI18n: routeI18n('routes.engine-endpoint-unknown', { method, path: enginePath }) })
       }
-      send(res, 404, { error: `未知接口：${method} ${segments.join('/')}` })
+      const apiPath = segments.join('/')
+      send(res, 404, { error: `未知接口：${method} ${apiPath}`,
+        errorI18n: routeI18n('routes.api-unknown', { method, path: apiPath }) })
     } catch (error) {
       // A slow read may fail after a grant was revoked. Even error bodies must not expose target details.
       const accessStatus = goalAccessStatus(stateDir, peer, segments, engine)
@@ -941,7 +1041,10 @@ export function apply(ctx, config = {}) {
           : accessStatus === 503 ? 'goal access policy unavailable' : 'goal access denied' })
         return
       }
-      if (error instanceof BodyTooLarge) { sendResponse(res, 413, { error: '请求体过大' }); return }
+      if (error instanceof BodyTooLarge) {
+        sendResponse(res, 413, { error: '请求体过大', errorI18n: routeI18n('routes.body-too-large') })
+        return
+      }
       if (error instanceof ActionError) { sendResponse(res, error.status, { error: error.message, ...error.extra }); return }
       // Engine-level conflicts (one action per Ticket at a time) carry their own client status instead of a 500.
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
