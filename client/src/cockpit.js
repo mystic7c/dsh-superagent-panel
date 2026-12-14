@@ -193,6 +193,24 @@ Object.assign(PAGE_TEXT, {
   'ck.confirm.cancel': ['取消', 'Cancel'],
   'ck.action.passed': ['通过', 'Pass'],
   'ck.action.failed': ['未达成', 'Fail'],
+  'ck.evidence.action': ['请求补证', 'Request evidence'],
+  'ck.evidence.title': ['请求补证', 'Request evidence'],
+  'ck.evidence.hint': ['{ac} 的补证请求只记录在台账里，下一轮会读它；不会改变 AC 结论、契约或验收结果。', 'Evidence requests for {ac} are recorded in the ledger for the next round; they do not change the AC verdict, contract, or acceptance.'],
+  'ck.evidence.effect': ['只记录补证请求', 'Records an evidence request only'],
+  'ck.evidence.effectHint': ['不写验证结论，不改变 AC 判定、契约修订或验收结果。', 'Does not record a verdict or change the AC state, contract revision, or acceptance.'],
+  'ck.evidence.noteLabel': ['需要补充什么证据（必填）', 'What evidence is needed (required)'],
+  'ck.evidence.notePlaceholder': ['例：请补 UAT 导出的合计行截图和日期', 'e.g. attach the UAT export total row and date'],
+  'ck.evidence.submit': ['提交补证请求', 'Submit request'],
+  'ck.evidence.sending': ['正在提交…', 'Submitting…'],
+  'ck.evidence.receiptTitle': ['补证请求已记录', 'Evidence request recorded'],
+  'ck.evidence.replayed': ['同一请求已重放，未重复追加记录。', 'Same request replayed; no duplicate record was added.'],
+  'ck.evidence.legacySaved': ['补证请求已记录；服务端未返回完整回执，请刷新后查看最新补证请求。', 'Evidence request recorded; the server returned no full receipt. Refresh to see the latest request.'],
+  'ck.evidence.changed': ['契约已变为 r{revision} · {target}。请刷新后再请求补证。', 'The contract moved to r{revision} · {target}. Refresh before requesting evidence.'],
+  'ck.evidence.refreshFailed': ['补证请求已记录，但刷新页面数据失败：请稍后重新加载。', 'The evidence request was recorded, but refreshing the page data failed. Reload later.'],
+  'ck.evidence.note': ['补证说明', 'Evidence needed'],
+  'ck.evidence.ac': ['AC', 'AC'],
+  'ck.evidence.latestLabel': ['最近补证请求', 'Latest evidence request'],
+  'ck.evidence.actor': ['操作者：{actor}', 'By {actor}'],
   'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
   'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
   'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
@@ -995,7 +1013,7 @@ function pairOf(byType, aliases) {
   return undefined
 }
 
-function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
+function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }) {
   const { t, call } = usePanel()
   const progress = progressOf(goal)
   const [pending, setPending] = useState(undefined)
@@ -1004,11 +1022,18 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
   const [status, setStatus] = useState('idle')
   const [problem, setProblem] = useState('')
   const [receipt, setReceipt] = useState(undefined)
+  const [evidenceAc, setEvidenceAc] = useState(undefined)
+  const [evidenceText, setEvidenceText] = useState('')
+  const [evidenceStatus, setEvidenceStatus] = useState('idle')
+  const [evidenceProblem, setEvidenceProblem] = useState('')
+  const [evidenceReceipt, setEvidenceReceipt] = useState(undefined)
   const inFlight = useRef(false)
+  const evidenceInFlight = useRef(false)
   const generation = useRef(0)
   useEffect(() => {
     generation.current += 1
     setPending(undefined); setText(''); setChecked(false); setStatus('idle'); setProblem(''); setReceipt(undefined)
+    setEvidenceAc(undefined); setEvidenceText(''); setEvidenceStatus('idle'); setEvidenceProblem(''); setEvidenceReceipt(undefined)
     return () => { generation.current += 1 }
   }, [goal.id])
   const versioned = goal.workflow?.legacy === false
@@ -1020,8 +1045,18 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
   const evidence = (Array.isArray(goal?.acEvidence) ? goal.acEvidence : []).filter(item => item && item.text)
   const changed = Boolean(pending && (pending.goalId !== goal.id || pending.expectedRevision !== contract?.revision
     || pending.expectedTarget !== contract?.target))
+  const evidenceChanged = Boolean(evidenceAc && (evidenceAc.goalId !== goal.id
+    || evidenceAc.expectedRevision !== contract?.revision || evidenceAc.expectedTarget !== contract?.target))
   const locked = status === 'sending' || status === 'checking' || status === 'unknown'
+  const evidenceLocked = evidenceStatus === 'sending'
   useEffect(() => { if (changed) setChecked(false) }, [changed])
+  const wfAcs = Array.isArray(goal.workflow?.acs) ? goal.workflow.acs : []
+  const hasEvidenceEntry = acId => {
+    const row = wfAcs.find(item => String(item?.id ?? '').toLowerCase() === String(acId).toLowerCase())
+    return versioned && Boolean(contract) && Boolean(row)
+      && Object.prototype.hasOwnProperty.call(row, 'evidenceRequest')
+      && typeof requestEvidence === 'function'
+  }
   const open = (acId, result) => {
     setText(''); setChecked(false); setProblem(''); setReceipt(undefined); setStatus('idle')
     setPending({ acId, result, goalId: goal.id, expectedRevision: contract?.revision, expectedTarget: contract?.target,
@@ -1062,6 +1097,33 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
     } finally { inFlight.current = false }
   }
   const close = () => { if (!inFlight.current && (status !== 'unknown' || !contract)) setPending(undefined) }
+  const openEvidence = ac => {
+    setEvidenceText(''); setEvidenceProblem(''); setEvidenceReceipt(undefined); setEvidenceStatus('idle')
+    setEvidenceAc({ acId: ac.id ?? ac.acId, title: ac.title ?? ac.label ?? '', goalId: goal.id,
+      expectedRevision: contract?.revision, expectedTarget: contract?.target,
+      requestId: `evr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const closeEvidence = () => { if (!evidenceInFlight.current && evidenceStatus !== 'sending') setEvidenceAc(undefined) }
+  const rotateEvidenceRequest = () => setEvidenceAc(current => current ? { ...current,
+    expectedTarget: contract?.target, expectedRevision: contract?.revision,
+    requestId: `evr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` } : current)
+  const submitEvidence = async () => {
+    const note = evidenceText.trim()
+    if (!evidenceAc || evidenceInFlight.current || evidenceChanged || reviewUnavailable || disabled || busy
+      || !note || evidenceLocked || typeof requestEvidence !== 'function') return
+    const token = generation.current
+    evidenceInFlight.current = true; setEvidenceStatus('sending'); setEvidenceProblem('')
+    try {
+      const data = await requestEvidence({ acId: evidenceAc.acId, note,
+        expectedRevision: evidenceAc.expectedRevision, expectedTarget: evidenceAc.expectedTarget,
+        requestId: evidenceAc.requestId })
+      if (generation.current !== token) return
+      setEvidenceReceipt(data?.receipt); setEvidenceStatus('saved')
+    } catch (error) {
+      if (generation.current !== token) return
+      setEvidenceStatus('rejected'); setEvidenceProblem(errorTextOf(error))
+    } finally { evidenceInFlight.current = false }
+  }
   return <div className="sa-ck-manual">
     <div className="sa-ck-manual-head">{pt(t, 'ck.progress.manualPending')}
       <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
@@ -1071,6 +1133,9 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
       <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
       <Button size="sm" variant="outline" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
       <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
+      {hasEvidenceEntry(ac.id ?? ac.acId)
+        ? <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => openEvidence(ac)}>{pt(t, 'ck.evidence.action')}</Button>
+        : null}
     </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
     {reviewUnavailable ? <p role="alert" className="sa-hint">{pt(t, 'ck.review.unavailable')}</p> : null}
     {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
@@ -1129,6 +1194,62 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
           </>}
           {problem ? <p role="alert" className="sa-ac-review-warning">{problem}</p> : null}
           {status === 'unknown' ? <p className="sa-hint">{pt(t, 'ck.review.unknown')}</p> : null}
+        </section>
+      </div>
+    </Modal>
+    <Modal open={Boolean(evidenceAc)} onClose={closeEvidence}
+      title={pt(t, evidenceStatus === 'saved' ? 'ck.evidence.receiptTitle' : 'ck.evidence.title')}
+      className="sa-ac-review" closeLabel={t('cancel')}
+      footer={evidenceStatus === 'saved'
+        ? <Button variant="primary" size="sm" onClick={closeEvidence}>{pt(t, 'ck.confirm.cancel')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={evidenceLocked} onClick={closeEvidence}>{pt(t, 'ck.confirm.cancel')}</Button>
+          <Button variant="primary" size="sm" disabled={evidenceLocked || busy || disabled || evidenceChanged
+            || !evidenceText.trim() || Boolean(reviewUnavailable)} onClick={submitEvidence}>
+            {pt(t, evidenceStatus === 'sending' ? 'ck.evidence.sending' : 'ck.evidence.submit')}</Button>
+        </>}>
+      <div className="sa-ac-review-grid">
+        <section className="sa-ac-review-context">
+          <h3>{evidenceAc?.acId}</h3>
+          <p>{evidenceAc?.title ?? ''}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck2.col.goal')}</dt><dd>{goal.id} · {titleOf(goal)}</dd>
+            <dt>{pt(t, 'ck.review.version')}</dt><dd className="sa-mono">{evidenceAc?.expectedTarget || pt(t, 'ck.review.legacy')}
+              {evidenceAc?.expectedRevision != null ? ` · r${evidenceAc.expectedRevision}` : ''}</dd>
+            <dt>{pt(t, 'ck.evidence.effect')}</dt><dd>{pt(t, 'ck.evidence.effectHint')}</dd>
+          </dl>
+          {evidenceChanged ? <div role="alert" className="sa-ac-review-warning">
+            <p>{pt(t, 'ck.evidence.changed', { target: contract?.target || '—', revision: contract?.revision ?? '—' })}</p>
+            <Button variant="outline" size="sm" disabled={evidenceLocked} onClick={() => {
+              rotateEvidenceRequest(); setEvidenceStatus('idle'); setEvidenceProblem('')
+            }}>{pt(t, 'ck.review.current')}</Button>
+          </div> : null}
+          <p className="sa-hint">{pt(t, 'ck.review.identity')}</p>
+        </section>
+        <section className="sa-ac-review-decision">
+          {evidenceStatus === 'saved' ? <div role="status" className="sa-ac-receipt">
+            <h3>{pt(t, 'ck.evidence.receiptTitle')}</h3>
+            {evidenceReceipt ? <dl className="sa-ac-review-facts">
+              <dt>{pt(t, 'ck.review.record')}</dt><dd className="sa-mono">{evidenceReceipt.id ?? '—'}</dd>
+              <dt>{pt(t, 'ck.evidence.ac')}</dt><dd className="sa-mono">{evidenceReceipt.acId ?? evidenceAc?.acId}</dd>
+              <dt>{pt(t, 'ck.evidence.note')}</dt><dd>{evidenceReceipt.note ?? '—'}</dd>
+              <dt>{pt(t, 'ck.review.actor')}</dt><dd>{evidenceReceipt.actor?.id ?? evidenceReceipt.actor?.kind ?? '—'}</dd>
+              <dt>{pt(t, 'ck.review.version')}</dt><dd className="sa-mono">{evidenceReceipt.target ?? ''}
+                {evidenceReceipt.contractRevision != null ? ` · r${evidenceReceipt.contractRevision}` : ''}</dd>
+              <dt>{pt(t, 'ck.review.at')}</dt><dd>{evidenceReceipt.at ? <When at={evidenceReceipt.at} /> : '—'}</dd>
+            </dl> : <p>{pt(t, 'ck.evidence.legacySaved')}</p>}
+            {evidenceReceipt?.replayed === true
+              ? <p role="status" className="sa-hint">{pt(t, 'ck.evidence.replayed')}</p> : null}
+          </div> : <>
+            <p>{pt(t, 'ck.evidence.hint', { ac: evidenceAc?.acId ?? '' })}</p>
+            <label className="sa-hint sa-ac-review-label" htmlFor="sa-ac-evidence-request-note">{pt(t, 'ck.evidence.noteLabel')}</label>
+            <textarea id="sa-ac-evidence-request-note" className="sa-textarea" rows={5} name="ac-evidence-request"
+              autoComplete="off" maxLength={1000} value={evidenceText} disabled={evidenceLocked}
+              aria-required="true" placeholder={pt(t, 'ck.evidence.notePlaceholder')}
+              onChange={event => setEvidenceText(event.target.value)} />
+            <p className="sa-hint">{evidenceText.trim().length}/1000</p>
+          </>}
+          {evidenceProblem ? <p role="alert" className="sa-ac-review-warning">{evidenceProblem}</p> : null}
         </section>
       </div>
     </Modal>
@@ -1393,6 +1514,15 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
           ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
           : null}
         {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{codedText(t, ac.reason, ac.reasonI18n)}</span> : null}
+        {ac.evidenceRequest && typeof ac.evidenceRequest === 'object'
+          ? <div className="sa-ck-wf-evidence-request">
+            <span className="sa-hint">{pt(t, 'ck.evidence.latestLabel')}</span>
+            {typeof ac.evidenceRequest.note === 'string' && ac.evidenceRequest.note
+              ? <span>{ac.evidenceRequest.note}</span> : null}
+            {typeof ac.evidenceRequest.actor?.id === 'string' && ac.evidenceRequest.actor.id
+              ? <span className="sa-hint">{pt(t, 'ck.evidence.actor', { actor: ac.evidenceRequest.actor.id })}</span> : null}
+            {ac.evidenceRequest.at ? <When at={ac.evidenceRequest.at} /> : null}
+          </div> : null}
         {ac.reviewRun?.ticketId && ac.reviewRun?.runId
           ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
             {pt(t, 'ck.wf.reviewRun')}</Button> : null}
@@ -1479,7 +1609,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
 }
 
 /** Prototype's evidence bar: one segment per evidence type, a legend on the same line, the human queue underneath. */
-function EvidenceBlock({ goal, confirm, refresh, busy, disabled }) {
+function EvidenceBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
   if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
@@ -1511,7 +1641,7 @@ function EvidenceBlock({ goal, confirm, refresh, busy, disabled }) {
         </span>
       })}
     </div>
-    <ManualBlock goal={goal} confirm={confirm} refresh={refresh} busy={busy} disabled={disabled} />
+    <ManualBlock goal={goal} confirm={confirm} requestEvidence={requestEvidence} refresh={refresh} busy={busy} disabled={disabled} />
   </section>
 }
 
@@ -2434,7 +2564,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
 
     <ConditionsBlock goal={goal} />
     <IssuesBlock goal={goal} onOpen={openTicket} />
-    <EvidenceBlock goal={goal} confirm={actions.confirmAc} refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+    <EvidenceBlock goal={goal} confirm={actions.confirmAc} requestEvidence={actions.requestEvidence}
+      refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
@@ -2551,6 +2682,12 @@ export function CockpitPage({ route }) {
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
+    // G-000012: 补证请求成功后刷新失败不能把已落账的请求误报为失败。
+    requestEvidence: async payload => {
+      const data = await act('ac.request-evidence', payload)
+      try { await reloadAll() } catch { notify(pt(t, 'ck.evidence.refreshFailed')) }
+      return data
+    },
     refresh: () => { void reloadAll().catch(notifyError) },
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
     confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
