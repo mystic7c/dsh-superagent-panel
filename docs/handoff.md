@@ -10,6 +10,16 @@
 
 ## 已完成与待验证
 
+### 2026-12-14 真实 C1 材料复验（G-000002 候选与台账）
+
+拿到真实 C1 复验授权后先核对活状态：当前 `~/.dsh/superagent` 已没有 `goals.json` 与 `workflow/`，G-000002 与候选只存在于 `verification/c1-retest-2026-12-11/` 的归档原件，原 Run 结果目录 `/tmp/superagent-c1-retest.*` 也已清理。因此复验的对象是**真实 C1 材料**（数据真实、载体是隔离状态目录），不是一次新的真实执行。
+
+- 把 `final-goal-open.json`、`current-ledger.json`、`first-real-candidate.json` 装进 `/tmp/dsh-c1-replay/state`（fixture 骨架 + 真实台账，清掉未归档的 `recordRefs` 让台账可读），独立 `DSH_HOME` 起实例，只读复核新 UI。
+- 台账：真实 `AC-C1DELIVERY-01..05` 与标题、模板 `change` v3、节点 delivery/gates/testing、终点 `pr-ready`、候选 `cand_4d835131806e0392`、计数「AC 通过 5、例外 0」都按真实值显示；原件缺失的 AC 行显示「未验证 / 没有验证记录」，台账不一致时显示「验证台账待恢复」，不冒充通过。
+- 候选差异：点「审阅候选差异」打开真实改动（2 个文件 · +17 −1，候选 `cand_7cc67ee1433a0ab9` · `90d4b34cc0`，基线 `9dde5432`），内容就是真实 `docs/delivery.md` 与 changelog 的修改。
+- 工单抽屉：`tkt_8bf445bf938d4ea4` 显示闸门 `c1-delivery-ac` 未通过（退出码 1）、精确候选 `e8ce7f5` 修订 2、`local` 确认时间与真实工具调用。
+- 边界：真实候选 commit `e8ce7f5` 的对象已被回收，差异只能核对归档文本；逐 AC 终局状态与原始验证记录未归档；候选确认等写操作没有在真实台账上做。证据在 `verification/c1-replay-2026-12-14/`（gitignore）。
+
 ### 2026-12-14 UI-03 读取时间与「状态已更新」
 
 按产品设计 §11.4「UI-03 来源与活动」的下一片：把「面板读到了」与「真的推进了」分开，并把读取失败摆到明处。
