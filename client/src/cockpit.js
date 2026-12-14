@@ -525,6 +525,38 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.finding.hint': ['写明处理结论、依据与已验证范围；代码缺陷不能在这里关闭。',
     'Record what was done, on what evidence and what was re-checked. Code defects cannot be closed here.'],
   'ck.wf.finding.resolvedToast': ['已记录 {id} 的处理结论', 'Recorded the resolution of {id}'],
+  // G-000011：未上报用量豁免——只解除单条预留的保守冻结，保留未上报事实与原始用量，不伪造 0 用量。
+  'ck.wf.waive.title': ['待豁免的未上报用量', 'Unreported usage awaiting waiver'],
+  'ck.wf.waive.hint': ['以下预留未上报用量或状态未知，剩余 token 额度因此被保守冻结。豁免只解除该预留的保守冻结，保留未上报事实与原始用量，不伪造 0 用量，也不是批量豁免。',
+    'These reservations have unreported or unknown usage, so the remaining token allowance is conservatively frozen. A waiver only lifts the hold for that reservation; it keeps the unreported fact and recorded usage intact, never invents zero usage, and is not a bulk action.'],
+  'ck.wf.waive.unreported': ['未上报用量', 'Usage not reported'],
+  'ck.wf.waive.tokens': ['记录 {tokens} tokens（保留原记录）', 'Recorded {tokens} tokens (kept as recorded)'],
+  'ck.wf.waive.state.consumed': ['已消耗', 'Consumed'],
+  'ck.wf.waive.state.unknown': ['未知', 'Unknown'],
+  'ck.wf.waive.noNode': ['未关联节点', 'No node'],
+  'ck.wf.waive.open': ['豁免未上报用量', 'Waive unreported usage'],
+  'ck.wf.waive.openLabel': ['豁免未上报用量 {id}', 'Waive unreported usage {id}'],
+  'ck.wf.waive.dialogTitle': ['确认豁免未上报用量', 'Confirm waiving unreported usage'],
+  'ck.wf.waive.confirmHint': ['确认后只解除这条预留的保守冻结；未上报事实、原始 tokens 与状态都会保留，不会记成 0 用量。',
+    'Confirming lifts the conservative hold for this reservation only. The unreported fact, recorded tokens and state stay as they are; usage is not recorded as zero.'],
+  'ck.wf.waive.version': ['目标修订与候选', 'Target revision & candidate'],
+  'ck.wf.waive.selected': ['所选预留', 'Selected reservation'],
+  'ck.wf.waive.node': ['节点或阶段', 'Node or stage'],
+  'ck.wf.waive.stateLabel': ['状态', 'State'],
+  'ck.wf.waive.reasonLabel': ['豁免原因（必填）', 'Reason for waiver (required)'],
+  'ck.wf.waive.reasonPlaceholder': ['例如：worker 启动前退出，没有产生用量', 'e.g. the worker exited before starting and produced no usage'],
+  'ck.wf.waive.reasonHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, up to 500 characters. Explain what you verified; the reason is kept with the receipt.'],
+  'ck.wf.waive.tooLong': ['原因最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.waive.confirm': ['确认豁免', 'Confirm waiver'],
+  'ck.wf.waive.cancel': ['取消', 'Cancel'],
+  'ck.wf.waive.close': ['关闭', 'Close'],
+  'ck.wf.waive.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.waive.receiptTitle': ['豁免已记录', 'Waiver recorded'],
+  'ck.wf.waive.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.waive.receiptReservation': ['预留', 'Reservation'],
+  'ck.wf.waive.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.waive.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -1118,12 +1150,17 @@ function budgetText(budget) {
     + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
+  const [waiver, setWaiver] = useState(undefined)
+  const waiverInFlight = useRef(false)
+  useEffect(() => {
+    setWaiver(current => current && current.goalId === goal?.id ? current : undefined)
+  }, [goal?.id])
   if (!wf) return null
   if (wf.legacy) {
     return wf.enabled
@@ -1136,6 +1173,14 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   </section>
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
+  // 待豁免集合由 Host 投影给出；旧 Host 缺字段、非数组或空数组时整块不渲染。
+  const waivable = Array.isArray(wf.budget?.waivableReservations)
+    ? wf.budget.waivableReservations.filter(item => item && typeof item.id === 'string' && item.id.trim())
+    : []
+  const activeWaiver = waiver && waiver.goalId === goal?.id ? waiver : undefined
+  const waiverReceipt = activeWaiver?.receipt ?? undefined
+  const waiverReasonText = String(activeWaiver?.reason ?? '').trim()
+  const waiverTooLong = waiverReasonText.length > 500
   const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
   // 达到的终点（pr-ready / merged / deployed / completed）单独展示：链上收口不等于已合并或已部署。
   const endpoint = String(wf.endpoint ?? '')
@@ -1149,6 +1194,75 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
       expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
       expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const waiverNodeLabel = item => {
+    const nodeId = item?.nodeId
+    const node = (wf.nodes ?? []).find(entry => entry.id === nodeId)
+    return node?.taskRole || node?.lifecycleStage || nodeId || pt(t, 'ck.wf.waive.noNode')
+  }
+  const waiverStateLabel = state => {
+    const key = `ck.wf.waive.state.${String(state ?? '').replace(/-/g, '')}`
+    const label = state ? pt(t, key) : ''
+    return label && label !== key ? label : (state || '—')
+  }
+  const openWaive = item => {
+    setWaiver({
+      goalId: goal?.id,
+      reservationId: item.id,
+      nodeId: item.nodeId,
+      kind: item.kind,
+      state: item.state,
+      tokens: item.tokens,
+      expectedRevision: contract.revision,
+      expectedTarget: contract.target,
+      requestId: `waive-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      reason: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeWaive = () => {
+    if (waiverInFlight.current) return
+    setWaiver(undefined)
+  }
+  const waiverErrorText = error => {
+    const raw = errorTextOf(error)
+    const i18n = error?.i18n ?? error?.errorI18n ?? error?.details?.i18n ?? error?.details?.errorI18n
+    const label = codedText(t, raw, i18n)
+    return label && label !== '[object Object]' ? label : t('unknown')
+  }
+  const submitWaive = async () => {
+    const current = waiver
+    if (!current || current.goalId !== goal?.id || current.receipt || waiverInFlight.current) return
+    const text = String(current.reason ?? '').trim()
+    if (busy || disabled || !text || text.length > 500) return
+    waiverInFlight.current = true
+    setWaiver(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await waiveUsage?.({
+        reservationId: current.reservationId,
+        reason: text,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        requestId: current.requestId,
+      })
+      const source = data?.receipt ?? {}
+      const receipt = {
+        recordId: String(source.recordId ?? source.id ?? data?.record?.id ?? ''),
+        reservationId: String(source.reservationId ?? current.reservationId),
+        at: source.at ?? data?.record?.at ?? '',
+        replayed: source.replayed === true,
+      }
+      setWaiver(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: '', receipt } : entry)
+    } catch (error) {
+      const message = waiverErrorText(error)
+      setWaiver(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      waiverInFlight.current = false
+    }
   }
   const submit = async () => {
     if (!dialog) return
@@ -1197,6 +1311,24 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
+    {waivable.length ? <div className="sa-ck-wf-rows sa-wf-waive">
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.waive.title')}</span>
+        <Tag tone="warning">{waivable.length}</Tag>
+      </div>
+      <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.waive.hint')}</p>
+      {waivable.map(item => <div key={item.id} className="sa-ck-manual-row" data-state={item.state}>
+        <span className="sa-mono">{item.id}</span>
+        <span className="sa-ck-manual-title">{waiverNodeLabel(item)}</span>
+        <Tag tone="warning">{waiverStateLabel(item.state)}</Tag>
+        <span className="sa-hint">{pt(t, 'ck.wf.waive.unreported')}
+          {Number.isFinite(item.tokens) && item.tokens > 0
+            ? ` · ${pt(t, 'ck.wf.waive.tokens', { tokens: item.tokens })}` : ''}</span>
+        <Button size="sm" variant="outline" disabled={busy || disabled}
+          aria-label={pt(t, 'ck.wf.waive.openLabel', { id: item.id })}
+          onClick={() => openWaive(item)}>{pt(t, 'ck.wf.waive.open')}</Button>
+      </div>)}
+    </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>
@@ -1293,6 +1425,55 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
           <textarea className="sa-textarea" rows={4} value={reason} aria-label={pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptNote' : 'ck.wf.reasonLabel')}
             onChange={event => setReason(event.target.value)} />
         </>}
+    </Modal>
+    <Modal open={Boolean(activeWaiver)} onClose={closeWaive}
+      title={pt(t, waiverReceipt ? 'ck.wf.waive.receiptTitle' : 'ck.wf.waive.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.waive.cancel')}
+      footer={waiverReceipt
+        ? <Button variant="primary" size="sm" onClick={closeWaive}>{pt(t, 'ck.wf.waive.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeWaiver?.submitting} onClick={closeWaive}>{pt(t, 'ck.wf.waive.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeWaiver?.submitting || busy || disabled || !waiverReasonText || waiverTooLong)}
+            onClick={() => { void submitWaive() }}>
+            {pt(t, activeWaiver?.submitting ? 'ck.wf.waive.submitting' : 'ck.wf.waive.confirm')}
+          </Button>
+        </>}>
+      {activeWaiver && waiverReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.waive.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.waive.receiptRecord')}</dt><dd className="sa-mono">{waiverReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.waive.receiptReservation')}</dt><dd className="sa-mono">{waiverReceipt.reservationId || activeWaiver.reservationId}</dd>
+            <dt>{pt(t, 'ck.wf.waive.receiptAt')}</dt><dd>{waiverReceipt.at ? <When at={waiverReceipt.at} /> : '—'}</dd>
+          </dl>
+          {waiverReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.waive.replayed')}</p> : null}
+        </div>
+        : activeWaiver ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.waive.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.waive.version')}</dt>
+            <dd className="sa-mono">{activeWaiver.expectedTarget
+              ? pt(t, 'ck.wf.target', { target: activeWaiver.expectedTarget, revision: activeWaiver.expectedRevision ?? '—' })
+              : pt(t, 'ck.wf.noTarget')}</dd>
+            <dt>{pt(t, 'ck.wf.waive.selected')}</dt><dd className="sa-mono">{activeWaiver.reservationId}</dd>
+            <dt>{pt(t, 'ck.wf.waive.node')}</dt><dd>{waiverNodeLabel(activeWaiver)}</dd>
+            <dt>{pt(t, 'ck.wf.waive.stateLabel')}</dt>
+            <dd>{waiverStateLabel(activeWaiver.state)} · {pt(t, 'ck.wf.waive.unreported')}</dd>
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.waive.reasonLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeWaiver.reason}
+              disabled={activeWaiver.submitting}
+              aria-label={pt(t, 'ck.wf.waive.reasonLabel')}
+              placeholder={pt(t, 'ck.wf.waive.reasonPlaceholder')}
+              onChange={event => setWaiver(entry => entry && entry.requestId === activeWaiver.requestId
+                ? { ...entry, reason: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.waive.reasonHint')}</p>
+          {waiverTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.waive.tooLong')}</p> : null}
+          {activeWaiver.error ? <p className="sa-hint sa-info-warn" role="alert">{activeWaiver.error}</p> : null}
+        </> : null}
     </Modal>
   </section>
 }
@@ -2259,7 +2440,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
-      acceptWorkflow={actions.acceptWorkflow}
+      acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket} />
     <Composer goal={goal} disabled={state === 'done'} stopped={state === 'stopped'} onSubmit={actions.correction}
@@ -2375,6 +2556,12 @@ export function CockpitPage({ route }) {
     confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
     acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
     acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
+    // G-000011：豁免成功后的刷新失败不能把已落账的决定误报为失败。
+    waiveUsage: async payload => {
+      const data = await act('workflow.waive-usage', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
       const contract = selected?.workflow?.contract ?? {}
