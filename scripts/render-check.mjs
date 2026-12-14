@@ -1114,6 +1114,111 @@ check('cockpit opens on the goal that needs you',
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(250)
   }
+  {
+    // UC-UI03 / AC-UI03-02 + AC-UI03-03: the Host's read-only `stall` flag reaches the goal row and the sheet in both
+    // languages; a re-read keeps it, a recovered goal or an old Host without the field clears it, and a ledger read
+    // failure does not decide the stall (the client never computes the 24h threshold itself).
+    const item = goalsState.items[0]
+    const savedStall = item.projection.stall
+    const savedProgress = item.projection.progress
+    const savedWorkflow = item.workflow
+    const savedTitle = item.projection.title
+    // The header button's label is bilingual; after switching `t.lang` the DOM still holds the previous language until
+    // the next render, so select it by either label instead of the Chinese one baked into the older checks.
+    const refreshButton = () => [...rootElement.querySelectorAll('.sa-head-tools button')]
+      .find(node => ['刷新状态', 'Refresh status'].includes(node.getAttribute('aria-label') ?? ''))
+    const refreshGoals = async () => {
+      refreshButton()?.click()
+      await sleep(300)
+    }
+    const rowOf = id => [...rootElement.querySelectorAll('.sa-ck2-row')]
+      .find(node => (node.getAttribute('aria-label') ?? '').includes(id))
+    const rowStall = () => rowOf('G-000001')?.querySelector('.sa-ck2-state .sa-ck2-stall') ?? null
+    const sheetStall = () => rootElement.querySelector('.sa-ck-head .sa-ck-stall')
+    const restore = async () => {
+      t.lang = 'zh'
+      item.projection.title = savedTitle
+      if (savedStall === undefined) delete item.projection.stall
+      else item.projection.stall = savedStall
+      item.projection.progress = savedProgress
+      item.workflow = savedWorkflow
+      await refreshGoals()
+    }
+    const ok02 = []
+    try {
+      // 26 hours since the Host's effective-progress clock: stalled at the fixing phase.
+      item.projection.stall = { active: true, stage: 'fixing', since: goalNow - 26 * 3600 }
+      await refreshGoals()
+      const row = rowOf('G-000001'), rowNode = rowStall(), sheetNode = sheetStall()
+      const described = row?.getAttribute('aria-describedby') ?? ''
+      const rowOk = Boolean(rowNode) && rowNode.id === described && described !== ''
+        && /停滞 26 小时/.test(rowNode.textContent ?? '') && /修复/.test(rowNode.textContent ?? '')
+        && Boolean(rowNode.closest('.sa-ck2-state')) && !rowNode.closest('.sa-ck2-when')
+      ok02.push(rowOk)
+      check('AC-UI03-02 marks the goal row as stalled with its stage and points aria-describedby at it', rowOk,
+        `${rowStall()?.textContent ?? 'no stall'} · describedby=${described}`)
+      const headText = [...rootElement.querySelectorAll('.sa-ck-head')].map(node => node.textContent).join(' ')
+      const sheetOk = Boolean(sheetNode) && /已停滞 26 小时/.test(sheetNode.textContent ?? '')
+        && /仍停在「修复」阶段/.test(sheetNode.textContent ?? '')
+        && /最后活动/.test(headText) && /读取于 \d{1,2}:\d{2}/.test(headText)
+        && !sheetNode.closest('[role="status"]')
+      ok02.push(sheetOk)
+      check('AC-UI03-02 states the full stall beside 最后活动 in the sheet, outside the status live region', sheetOk,
+        `${sheetNode?.textContent ?? 'no stall'} · ${headText.slice(0, 160)}`)
+      // A poll that re-reads the same rows must not clear the flag (no stored marker, Host recomputes each read).
+      item.projection.title = `${savedTitle}（停滞复读）`
+      await refreshGoals()
+      const kept = Boolean(rowStall()) && Boolean(sheetStall()) && /停滞 26 小时/.test(rowStall()?.textContent ?? '')
+      ok02.push(kept)
+      check('AC-UI03-02 keeps the stall visible across a re-read of the same projection', kept,
+        rowStall()?.textContent ?? 'stall disappeared on re-read')
+      // The same Host projection in English: one dictionary pair, no second source of truth.
+      t.lang = 'en'
+      item.projection.title = `${savedTitle} · en`
+      await refreshGoals()
+      const enRow = rowStall()?.textContent ?? '', enSheet = sheetStall()?.textContent ?? ''
+      const enOk = /Stalled 26h · Fixing/.test(enRow) && /Stalled for 26h · still in "Fixing"/.test(enSheet)
+      ok02.push(enOk)
+      check('AC-UI03-02 speaks the stall in English from the same Host projection', enOk, `${enRow} · ${enSheet}`)
+    } finally {
+      await restore()
+    }
+    const ok03 = []
+    // An older Host never sent `stall`: the client must read「not stalled」, not infer one.
+    delete item.projection.stall
+    await refreshGoals()
+    const oldHostOk = !rowStall() && !sheetStall() && !rowOf('G-000001')?.hasAttribute('aria-describedby')
+    ok03.push(oldHostOk)
+    check('AC-UI03-03 shows no stall for an old Host without the field, and does not crash', oldHostOk,
+      `${rowStall()?.textContent ?? 'row clear'} · ${sheetStall()?.textContent ?? 'sheet clear'}`)
+    // Host says recovered (`active=false`) even though `since` is 30h old: the threshold is the Host's, not the client's.
+    item.projection.stall = { active: false, stage: '', since: goalNow - 30 * 3600 }
+    await refreshGoals()
+    const recoveredOk = !rowStall() && !sheetStall()
+    ok03.push(recoveredOk)
+    check('AC-UI03-03 clears the stall when the Host reports recovery, without re-deriving 24h in the browser', recoveredOk,
+      rowStall()?.textContent ?? 'stall still shown after recovery')
+    // A ledger read failure is independent of the stall clock: the stall text stays while the read problem is visible.
+    item.projection.stall = { active: true, stage: 'testing', since: goalNow - 27 * 3600 }
+    item.projection.progress = { ...savedProgress, readProblem: '工作流台账缺失' }
+    item.workflow = { status: 'blocked', outcome: 'blocked', readProblem: '工作流台账缺失' }
+    await refreshGoals()
+    const independentOk = Boolean(rowStall()) && Boolean(sheetStall())
+      && /停滞 27 小时/.test(rowStall()?.textContent ?? '') && /测试/.test(rowStall()?.textContent ?? '')
+      && /工作流台账缺失/.test(rootElement.textContent ?? '')
+    ok03.push(independentOk)
+    check('AC-UI03-03 keeps a stall separate from a workflow ledger read failure', independentOk,
+      `${rowStall()?.textContent ?? 'no stall'} · readProblem=${/工作流台账缺失/.test(rootElement.textContent ?? '')}`)
+    // One row, one sentence: a re-read does not stack stale markers.
+    await refreshGoals()
+    const singleOk = rootElement.querySelectorAll('.sa-ck2-stall').length === 1
+    ok03.push(singleOk)
+    check('AC-UI03-03 does not accumulate old stall markers on re-read', singleOk,
+      `${rootElement.querySelectorAll('.sa-ck2-stall').length} row stall markers`)
+    await restore()
+    if (ok02.every(Boolean)) console.log('PASS AC-UI03-02')
+    if (ok03.every(Boolean)) console.log('PASS AC-UI03-03')
+  }
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)

@@ -1348,6 +1348,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-ck2-state { display: flex; align-items: center; gap: var(--sa-sp-4); min-width: 0; flex-wrap: wrap; }
 .sa-ck2-phase { font-size: var(--sa-fs-caption); color: var(--sa-ink-3); }
+.sa-ck2-stall { font-size: var(--sa-fs-caption); color: var(--sa-warn-text); }
 .sa-ck2-when { font-size: var(--sa-fs-caption); color: var(--sa-ink-3); white-space: nowrap; }
 .sa-ck2-todo { text-align: right; font-size: var(--sa-fs-caption); color: var(--sa-ink-2); }
 .sa-ck2-empty { padding: var(--sa-sp-24) var(--sa-sp-16); text-align: center; }
@@ -1454,6 +1455,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-head { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
 .sa-ck-idline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); font-size: var(--sa-fs-meta); }
 .sa-ck-last { margin-left: auto; color: var(--sa-label-tertiary); font-size: var(--sa-fs-caption); }
+/* UI-03: stalled is a warning state, not another timestamp — it has to stand beside「最后活动」/「读取于」. */
+.sa-ck-stall { color: var(--sa-warn-text); font-size: var(--sa-fs-caption); }
 .sa-ck-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sa-sp-12); flex-wrap: wrap; }
 .sa-ck-title-row .sa-ck-head-actions { margin-top: 0; }
 .sa-ck-title { margin: 0; font-size: var(--sa-fs-page); line-height: 1.3; font-weight: 600; word-break: break-word; }
