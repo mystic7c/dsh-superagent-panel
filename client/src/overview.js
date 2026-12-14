@@ -117,6 +117,11 @@ Object.assign(PAGE_TEXT, {
   'ov.q.acceptance': ['验收：{rounds} 轮 · 通过 {rate}%', 'Acceptance: {rounds} rounds · {rate}% passed'],
   'ov.q.openExecution': ['去执行页', 'Open Execution'],
   'ov.q.openFailures': ['查看这些失败运行', 'View these failed runs'],
+  // AC-SDLC-033：人工事件/等待、目标全链时长与返工、用量覆盖率；缺失的用量不按 0 计。
+  'ov.q.human': ['人工事件 {events}（确认 {confirm} · 纠偏 {corrections} · 停止 {stop}） · 目标平均交付 {lead}',
+    'Human events {events} (confirm {confirm} · corrections {corrections} · stops {stop}) · avg goal lead {lead}'],
+  'ov.q.usage': ['用量覆盖 {reported}/{runs} 次运行（{pct}%）· 缺失不计为 0',
+    'Usage reported for {reported}/{runs} runs ({pct}%) · missing is not zero'],
 
   // ---- folded runtime details: a 30-group cursor row stays two lines until it is expanded ------------------------
   'ov.cursorMore': ['其余 {count} 个', '{count} more'],
@@ -283,8 +288,24 @@ export function ovQualityOf(t, metrics) {
   const failedRounds = count(acceptance.failed) + count(acceptance.errored)
   const acceptanceRate = rounds > 0 ? Math.round((delivered / Math.max(1, delivered + failedRounds)) * 100) : 0
   const acceptanceText = rounds > 0 ? pt(t, 'ov.q.acceptance', { rounds, rate: acceptanceRate }) : ''
+  // AC-SDLC-033: human events/waits, goal lead time and rework, and how many runs actually reported usage.
+  const human = metrics.human && typeof metrics.human === 'object' ? metrics.human : {}
+  const events = human.events && typeof human.events === 'object' ? human.events : {}
+  const byKind = events.byKind && typeof events.byKind === 'object' ? events.byKind : {}
+  const goals = human.goals && typeof human.goals === 'object' ? human.goals : {}
+  const humanTotal = count(events.total)
+  const leadMs = count(goals.avgLeadMs)
+  const humanText = humanTotal > 0 || count(goals.closed) > 0
+    ? pt(t, 'ov.q.human', { events: humanTotal, confirm: count(byKind['ac-confirm']),
+      corrections: count(byKind.correction), stop: count(byKind.stop), lead: leadMs > 0 ? durationText(leadMs) : '—' })
+    : ''
+  const usage = metrics.usage && typeof metrics.usage === 'object' ? metrics.usage : {}
+  const usageRuns = count(usage.runs)
+  const usageText = usageRuns > 0
+    ? pt(t, 'ov.q.usage', { reported: count(usage.reported), runs: usageRuns, pct: count(usage.coverage) })
+    : ''
   return { total, rate, avgText: avgMs > 0 ? durationText(avgMs) : '0s', repaired,
-    failures, triggerText, acceptanceText }
+    failures, triggerText, acceptanceText, humanText, usageText }
 }
 
 /** Drift the calm page owes the operator: failed runs, tickets dismissed after a failure, a failing Source, a stale poll. */
@@ -577,6 +598,9 @@ export function LiveOverviewPage({ route }) {
             : null,
           (quality.triggerText || quality.acceptanceText)
             ? h('p', { className: 'sa-hint' }, [quality.triggerText, quality.acceptanceText].filter(Boolean).join(' · '))
+            : null,
+          (quality.humanText || quality.usageText)
+            ? h('p', { className: 'sa-hint' }, [quality.humanText, quality.usageText].filter(Boolean).join(' · '))
             : null)
         : h('div', { className: 'sa-actions', style: { padding: 'var(--sa-sp-4) 0' } },
           h(StatusIcon, { state: 'done', size: 16 }),

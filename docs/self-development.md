@@ -96,6 +96,27 @@ CDP。因此本机需要 Chrome/Chromium，可用 `CHROME_PATH` 指定可执行�
 - `live.json` 顶层的 `executor.autoRun` 为 `false`：手工建单只会进队列，不会自动开跑，执行与发布由人在工单详情
   触发。
 
+## 无人值守到合并
+
+默认执行器在「失败」和「合并」两处等人：worker 超时/崩溃直接落 `failed`；PR 检查全绿也只停在 `pr-ready`。
+要把一条工单从目标跑到合入 `develop`，在 `live.json` 打开（保存立即生效，可在面板配置里改）：
+
+```json
+{ "executor": { "enabled": true, "autoRun": true, "allowPush": true,
+  "allowMerge": true, "autoRetry": true, "autoRetryMax": 2, "timeoutMs": 4500000 } }
+```
+
+- `autoRetry`：`timeout` / `worker_failed` 不再判死，工单回到 `ready`，调度器每 15s 用最近的失败 run 续同一 worker
+  会话，最多 `autoRetryMax` 次（0–6，默认 2），用尽才落 `failed`。worker 失联（`worker_lost`）本来就自动重试。
+  人工「重跑工单」会清空重试预算。
+- `allowMerge`：`pr-ready` 的必需检查全绿时，用 GitHub merge API 合并刚核对过 sha 的 head；目标节点终点从
+  `pr-ready` 变成 `merged`。PR 在此之前被人先合掉的，也按 `merged` 收口。
+- 冲突自动修复（`allowMerge` 打开时）：自动合并被拒且原因是冲突（GitHub 405 / GitLab `cannot_be_merged`）时，工单落
+  `merge-blocked`；调度器每 15s 的修复轮次把分支 rebase 到最新基线，rebase 冲突则在新基线上重建，然后 force-push。
+  每条工单最多自动修 2 次，之后仍停在 `merge-blocked` 等人（面板合并项写明原因）。
+- `timeoutMs`：单轮 worker 预算，默认 25 分钟；大工单不调大，每轮都会超时，自动重试只是重复超时。
+- 仍然会停：闸门失败（`gate-blocked`，等人重试/放行）、检查红（退回实施）、业务歧义（等人决定）。
+
 ## 入口
 
 执行页 →「手工建单」→ 仓库下拉选择 **DSH Superagent Panel**（`live.json` 的默认仓库多半不是本仓库，别沿用默认），
@@ -157,6 +178,15 @@ node scripts/local-install.mjs --verify     # 只读核对当前安装态
 `name`/`version` 与仓库一致。安装前要求 `main` 分支且工作树干净（`--allow-branch` 可放宽分支检查）；
 它只写 profile 目录及其包目录，**不调用面板、不重启 DSH、不改 `live.json`**，失败时保留
 `package.json.bak-local-install-*` 备份。
+
+### 边改边看：哪一半要重启
+
+`npm run dev`（`scripts/dev.mjs`）把 profile 软链到工作树，但两半的生效方式不同：
+
+- **客户端**（`client/src/*`）：`node scripts/build-client.mjs` 之后刷新页面即可。
+- **Host 半**（`index.js`、`lib/**`）：ESM 已在进程里加载过，`POST engine/reload` 不会重新求值模块——
+  必须重启 dev 实例（`pkill -f "scripts/dev.mjs --port <port>"` 再起一次），否则看到的是旧代码。
+  2026-12-06 就因此把「投影缺字段」误判成 bug：重启后 `acSources`/`budget`/`blockedBy` 全在。
 
 ### 升级边界
 

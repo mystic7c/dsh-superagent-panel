@@ -1,3733 +1,1049 @@
 # Changelog
 
-## [1.5.38] — 2026-12-07
+本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
+发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
-### Bot 编辑器：Claude CLI 的模型选择器条目进入候选
+## [1.6.0] — 2026-12-14
 
-根因：`lib/live/cli-catalog.js` 的 `claudeModels()` 只读 `~/.claude/settings.json` 的 `model` 与五条
-`ANTHROPIC_*_MODEL`/`CLAUDE_CODE_SUBAGENT_MODEL` 环境项——这些字段只装**当前选中**的那一个模型。用网关时
-（`ANTHROPIC_BASE_URL` 指向自建网关）其余模型写在 CLI 自己的 `modelPicker.options[]` 里，面板没有读，于是
-`mlamp/deepseek-v4.1-flash`、`mlamp/glm-5.3` 在 Bot 编辑页的模型列表里始终看不到，只剩被选中的 `mlamp/fast`。
+### 驾驶舱改为目标表 + 详情抽屉
 
-- `claudeModels()` 先取两份 `settings.json` 的 `modelPicker.options`（home 层 + 项目层），`option.model` 作 id、
-  `option.label` 作显示名；缺 id 的条目丢弃，名字与已有条目去重后以 picker 为准，其余仍回落裸 id。
-- 只读文件、不执行 CLI，目录读取仍是纯函数，Bot 页在宿主没有目录服务时照常渲染。
+背景：驾驶舱的窄栏卡片列表在目标数超过 6 个时，进度与待办要逐卡滚动才看得全；重新设计按用户选定的「Linear 式问题台」
+方向，把目标列表整宽化，详情改成右侧抽屉，抽屉里保留原目标头 / 完成条件 / 验收证据 / 协作链 / 工单泳道。
 
-验证：Host 测试 836 项通过（新增 picker 用例：标签保留、与 env 同名条目不重复）；`build-client --check` 未改客户端
-产物；`check-keys`、`types`、`check:js` 通过。
+修改点：`client/src/cockpit.js` 去掉 Rail，新增 GoalTable（四个筛选 chips 带计数、六列表格、
+`通过/总数 AC`、表底 `rail-note` 入口提示、bar 右侧「新建目标」）与常驻抽屉（GoalSheet 始终挂载，`hidden` 收起，
+× 与 Escape 关闭）；`client/src/style.js` 新增 `.sa-ck2-*` 样式与 980px / 720px 容器查询；
+`scripts/render-check.mjs` 把驾驶舱断言从「目标栏卡片 + 目标头」改成「表格行 + 抽屉」；
+`docs/pages.md` 驾驶舱小节同步；新增 `PRODUCT.md` 产品契约（重构时页面与结论/下一步口径）。
 
-## [1.5.37] — 2026-12-04
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`（30 modules）、`node scripts/check-keys.mjs`
+（1400/562/2014）、`npm run types`、`npm run check:js` 全通过；`node --test lib/live/*.test.js` pass 1166 fail 0；
+`node --test scripts/release.test.mjs` 通过；`node scripts/render-check.mjs` 523/523 通过（SKIPPED 1 为单独跑时的已知项）。
 
-### 明确目标模式的运行决策
+### A0 存储增加同事务请求回执及严格 JSON 身份
 
-- 记录目标编号、排队、叫停、范围调整和群内确认卡，统一去重、终检、部署等待、预算和收敛准入的口径。
-- README 和页面说明同步到八个页签，文档索引补上目标模式讨论稿。
+背景：唯一写者基础尚不能在本地提交确认丢失后按原请求核对，JSON 普通解析还会吞掉重复键。
 
-验证：15 个相对链接有效，核对 8 个页签；Host 测试 835 项通过，渲染回归 370 项通过、1 项因固定夹具跳过。
-Host 语法、构建产物检查、语言键、类型与 checkJs 通过。
+修改点：新 SQLite schema 2 增加回执/事件；业务变化、事件与回执同事务，主体/作用域/请求键相同且内容一致返回原回执，内容冲突拒绝；读取重核权限，事件序号保持字符串。严格 UTF-8/JSON 重复键检查、256 KiB/深度限制和排序键冻结快照生成请求 SHA-256。schema 1 升级需显式授权，失败回滚。仅内部存储组件，不接服务/Engine/外部动作，也不替代命令族授权。
 
-## [1.5.36] — 2026-12-04
+验证：存储/请求/回执 61/61，Node 22.23.5 与 24.22.2 均通过，checkJs 通过。覆盖重启去重、读写撤权差异、提交确认丢失、异步回调拒绝、回执损坏、超过安全整数的序号、序号耗尽及升级 DDL 中断。完整门禁结果见交接；完整 A0 与真实 CLI/Octo 尚未验收。
 
-### Bot 编辑器：whenToUse 只给建议，不做检查
+### 增加 A0-A 独立内核存储及跨进程唯一控制基础
 
-`whenToUse` 写得好不好是配置质量，不是系统缺陷——写得模糊导致模型选错，责任在人。系统只把写法讲清楚，不加规则、
-不拦保存、不做静态检查（那样只会把误判包装成"系统问题"）。
+背景：完整协同详细设计要求先验证独立内核、唯一控制与持久 ownerEpoch，现有嵌入式 Engine 不代表该架构已完成。
 
-- Bot 编辑器 `什么时候派给它` 用占位示例示范写法（「要打开浏览器操作 UAT 界面的活派给我；改代码、写文档的活别派给我」）
-  —— 边界 + 反例，而不是再加一段说明文字：1.5.2 的编辑器规则要求 Bot 页没有 `.sa-hint` 说明段，`render-check` 会拦。
-- `docs/worker-bots-direction.md` §2.2 记下这条边界：质量由写的人负责，系统只给建议。
+修改点：新增显式初始化的 SQLite 窄适配，生命周期 EXCLUSIVE 锁保护目录唯一控制，权威库 WAL/外键/FULL 同步；接管提交递增 epoch，未知版本/模式/旧材料拒绝写，旧或泄漏句柄拒绝继续，异步事务回滚，提交结果不可核对则冻结当前句柄。仅存储基础，不启动服务、不接 Engine、不迁移或自动切独立模式。
 
-验证：`check-keys`（1048 literal / 559 shared / 1529 page-local）、`build-client --check`、`render-check`（370 项，
-0 失败）通过；纯文案改动，无逻辑变化。
+验证：30 项使用临时目录及真实 Node 子进程，覆盖占用拒绝、SIGKILL 后释放/epoch 延续、事务异常、提交丢失确认、旧句柄、未知版本/模式及文件保护。Node 22.23.5 和 24.22.2 各 30/30，SQLite 3.54.1，Node 22 实验性警告保留，checkJs 通过；完整门禁结果见交接。不宣称 A0.1、真实 CLI/DSH/迁移或完整 AC 通过。
 
-## [1.5.35] — 2026-12-04
+### 任务交接卡：冻结候选直接打开精确差异
 
-### 派单：工单正文点名 Bot 成为确定性命中
+背景：任务交接卡已把目标、契约、最近一次运行、冻结候选、交付、未决与下一步放到同一屏。按真实 C1 状态快照
+`tkt_8bf445bf938d4ea4` 的最新 Run `run_9b8017dee06b49b4`（候选 `cand_4d835131806e0392`）核对时，卡片只显示候选 commit
+文本：接手人仍要先翻到运行记录，再点「审阅候选差异」。同一张卡的闸门、答问、失败、验收未决项已经能跳到对应区块，
+缺的是候选这一条精确入口。
 
-1.5.34 之后交付判定只看产物，于是"这单交给对的 Bot"成了正确性的唯一守门人。原来只有字段（`repos[].bot`、
-`ticket.botOverride`）是显式命中，而人往往是**在标题里写**的——`tkt_c773e26e903a4058` 的标题就是"让 ml-ebs 用户 bot
-进行…测试"，这类意图之前只能靠决策模型碰运气理解。
+修改点：`client/src/ticket-detail.js` 的 `TicketHandoffCard` 把冻结候选的 commit 改成可点的文本链接，点击调用
+`onReviewCandidate`；`TicketDetail` 接到既有的 `openDiff(undefined, run)`，与运行记录里的「审阅候选差异」共用同一条
+`GET engine/ticket/:id/diff?runId=…&candidateId=…` 请求，不新增 Host 接口。`docs/pages.md`、`docs/handoff.md` 同步卡片现状，
+交接页顺带把 #167/#168/#170 已合入、当前无开放 PR 的事实写回。
 
-- `lib/live/dispatch.js`：新增 `namedBotOf(ticket, bots, allowedIds)` 与 `explicit-text` 来源。两边去空白、转小写后
-  取最长命中；名字短于 4 字不参与（避免"QA""通用"误伤正文）；仓库配了 `bots` 范围时正文只能点名范围内的 Bot。
-  命中后不调模型，`because` 记「工单正文点名 X」。
-- 优先级：`ticket.botOverride` → `repos[].bot` → 正文点名 → 单候选/模型挑选 → `executor.bot`。
-- 与字段层一致：点名的 Bot 后端不可用仍会跑（由执行器给出明确拒跑原因），不静默换人。
-- `DISPATCH_SOURCES` 增 `explicit-text`；客户端 `detail.botSource.explicit-text`「1 显式 · 工单正文点名」；
-  `docs/worker-bots-direction.md` §2.1 补该行与匹配规则。
+验证：`node scripts/build-client.mjs` 与 `--check`、`node scripts/check-keys.mjs`（1397/562/2003）、`npm run types`、
+`npm run check:js`、`node --test lib/live/*.test.js`（1166/1166）、`node --test scripts/release.test.mjs`（12/12）、
+`node scripts/render-check.mjs`（526 条 0 失败，1 项 UAT 夹具跳过）全绿。新增断言覆盖：交接卡出现标题为「审阅候选差异」的
+候选按钮；点击后请求精确到 `tkt_demo_failed` 的 `run_demo_candidate` / `cand_demo1`。本轮未启动真实 DSH 实例；
+真实 C1 状态只作只读快照核对，未新增模型调用或外部交付。
 
-验证：`node --test lib/live/dispatch.test.js` 29 项全绿。新增 3 条：`namedBotOf` 大小写/空白归一化、最短长度与仓库范围；
-正文点名时 `fetchImpl` 从不被调用（`source === 'explicit-text'`、`picked === 'ml-ebs-user'`）；字段优先于正文，
-且被点名的离线 Bot 仍落 `explicit-text`。`dispatch.test.js` 的 frozen 词表断言同步到五项。
+### 工单详情新增「任务交接」卡
 
-## [1.5.34] — 2026-12-04
+背景：`docs/handoff.md` 提出「面板中的任务交接」——接手的人（换会话、换人审阅）最缺的是同一屏看到「依据哪个契约、
+最近一次运行为什么停、候选与交付在哪、还有什么没做、下一步做什么」。此前这些事实分散在需求、改动内容、运行记录与验收里，
+要翻四处才能拼出来。
 
-### 交付判定只看产物：工具名不再作为证据
+修改点：`client/src/ticket-detail.js` 新增 `TicketHandoffCard`（复用 `ticketView` 的既有投影，不新增 Host 接口）与
+`handoffNextStep` / `handoffOpenItems` / `handoffExcerpt`：目标、契约（仓库范围 · 策略版本 · 强度）、最近一次运行
+（状态 · run 链接 · 停止原因）、冻结候选、交付 MR 组成事实行，下面接已完成（交接摘要首行 + 改动文件数 + 上一次运行）、
+未决（只列要人来做的等待：答问 / 闸门 / 失败 / 未知退出 / 流水线持有 / 待验收）、下一步（工单已交付则说「已验收，无待办」，
+不复述运行留下的 nextAction）。卡片插在需求之后、改动内容之前，并加进页头跳转（7 → 8 项）；中英文 key 同步。
+`scripts/render-check.mjs` 的 fixture 运行补 `handoff`，新增 4 条断言（位置、事实行、摘要、待验收工单的下一步）并更新跳转计数。
+`docs/pages.md`、`docs/handoff.md` 记录卡片现状。
 
-1.5.33 给 `report` 加了一条"工单要求动手就必须有一次非只读工具调用"，想用工具名证明"真的去测了"。这个判据两头不
-靠：`Bash` 可能是 `git log`，所以它证明不了做对；而只读工具也能查出真问题，所以它会误杀。判定应该只回答一个
-问题——**交上来的东西是不是它声明的那一种**。至于"这单该不该交给会动手的 Bot"，那是派单的事。
+验证：`node scripts/build-client.mjs` 与 `--check`、`node scripts/check-keys.mjs`（1397/562/2003）、`npm run types`、
+`npm run check:js`、`node --test lib/live/*.test.js`（1166/1166）、`node --test scripts/release.test.mjs`（12/12）、
+`node scripts/render-check.mjs`（524 条 0 失败）全绿；独立实例（`DSH_SUPERAGENT_STATE_DIR=/tmp/sa-handoff-card-dev`，
+端口 65306）在真实工单 `tkt_444dd66deb044bf1` 上核对：卡片读作「契约 ml-ebs · octo-pilot-v1 · 明确请求 / 运行 交付时：等待 CI ·
+run_ee0c76… 完成 / MR #120 / 已完成 <摘要> / 未决 没有记录在案的等待项 / 下一步 已验收，无待办」。
 
-- `lib/live/routing.js`：删 `requiresExecutionOf`、`ACTIVITY_INTENT`、`SYMPTOM_AFTER`、`toolActs` 与其常量。
-  `checkDeliverable` 只剩两条违约：`change` 无改动（`no_changes`）、`report` 改了工作树（`deliverable_violation`）
-  或正文为空（`empty_report`）。
-- `lib/live/executor.js`：`checkDeliverable` 只传 `{deliverable, text, paths}`；`run.route` 与 `run.deliverableCheck`
-  不再记 `requiresExecution` / `toolCalls`。
-- 客户端：去掉路由预览的「需实测」标签与 `st.routeRequiresExecution`。
-- 文档：`docs/worker-bots-direction.md`、`docs/worker-bots-spec.md` 改为"判定只看产物，工具不参与"。
+### 任务交接卡增加闸门摘要与验收证据行
 
-验证：`node --test lib/live/*.test.js` 832 项全绿。新增一条断言：同一张 UAT 单据，worker 用 `[]`、`['read']`、
-`['bash']`、`['mcp__ego-browser__click']` 四种工具集时判定结果完全一致（都 `closed`，`deliverableCheck` 相同）；
-`routing.test.js` 补"判定只读产物"一条，删掉三条基于工具名的旧断言。
+背景：交接卡已经能打开冻结候选、下一步和原 Run，但「闸门是否通过」「验收证据是否存在」仍要往下翻到对应区块。
+接手人判断能否推进时，这两项和候选同样关键；卡片承诺「每条事实都带能追溯的来源」，闸门与证据也应在一屏内说明。
 
-## [1.5.33] — 2026-12-04
+修改点：`client/src/ticket-detail.js` 的 `TicketHandoffCard` 新增两行：
+- **闸门**：待决定时显示闸门名；有结果时按退出码/超时统计「通过 / 未通过」，并带「查看闸门结果」跳到闸门区块。
+- **验收证据**：汇总合并状态（目标分支已合入）、UAT 可达性与状态码、构建是否变化，并带「查看验收证据」跳到验收卡。
+没有闸门结果或不含这些证据时对应行不渲染，避免用空话占位；完整明细仍由既有区块和卡片承载。
+`docs/pages.md`、`docs/handoff.md` 同步。
 
-### 交付物回到两类：`verification` 不是另一种交付物，"要动手"是工单属性
+验证：`node scripts/build-client.mjs` 与 `--check`、`node scripts/check-keys.mjs`（1407/562/2013）、`npm run types`、
+`npm run check:js`、`node --test lib/live/*.test.js`（1166/1166）、`node --test scripts/release.test.mjs`（12/12）、
+`node scripts/render-check.mjs`（537 条 0 失败，1 项 UAT 夹具跳过）全绿。新增断言覆盖：交接卡出现「2/2 通过」与
+「已合入目标分支 · UAT 可访问」摘要；点「查看闸门结果」切到闸门结果，点「查看验收证据」切到验收卡。
+未启动真实 DSH 实例，证据来自固定夹具。
 
-1.5.32 把交付物分成 `change` / `report` / `verification`，但后两者的输出是同一样东西 —— 一份文档。分析报告与 UAT
-测试报告对插件而言是同一类交付：都进 `ticket.links.report`、都零改动结单、都算 `closed`。区别只在于文档是怎么写
-出来的（读代码 vs 真去点），那是过程，不是交付物；而且 `verification` 这个名字还和 `ticket.links.verification`
-（UAT 可达性证据）撞车。
+### 任务交接卡的下一步直达对应区块
 
-- `lib/live/routing.js`：`DELIVERABLES` 回到 `['change', 'report']`；新增 `requiresExecutionOf(ticket)` —— 正文命中
-  "登录/点击/打开页面/填表/提交审批/实测/UAT 环境里操作" 时为真，命中"登录失败/点击没反应"这类故障描述时为假。
-  `resolveRoute` 把它放到 route 上（只对 `report` 生效：`change` 靠工作树 diff 自证）。`checkDeliverable` 的
-  `verification_not_run` 改名 `execution_missing`，入参从"类型"变成 `requiresExecution`。
-- `lib/live/executor.js`：把 `route.requiresExecution` 传进判定并记进 `run.route` / `run.deliverableCheck`。
-- `lib/live/worker-bot.js`：`BOT_DELIVERABLES` 随之回到两档（它本来就 `= DELIVERABLES`）。
-- 客户端：Bot 编辑器与建单下拉去掉 `verification` 档；`st.routeReport` 文案改为「文档交付 / Document」；
-  路由预览在有要求时追加「需实测 / needs execution」标签（`st.routeRequiresExecution`）。
-- 文档：`docs/worker-bots-direction.md` 的字段表与系统层约束段、`docs/worker-bots-spec.md` 的交付形态段落改为两态。
+背景：交接卡把「下一步做什么」放在最后一行，但此前只是一句文字；失败、闸门、待验收等状态的入口仍要去未决列表或页面区块里找。
+接手人已经读到「重试失败的运行」「审阅证据并验收」时，下一步应该就在这句话旁边。
 
-验证：`node --test lib/live/*.test.js` 833 项全绿。新增/改写断言：交付物恰好两态；`report` 越界改文件 / 空正文 /
-需要实测却只读代码（`execution_missing`）分别停车；`requiresExecutionOf` 对"登录 UAT 新建发票"为真、对"修复网页
-登录失败"与"UAT 地址配错"为假；手工指定 report 仍保留正文推出的实测要求；`api.test.js` 的 `options.deliverables`
-与 `engine.test.js` 的预览断言同步。`types` / `check:js` / `check-keys` / `render-check` / `build-client --check` 通过。
+修改点：`client/src/ticket-detail.js` 新增 `handoffNextJump`，按与 `handoffNextStep` 相同的状态顺序给出页面区块：
+答问 → `sa-answer`、闸门待决定 → `sa-ticket-gates`、中断/停止或失败 → `sa-ticket-runs`、待验收 → `sa-acceptance`；
+不渲染区块的状态（执行中、可发布、已验收等）返回空。`TicketHandoffCard` 在有入口时于下一步后显示「去处理」文本链接，
+点击走既有 `onJump`。发布等页头动作保持原处，不伪造页面没有的入口。`docs/pages.md`、`docs/handoff.md` 同步。
 
-## [1.5.32] — 2026-12-04
+验证：`node scripts/build-client.mjs` 与 `--check`、`node scripts/check-keys.mjs`（1398/562/2004）、`npm run types`、`npm run check:js`、
+`node --test lib/live/*.test.js`（1166/1166）、`node --test scripts/release.test.mjs`（12/12）、
+`node scripts/render-check.mjs`（530 条 0 失败，1 项 UAT 夹具跳过）全绿。新增断言覆盖：失败工单的下一步链接把跳转导航切到
+「运行记录」；待验收工单的下一步链接切到「验收」。未启动真实 DSH 实例，UI 行为由固定夹具回归覆盖。
 
-### 交付物契约：三种类型 + 机械判定，违约停车；worker 不再被 plan mode 锁住
+### 任务交接卡的原 Run 可直接打开
 
-工单 `tkt_c773e26e903a4058`（UAT 登录 → 新建发票 → 保存草稿 → 提交审批）跑成了空转动。根因两层：
+背景：C1 接手要求核对原 Run 与新 Run。交接卡已显示「上一次运行 <run>」，但只是一段文字；接手人仍要去运行记录里再找一遍原 Run。
+卡片承诺「每条事实都带能追溯的来源」，原 Run 中断原因与前后关系正是接手前最常回看的对象。
 
-1. **工具被交付类型绑死**：Bot `ml-ebs用户` 声明 `deliverable: 'report'`，路由把它翻成 `execProfile='read-only'`，
-   Claude 后端于是拿到 `--permission-mode plan --allowedTools Read,Glob,Grep,Bash`。plan mode 只是提示词约束、不是
-   工具网关（Bash 仍在白名单里），却把 `ExitPlanMode` 一起摘掉：模型自判「写 UAT 不是只读」停手，还没有出口，
-   最终交了一份「未执行验收」的计划文本，run 照样 `report_delivered`。
-2. **判定太薄**：唯一的出口条件是「零改动 + deliverable=report」，报告可以为空；report 一旦改了文件，则直接落进
-   gates → commit → push，静默变成一次 change 交付。
+修改点：`client/src/ticket-detail.js` 把 `TicketHandoffCard` 的「上一次运行」改成「上一次运行 + 可点的 Run ID」，点击走
+既有 `onOpenRun`，与最近一次运行、运行记录里的上一轮入口一致；新增 `detail.handoffPrevRunLabel` 中英文 key，移除不再使用的
+`detail.handoffPrevRun`。`scripts/render-check.mjs` 的失败工单夹具补 `previousRunId`，新增断言：卡片出现原 Run 按钮；点击后
+面板记住的路由固定到该 `run`。`docs/pages.md`、`docs/handoff.md` 同步。
 
-改动（净删代码）：
+验证：`node scripts/build-client.mjs` 与 `--check`、`node scripts/check-keys.mjs`（1398/562/2004）、`npm run types`、`npm run check:js`、
+`node --test lib/live/*.test.js`（1166/1166）、`node --test scripts/release.test.mjs`（12/12）、
+`node scripts/render-check.mjs`（532 条 0 失败，1 项 UAT 夹具跳过）全绿。未启动真实 DSH 实例；原 Run 目标来自夹具中的
+`run_demo_failed`，只验证页面链接与路由固定，不改动真实运行台账。
 
-- `lib/live/worker-cli.js`：删掉 read-only 分支（claude 一律 `--permission-mode bypassPermissions`，codex 一律
-  `-s workspace-write`），`bot` 参数一并去掉——argv 不再随交付物变化。
-- `lib/live/worker.js`：删 `READ_ONLY_TOOLS` 与 `readOnly` 入参，工具守卫只留「别的界面才管」和 MCP 白名单。
-- `lib/live/executor.js`：删 `READ-ONLY RUN` 任务后缀与 `readOnly:` 传参；交付判定改为一次 `checkDeliverable`，
-  判定结果记在 `run.deliverable` / `run.deliverableCheck`，不合契约直接 `fail`（不提交、不推送）。
-- `lib/live/routing.js`：`DELIVERABLES` 扩为 `change` / `report` / `verification`，新增 `checkDeliverable` 与
-  `toolActs`。三条硬规则（全部只看 run 记录，无模型自述）：`change` 必须有改动；`report`/`verification` 工作树必须
-  干净且正文非空；`verification` 还必须有一次非只读工具调用（Bash / 浏览器 / MCP 操作都算，`read`/`grep`/`web_fetch`
-  不算）。`verification` 手动覆盖时 workType 记为 `test`。
-- `lib/live/worker-bot.js`：`BOT_DELIVERABLES = DELIVERABLES`（不再各写一份）；做 UAT 的 Bot 应声明
-  `verification`，声明 `report` 仍然允许（那是运营的选择）。
-- 客户端：Bot 编辑器、建单下拉、路由预览都多出「实测验收 / Verified run」一档；`st.routeVerification`、
-  `st.botsDeliverableVerification` 中英文齐备；`client/index.js` 已重建。
-- 标签口径：route 里的 `bot: 'read-only'` / `execProfile` 保留为台账标签（含义只剩「工作树只读」），不再决定
-  任何工具权限。
+### 协作泳道使用完整目标任务并保留分组连续性
 
-验证：`node --test lib/live/*.test.js` 833 项全绿（新增 9 条：契约三分支、空报告、零改动、越界改动、
-`verification` 只读代码不算验收 / 真执行才算、`deliverable_unknown`、Bot 声明 `verification`）；
-`npm run types`、`npm run check:js`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs` 均通过。
+背景：总队列最近 50 行和历史观察会让目标漏单或显示旧责任者，未分配任务在成员视图消失。
 
-## [1.5.31] — 2026-12-03
+修改点：Host 返回全部目标任务摘要及真实 Run、候选、阶段字段；客户端共享去重集合，阶段与成员分组保持相同任务，显示未分配/阶段待核对；成员顺序不虚构交接方向。650ms 可中断过渡使用本面板内临时副本层，保持卡宽并清理资源，支持动态 reduced-motion 与焦点恢复。
 
-### worker 任务只给工单内容，不再给标题和标签
+验证：新增 61 单超出队列窗口的回归，以及身份去重、错配回执、中断、焦点、降级与卸载测试。Ego 真实 Host 使用明确标识的三单布局夹具；独立逐帧审阅修复行边界裁切、宽度跳变和底部留白，多卡相互遮挡局部状态文字仍待打磨，未获动效 ship 结论。夹具不代表真实 Agent 协同。
 
-1.5.30 给正文加了「完整需求」标签和一段范围说明，反而让 worker 更爱自己判断范围。改回最直白的形状：
+### 目标工作区区分读取时间与最近有效推进，读取失败显式可见
 
-```
-处理这个 ml-ebs 工单：
-<工单正文>
+背景：目标工作区只有「最后活动」和顶栏的「数据更新于」，用户看不出「面板多久没读到新东西」与「引擎多久没推进」的差别；`engine/status` 读取失败时失败信息只藏在顶栏 `title` 里，缓存数据看起来仍像最新的。
 
-<追加要求>
+修改点：`client/src/shell.js` 的 `GlobalStatus` 在读取失败且仍有缓存时把顶栏改成 `读取失败 · 最后可信 HH:mm`（英文 `Read failed · last trusted`），保留「刷新状态」按钮与缓存内容。`client/src/cockpit.js` 的 `GoalSheet` 新增「读取于 HH:mm」，只在 `GET engine/goals` 返回新文档对象时前进（轮询心搏不算推进），与 Host 的 `lastActivityAt` 同行分列；目标签名（state、phase、lastActivityAt、progress、工单状态与节点）变化时显示 `状态已更新 · 刚刚`（`role=status` 常驻 live region，8 秒自清，切换目标不提示），不逐帧演出。中英字典同步，构建产物 `client/index.js` 重新生成。
 
-要求：按仓库规范完成改动；不要提交、不要推送、不要合并…
-```
+验证：`scripts/render-check.mjs` 新增三条断言——失败顶栏文案与重试按钮、真实变更后出现「状态已更新」、目标行同时有「读取于」与「最后活动」。隔离实例（`DSH_HOME=/tmp/dsh-en-home`，状态 `/tmp/dsh-ui03-1214/state`，样本 G-000001）真实浏览器核实：中文 `读取于 11:48` / `状态已更新 · 刚刚`，英文 `Read 11:42` / `Updated · just now`；CDP 拦截 `*engine/status*` 等一个 30s 轮询后，中文 `读取失败 · 最后可信 11:49`、英文 `Read failed · last trusted 11:43`，两条都保留「刷新状态」且 `tabIndex=0`；390px 下 `scrollWidth == innerWidth == 390`，`prefers-reduced-motion: reduce` 下提示为静态文本。证据在 `verification/ui-ux-2026-12-14/stage03-*` 与 `stage03-live-evidence.json`（gitignore）。
 
-- `lib/live/executor.js` `workerTask`：首行不再拼 `<标题>`，正文前不再有 `原始请求：` / `工单正文（…）` 标签，
-  要求行恢复为 1.5.30 之前的原文。
-- `lib/live/executor.js` `workerBrief`：`Ticket: <id> — <标题>` 改为 `Ticket: <id>`。标题就是正文第一行，
-  系统提示里再带一遍既是重复，又会让「问题 1…」这一行被当成整张工单。
-- `lib/live/executor.test.js`：多条问题的正文断言首行就是正文、任务里不出现标题、不出现 `原始请求`；
-  `lib/live/engine.test.js` 改为断言 brief 只有工单号、没有标题。
+### 目标工作区接入版本绑定人工审阅和持久回执
 
-## [1.5.30] — 2026-12-03
+背景：旧人工 AC 弹窗没有传入 Host 已有的版本保护，提交失败也会关闭；窄详情区难以并读候选和决定。
 
-### worker 任务里标题只作摘要，正文逐条都属于本工单
+修改点：需要你优先与会话筛选记忆、目标侧栏和宽工作区；人工审阅冻结修订/候选/请求 ID，换版保留理由并清除旧确认，成功显示服务端 verification 回执。结果未知先查台账，重复提交沿用同一请求内容。台账未核实或候选未确认时禁用决定，保留服务端共享本机身份语义。宿主主题颜色始终映射 token，修复手动深色不跟随系统的问题；抽屉键盘与宿主弹层互不干扰。
 
-工单 `tkt_1f5436bee32f4726` 的正文贴了 5 条问题，标题取的是正文第一行（「问题 1…」），worker 只修了问题 1，
-并自行声明「原始报告中的问题 2–5 不在本工单范围」。没有任何提示词这样写——是任务格式让它这么判断：
+验证：专项 Host/API 63 项、目标/任务/动效 65 项通过；最终完整 gates 14/14（216.0 秒）、Host 1809/1809、发布工具 12/12，渲染夹具跳过 1 项 UAT。隔离 DSH + Ego 已核实真实候选换版和持久回执；无 Desktop 安装或业务 UAT。
 
-- `workerTask` 第一行是 `处理这个 … 工单：<标题>`，正文却被标成 `原始请求：`，读起来像背景素材；
-- `workerBrief` 又要求 “Make the smallest compatible change”，于是范围收缩到标题那一条。
+### 默认验证工作流增加绑定证据快照的显式签收
 
-修改 `lib/live/executor.js`：正文标签改为 `工单正文（完整需求；标题只是摘要）`，要求行补上「正文与追加要求里的
-每一条都属于本工单，逐条处理；某一条确实不做要在总结里说明原因，不要静默跳过」。
+背景：validation-only 的候选确认与逐 AC 检查已接通，但最后的人工 accept 没有专用写入口，操作者无法明确签收本次验证报告。
 
-- 断言：`lib/live/executor.test.js` 增加一条「标题只摘要、正文多条都要处理」的用例。
+修改点：新增 workflow.accept 与「签收验证报告」按钮/确认弹窗。签收固定契约、候选和不可变证据集合摘要，核对上游全部成功、当前逐 AC 结论、工件可读性及当前硬规则；落账前再次比较快照，变化返回 409。同请求内容幂等，换内容拒绝；失败保留核对说明。签收保存人员、说明、决定引用，完成报告终点并同步目标 done，不宣告合并或部署。普通归档语义不变。写入的签收意图若因并发变化未能生效，不作为当前签收；当前生效事实由台账 signature 与 accept 节点的决定引用证明。
 
-## [1.5.29] — 2026-12-03
+验证：服务回归覆盖旧候选/快照、工件丢失、落账期间新增观察、重复请求及换内容；渲染回归覆盖按钮与准确提交。隔离 DSH 0.2.3-alpha.2 + ego-browser 验证旧证据 409 且说明保留、真实按钮签收成功、同请求重放、目标 done、报告终点及 0 模型调用。签收后完成条件文案修正由单元覆盖，未另重启实测。最终 gates 14/14、Host 1199/1199、发布工具 12/12，渲染夹具 1 项 UAT 跳过；这不是业务 UAT 或 Desktop 安装验收。
 
-### 引用工单支持群内短码
+### 发布流程：变更碎片与发布时定版（下一个版本从 1.6.0 起）
 
-群里看到的是 `T-6MAS3`，但工单引用此前只认 `tkt_…` 全 id（`references.js` 的正则），所以「按照工单 T-6MAS3
-发现的问题修复」会变成一张没有上下文的新工单。
+**背景**：每次改动都升一个 patch 并往 CHANGELOG 顶部加节，1.5.x 一个 minor 累积了 341 个版本（单日 114–121 个），
+版本号退化成提交计数器，CHANGELOG 膨胀到 8400 行；并行分支还经常在版本号与 CHANGELOG 顶部冲突。
 
-- `references.js` 在标题、正文、追加要求、`references` 里额外识别 `T-XXXXX`，用 `resolveTicketCode` 反查工单
-  store，命中后按完整 id 的同一路径注入（优先报告，无报告回退正文）。
-- 反查不到（或短码重号）的写入「未找到或没有内容」；形如 `t-2024a` 的不合法短码（字母表去 0/O/1/I）当作普通
-  文本忽略，不会报噪音。本单自己的短码不会自我引用。
-- 断言：`lib/live/references.test.js` 新增 4 条（短码命中报告、短码命中正文、未知短码上报、非法短码与自引用）。
+**修改点**
+- 新增 `changelog.d/`：每个改动只写一个碎片（frontmatter `type`/`title` + 背景/修改点/验证），不升版本、不改 CHANGELOG。
+- 新增 `scripts/release.mjs` 与 `scripts/release-lib.mjs`：发布时聚合碎片、按最高类型定版（breaking→major、feat→minor、
+  其余→patch）、同步 `package.json`/`package-lock.json`、删除碎片并跑 gates；任一步失败会恢复全部文件。
+- `scripts/check-docs.mjs` 改为要求 `package.json` 版本等于 CHANGELOG 最新发布节，并校验碎片格式；`release/*` 分支
+  不允许残留未聚合碎片。`npm run gates` 与 `ci.yml` 增加 release 工具测试。
+- 1.x 旧历史按 minor 归档到 `docs/changelog/`；本次改动本身也以碎片记录，下个发布由 `release.mjs` 聚合为 1.6.0。
+- 提交信息改为 `fix(<工单号或模块>): …` / `feat(...)`，不再带版本号。
 
-## [1.5.28] — 2026-12-03
+**验证**：`node --test scripts/release.test.mjs` 12/12；`npm run gates` 14/14（181.2 秒，Host 1158/1158）；
+`node scripts/check-docs.mjs` 通过（CHANGELOG 最新发布节 1.5.340，1 个待发布碎片）。
 
-### Bot 可以声明交付物：验收型 Bot 不再因「没有代码改动」失败
+### 无人值守到合并：worker 瞬态失败自动续跑，检查全绿后自动合并 PR
 
-工单 `tkt_042ea0c9500b4a65`（让测试 Bot 试跑应收发票新增/提交审批）失败在 `no_changes`。根因不在 Bot
-提示词：路由只认工单正文，`新增`/`修复` 命中 `CHANGE_INTENT` 就判成 `dev/change`，而 Bot 对交付物没有任何
-发言权——之前想靠 `whenToUse`/`role` 写「只记录问题」绕过去，改的是提示词不是交付判定。
+背景：执行器此前只能自动走到 `pr-ready`。worker 超时/崩溃一律落 `failed`，要人点重跑；`pr-ready` 即使检查全绿也
+要求人工合并，而且人工先合并的 PR 会被判成「只认开放中的 PR」一直等。一条工单无法从目标自己走到合入 `develop`。
 
-- Bot 契约新增可选 `deliverable: change | report`（`lib/live/worker-bot.js`，`BOT_SCHEMA_INVALID` 拒绝未知值）。
-- `executeTicket` 在派单之后解析路由，交付物优先级：per-run 覆盖 → 工单 `routeSelection.deliverable` → Bot 声明
-  → 正文判断。选中的 Bot 声明 `report` 时，run 走只读档（`--permission-mode plan` / DSH readOnly）、零改动
-  以 `closed` + `links.report` 结单，不再抛 `no_changes`。
-- Bot 编辑器「高级设置」新增「交付物」选择（按工单判断 / 改动 / 报告），详情页只读回显；`stripBotForSave`
-  带上该字段，保存不再丢。
-- 测试：契约归一化/校验各一条，执行器一条「声明 report 的 Bot 把修复型工单跑成结单报告」，render-check
-  5 处控件计数与创建断言同步。
-- 不改 `dismissTicket` 的可忽略状态集合：报告类（含 code review）工单结单后仍留在「已完成」，报告与证据不随
-  忽略消失，避免一键把待读的 review 藏起来。
+修改点：`lib/live/executor.js` 把 `timeout`/`worker_failed` 判为可重试（`executor.autoRetry` 开关、`autoRetryMax`
+预算），失败时在工单上记 `autoRetry` 并保留 worktree；重跑以 `resumeFrom` 续同一 worker 会话，显式人工重跑清空预算。
+`lib/live/engine.js` 的 `autoExecute` 透传 `resumeFrom`，新增 `retryTick`：每 15s 扫描可重试工单、派发即消耗预算、
+用尽落 `failed`，派发重入由 `retryPending` 挡住。`lib/live/github.js` 的 `request` 支持写方法，新增
+`mergePullRequest`（PUT 带 `sha`，head 变了就拒绝）。`lib/live/workflow-run.js` 的 `pr-ready` 遇 `merged` PR 直接
+收口，`executor.allowMerge` 全开时在检查全绿后合并刚核对过的 head，失败退回外部等待不伪造端点。
+`lib/live/config.js` 与 `lib/live/live-json.js` 增加 `executor.autoRetry`（默认 false）与 `executor.autoRetryMax`
+（默认 2，0–6）。另外 GitHub 仓库此前用 GitLab 客户端开 MR：`PRIVATE-TOKEN` 打到 api.github.com 未鉴权，
+真实实测里 push 成功后卡在 GitHub 限流。`lib/live/github.js` 新增 `createPullRequest`（POST，422「已存在」可被
+既有 adopt 逻辑接住），`lib/live/executor.js` 新增 `mergeRequestClientOf` 按宿主选择客户端，两处开 MR 的站点都走它。原先没有工作流节点的普通工单
+（面板自开发就是这种）在 `mr-open` 只能等人点合并，自动验证循环永远收不了尾：`verifyTicket` 的 GitHub 分支现在在
+`executor.allowMerge` 打开时，用 `mergePullRequest` 合并它核对过的那一个 commit（head 动了记 `autoMerge.state=stale`
+不再动它；分支保护未过则记 `autoMerge.state=failed` 下一个 tick 重试），合并成功直接落 `merged`。合并前必须
+先确认该提交的 CI：没有配置必需检查清单时，GitHub 报回来的每个检查都是 requirement，**没有检查结果也算没把握**，
+记 `autoMerge.state=pending` 等人/等 CI，绝不抢在检查前面合并（`lib/live/ci.js` 新增 `allReportedChecksPass`）。
+被人关掉没合并的 PR 记 `autoMerge.state=blocked`（reason `policy`），工单落 `closed`，不再无声等待。合并返回冲突时记
+`autoMerge.state=failed` 且 `reason=conflict`，面板走冲突修复路径而不是把 405 当瞬时错误重试。
 
-## [1.5.27] — 2026-12-02
+验证：`node --test lib/live/*.test.js` 1849/1849 pass（本轮新增 13 例；新增覆盖：超时→可重试且工单回 `ready`、预算用尽→`failed`、retryTick 续跑与派发重入、合并成功/合并失败/PR 已合并三种收口、GitHub 仓库发布时经 GitHub API 开 PR、createPullRequest 的请求形态、allowMerge 下普通 GitHub 工单在验证时合并、分支保护拒绝时留 mr-open、CI 未绿时不合并、PR 被关记 blocked、合并冲突记 conflict、repairTick 预算与派发重入、冲突工单停车为 merge-blocked）；`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules 最新）、`node scripts/check-keys.mjs`（1456/581/2080）、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（exit 0，唯一 SKIPPED 为改动前基线即有的 UAT 跳过）均通过。冲突自动修复：GitHub 自动合并遇 405 冲突时工单落 `merge-blocked`（与 GitLab 同口径），`repairTick` 每 15s 把冲突工单
+交给现有合并修复流程（rebase → 冲突则在新基线上重建 worker → force-push），每条工单最多自动修 2 次（`AUTO_REPAIR_LIMIT`），
+修完由验证循环重新合并；目标工作流的 `pr-ready` 冲突同样记账并停到 `merge-blocked`。GitHub 仓库的令牌复用仓库卡片同一入口
+（`gitlab.tokenFile` → `repoTokens[repo.id]`），文档已改成「仓库令牌（GitLab/GitHub 通用）」。
 
-### 通知回复人：按名字添加、逐条删除
+真实实测（独立 profile + 独立 state）：执行器自建 PR #179、CI 未绿时 `autoMerge` 停在 `pending`、全绿后自动合并进 develop；
+worker 崩溃自动重试（首次 `worker_failed` → `autoRetry.attempts=1` → 第二次成功）后经 PR #182 自动合入 develop。实测期间临时写进
+`docs/handoff.md`/`docs/quickstart.md` 的记录行已在本分支清理。冲突自动修复同样过了真机：独立临时仓库并发两张工单改同一文件，
+A 先经 PR #1 自动合入 develop；B 的 PR #2 触发 GitHub 405 冲突 → 工单落 `merge-blocked`、`autoRepair.attempts=1`，
+15s 内修复轮次把 B 分支重做到 A 的合并提交 6a2e5fb 之上（分支头 df49b17）force-push，随后自动合入（merge 提交 51f9e00）。
 
-设置 → 通知设置里的「允许在群里操作的人（Octo uid）」改成「通知回复人」：
+### 目标投影与驾驶舱显示可靠的 24 小时停滞提示
 
-- 去掉手填 uid 串的输入框和说明文字；「通知回复人」右侧的「添加」打开搜索框，输入名字即列出
-  `bot space-members` 的匹配成员（人名 + 完整 uid），点选后加入名单，不再需要保存时再解析名字。
-- 名单里每位成员显示完整人名与完整 Octo uid，后面跟「删除」按钮；搜索没有匹配时没有可选项，脏数据写不进去。
-- 保存仍然把同一份 uid 列表同时写进 `notify.allowSenderIds` 与 `review.allowSenderIds`。
-- 删掉保存时的人名解析（`resolveSenderNames`）与其错误文案；render-check 新增 5 条断言覆盖添加、删除、
-  写两份名单、无匹配四种情况。
-- 「添加」「删除」和搜索框都占满整列，右边缘与「通知内容」那组开关对齐（之前被 560px 上限卡窄了一截）。
+背景：Host 已按最后有效推进判定 24 小时停滞，但只用于群通知；`GET engine/goals` 投影没有该标志，目标行与详情也不显示停滞，操作者只能从「最后活动」自己猜。
 
-## [1.5.26] — 2026-12-02
+修改点：`lib/live/goals.js` 的 `project()` 增加只读 `stall: {active, stage, since}`——资格仅 `state=active` 且未停止，时钟取最后一条活动/`updatedAt`（未知或未来不报），恰好 24 小时算停滞，阶段取工作流第一个未成功节点的 `lifecycleStage`、否则 `goal.phase`；每次读取重算，不读写 `lastReportAt`/`lastStallKey`，不写 `goals.json`、不发消息，投影里不放随墙钟变化的数字。`client/src/cockpit.js` 在目标行状态格与详情头部（「最后活动」旁）中英显示停滞时长与阶段/轮次，行用 `aria-describedby` 暴露给读屏；旧 Host 无 `stall` 或 `active=false` 时不显示，客户端不自行判 24h。构建产物 `client/index.js` 与 `.map` 同步。
 
-### 评估确认开关的显示与轮询统一
+验证：新增 `lib/live/ui03.test.js` 16 项（AC-UI03-01）覆盖边界、状态资格、未知/未来时间、工作流阶段、通知节流独立、恢复清除、只读与 30 秒轮询稳定；`scripts/render-check.mjs` 新增 AC-UI03-02/AC-UI03-03 真实 DOM 断言（中英行/详情、`aria-describedby`、复读保留、旧 Host、恢复清除、台账读取失败独立、无重复标记），使用自带 fixture 全量 584 项通过并输出 `PASS AC-UI03-02`/`PASS AC-UI03-03`。
 
-`评估确认（所有评估）` 在设置页显示为关，轮询却仍按旧 `review.enabled: true` 发确认（工单
-`tkt_b501b1e8251746f2` 的 `#6UAU`）。1.5.24 把开关挪进 `notify.types` 后保留 `review.enabled` 回落，但
-`status` 的 `notify.types` 用 `DEFAULT_NOTIFY_TYPES`（`review: false`）补齐，页面读补齐值、轮询读回落值。
+### 验收台账失败回滚与并发重试不再提前确认未落盘结果
 
-- `Engine.reviewEnabledOf(config)` 成为唯一解析点：显式 `notify.types.review` 优先，否则回落 `review.enabled`。
-- `notifySettingsOf` 返回前用它覆盖 `types.review`，`reviewSettingsOf` 也改用它；页面开关与轮询不再各说各话
-  （升级后这种配置会如实显示为开，关掉并保存即同时写入两处）。
-- 回归断言：`lib/live/engine.test.js` 新增 "the notifications page and the review poll resolve the switch identically"。
+背景：delivered 或人工验收写失败后，内存提前展示成功；markAcceptanceDelivered 重试在队列外看见 delivered 就返回，磁盘仍 verifying。在途写入也可能被另一个请求当作已提交。
 
-## [1.5.25] — 2026-12-02
+修改点：save/update 共用事务回滚和实际落盘核对，成功丢回执保留事实，不可核对时阻止本实例写入。重载进入同一队列，阻塞时不重建原件。验收 get/all 在事务期间读取此前已提交快照；交付幂等判断移入事务，健康重复不写盘，失败后的排队请求实际完成落盘。
 
-### 通知设置的操作人可以直接填人名
+验证：验收/根状态/其它存储/备份定向 52/52，含实际 Engine 交付与人工决定、EISDIR、原引用恢复、成功丢回执、三类未知状态恢复、在途重载、并发失败重试和已提交读快照。丢回执正确语义原本存在，作为回归保留。完整 gates 见开发交接；无真实业务验收、消息或模型调用，不宣称修复调用方保存前的任意外部引用修改及跨实例写入。
 
-`允许在群里操作的人` 以前只收 Octo uid，需要先去别处查。现在可以填群里看到的名字，保存时用来源页配置的
-Octo 令牌解析成 uid（`bot space-members --keyword`，LIKE 搜索）：
+### 自动派单批次停止后不借重载继续下一张工单
 
-- 唯一命中（或有多条但其中一条名字完全相同）→ 换成 uid 保存；
-- 查不到或多条同等匹配 → 字段上报错，不写 live.json（错误里列出候选名字 + uid 前缀）；
-- 已保存的 uid 在设置页显示为「祁聪聪（e9e4bc6b…）」，靠 `bot user-info` 回显，查不到就原样显示 uid。
+背景：自动派单等待首张工单执行时停止并重载同一个 Engine，旧批次随后会把下一张工单交给新生命周期的执行器；单张执行器的入口检查不能区分这个旧批次。
 
-新增只读接口 `GET engine/octo/members?keyword=` 与 `GET engine/octo/user?uid=`；`octo.js` 增加
-`spaceMembers` / `groupMembers` / `userInfo` 三个归一化包装。存储仍是 uid，命令权限判定不变。
+修改点：批次入口捕获生命周期，派每张工单前核对原令牌；停止状态不开始新批次，旧批次也不能跨重载继续。已经执行的当前工单仍按实际返回结果记入该调用的返回值，新生命周期可以显式开始新批次。
 
-- 验证：`node --test lib/live/*.test.js` 816 项通过（新增 space/group members 与 user-info 3 项）；
-  `render-check` 367 项 0 失败 1 skip（新增「名字换成 uid 保存」「查不到不保存」2 项）。
+验证：5 项实际 Engine + 假执行器反例修复前全失败，覆盖初始停止、首张成功/失败，以及 stop 与 stop/load。真实 worker、模型、合并和消息均 0；最终门禁见开发交接。
 
-## [1.5.25] — 2026-12-02
+### CI 自动合并前核对当前授权与工单身份，事务内只更新 CI 字段
 
-### Bot 的角色提示词与 Skill 偏好不再在 CLI 后端被丢弃
+背景：等待流水线结果时撤销 allowMerge、更换配置或关闭/更换工单，旧观察仍能采用旧授权合并；旧工单副本还会覆盖操作者修改，Root 保存失败后预先改动的状态无法回滚。
 
-**1. 根因。** Bot 的 `prompt.role` / `skills.prefer` 经 `botPromptSections` 生成 order 160 / 170 的段，但只有 dsh 后端
-把它接进 `runWorker` 的 `promptSections`；claude / codex 的 CLI 分支只把执行器 brief 放进
-`--append-system-prompt`（codex 是 prompt 头），Bot 的两段整体丢失。所以一个写着「UAT 地址与账号」的 Bot 派到
-claude 后，会话里只有工单标题/正文，worker 只能自己去找环境，才会说出 "Environment isn't running" 并去起本地栈。
+修改点：平台读取后、合并前和 Root 队列内重新核对仓库来源、凭据与工单 MR/head。allowMerge 撤销后只更新只读 CI；来源变化或工单关闭/更换则退出。只在 Root 事务内更新 CI 所有字段，保留标题、自动化设置和操作者链接；stale-head 分支使用相同的写入边界。已开始合并后撤权仍记录实际结果，来源变更则返回实际合并事实而不覆盖新对象。
 
-**2. 修改。** `worker-cli.js` 新增 `cliSystemPrompt(brief, promptSections)`：按 §9.5 的注入顺序（100 brief → 160 role →
-170 skills）过滤空段、排序后合成 system prompt；`runCliWorker` 新增 `promptSections` 参数并交给 `cliInvocation`；
-`executor.js` 的 CLI 调用点传入 `botSections`。Codex / Claude 拿到的系统提示与 dsh 后端一致。
+验证：初始 16 项中 15 项修复前失败；新增实际 Engine 专项共 25 项，覆盖授权/来源/身份变化、排队期间变更、部署读取、元数据保留、保存失败回滚与丢失确认后重读。仅假 GitLab/UAT，真实合并、消息、模型均 0；最终门禁结果见开发交接。不宣称已实现所有未知外部结果的持久化或真实业务 UAT。
 
-**3. 范围说明。** publish 修复轮不解析 Bot（它只按后端路由执行器 brief），没有 Bot 信息可传，行为保持不变。
+### CI 刷新和自动合并不恢复旧生命周期写权
 
-- 验证：`node --test lib/live/*.test.js` 814 项通过（新增 cliSystemPrompt 顺序、runCliWorker 传段、CLI 执行器透传
-  Bot 段 3 项）；`render-check` 365 项 0 失败 1 skip；`check:keys` 1039/559/1519；`check:js`、`types`、
-  `build-client --check` 通过。
+背景：CI 刷新等待 jobs 期间 stop/load 后，旧回调仍调用合并 API 并重写新 Root；部署查询和 UAT 探测也继续采用旧结果。
 
-## [1.5.24] — 2026-12-02
+修改点：刷新入口捕获执行生命周期，平台读取、合并响应、部署查询、健康探测及 Root 队列内核对原令牌。未开始的新阶段停止推进；已开始合并的迟到成功保留实际 merged/requested 结果，迟到错误保留 unknown，不回滚已发生动作或覆盖新 Root。旧读取失败也按停止退出，不写新实例错误。
 
-### 评估确认收进通知列表，回复有效期统一
+验证：新增 10 项实际 Engine 专项修复前全部失败；修复后执行器/专项 214/214、checkJs 通过，包含新生命周期可正常刷新，以及新查询采用远端已合并事实而不再次调用合并。临时目录和假 GitLab/UAT，真实合并、消息、模型均 0；完整门禁结果见开发交接。此批不宣称已覆盖设置撤权、同生命周期对象更换或全部外部结果持久化协议。
 
-**1. 「启用评估确认」变成通知内容里的一个开关。** 设置 → 通知设置 → 通知内容 第一项「评估确认（所有评估）」：
-开 = 每条评估都回发来源群并等「接单 / 忽略」，关 = 不评估、不发确认。「确认范围（all / uncertain）」概念取消，
-UI 不再提供，`review.scope` 旧值保留在文件里但不再影响行为 —— 引擎只认开关。
+### 停止后拒绝根状态、验收与收件箱中的未提交事务
 
-**2. 回复有效期对所有需要人回复的通知生效。** 新配置 `notify.expireHours`（1–168，默认 24），替代
-`review.expireHours`（旧键仍作回落读取）。评估确认行按它设 `expiresAt`；工单通知（失败、闸门、待回答、待验收、
-合并/发布）入 outbox 时同样带窗口，过期后群内 `回答/重试/停止/发布/验收/拒绝` 回执「已超过回复有效期，请到面板处理」，
-`知道了` 与 `重发` 不受影响。
+背景：三类台账停止后只跳过写盘，排队动作仍改变内存并返回成功；异步验收决定甚至显示 accepted，磁盘仍是 verifying。
 
-**3. 配置与校验。** `live.json` 白名单新增 `notify.expireHours`；`notify.types` 校验接受 `review`；通知命令与
-review 开关的优先关系：`notify.types.review` 存在时优先，否则回落 `review.enabled`（旧配置照常工作）。
+修改点：在队列准入、异步变更结束及临时文件落盘后检查关闭状态。未开始的动作不调用变更函数，进行中的事务按现有回滚机制保留原引用，拒绝假成功；事件轮询遇到停机持久化拒绝时返回停止并保持消息未确认。
 
-- 验证：`node --test lib/live/*.test.js` 812 项通过（新增共享有效期拦截、开关替代范围过滤 2 项）；`render-check` 365 项
-  0 失败 1 skip；`check:keys`、`types`、`check:js`、`build-client --check` 通过。
+验证：三类存储共 9 项停止测试，修复前 9 项均失败；覆盖排队、异步等待、新实例历史保留、直接写入拒绝。实际 Engine 的停止/重启与事件不确认回归已通过，最终全量闸门结果见交接文档。无真实模型、外部消息或业务 UAT。
 
-## [1.5.23] — 2026-12-02
+### 损坏台账备份失败时保留原件且不覆盖已有备份
 
-### 通知设置只剩一个页面
+背景：八类台账的损坏恢复吞掉备份错误，随后覆盖或删除唯一损坏原件；同名备份也可被后续恢复覆盖，丢失核对历史。
 
-**1. 「评估确认」和「群通知」是同一个通知面的两半，却在设置页分成两组。** 原来改操作人要在两个组之间来回填，
-还容易一边填了一边空着。现在合并为一组「通知设置」：评估确认的启用开关、确认范围、回复有效期与统计挪进通知页，
-侧栏不再有「评估确认」组。配置键不变（`review.*` 原样保留），旧 `live.json` 照常可用。
+修改点：统一使用独占创建、同步文件与目录的备份方法，成功后才重建。备份复制、同步失败或已有同名备份会向调用方报错并保留原件，覆盖目标索引、工作流、引擎状态、验收、运行、待办、通知和原始信号八类存储。原有缺件初始化及成功备份后重建语义保持兼容。
 
-**2. 操作人名单合并。** 「允许回复的操作人」与「允许在群里操作的人」合成一个「允许在群里操作的人（Octo uid）」：
-读取时优先 `notify.allowSenderIds`、为空回落到 `review.allowSenderIds`；保存时同一份名单同时写入两个键。因此
-「接单/忽略」的评估回复与工单命令共享权限，不会出现能操作工单却不能回复评估的割裂。
+验证：八类存储各覆盖目标为目录、已有备份文件、正常备份；修复前 16 个故障子项均失败，修复后 24 个子项通过。备份矩阵及 durable 合计 27/27，含非 UTF-8 原始字节与 0600 权限核对。完整 gates 见开发交接；未进行真实业务 UAT、消息发送或断电试验。
 
-**3. 校验与回归。** 回复有效期的错误位从 review 组挪到 notify 组（`reviewExpire`）；`render-check` 的侧栏断言
-与评估确认控件断言同步更新。
+### 同一引擎重新加载不恢复停止前目标动作的写权
 
-- 验证：`node --test lib/live/*.test.js` 811 项通过；`render-check` 365 项 0 失败 1 skip（新增「一份名单双写」断言）；`check:keys` 1045/559/1520；
-  `build-client --check`、`check:js`、`types` 通过。
+背景：Engine.load 提前重开根状态并清除 disposed，让 stop 前仍在异步等待的根状态或目标事务继续写盘，旧 cursor/next=42 在重启后成功落盘。
 
-## [1.5.22] — 2026-12-01
+修改点：LiveState 只在自己的载入队列内重开，旧事务先按关闭状态拒绝。目标服务为写入动作捕获生命周期令牌，stop 时失效；根事务、工作流接管、载入与笔记动作在异步边界后核对原令牌，新生命周期仍可正常工作。
 
-### 每天一条概况，群里的长活不用盯着
+验证：实际 Engine 的两个初始反例修复前均失败，新增 4 项专项通过，覆盖根状态、目标根索引、工作流缓存/所有权与笔记；恢复后新动作可以写入 99 或新笔记。首轮含停机与持久化结果定向 21/21、checkJs 通过。完整 gates 数字见交接文档；不宣称覆盖所有旧执行器、轮询或通知回调。
 
-**1. 通知只发「事件」，不发「回顾」。** 一天下来群里只有零散的单条，想知道「昨天接了多少、还剩什么等你」得回面板。
-新增每日摘要：`notify.digest.enabled`（默认关）+ `notify.digest.time`（默认 `09:00`，服务器本地时间），每个来源群
-各发各的，一条固定中文消息：昨日概况日期、新接单/已合并/失败/关闭/等你五个计数、最多各 2 条失败与等待工单（带短码）。
+### 旧执行动作不会因引擎重新加载而继续闸门或交付
 
-**2. 摘要也走同一条 outbox，因此天然最多一次。** 摘要不是定时器发的：每次通知泵派生当天候选，`digest:<channelId>:<本地日期>`
-作 key 入队；进程 09:00 没起，第一次轮询补发；同一天不会重复。没有活动也没有待办的群不发，不刷空消息。
-静默期内按普通优先级挂起，静默结束补发。统计窗口是最近 24 小时，不是自然日。
+背景：同一 Engine stop 后 load 清掉 disposed，迟到 worker 仍继续依赖引导和三个闸门，并重写旧 Run 为 gates-passed。提交前检查、推送前读取和 MR 查询的异步间隙也能恢复旧动作。
 
-**3. 设置页与配置。** 「群通知」组新增「发送每日摘要」开关与时间输入（`HH:MM`，非法值在前端拦截）；
-`live.json` 白名单新增 `notify.digest.enabled`、`notify.digest.time`（新校验器 `notify-time`）。
+修改点：Engine 停止使执行生命周期令牌失效。执行、闸门续接、检查点恢复和发布动作捕获原令牌，记录器、证据与停止请求清理核对该生命周期；闸门逐段、提交前检查、推送持久化后与 MR 查询后再次核对。旧动作保留本地返回的实际执行事实，不覆盖重载后的历史、不清除新停止请求，也不因跳过旧持久化而启动新的外部动作。
 
-- 验证：`node --test lib/live/*.test.js` 811 项通过（新增 3 项：开关/时刻闸门、按群聚合计数与失败/等待列表、
-  摘要渲染）；`check:js`、`check-keys`（1047/559/1521）、`build-client --check`、`render-check` 364 项 0 失败 1 skip。
+验证：新增 5 项实际 Engine 回归，迟到 worker、在途实际闸门、commit/push/MR 异步预检均覆盖，执行器定向 204/204、checkJs 通过。预检三个初始反例均失败，迟到 worker 初始继续 4 条命令（1 次依赖引导、3 个闸门），修复后为 0。推送及 MR 均使用本地假客户端，真实外部消息/推送/模型为 0；完整 gates 见交接。尚未宣称覆盖旧轮询与通知泵，亦不宣称能撤销已开始的外部操作。
 
-## [1.5.21] — 2026-12-01
+### 签收回执须能核对决定原件和固定摘要
 
-### 群里能看见工单走到哪，也能直接在群里回话
+背景：台账 acceptance 摘要被直接当作签名；决定原件缺失或被改写时，列表和终点仍显示已签收，重复请求也可能成功返回被改写的记录。
 
-**1. 面板没有进度通知，人得回面板看。** 现在工单的关键进展回发到它的来源群：接单、执行失败、闸门未通过、
-待回答、待验收、合并被阻塞、等待发布、MR 已创建、已合并、关闭；来源异常与「开始执行」默认关。消息固定中文、
-`Superagent:` 开头（沿用自回复过滤）、一条不超过 1500 字，只带标题、短码、仓库、MR/UAT 链接与下一步，不带
-diff/日志/令牌/绝对路径。
+修改点：核对原件固定摘要、人员/时间/候选绑定、完成节点及契约证据快照。缺件或不一致时签名不支持当前结论，保留历史终点并显示待核对和恢复提示，拒绝成功重放；恢复原件后重新读取可恢复核对状态。长候选与警示标签在窄屏换行，避免标题和哈希被挤成竖排。
 
-**2. 「通知」如果按状态赋值点发，会重发、会漏、会重启后重放。** 改成派生：每次泵从 `live-state.json` 现算事件，
-`key`（`intake:<decisionId>`、`inbox:<dedupeKey>`、`delivered:<ticketId>:<iid>:<headSha>`…）让同一件事只入队一次；
-投递走 `notify.json` 台账，`pending → sending → sent|failed|unknown|dropped|seeded`。`octo-cli message send` 没有
-服务端幂等键，所以是 at-most-once：超时记 `unknown`，绝不自动重发，只有人在面板或群里「重发」才再发一次。
-首次开启把当前状态记为 `seeded` 基线，不补发历史；安静时段只放 high/urgent，同一工单默认 60 秒最短间隔。
+验证：helper/goals 定向 121/121（含子测试），覆盖缺件、解析错误、原件篡改、元数据/节点/证据快照漂移及实际磁盘回执重放。真实隔离 DSH 移走原件后 API signature=null，宽屏及 390 深色显示待核对，恢复后重新识别原签收；模型调用 0。最终门禁与界面收尾见开发交接。
 
-**3. 群里只能看，不能办。** 命令 `知道了 / 回答 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 重发 T-XXXXX`，在 intake 前
-拦截（不会变成新需求），先于「接单/忽略」的评估短码解析；动作复用面板同一条 executor 入口。权限独立于评估确认：
-`notify.allowSenderIds`，空表示没人能在群里操作。未知短码、无权限、冲突短码都会回执并消费消息。
+### 自动 PR 对没有新增提交的分支成功跳过
 
-**4. 设置与观测。** 新增 `live.json` 的 `notify.{enabled,allowSenderIds,types,silence{from,to},maxPerPump,perTicketSeconds}`，
-白名单写入；设置页新增「群通知」组；`GET engine/notifications`、`POST engine/notification/:id/resend`；面板的状态轮询
-也会顺带驱动泵（3 秒节流），点击面板按钮后群里同样能收到结果。
+背景为空 feature 分支与 develop 同步后触发自动建 PR，GitHub 返回 No commits between，造成 open-pr 检查失败。
 
-- 验证：`node --test lib/live/*.test.js` 808 项通过（新增 `notify.test.js` 8 项、`outbox.test.js` 5 项、
-  `engine-notify.test.js` 2 项：短码/命令/派生/安静时段、失败不重发、首次开启只记基线、`知道了` 静音）；`check:js`、
-  `check-keys`、`build-client --check`、`render-check` 364 项 0 失败 1 skip（设置栏断言加上「群通知」）。
-  未做真实 Octo 群实测（按项目约定实测走独立端口/独立状态目录；本次只跑自动化闸门）。
+修改在创建前查询来源分支相对目标分支的新增提交数，零新增提交成功跳过，比较和创建的实际失败继续报错。保留现有 feature/fix/docs/chore 到 develop、release/hotfix 到 main 的映射与已有 PR 处理，工作流运行对应桥接回归检查，交付说明同步此行为。
 
-## [1.5.20] — 2026-12-01
+验证涵盖空分支、有提交、已有 PR、比较失败、创建失败、release/hotfix 目标，共 6 项针对性回归，修复前 3 失败/3 通过，修复后 6/6。真实远端空分支执行只读比较后成功跳过。完整 gates 14/14、Host 1804/1804、发布工具 12/12 通过，渲染夹具跳过 1 项 UAT。修复后 Actions 按精确提交核对。
 
-### Claude 干活时就能进那条会话看
+### 将工单审阅和接手绑定到原始运行
 
-**1. 执行中的工单看不到会话。** `run.worker` 要等 CLI 进程退出、这一轮收尾时才写，而「继续对话」和会话页都靠
-`worker.backend` + `worker.sessionId` 认路，于是整张工单跑完之前那条会话根本不存在——想盯着 Claude 怎么改代码，
-只能等它改完。现在 worker 一开跑就把 `{ backend, bot }` 写进 run 并落盘，CLI 在第一条流事件里报出 Session id 时
-（`claude` 的 `session_id`、`codex` 的 `thread_id`）立刻补上并再落盘一次：会话页与「继续对话」在执行中就能点开。
+背景：C1 首交需要在目标内核对精确候选和 Run。指定运行或候选缺失时，旧差异查询可能返回当前工作树或其它轮次。
 
-**2. 会话页打开后是死的。** 转录只读一次，之后 Claude 写的都不进来。现在这条 run 还是 `running` 时每 4 秒重读一次
-（只读 Claude Code 的 JSONL，写完就停），列表行标「执行中」；这一轮还在跑时会话框锁住并说明原因，免得两个人同时
-动同一条会话。
+修改点：精确差异查询核对 Run 与候选身份。工作流验证可打开有来源的同候选 Run。接手提交携带页面看到的 Run 身份并关联前后两轮。未知退出的原运行保留待核对状态。
 
-- 验证：`node --test lib/live/*.test.js` 793 项通过（新增「CLI 在流里报出 Session id，不等这一轮结束」、
-  「CLI 一轮在结束前就把 Session 写进 run」、「status.sessions 列出还在跑的 CLI 运行」）；
-  `node scripts/render-check.mjs` 365 项 0 失败 1 skip（新增「执行中的会话出现在会话页并标执行中」「执行中的会话框锁住」「会话页不裁剪输入框」）；
-  真实 `claude` 一轮实测：0.1s 报出 Session id，1.0s 收到 `ok`——id 到得比这一轮早得多。
+验证：仓库门禁 14/14，Host 1159/1159。随后复跑差异、接手、路由与闸门证据相关定向用例 11/11。用真实 Codex 工单验证确认停机和同后端接手，独立候选检出 3 项差异检查通过。隔离 DSH 和 Chrome 重新打开工单并审阅指定候选，实际发布到隔离 Git 仓库，远端分支树与复核候选一致。首交试点的 GitHub 终点、工作流预算与真人签收仍需各自取证。
 
-### 会话页输入框的下边和右边框看不见
+### 保留 C1 工单接手、候选复核与 Codex 用量
 
-会话页是嵌在宿主滚动体里的一页，它自己那句 `height: 100%` 落在高度由内容决定的父级上等于 `auto`，页面盒子于是
-正好在输入框那一行收边；输入框的 0.5px 下边框和右边框被压在盒子的裁剪边上，渲染出来就没了。现在这一页不再裁剪
-（`overflow: visible`，滚动交给外层），并留 2px 让边框永远不压边。
+**背景**：真实 C1 试点中，停止或闸门暂停可能让工作流另派工单，重试闸门可能直接尝试交付，Codex 用量没有进入额度台账。
 
-- 验证：同一浏览器里对比改前改后，输入框底边 798.3 / 页面盒底边 800.3、右边 1281 / 1283（改前两者相等于像素）；截图确认四边圆角闭合，窄屏（700px）布局不受影响；render-check 新增一条守规则/类名的断言（jsdom 不画像素，量不到「边框被裁」）。
+**修改点**：停止、待核对及闸门暂停持续绑定原工单。工作流闸门重试在同一工单下另记 Run，保留原差异和失败证据，新候选停在待复核。Codex 从完成事件读取 token，按运行尝试一次性结算。退出未经确认的运行保留原记录与额度占用。
 
-## [1.5.19] — 2026-12-01
+**验证**：覆盖原工单保留、不可核对的退出、闸门重试候选挂起、精确运行关联及 token 重复结算的定向回归。此前仓库门禁 14/14，Host 1162/1162，发布工具 12/12。真实 Codex 需求 Run 的 825053 tokens 已入账；额度恢复后同一实施工单完成原 Run 退出、同后端接手、重试候选挂起和独立复核，交付 PR #168。停止 Run 未报告的用量仍标明未知，完整 C1 状态见交接。
 
-### 接单要一步到位；消息时间线把最新消息放最上面
+### 驾驶舱目标表的负责人与底栏提示走 i18n
 
-**1. 接单完还要再点一次「干跑执行」。** 接单只建单，`executor.enabled` 的用户还得回工单页手动执行一遍——两次点击做
-一件事。现在接单在 `executor.enabled` 为真时直接派执行（`executor.autoRun` 不参与，它只管新工单的自动派发），
-与群里回复「接单 A7K2」的短码路径一致；返回体带 `started`，来源页的通知相应说「已接单并开始执行」而不是「已接单并
-新建工单」。
+背景：目标表把「你」和底栏入口提示写成中文常量，英文界面仍显示中文；`ck2.updatedAt`、`ck2.reading` 两个键定义后未被使用。
 
-**2. 消息时间线是旧消息在上。** 线程详情的消息时间线按时间正序排，最近 3 条折叠在底部，`展开全部` 才补；读起来
-要先翻到底才看到「刚刚发生了什么」。改成倒序：最新消息在最上面，折叠收起的是头 3 条，`展开全部` 往下补更早的历史。
+修改点：`client/src/cockpit.js` 的 `ownerOf` 接收 `t`，需要你时读 `ck2.you`；底栏提示改用新键 `ck2.railNote`（中英各一条），
+移除未使用的两个键。合并 `develop` 时同步重建 `client/index.js` 产物。
 
-- 验证：`node --test lib/live/*.test.js` 791 项通过（新增「executor.enabled 时接单当场执行」）；
-  `node scripts/render-check.mjs` 362 项 0 失败 1 skip（新增「时间线最新消息在最前」）。
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1412/562/2023）、
+`npm run types`、`npm run check:js`、`node --test lib/live/*.test.js`（1166/1166）、`node --test scripts/release.test.mjs`
+（12/12）、`node scripts/render-check.mjs`（536 条 0 失败，1 项 UAT 夹具跳过）全绿。未启动真实 DSH 实例。
 
-## [1.5.18] — 2026-12-01
+### 目标表按自身可用宽度收缩列数
 
-### 重放救不回的误判消息，现在能人工「接单」
+背景：宽屏打开详情后，目标表仅余约 600px，却仍按整个面板宽度保留六列，目标标题被挤至约 10px。
 
-「重放」按当前规则重新判定——规则判错的那些（被 R3 硬拦的高风险词、只有模型上下文推断的否决）重放多少遍
-还是同一条结论，只能去改正则。来源 → 原始信号的「⋯」菜单现在多一项 **接单**：不重跑规则，直接把这条消息建成
-工单，方便用户处理识别错误的需求。
+修改点：目标表使用命名容器，按实际表宽切换六列、四列或目标加状态两列；详情窄屏堆叠保持全宽，AC 进度条可收缩且计数不竖排。
 
-- `POST engine/signal/:id/accept`（`lib/live/engine.js:acceptSignal`）：跳过 R1–R3，`operatorAccept` 作为依据，
-  判定记 `actorKind: 'human'`，工单活动里留一行「人工接单：跳过规则判定」；同一信号只建一单（重复点返回同一工单），
-  仓库停用时拒绝接单。
-- 客户端：`client/src/source.js` 的行菜单加「接单」（只对还没有工单的行出现），接了单就跳转到那张工单；
-  `client/src/i18n.js` 新增「人工接单（跳过规则判定）」的判定文案。
-- 文档：`docs/pages.md`（来源页）、`docs/intake-and-eval.md`（短码表后的出口说明）。
-- 验证：`node --test lib/live/*.test.js` 788 项通过（新增「规则仍拒的消息可接单、且只建一单」）；
-  `node scripts/render-check.mjs` 361 项 0 失败 1 skip（新增行菜单「接单」可点并回调的断言）。
+验证：渲染闸门固定表自身容器与两级隐藏规则，实际浏览器列宽及深浅色/窄屏复验另见开发交接。保持原有目标表与右侧详情的信息架构。
 
-## [1.5.17] — 2026-12-01
+### 候选确认绑定旧页面上下文并阻止迟到覆盖
 
-### 一条改模板的需求被判「高风险」拦下——`发布` 是产品词汇，不是发布动作
+背景：首次确认不升修订，旧未绑定页面仅检查 revision 无法识别候选已变；准入后延迟的请求可覆盖较新契约。另一个异步 load 还可在持久写入等待期间替换内存状态，造成修改丢失。
 
-原文里只有「发布状态」「发布版本」「未发布/已发布」「把“发布”操作放到操作列」。R3 的正则把 `发布`、`上线`
-当裸词放进「发版/合并」一组，于是这几个词任意命中就把整条消息当高风险忽略、转人工——一条普通的模板需求永远
-开不了单。
+修改点：面板发送打开弹窗时的 expectedRevision 与 expectedTarget（包括尚未绑定的空字符串）；服务端按前一候选拒绝旧页面，并在持久写入前再次比较准确契约快照。台账 reload 与已有写入共享串行队列，避免读取覆盖待落盘修改。缺绑定字段的旧 API 调用保持兼容，已拒绝的确认意图不能替代契约 confirmationRef。
 
-**1. 发布要带目标才算高风险。** `lib/live/eval.js` 的「发版/合并」一组改成
-`合并到|merge (request|branch)|发版|打 tag|push to (dev|main|master)|(?:上线|发布)(?:到|至) (生产|prod|线上|正式|主干|main|master|dev|develop)`：
-`发布到生产`、`上线到 main` 照拦，`发布状态`、`发布版本`、`未发布` 不再命中。
+验证：三个真实 GoalStore 落盘反例先失败，覆盖首次绑定同修订、准入后交错确认及读取/写入竞争；独立探针旧实现由迟到候选获胜。定向、实际 UI 与最终门禁见开发交接。
 
-**2. 「命中高风险主题（生产 / DDL / 合并 / 密钥）」把四条主题全列一遍，等于没说。** 规则现在给每类主题起名
-（`生产` / `DDL/DML` / `发版/合并` / `密钥`），`riskOf()` 返回命中的主题，决策把主题写进 `values.topic`，信号行带
-`skipTopic`，来源页与评估页显示「命中高风险主题：发版/合并」；老记录没有 topic 时仍显示原来的主题清单。
+### 当前 AC 结论只使用当前验证尝试的证据
 
-- 验证：`node --test lib/live/*.test.js` 789 项通过（新增「发布只在带目标时拦」与「主题名随信号落盘」两组断言）；
-  `node scripts/render-check.mjs` 360 项 0 失败 1 skip（新增来源页/评估页主题文案断言）。
-## [1.5.16] — 2026-12-01
+背景：AC 已按最新尝试判定结果，但证据检查仍汇总同版本的全部历史尝试。旧通过记录的缺失引用或已清理工件会让新尝试的完整通过降为证据不足，也会把旧引用展示成新结论依据。
 
-### Codex 的模型选择器只列了 3 个，桌面端有 12 个；核验失败只说「60 秒没有回答」
+修改点：通过结论的引用、缺件及可读性检查均限定在当前选中的尝试；历史记录仍保留。当前尝试自身任一工件不可读时继续阻止通过。
 
-**1. 模型清单读错了地方。** 面板的 CLI 目录只读 `~/.codex/config.toml`：那里写着一个 `model`、几个 profile、TUI
-记住的 2 个 id，于是编辑器里只有 `gpt-6.2-sol` / `gpt-5.5` / `gpt-5.6-sol`。桌面端选择器那份 12 个模型的列表是
-`~/.codex/models_cache.json`（`models[].slug` + `display_name`），面板没读它。修复：`codexModels()` 先取这份目录
-（带显示名），再用 config 里的条目补齐去重；本机实测从 3 个变成 13 个（12 + config 独有的 `gpt-5.5`）。
+验证：verification 与 gate-evidence 15/15，通过旧空引用、旧不可读工件、新完整尝试及当前尝试缺件反例。集成 gates 14/14、Host 1183/1183、发布工具 12/12，渲染夹具 1 项 UAT 跳过；本项不修改尝试排序，不代表真实 UAT。
 
-**2. 核验失败的原因说是 CLI 没回答，实际是连不上 chatgpt.com。** 复现：同一个 CLI 在 shell 里
-`codex exec ... 'Reply with exactly: ok'` 只打出 `rmcp::transport::worker: worker quit with fatal: … ps/mcp`、
-`Reconnecting…`、`workspace routing discovery failed`，60 秒内没有任何模型输出。根因在本机网络：系统解析
-`chatgpt.com` 得到 `54.89.135.129`，该地址 443 静默丢包（`nc` 挂死），而真实 Cloudflare 地址
-`172.64.155.209` / `104.18.32.47` 从 shell 可达（`curl --resolve` 200）。桌面端能对话，是因为它自己解析/复用
-了真实地址；CLI 子进程没有这一层。面板修不了机器上的 DNS，但可以不再误导：`failureHint()` 现在识别输出里的
-网络痕迹（`rmcp::transport`、`workspace routing`、`ps/mcp`、`failed to refresh available models`、
-`error sending request` 等），报「CLI 连不上它自己的后端（网络 / DNS / 代理不通）」并附上那一行原文。
+### 手动刷新同时更新当前页面与头部状态
 
-- 验证：`node --test lib/live/cli-catalog.test.js` 7 项、`backend-smoke.test.js` 5 项通过；
-  本机 `cliCatalog({backend:'codex'})` 列出 13 个模型（含显示名）。
+背景：头部“刷新状态”只刷新全局状态，目标表及验证内容仍等下一次 30 秒轮询，旧页面被拒后难以及时重新审阅。
 
-## [1.5.15] — 2026-12-01
+修改点：每个面板实例登记仍挂载的只读资源，桌面按钮与移动菜单统一刷新这些资源；资源卸载即移除，多个面板实例互不影响。保持原轮询间隔，单项读取失败不阻止其它读取。
 
-### 会话页看不到 `claude` 后端跑过的会话；派单器不告诉模型这一单属于哪个仓库
+验证：渲染反例验证目标内容与头部均立即更新，实例隔离/资源卸载与实际浏览器复验另见开发交接。此操作只重读状态，不重试写动作或代替人工决定。
 
-三件事，前两件是同一个「页面上看不见事实」的问题。
+### 部署记录保存 Job 身份与完成时间，不将截断结果视为成功
 
-**1. 会话页永远是空的。** `client/src/sessions.js` 按 `run.worker.backend === 'claude'` 过滤 `engine/status`
-返回的运行行，但那些行由 `lib/live/operations.js:summarizeRun` 生成，只留了 id/状态/时间/触发——`worker`、
-`worktree`、`endedAt` 一个都没有，所以 claude 的会话即使跑过也筛不出来。修复：`summarizeRun` 增补
-`worker{backend,sessionId,resumedFrom}`、`worktree`、`endedAt`（按存在才写）。`engine.reconcile()` 每次会把
-`doc.runs` 逐行按 ledger 重算，所以插件重载一次，历史行也补齐，不必另做一次合并。
+背景：部署记录只保存 Job 名称，无法区分同流水线的部署重试；每次轮询还会推进 at，终检可能把轮询时间当作新的部署边界。截断的 Job 列表也可能凭可见的一条成功记录宣告部署。
 
-补字段还不够：`engine/status` 的 `runs` 是**只留 10 行**的索引，一天前那条 claude 运行早已被挤出窗口——补了
-字段也还是看不见。所以 `status()` 另给一个 `sessions`：从 operation ledger 取所有非 `dsh` 后端的运行，按开始
-时间倒序留 30 条，`client/src/sessions.js` 优先读它（老宿主没有这个字段时退回读 `runs`）。会话页从此与运行
-索引的条数上限无关。
+修改点：GitLab Job 映射保留 startedAt/finishedAt；部署记录保存 Job id 和平台完成时间 completedAt。同 Job、状态、版本和环境的后续轮询保留首次观察 at，并另记 checkedAt；新 Job 产生新观察。Job 列表截断保持 deploy-pending/jobs-incomplete，不探测 UAT、不宣告部署完成。没有平台完成时间时不捏造 completedAt。
 
-**2. 派单把仓库丢了。** 工单 `tkt_f952fa811bdc4e44` 正文是「批量导入功能开发」，Bot 的 whenToUse 里写着
-「ml-ebs 项目开发实现」，模型却选了 generalist（p=0.81）。用真实决策端点复现：现在的 state 里根本没有
-「ml-ebs」这个词——`dispatchRequestOf` 只发 title/body，`resolveDispatch` 拿到了 `options.repoId` 却没往下传。
-补上 `repo` 后同一单 claude p=0.9991（换成 `dsh-superagent-panel` 仓库则 generalist p=0.9665，说明模型真在用
-这一维）。修复：`dispatchRequestOf(ticket, candidates, repoId)`、`pickRequestOf`、`callPickModel`、`pickByModel`
-一路带仓库，`dispatchCacheKey` 的 digest 也加 `repo`（否则同一 title/body 在不同仓库间串缓存）。
+验证：GitLab 与 executor 定向全量测试 221/221 通过；覆盖轮询、同流水线 Job 重试、平台时间映射及截断列表拒绝。集成 gates 14/14、Host 1183/1183、发布工具 12/12，渲染夹具 1 项 UAT 跳过；不代表真实 GitLab 部署或 C3 UAT 已验证。
 
-**3. 工单详情页把同一件事说了两遍。** 「交付证据」区块与右侧 rail、UAT 卡重复；「验收轮次」列的就是闸门结果
-加原始输出。删除交付证据卡与验收轮次卡，`TicketGateResults` 改为一次说清：轮次与状态、自动修复轮数、验收要求、
-每个闸门的成败/退出码/失败策略，以及**每个闸门自己的原始输出**（折叠，可复制）；没有对应 run 闸门的验收 check
-单独成行，人的验收决定跟在最后。
+### 部署身份未知的定向派单在预算记账前拒绝
 
-- 验证：`node --test lib/live/*.test.js` 785 项通过；`node --test lib/live/dispatch.test.js` 26 项、
-  `stores.test.js` 9 项；`node scripts/render-check.mjs` 359 项 0 失败（新增 6 条闸门结果断言，删掉 7 条证据卡断言）；
-  `check-keys.mjs`、`build-client --check`、`npm run types`、`npm run check:js` 全绿。
+背景：部署批次预检原先在 planIntention 之后，虽未启动模型，仍可能为未建出的工单占用 tickets 预算。
 
-## [1.5.14] — 2026-11-30
+修改点：把定向复验的部署身份预检提前到计划与预算预留之前；未知批次不新增工单计数、worker 计数、预留或派发意图，保留等待核对原因。
 
-### 全局守卫把 `db/apps/` 当成禁止路径，ml-ebs 的唯一 PL/SQL 源码无法交付
+验证：定向断言核对拒绝前后的 tickets、agentRuns、reservations、intentions 完全一致；gates 14/14、Host 1198/1198、发布工具 12/12 通过，渲染夹具 1 项 UAT 跳过。本项未调用真实模型。
 
-工单 `tkt_8f5aaa0091cd4350` 的标准门、后端 `mvn test`、前端检查全绿，提交前却被
-`refusing to push forbidden path: db/apps/ap/Ml_Ap_Invoice_Push_Ebs_Pkg.pck` 拦在 `guard_failed`。
-根因是 `FORBIDDEN_PATH_PATTERNS` 里一条全局正则 `/^db\/apps\//i`，注释写的是"EBS write scripts"：
-它把 EBS 仓库的写库脚本和 `ml-ebs` 的受控 APPS PL/SQL 源码混为一谈。`ml-ebs` 的 `db/apps/`
-就是数据库代码的唯一源码位置，工单要求改的正是那里的包——守卫比工单更严，属于误伤，而不是安全性。
+### 风险例外只覆盖实际审阅的失败，新失败须重新决定
 
-- 删除该正则：`lib/live/repo.js` 的 `FORBIDDEN_PATH_PATTERNS` 只留 secrets、生成产物、本地工具状态；
-- worker 提示词不再把 `db/apps/` 列为禁止路径（`lib/live/executor.js:212`），仓库自己的
-  `protectedPaths` 仍然生效，敏感路径应由仓库声明而不是全局猜测；
-- 测试：`repo.test.js` 断言 `db/apps/.../Ml_Ap_Invoice_Push_Ebs_Pkg.pck` 可放行，`executor.test.js`
-  断言提示词不再出现 `db/apps/`；`node --test lib/live/repo.test.js lib/live/executor.test.js` 全绿，
-  全量 `node --test lib/live/*.test.js` 通过。
+背景：同一 AC、契约和候选上的旧例外会自动覆盖后续新失败；旧页面也可能把决定落到并未审阅的新结果上。
 
-## [1.5.13] — 2026-11-30
+修改点：有效失败投影提供 failureDigest 与 attempt；面板打开决定时固定契约、候选和失败摘要，提交 expectedRevision/expectedTarget/expectedFailureDigest。服务端只接受仍匹配当前有效失败的决定，记录实际失败摘要。新失败或同尝试新增观察使旧例外失效，历史例外保留；缺失败绑定的旧例外须重新审阅，不推算绑定。已收口目标、规格漂移、非失败和硬规则继续拒绝。
 
-### 派单器发的是 chat-completions，决策端点只认 System One：每次选 Bot 都降级成"模型不可用"
+验证：verification 11/11 与 API M12 定向测试 1/1 通过，覆盖实际例外落账、同版本新失败、旧决定 409、缺摘要 409 和新决定成功；界面断言覆盖准确失败摘要与契约/候选提交。全量 gates 14/14、Host 1183/1183、发布工具 12/12，渲染夹具 1 项 UAT 跳过。独立 DSH 0.2.3-alpha.2 + ego-browser 走通旧弹窗拒绝且不落账、刷新后准确接受、下一份失败不继承例外，模型运行 0，实例已关闭；证据见本轮交接。未作真实 UAT 或外部交付。
 
-工单下发时总提示「决策模型不可用，已回退默认 Bot」，但同一条消息的接单判断却正常。根因是两条缝用了同一组
-`eval.decision` 地址/模型/token，却发了两种协议：接单 judge 按 System One 发 `{model, state, questions}`；
-派单器按 OpenAI chat-completions 发 `{model, messages}`。百炼 `compatible-mode/v1/systemone` 对后者直接回
-`400 [STATE_INVALID] Invalid state at /state`，于是 picker 每次都降级到 `pick-unavailable` 并回退 `executor.bot`。
+### 人工发现处理原件缺失时不得支持归并和终检
 
-- 派单改说 System One：`lib/live/dispatch.js` 只发 `{model, state, questions}`，`state` 里放工单与候选 Bot，
-  `questions.pick.criteria` 每个选项是「Bot 名：whenToUse」加一个"都不合适"，答案取 `answers.pick.choice`；
-  HTTP/超时/空答案的错误码与 judge 共用一套；改端点/模型/token 时接单与派单同时生效；
-- 理由改为可核对的事实：`because` 记「模型按 whenToUse 选 X（p=0.87）」，不再回显模型自由文本；
-  `__none__` 仍按 `pick-none` 回退默认 Bot；
-- 分类不再混用：HTTP/超时/空答案记 `pick-unavailable`，答案缺 `choice` 或取值非法记 `pick-failed`，
-  候选外 id 仍是 `pick-invalid`；
-- 测试：派单 26 项全绿（协议体、答案解析、缓存与降级各一例）；全量 784 项通过；
-- 文档：`docs/intake-and-eval.md` 补一段"派单走同一个协议"，记下 `STATE_INVALID` 这个失败模式。
+背景：人工处理元数据仍标 verified 时，即使决定文件丢失，发现计数与终检都可能继续通过。
 
-## [1.5.12] — 2026-11-30
+修改点：核对原件固定摘要、人员/说明、发现与契约快照。无法核对的处理保留历史状态，当前投影显示待处理及恢复说明，归并和终检等待人工；恢复原件可重新核对，也可实际重新审阅后以新请求记录新的决定，不能用原请求补造旧文件。
 
-### 自动合并失败后工单停在 ci-passed：把合并阻塞变成状态，并给一次可点的重推
+验证：旧实现的投影与终检反例先失败；实际文件缺失/篡改、原请求拒绝、新决定重新审阅及健康原件继续推进均有回归。最终门禁与隔离界面复验见开发交接。本项只约束人工处理依据，不扩大真实 UAT 或 C3 放行范围。
 
-`refreshTicketCiInner` 在 MR 冲突时只把 405 写进 `links.autoMerge.state='failed'`，同一轮又把工单状态写成
-`ci-passed`；而自动核对只观察 `mr-open / ci-pending / merged / deploy-pending`，于是这个工单再也不会被
-观察——合并失败可被检查到，却没有任何人（也没有任何循环）接着处理，只能人工点「重试执行」或「追加并重跑」。
+### 发现处理绑定观察快照，拒绝旧决定关闭新问题
 
-现在合并阻塞是工单自己的状态，原因被分类，失败后有一个明确动作：
+背景：发现的稳定 id 跨观察复用，旧弹窗可关闭后来的观察；同一请求换说明仍被当作重放，写入期间的新观察也会被旧对象覆盖。
 
-- 新增 `merge-pending`（合并中：流水线绿了、MR 开着，但 GitLab 还在算可合并性）与 `merge-blocked`
-  （合并被阻塞：冲突需要重推，或仓库策略要求人工）；`ci-passed` 只表示"这个仓库根本不自动合并"；
-- `lib/live/merge-gate.js` 纯函数 `mergeBlockerOf()` 把 GitLab 的 `has_conflicts`、`detailed_merge_status`
-  与合并且返回的 405/409/422 分成冲突 / 暂时不可判定 / 策略三类；MR 没有结论时不猜，照旧尝试；
-- 只有看起来可合并时才调合并接口：冲突与策略不再每 10 分钟撞一次 405，而是记下原因后进入 `merge-blocked`；
-  暂时不可判定记 `pending` 并留在 `merge-pending`，由自动核对按原有的每 head 3 次预算继续看；
-- 自动核对观察这两个新状态，并接住旧版本留下的 `ci-passed` + `autoMerge=failed`（自动合并开启的仓库）；
-- 一键「解决冲突并重推」：`POST engine/ticket/:id/merge-repair` → 执行器先 `git rebase` 到当前基线；
-  rebase 干净就不跑 worker，直接过闸门、`--force-with-lease` 推回同一分支；rebase 冲突则 abort、
-  `reset --hard` 到新基线、让 worker 在新基线上重建改动，再闸门 + 强制推送——一次点击只推一次，且只对
-  `merge-blocked` 且原因为冲突的工单开放，策略阻塞会被接口明确拒绝；
-- `pushBranch` 只在这一条修复路径上传 `forceWithLease`，其余推送仍拒绝强推；工单详情新增合并阻塞横幅、
-  菜单项与确认框，MR 卡片显示阻塞原因；可行动栏新增阻塞型 `merge` 项；
-- MR 描述不再同时写着"自动合并"和"禁止自动合并"：自动合并开启时改为"CI 通过后由执行器自动合并"；
-- 测试：merge-gate 7 项、executor 合并分类/修复与 inbox 9 项、engine 观察 1 项、repo 强推 1 项；全量 784 项通过；
-  render-check 361 项通过、1 项跳过。
+修改点：发现投影提供观察与契约摘要，人工处理要求 expectedFindingDigest，面板同时提交打开时的修订、候选与请求标识。不同版本的观察需先重新观察；落地前再次核对快照并原子恢复相关等待节点。同请求只重放同内容、同观察及可核对的原件，并发重复只应用一次；新观察与迟到意图不能互相覆盖。
 
-## [1.5.11] — 2026-11-30
+验证：旧实现的换内容重放与旧观察处理反例先失败；findings/goals 定向覆盖源重放、观察复发、写入期间新观察、并发同请求、缺摘要、旧修订/跨候选和原件篡改。完整门禁与隔离界面/API 复验见开发交接。缺少观察摘要的旧 API 调用须先读取当前发现，历史数据不补造新观察。
 
-### 决策模型换名要改文件、还看不出来：评估组的连接改成可配置并可测试
+### 发现按持久报告来源去重，旧报告重放不再重复计数
 
-百炼 `decision-model-preview` 即将下线，而面板里模型地址、模型名、令牌只能改 `live.json` 或调接口，设置 → 评估
-只读展示，换工作空间或换模型之前没有任何"能不能用"的答案。现在这页直接编辑连接：
+背景：收敛发现只记住最近一次报告，A、B、A 顺序重放时会把 A 再计一次，并可能推翻后续处理结论。
 
-- 评估组从只读变可写：模型地址、模型名可改并保存进 `live.json` 的 `eval.decision`（写入前 trim，只动这两项，
-  保留 tokenFile/阈值/mode）；地址仍要求 https（本地回环允许 http），模型名必须是非空单行；
-- 模型令牌同页编辑：保存 / 清除走 `POST engine/eval/token`（600 权限文件，面板永不回显）；
-- 「测试连接」按输入框里的值真实调用一次模型（`POST engine/eval/test`），显示模型、耗时与 `P(需求)`；失败直接
-  给出原因（例如 `judge HTTP 404：Model not exist.`），不保存、不改配置、不计入评估计数；
-- 配置里的默认值同步换成 `decision-model`（文档示例、live.json），`decision-model-preview` 只保留在历史记录里；
-- 修复执行详情「改动文件」与时间线「更早」的溢出列表默认收起失效：类里的 `display: flex` 压过 UA 的
-  `[hidden]`，于是全部条目都画出来、点「显示更多」只是翻了属性和箭头；现在一条 `[hidden]` 规则统一生效；
-- 测试：live-json 2 项、engine 2 项、全量 766 项通过；render-check 361 项通过、1 项跳过（新增评估组 3 项、`[hidden]` 规则 1 项）。
+修改点：每条发现保存控制器提供的观察来源、目标版本、入账时间、摘要和证据引用。跨报告和台账重载后重放已知来源不改变计数、状态、版本或最后观察时间；新来源仍可重开原发现。同一报告的重复现象只计一次。旧台账保留最近已知来源，无法恢复过去未保存的来源，不推算历史计数。
 
-## [1.5.10] — 2026-11-29
+验证：findings 与 workflow-run 定向测试 55/55 通过；包含 WorkflowStore 落盘重载的 A/B/A、旧台账兼容、复发与控制器来源断言。全量 gates 14/14、Host 1169/1169、发布工具 12/12 通过；渲染夹具保留 1 项 UAT 跳过。本项为本地基础修复，不表示 C3 真实部署或 UAT 通过。
 
-### 仓库只能写死一个 Bot，界面还看不到：改成可多选的候选范围
+### 全范围验证绑定部署批次，换批次后重开复验
 
-`repos[].bot` 只能写一个，设置页也没有入口；一个仓库换一类活就要改 live.json，而且派单会把这个 Bot 当成
-唯一的显式选择，绕过模型挑选。现在仓库用 `repos[].bots` 选一组候选 Bot：设置 → 仓库可多选，卡片上直接
-显示已选的 id；派单先按后端可用收窄，再在仓库候选里挑——单候选直接选，多候选读 `whenToUse`；工单的
-`botOverride` 仍然最高优先，旧的 `repos[].bot` 继续作为显式单值兼容。
+背景：相同构建重新部署后，原 full-verify 成功仍可能被终检沿用；验证命令期间换批次也没有核对。等待程序节点的自动重查还可能越过已重开的上游复验。
 
-- 归一化合并 `bots` 与旧 `bot`，过滤非法/已移除的 id；
-- 写接口接受 `bots`，编辑时写 `bots` 会清掉旧 `bot`；
-- 派单缓存 digest 含仓库候选，改动选择会立即生效；
-- 修复仓库编辑弹窗从摘要读 `gitlab.*` 导致远端项目/分支为空、空 UAT/健康检查地址被当成非法 URL 的问题；
-- 测试：repos/dispatch/live-json 新增 7 项；全量 762 项通过；render-check 356 项通过、1 项跳过。
+修改点：以版本、环境和可核对的部署发生记录计算稳定批次键，接受部署 ID、流水线/Job 或平台完成记录，不使用轮询时间或 URL。定向复验派发前固定批次，未知时不派发；结果沿用控制器快照。full-verify 开始前核对定向复验批次，命令返回后和证据写入前再次核对，结果和逐 AC 程序记录保留 deploymentKey。终检拒绝不匹配批次的全范围结果并重开定向/全范围复验，旧记录保留；旧定向尝试在飞或退出未知时保留引用与占用，先请求停止或等待核对，不新建尝试。等待节点重查先检查全部依赖成功。仅人工 AC 的全范围节点也保留批次键。
 
-## [1.5.9] — 2026-11-29
+验证：本轮 deployment/workflow-run 定向测试覆盖同构建重部署、命令期间及定向后换批次、缺身份不执行、派单快照及结果保留、复验未完成不提前重跑与纯人工范围；另用真实本地子进程验证预期部署环境变量、结构化结果和证据落盘。整合 gates 14/14、Host 1197/1197、发布工具 12/12 通过，渲染夹具 1 项 UAT 跳过。该增量保护定向/全范围程序链，不宣告 C3 放行；人工/外部观察的完整批次绑定、面板失效呈现和真实换部署验收仍待完成。
 
-### 验收之后 diff 就没了：交付时把那一次的完整补丁冻下来
+### 部署后全范围验证拒绝失败命令和不完整结果
 
-diff 视图只读工作树（`worktreeDiff`），验收/忽略会 `git worktree remove`，于是「这个工单改了什么」在交付完成后
-永久消失——面板自己写着「diff 只在该次执行的工作树还在时可用」。证据台账（AC-08）其实在清理前拍过一份，
-但 `patchBytes: 24_000` 的上限让稍大的工单只剩前 24 KB（实测最近 6 个工单全部 `truncated: true`，例如
-`tkt_da1212f7abf44169` 只存下 2/10 个文件），不足以回答"改了什么"。
+背景：fullVerify 没有核对命令退出码与超时状态；重复 AC 会被 Map 覆盖，未声明结果会被忽略，后续条款缺失或无效时还会留下先前写入的通过证据。
 
-现在：交付时把**完整**补丁（上限 4 MB）写到 `patches/<ticketId>.patch`，`GET engine/ticket/:id/diff` 在工作树
-不存在时回落到它，`source: 'saved-patch'`。回读用新加的 `patchDiff()`，与 `worktreeDiff` 同形（逐文件 +/- 行数
-从文本重算、敏感路径照样剔除、`?path=` 逐文件视图照样生效），所以客户端不需要任何改动。
+修改点：命令正常退出且未超时、未停止才校验报告。重复、未声明、缺失和无效条款拒绝整份报告，全部条款通过契约校验后再写验证记录；失败命令不会产生通过证据。命令未正常完成按环境问题等待处理，明确的有效失败断言仍沿用代码缺陷路径。
 
-- 证据台账仍是 24 KB 的有界副本（供历史/对比），补丁文件是"能读完整改动"的那份；每个工单一个文件，被最新一轮
-  覆盖（更早的轮次靠证据台账）。
-- 写入是 best-effort：写失败只丢视图，不影响已经发生的交付。
-- 测试：`diff.test.js` +2（补丁回读的逐文件/未知路径/敏感路径/空补丁），`engine.test.js` +1（工作树不在时
-  回落到 `saved-patch`，未知工单仍 `undefined`）；全量 752 → 755 项通过。
+验证：定向测试覆盖非零退出、超时、停止、未知退出，以及重复、未声明、无效和缺失 AC；完整 workflow-run 测试 56/56（含子测试）。全量 gates 14/14、Host 1180/1180、发布工具 12/12；渲染夹具 1 项 UAT 跳过。属于本地控制器回归，不表示真实 UAT 已通过。
 
-## [1.5.8] — 2026-11-28
+### 面板规格动作和手工建单核对原生命周期与材料
 
-### CI 在 Node 22 上挂：目录读取的超时定时器被 unref 了
+背景：规格读取、目标停止/收口或消息确认等待后，旧面板请求继续发消息、创建工单或续写新生命周期；人工建单在 Root 入口排队期间也未重新核对仓库。
 
-`bot-catalog` 的 `within()` 给超时定时器加了 `.unref()`，本意是别拖住进程退出。Node 22 的测试 runner 在事件
-循环排空时判定等待中的测试 promise 永远不会 settle，直接以
-`Promise resolution is still pending but the event loop has already resolved` 失败；Node 24 恰好还有别的
-handle 撑着，所以本地一直是绿的。
+修改点：面板外层续接绑定原 Engine 生命周期；规格问询/催办/起草固定目标与仓库材料，返回后复核，目标停止或范围/仓库变化返回冲突。已知发送成功仍保留 sent 事实，旧确认不写新通知标记；手工建单在 Root 内检查原生命周期及仓库快照，拒绝停用或替换后入账。
 
-- `within()` 不再 unref；两侧任一 settle 就 `clearTimeout`，等待成本仍是零；
-- 本机 Node 22 的二进制缺 libsimdjson 起不来，无法本地复现，所以用一个不依赖版本的行为断言兜住：
-  不写额外断言，靠已有的「hung provider 被截断」用例在 CI 的 Node 22 上验证。
+验证：25 项修复前 23 失败/2 正常控制通过，修复后 25/25，Node 22 专项 25/25，checkJs 通过；首轮既有目标/执行器回归 297/297 含初始 21 项，最终全量覆盖新增 4 项。纯替身通道及临时状态，不宣称真实发送 unknown 协议或所有工作流内部续接已验收。
 
-## [1.5.7] — 2026-11-28
+### 群目标命令和子工单停止循环不借重载后的写者继续
 
-### 开关只有自己那块能点，整行不再是点击区
+背景：目标命令在草案、停止或版本绑定读取等待后仍回复并继续修改，子工单停止循环也会借重载后的 Root/GoalStore 写者停止后续任务。
 
-设置页的开关行把整行包在 `<label>` 里——点标题、点说明、点空白都会切换开关，读起来像误触。改成：行是普通
-容器，只有开关轨道本身是 `<label>`，点它（或键盘聚焦）才切换。同一处顺手清掉了执行页「显示已结束」筛选与
-自动化「启用」那两处外层 `<label>`（同样的整行可点，还会造成 label 嵌套）。
+修改点：入口捕获原 Engine 生命周期，迟到回复与通知命令续接被挡住；目标停止、版本绑定、草案纠偏后续写入前检查原生命周期。子工单循环逐次核对，保留已经提交的停止事实，不跨重载继续停止第二张工单或追加新生命周期活动。
 
-- render-check +2：点行文字开关不变、点轨道开关会变（354 → 356 项，0 失败 / 1 跳过）。
+验证：12 项专项修复前 10 失败/2 正常控制通过，修复后 12/12；含目标、来源和预览回归 123/123，checkJs 通过。stop 与 stop/load 均逐字节核对 Root/Goals，正常新命令与同生命周期子工单停止仍工作。真实 worker 退出/消息 unknown 协议不在本专项声明范围。
 
-## [1.5.6] — 2026-11-28
+### 旧目标短命令只作用于当前来源群的唯一目标
 
-### 「核验」现在真的跑一次 CLI，而不是只读旧证据
+背景：停、AC 判定、纠偏和收到会从全局选择活跃目标，开和草案纠偏还会取其它群最后草案。
 
-Claude/Codex 一直显示「没有证据，暂不进入候选」：1.5.0 把能力探测换成可用性四态后，`availabilityOf` 只读
-`backend-verify.json`，而重写时没有任何代码再写这个文件——核验按钮只清掉版本缓存再读一遍同样的空台账，
-保存后端也只是重算状态。于是 CLI 永远停在 `unverified`，候选永远只有 DSH。
+修改点：取消全局及默认仓库兜底，目标与草案必须绑定当前群；多个匹配目标或停止目标提示面板指定。显式仓库仅在本群消歧，未绑定群的面板目标不被群命令借用。
 
-现在：`backend-smoke.js` 用一行短提示真的启动一次 CLI（Claude `-p`，Codex `exec --skip-git-repo-check -s read-only`），
-退出码 0 且回答里有 `ok` 才把版本、时间、命令、输出末行写进 `backend-verify.json`；失败不写证据，只把原因留在
-面板上（CLI 不在 / 退出码 / 超过 60 秒未回答 / 没回答 ok）。触发点三个：核验按钮（后台跑，接口立刻返回
-`checking`）、保存后端配置后（后台）、引擎启动时对没有有效证据的已启用 CLI 后端（后台）。
+验证：27 项合成持久状态回归覆盖跨群、无绑定、歧义、显式仓库不匹配以及同群正常开停、AC、纠偏、收到和恢复；修复前后与全量结果见交接。真实 Octo/完整协同决定不在本专项验收范围。
 
-- 面板在冒烟进行时显示「核验中：正在跑一次 CLI 短提示」，结束后自动刷新回真实四态；`checking` 不再只用于版本变化。
-- 冒烟是每版本一次的成本（一次模型调用）；证据里有版本，CLI 升级后自动复核，不升级不重复跑。失败的冒烟
-  5 分钟内不重试（页面刷新不会反复起 CLI），只有版本变化（`checking`）与「核验」会强制再跑一次。
-- 修掉「面板探 PATH、执行器跑 app bundle」的分裂：`cliCommandOf` 改用执行器同一个 `resolveCliCommand`
-  （Codex 优先 app bundle）。此前面板看到 `codex` 0.171.0、冒烟写的是 app bundle 0.171.0-alpha.13.2，
-  版本永远对不上，会一直自我判成「复核中」。
-- `backend-smoke.test.js` 5 项（参数形状、成功后写证据、非零退出、超时被杀并带末行原因、CLI 不在）；
-  真机：Claude 2.1.329 冒烟通过（1.7s）；Codex 重新登录后 8.5s 通过，写证据、状态变派单可用；
-  Codex 登录失效时面板显示「CLI 超过 60 秒没有回答：ERROR: Reconnecting... 5/5」而不是「没有证据」。
+### 目标序号回退时不得复用或覆盖保留的台账身份
 
-## [1.5.5] — 2026-11-28
+背景：目标总索引序号回退、损坏或丢失后，新目标可能复用旧编号，重新初始化旧台账并清空候选；旧确认卡也可能删除更新的草案。
 
-### 默认 Bot 现在能在 Bot 页改
+修改点：在现有目标记录和保留工作流目录的编号高水位之后分配新身份，损坏或未完成目录也保留编号。初始化以独占创建目录取得新身份，拒绝覆盖预加载后出现的目录。初始化失败撤销新目标并恢复被消费的草案；较新的同会话草案不会被旧卡删除或回滚覆盖。
 
-「派单」页说默认 Bot 在 Bot 页改，但 Bot 页只有编辑/复制/删除——`executor.bot` 根本没有入口。默认 Bot 是设置
-不是 Bot 编辑（内置 Bot 也能当默认），所以在 Bot 详情页加了「设为默认」：写 `executor.bot`、重载视图，
-已经是默认的那个不显示按钮。派单页的说明同步改成「选中它后点『设为默认』改」。
+验证：序号回退、总索引损坏/缺失及目录竞争反例先失败后通过，原候选、所有权和原件保持字节不变；覆盖旧目标、残留目录、新草案竞争与失败重试。最终门禁和隔离 HTTP 数字见开发交接。总索引的历史内容仍须从备份核对恢复，本项保留现存身份，不扩大 C2 放行。
 
-- `live-json` 的允许清单补上 `executor.bot`（`bot-id` 校验：小写字母/数字/连字符，防止把「no bot found」写进配置）；
-  `live-json.test.js` 增加接受/拒绝用例。
-- render-check +2 项（按钮存在、点击写的是 `executor.bot` 而不是 bot store），355 项 0 失败；747 tests。
+### 目标读取按当前宿主会话授权
 
-## [1.5.4] — 2026-11-28
+**背景**：仅检查宿主登录会让仍有效的旧会话继续读取已收紧权限的目标。
 
-### 设置 → 派单 不再竖着读
+**修改点**：新增宿主管理的目标读取允许列表，按真实 Peer 检查目标及关联工单、运行、差异和证据。请求、异步派发和响应前重查权限；有不可读目标时拒绝跨目标汇总。策略损坏、缺失 Peer 和失效 Peer 拒绝访问。未配置文件沿用宿主认证。
 
-「派单」组把整段说明放进了 KeyValues 的左列（dt），左列是 `max-content`，于是右列被压到一两个字符宽，
-整段说明变成竖排。改成短标签（候选/挑选/不调模型/失败回退/危险行为/显式指定）+ 右列整句，并把缓存秒数
-挪到「不调模型」那一句里。
+**验证**：新增真实入口回归；隔离宿主复用 C1 真实目标与工单，浏览器 v1 与 API v2 登录分别在撤权前读取成功，撤权后同一有效会话的旧链接被拒绝，另一个有效但未授权的会话也被拒绝。详细结果见交接与本轮 verification。
 
-- 只动文案键与 render-check 断言（352 → 353 项，0 失败 / 1 跳过）。
+### 重复停止补齐被重载打断的子工单停止
 
-## [1.5.3] — 2026-11-28
+背景：父目标停止已提交但子工单请求被重载打断后，重新停止因父目标 stopped 而跳过未完成子项。
 
-### 换后端就清掉旧后端的预设/模型/Skill；DSH 的 Skill 列表不再只有宿主内置的 3 个
+修改点：面板每次停止都核对子工单；群入口只在来源匹配且唯一时允许已停止目标补偿。已有在飞停止请求不重复留账；排队子工单按现行停止路径确认，跨群与歧义仍不选目标。
 
-两处反馈：① Bot 换成另一个后端后，上一个后端挑的模型（比如 Claude 的 id）还留在表单里，保存的是一个那个后端
-不认识的模型；② DSH 后端的「偏好 Skill」只出现 3 个——那是宿主 `skills.list()` 在插件上下文里的可见范围，它只看
-到一个 agent preset 的层，用户装在 `~/.dsh/skills`、`~/.agents/skills` 的 Skill 全被挡在外面。
+验证：6 项复现为 3 失败/3 控制通过，修复后含目标/来源/生命周期回归 130/130，Node 22 新专项 6/6，checkJs 通过。保留首个停止确认和已有目标/子工单活动；不声称真实进程退出或未知外部结果已核实。最终与回执读取边界统一全量核对。
 
-- **换后端即重置**：`changeBackend` 清空 preset、model（provider 与 id 一起）、偏好 Skill 与策略，空值就是「跟随该
-  后端自己的默认」；不再区分 DSH/CLI 只清一半。
-- **DSH 的 Skill 从文件系统补全**（`lib/live/bot-catalog.js`）：除宿主服务给出的清单外，再按宿主的扫描顺序读
-  `<cwd>/.dsh/skills`、`<cwd>/.agents/skills`、`~/.dsh/skills`、`~/.agents/skills`，同名以项目层为先；宿主内置的
-  Skill 仍在列表里。真机从 3 个变成 19 个。
-- **测试**：`bot-catalog.test.js` 新增「文件系统根参与、项目层同名覆盖用户层、内置不丢」；render-check 增加切换后端
-  清空（Claude → DSH 往返）的断言，352 项 / 0 失败 / 1 跳过。
+### 重启后恢复已完成、停止和排队目标的证据投影
 
-## [1.5.2] — 2026-11-28
+背景：历史目标不参与执行 tick，重启后其验证投影缓存为空，列表将已签收的 1/1 显示为 0/1；打开验证台账才恢复。
 
-### Bot 的模型改成一次搜索式选择；Claude / Codex 的模型与 Skill 从它们自己的配置里读
+修改点：启动从已加载台账恢复只读投影，新目标建账后立即发布；已完成、停止和排队目标继续核对证据可读性，不启动执行、不申请写入代际、不回写求值结果。历史签收与当前证据可读性分别如实显示。
 
-1.5.1 把 DSH 的模型做成 provider → model 两段下拉，给 CLI 留的却是「手填模型 id」：同一个编辑器里一半是列表、一半要人
-背参数。需求是反过来的——**CLI 配置了什么就列什么**，人只做选择。同时编辑器里那几句解释性提示（「跟随『设置 → 运行』」，
-而设置里并没有这些配置）被证明是错的，留着只会继续错。
+验证：真实隔离宿主复现重启前后列表差异；新增测试先失败，再验证自动恢复、工件消失后更新、读取期间原台账字节完全不变及 writer generation 保持未申请。完整门禁与重启复验另见开发交接。
 
-- **模型选择器**（`client/src/controls.js` 的 `ModelPicker`）：一个按钮弹出可搜索的分组列表——按 provider 分组、每行
-  一个模型、当前值打勾、底部显示选中项；点一行同时写回 `provider` 与 `model`。原来的两段下拉与 CLI 手填输入一起删掉。
-- **CLI 目录**（`lib/live/cli-catalog.js`，新）：Claude 的模型读 `~/.claude/settings.json` 的 `model` 与
-  `ANTHROPIC_*_MODEL`（含项目层 `.claude/settings.json` 覆盖），Codex 的模型读 `~/.codex/config.toml` 的
-  `model`、`[profiles.*].model` 与 `[tui.model_availability_nux]` 记住的模型；Skill 读 `~/.claude/skills`、
-  `~/.codex/skills` 及项目层同名目录的 `SKILL.md` frontmatter。CLI 路径用执行器的解析规则（显式配置 → `PATH` →
-  app bundle）解析后随目录返回。
-- **设置 → Worker**：CLI 的模型改成该 CLI 配置里的模型下拉，CLI 路径按解析结果只读显示；不再有可编辑的命令输入与
-  解释性提示。
-- **删提示**：Bot 页与设置 → Worker 里的解释性提示全部删除——编辑器的继承说明、字段占位说明、页面级 hint、
-  「没有降级后端」说明；字段标签与真实选项说明自身。
-- **测试**：`lib/live/cli-catalog.test.js` 6 项（Claude 设置与网关变量、项目层覆盖、Codex TOML 三段、Skill
-  frontmatter、项目层叠加与 `PATH` 解析、缺二进制/配置→空）；`bot-catalog.test.js` 补 CLI 目录端到端与路径解析；render-check 的 Bot 块改断言
-  picker 分组/搜索/一次写回 pair、CLI 模型来自目录、编辑器零提示；Worker 组断言模型下拉与只读路径。
+### 同步和事件预览只识别群命令且不推进目标
 
-## [1.5.1] — 2026-11-28
+背景：预览入口虽然禁止写普通 intake，仍调用正式目标/通知命令，并在收尾推进目标。
 
-### Bot 编辑器的「高级设置」按后端给真选项，而不是编一排输入框
+修改点：把 dryRun 传至命令处理，预览仅分类并返回 command-preview；不授权执行、不回复或写领域状态。预览收尾不调用 goalTick，正式命令行为保留。
 
-新建 Bot 的提示写着「预设、模型与 Skill 都跟随『设置 → 运行』」，可设置里只有一个 Worker 模型字段——预设、Skill
-与 Skill 策略在那里根本没有入口。同时高级设置把三项都做成自由文本：预设只对 DSH 生效却照样能填，模型要人肉拼
-`provider/model`，Skill 只能靠记名字。
+验证：24 项覆盖同步/事件下目标草案、开停、纠偏、AC 判定、收到、审阅与通知停止，核对七份领域文件及发送/确认/推进次数；包含普通评估、预览后正式执行和独立正式执行控制。修复前 22 失败/2 通过，修复后 24/24；合成来源不代表真实 Octo 验收。
 
-- **Host 新增目录**（`lib/live/bot-catalog.js`）：`GET engine/bots/catalog` 读宿主的 `agentPresets`、`llm`
-  （`listProviders` + 每个 provider 的 `listModels`）与 `skills`，返回 DSH 的预设、provider → 模型、Skill 清单；
-  单个 provider 失败或 1.5s 不答只丢它自己，整页不陪葬；引擎内缓存 60s。CLI 后端的清单为空——模型名在二进制里，
-  面板不编。
-- **编辑器**：DSH 的预设是下拉、模型是 provider → model 两段下拉（未选 provider 时模型禁用，配不出半对）、
-  偏好 Skill 是来自目录的多选，目录没列出的仍可手填；Claude / Codex 的预设置灰并说明原因，模型退化成手填 id；
-  提示语改成真正继承了什么。
-- **契约放宽**：`model` 只要求 `model`（模型 id），`provider` 改可选——DSH 仍要求成对；CLI 只把 id 传给 `--model`。
-  之前 `formToBot` 要求 `provider && model`，CLI 只填模型会被静默丢弃。
-- **验证**：`lib/live/bot-catalog.test.js` 4 项（真实清单 / 服务缺失或抛错 → 空 / 单 provider 失败只丢它 / 卡死的
-  provider 被 1.5s 截断）；render-check 新增目录目录与置灰/多选/落盘断言（346 项，0 失败 1 跳过）；`worker-bot.test.js` 补
-  「CLI 只给 id 合法、DSH 必须成对」。门禁：`node --test lib/live/*.test.js` 738 通过，render-check 346/0/1，
-  check-keys（1038 literal / 557 shared / 1480 page-local）、types、check:js、build-client 全绿（855391 B）。
+### 持久回执在 SQL 读取边界限制正文并核对事件时间结构
 
-## [1.5.0] — 2026-11-26
+背景：损坏数据库可让超长 JSON 先跨 SQL/JS 边界后才被拒绝，回执和事件的时间、额外字段也未完整核对。
 
-### 派单只筛一条硬事实：后端此刻可用；选谁由模型读 Bot 自己写的 whenToUse
+修改点：查询在返回正文/摘要/时间前按元数据核对类型和字节上限，事件序号保持整数到字符串的有界转换；回执与事件须共享规范时间和固定结构。只开放已核验 UTF-8 数据库，未知编码保留原件，不自动转码。
 
-1.4 的派单是四层（显式 > 规则 > 决策模型 > 现拉 ad-hoc），每一层都先过一遍「能力声明」：Bot 要勾 `edit/exec/web`
-并写 `requires`，用户要维护规则表与路由模式；「Claude 能不能联网」这种环境事实被做成了设置项。实际需要的是反过来的：
-**Bot 只描述「我是谁、什么样的活派给我」**，引擎只筛一条硬事实——它自己的后端此刻可用——然后让一次模型调用读每个候选
-的 `whenToUse` 回答「这单给谁」。危险行为本来就不该靠派单拦，留在闸门、沙箱与拒绝规则。
+验证：7 项反例在旧分支均失败，修复后与存储相关合计 79/79，Node 22/24 均通过，checkJs 通过。测试直接观察驱动返回行，包含 UTF-8 字节大于字符数的正文；损坏数据不触发再次执行。最终全量与收尾补偿修复统一核对，不把局部基础当 A0 放行。
 
-**Bot 契约 v3**（`lib/live/worker-bot.js`）
-- 字段收敛为 `id / name / description(≤120) / whenToUse(≤300) / backend / model / preset / skills / prompt.role / budget`；
-  删掉 `requires`、`tools`、`prompt.must`（旧文件里的这些键进 `droppedKeys`，启动日志列一次）。
-- 内置只剩 `generalist`（通用实现）与 `reviewer`（只审不改，产出报告）两个；`surgical` 进入 `REMOVED_BOT_IDS`，
-  指向它的 `executor.bot`、`repos[].bot` 与 `ticket.botOverride` 加载时丢弃并落默认 Bot，不报错。
-- 首次读到 v2 文件：备份为 `worker-bots.json.bak`（旧版读 v3 会丢 `whenToUse`，回滚只能靠这份备份），写回 v3；
-  迁移被拒时 v2 文件原样保留。迁移在引擎启动时执行，不依赖 `live.json` 是否已存在（Bot 文件是独立的）。
+### SQLite 打开前核对私有目录与全部侧车文件路径
 
-**派单**（`lib/live/dispatch.js` 重写）
-- 候选 = 所有 Bot 中「自己后端此刻可用」的（dsh 看预设能否解析，CLI 看冒烟证据与版本）；不做第二层过滤。
-- 层次：显式（`ticket.botOverride` > `repos[].bot`，命中即用，即使后端不可用也不静默换人）→ 单候选直接命中 →
-  600s 缓存 → 一次决策模型调用（沿用 `eval.decision` 与 `dispatch.maxPerPoll`）→ 默认 `executor.bot`。
-- 五种降级显式记录、可见：`pick-unavailable` / `pick-failed` / `pick-invalid` / `pick-none` / `no-candidate`。
-- `run.dispatch` 存当时候选集合、命中层、`because`、`cacheHit` 与降级；`run.bot` 一并记快照，改 Bot 不改写历史。
+背景：A0 存储虽检查权威库和锁文件，却未统一拒绝共享可写目录、数据库硬链接及 WAL/SHM/journal 别名，不能把文件名存在当作独占控制与原件保护。
 
-**后端可用性**（`lib/live/backend-capability.js` 重写，338 → 约 200 行）
-- 四态 + 一句原因：`available` / `unverified`（没有冒烟证据）/ `checking`（CLI 版本变了，复核期间跳过派单）/ `missing`（CLI 不在）。
-- dsh 用进程内预设探针（免费）；CLI 用 `<command> --version`（30s 缓存）比对 `backend-verify.json` 的冒烟证据。
-- 保存后端配置后自动核验一次，引擎启动时逐后端核验并写一行日志；人工只在失败时介入。
+修改点：根目录须为当前用户拥有且不允许其他用户写入；SQLite I/O 前检查所有现存权威/锁/侧车文件的类型、权限、所有者与单链接，拒绝软/硬链接。允许正常消失的临时侧车，不创建伪侧车，不自动修正用户权限。
 
-**删掉的代码**：规则表与 `dispatch.mode`（`DISPATCH_RULES`、`ruleWarningsOf`、规则 UI 与文案）、ad-hoc 现拉 Bot 合成、
-能力矩阵与探针证据链（`TOOL_CAPABILITIES`、`capabilityStateOf`、`probeBackend`）、路由的能力筛选与 `route.unsupported`、
-「降级后端」（执行中不重试，后端不可用按派单规则回退默认 Bot 并记原因）。
+验证：11 项路径专项初始 10 失败/1 正常控制通过，修复后与存储/请求/回执合计 72/72，Node 22.23.5 和 24.22.2 均通过，checkJs 通过；核对保护目标及数据库字节未改，私有文件在非共享可写目录仍可打开。只覆盖新 opt-in SQLite 存储，完整服务/旧数据迁移未接入。
 
-**面板**
-- Bot 页：五项编辑器（名称 / 后端 / 一句话说明 / 什么时候派给它 / 角色提示词）+ 折叠的高级设置；详情栏只读预算、
-  「谁会把活派给它」、最近表现（最近 20 单通过率 / 返工 / 闸门通过率 / 中位耗时 / 最近一次）、`adhoc:<hash>` 待沉淀
-  （≥3 次可一键预填，不自动写入）；后端三卡改成四态 + 原因 + CLI 路径 + 核验时间。
-- 执行页：三层逐条理由、模型读到的候选、没进候选的后端与原因、`cacheHit` 与五类降级标签。
-- 设置：新增只读「派单」页签（候选/挑选/何时不调模型/失败怎么办/危险行为在哪拦/两种显式指定）；Worker 组删能力矩阵
-  与降级后端，只留启用开关与默认后端；模型与后端三卡改四态。
-- 顺手修掉三处旧账：高级设置的折叠行没有标题、编辑 Bot 会静默删掉存量 `budget`、Bot 页读统计失败时被吞成「没有证据」。
+### 台账结构损坏不能静默归零预算或清空原件索引
 
-**门禁**：`node --test lib/live/*.test.js` 732 通过、`render-check` 342 通过 / 0 失败 / 1 跳过（既有 UAT 跳过）、
-`check-keys` 1031 + 557 + 1473、`types` / `check:js` / `build-client --check` 全绿、bundle 852582 B。
+背景：合法 JSON 内的错误结构可造成页面 500，也会把未知 tokens 或丢失的预留结构归一化成已上报零用量，削弱预算保护。
 
-## [1.4.0] — 2026-11-26
+修改点：在任何默认值和预算归一化前校验显式结构、身份唯一性及预算字段；损坏则只读阻塞并说明字段，不发出新预留。核对最初 schema-1 的实际存储格式，所有权、索引及用量核心字段缺失同样阻塞；后来新增的可选字段保持兼容，已知用量与未知消耗冻结保持原义。已有目标在控制器和动作加载时也只读，不自动重建、备份或接管损坏台账；只有新目标初始化允许创建台账。底层显式写模式仍保留损坏备份并阻塞。
 
-### 设置 → Worker 只剩「启用哪些后端、谁做默认」
+验证：结构/预算矩阵旧实现先失败，覆盖错误数组、null 项、重复身份、未知计数/限额/预留、缺失总额与错误 owner；验证只读字节不变、控制器和动作不领取代际、不重置预算、旧字段兼容及未知用量仍冻结。最终门禁和隔离 HTTP 数字见开发交接；不扩大真实 UAT 或多 Agent 放行。
 
-删掉三件事，配置项从 6 组降到 3 组：
+### 显式重放恢复孤儿原件索引并保持导入幂等
 
-- **Worker 预设（DSH）**：`executor.workerPreset` 与按仓库的 `repos[].workerPreset` 整个删掉。进程内 DSH worker 一律
-  跟随宿主默认预设；只有 Bot 自己可以带 preset（`bot.preset` 仍生效）。
-- **路由模式**（`executor.routing.mode`：单后端 / 建议 / 自动）删掉。不再有「建议模式只记录不改变执行」这种状态：
-  路由永远生效，工单实际由哪台后端跑，运行记录与工单上写的就是它。
-- **任务类型偏好**（`executor.routing.preferences`：需求分析/代码 review/测试/开发/文档/调研/确认 → 各指一个后端）删掉，
-  连同 `DEFAULT_PREFERENCES` 与 `preference` 这个 reason 码。一单一个后端，不再按标题猜「这算什么活」来换执行者。
+背景：崩溃可留下完整原件而没有索引；同内容重放只返回 created=0，索引始终缺失，签收因此持续拒绝。索引写失败还会留下被内存误认为已提交的引用。
 
-留下的：三个后端的启用开关（各自可填模型与 CLI 路径）、**默认后端**、**降级后端**（默认后端缺能力时才轮到它）、
-运行后端能力表。交付类型判定（改动 vs 报告）与「只分析 / 不要修改」的只读约束完全没动——它们由请求文本决定，不是配置。
+修改点：持有当前写入代际的同内容重放可恢复索引元数据，原件及时间保持不变，普通读取仍无写入；已索引但原件缺失时要求恢复原件。索引持久化失败回滚内存引用，保留真实孤儿供重试。整批导入先核对所有重放冲突，两个同时到达的相同请求复用首次原件时间，不因服务端时间不同而互相拒绝。
 
-旧 `live.json` 里残留的 `executor.workerPreset` / `routing.mode` / `routing.preferences` 加载时静默忽略，不报错
-（有测试守住）；补丁里再写这几个键会被拒，`executor.routing` 仍只接受 `defaultBackend` 与 `fallback`。
+验证：五项底层/导入反例与完整签收恢复反例先失败后通过；覆盖并发只索引一次、所有权失效拒绝、内容/摘要冲突拒绝、缺件不补造、写失败后恢复及原签收请求最终完成。独立临时目录探针恢复后 signed=true、原件字节不变、agentRuns=0。完整门禁见开发交接，不替代业务 UAT。
 
-面板：设置 → Worker 少了预设输入框、路由模式下拉与 7 行任务类型偏好表，3 条对应文案删除；运行记录/工单上的路由标签
-不再有「建议」分支；手工建单的「自动判断」预览只显示实际会跑的后端。
+### 弹窗、成员抽屉和剪贴板操作限制在插件区域
 
-门禁：`node --test lib/live/*.test.js` 716 通过、`render-check` 333 条全过、`check-keys` / `types` / `check:js` 全绿、
-bundle 847062 B。真实实例复核：设置 → Worker 只剩三组，能力表与默认/降级后端正常。
+背景：旧弹窗改写宿主 body 的滚动样式，成员抽屉和剪贴板回退向 body 挂载节点，越过插件挂载边界。
 
-## [1.3.0] — 2026-11-26
+修改点：共享插件根节点承载抽屉与临时复制字段，并提供主题变量。弹窗只锁定面板滚动区，按引用计数处理嵌套和乱序关闭；较低弹窗关闭不会抢上层焦点。复制被拒时也清理临时字段并恢复焦点，路由标题查询限定在面板滚动区。
 
-### 删掉分阶段执行：工单只有一种执行形态
+验证：独立渲染回归通过，新增嵌套关闭、原滚动值恢复、宿主样式保持、复制异常清理与成功回执断言。独立 DSH 浏览器确认宿主 body 不变、Esc 后焦点恢复；完整闸门与主题/窄屏结果另记开发交接。未安装 Desktop。
 
-`分阶段 Worker`（`executor.workflowMode = off|auto|simple|planned`，assess → plan → implement → gates → review 流水线、
-阶段级 Bot 与阶段级预算、从失败阶段续跑、review 的 DeepSeek JSON 输出）整套删除。现在一单就是：一次 worker 执行 →
-仓库程序闸门 → 提交/推送/MR → 验收。返工仍由闸门自动修复与「返工预算」负责，dry run、停止/继续、证据与验收、
-publish 的守卫全部保留。
+### 程序验证证据固定摘要，冲突重放保留原件
 
-**删掉的代码**（约 1.9k 行含测试）：
-- `lib/live/workflow.js`、`workflow-worker.js`、`review-json.js` 及其测试（714 → 716 行数净减 45 个用例：44 个分阶段
-  用例删除、1 个新增「退休的 stages 字段仍能被加载并丢弃」）。
-- `executor.js`：`executeWorkflow` 分支、`stageBots`、`botStages`/`stageNamesOf`、两处 `review_stale` 指纹检查、
-  `resumeWorkflow` 参数、`resumableWorkflowOf`；验收要求改从 `ticket.revisions` 取，指纹改用 `run.headSha`。
-- `repos.js`：`workflowResumable()` 与随工单下发的 `workflowResumable` 字段，以及按仓库覆盖的 `reviewer` 配置。
-- `config.js` / `live-json.js`：`executor.workflowMode`、`executor.implementer`、`executor.reviewer` 三个键。
-- `index.js`：review JSON 模式注册。
-- `worker-bot.js`：`stages` / 阶段对象 / 阶段级校验与 `stageNamesOf`；`surgical` 改为「一次实现并过 gates」，
-  `reviewer` 去掉「只能放阶段位」。旧 Bot 文件里的 `stages` 在规范化时静默丢弃，加载不会报错。
-- 面板：工单详情的「阶段链路」整块（`StageRail`、逐阶段折叠、阶段 Bot 标注）、设置 → Worker 的三个分阶段下拉、
-  60 条相关文案、`.sa-rail*` 样式；`executorSessionId` 不再从阶段条目里找会话。
-- `docs/staged-workers.md` 删除；README 目录项移除；`worker-bots.md` / `worker-bots-spec.md` 顶部标注 §10 仅作历史。
+背景：程序证据虽然保存了文件引用，却没有自动固定摘要和字节数；同一运行、闸门与时间的冲突报告还会先覆盖文件，再因记录冲突被拒，导致原结论引用的内容发生变化。
 
-**保留下来了**（回归验证跑通）：闸门与自动修复、返工预算、dry run、停止/继续与检查点续跑、验收轮次与证据卡、
-publish 守卫、路由与 Bot 派单（`requires` 为空仍只作候选排除）、Bot 编辑器的五个输入框。
+修改点：自动闸门与 fullVerify 的程序记录保存 evidenceSha256/evidenceBytes，工件名包含内容摘要。相同内容重放仍复用，冲突内容写入另一工件并保留原件；引用被替换或截断时现有读取检查降为证据不足。原字符串引用 API 保持兼容；新元数据 API 返回准确 UTF-8 字节数，组件长度保证文件名不过长。
 
-门禁：`render-check` 334 条全过、`node --test lib/live/*.test.js` 716 通过、`check-keys` / `types` / `check:js` 全绿、
-bundle 852071 B。真实实例上逐页复核：工单详情、设置 → Worker、执行页、Bot 页均正常渲染，干跑与「发布 MR」流程未受影响。
+验证：gate-evidence/workflow-run 66/66，通过真实文件落盘、冲突重放、同长度篡改拒绝、Unicode 字节数及长名称反例；整合 gates 14/14、Host 1197/1197、发布工具 12/12 通过，渲染夹具 1 项 UAT 跳过。摘要证明保存后的证据内容一致，不代表命令日志完整或真实 UAT 通过。
 
-## [1.2.6] — 2026-11-26
+### 验证台账读取不再接管写入所有权或覆盖并发状态
 
-### Bot 只剩五个输入框，其余全部跟随执行器
+背景：验证记录 GET 会领取 writer generation 并在队列外重新加载台账；并发写入可能被读取覆盖，损坏台账也会在启动预加载时被重写。
 
-前两版的做法是「把专业字段折起来」，配置项一个没少——这版把字段本身删掉：预设、模型、工具边界、预算（超时 / 空闲超时 /
-返工轮次）、阶段编排不再属于每个 Bot 的必答题，统一跟随「设置 → 运行」。参考 OpenMausBot 的新建流程：新 Bot 只回答
-「它是谁、干什么用」和「哪个引擎跑」，其余先用模板默认值。
+修改点：GET 在台账队列内加载只读快照、重算当前证据并返回原件；不领取所有权、不持久化求值、不创建缺失文件或损坏备份。预加载同样只读。缺失、损坏或缺少契约时清除旧成功投影并显示恢复提示，隐藏工作流操作；恢复原件并刷新可重新核对。
 
-- **新建**：名称、一句话说明、后端三项；标识由名称派生（`CSV 导出助手` → `csv`，重名自动加后缀），名称为空时
-  「创建」禁用，创建后自动选中这个 Bot。
-- **编辑器只有五项**：名称 / 后端 / 一句话说明 / 它能做什么（能改文件、能跑命令、能联网，替代 `edit/exec/web`）/
-  角色提示词。整块「高级设置」删除，`DisclosureRow`、阶段选择、预算开关、预览块一并移除（约 150 行 JSX 与 26 条文案）。
-- **不再出现在界面里的字段**：`preset`、`model`、`tools.deny`、`tools.allowMcp`、`prompt.must`、`budget.*`、
-  `stages` / `stageSpecs`、`skills.*`。它们仍属于 Bot 文档的一部分：老 Bot 保存时原样带回，需要单独覆盖时改 JSON。
-- **详情栏**只说继承结果**：后端、能力、角色提示词；只在这台 Bot 确实设置过时才显示预设 / 模型 / 工具 / 预算行，
-  并在下面写清「这些跟随设置 → 运行」。
-- **顺带修掉一个数据丢失 bug**：`formToBot` 里写成 `isPlainObject(form.stageSpecs)?.[name]`——在布尔值上取属性，
-  永远 `undefined`，所以自 1.0.21 起**任何一次 Bot 保存都会丢掉阶段级 Bot 与阶段级预算**。之前门禁没抓到，是因为它测的
-  那条保存路径把旧 store 原样带回、没经过这段映射；现在按 `form.stageSpecs?.[name]` 取值，并让断言真正走「编辑已存
-  Bot」的路径，同时新增两条「保存后旧配置仍在」的保护。
-- 后端核验状态的能力同样换成中文三词，两处不再用两套词。
-- 优先 Skill / Skill 策略继续不进界面（运行期没有分支读它），数据原样保留。
-- render-check 338 条全过（新增：编辑器只有 4 个表单控件 + 3 个能力开关、没有高级设置；新建只问身份与后端；
-  保存保留不再展示的阶段级配置与工具/技能限制）。
+验证：新增读取不 fencing 原 writer、证据失效不落盘、并发写入可见、缺失/损坏/schema 不匹配及恢复、空目录不创建的回归；渲染检查覆盖恢复提示与操作隐藏。完整数字见开发交接。隔离与合成回归不替代真实业务 UAT。
 
-## [1.2.5] — 2026-11-26
+### 未签收验证目标提前显示报告签收条件
 
-### 修复：保存 Bot 时把内置 Bot 一起发回，导致「内置 Bot 不可编辑」
+背景：validation-only 目标签收前沿用仓库的 MR 合并或部署条件，直到签收后才纠正文案，误导操作者判断声明终点。
 
-新建或编辑任何 Bot 都会失败，host 报 `BOT_SCHEMA_INVALID: 内置 Bot 不可编辑：generalist / surgical / reviewer`。
+修改点：从冻结契约读取报告终点，签收前显示“验证报告签收”，普通归档显示未签收；签名生效后才显示已签收，不把工单合并或部署链接当作报告签收证据。其它已到达终点保留原来的真实状态。
 
-- 原因：`botsView` 返回的是**展示列表**（内置三个 + 存储里的自建），客户端保存时直接在这个列表上过滤后回传，
-  于是文档里始终带着三个内置 id；host 的 `writeBots` 只要发现内置 id 就整份拒绝，连新建也一起失败。
-- 修法：组装保存文档时先排除内置（`!builtinOf(item)`），保存与删除两条路径都改；另存为副本不受影响（副本 id 不是内置）。
-- 为什么之前没被发现：渲染门禁里 `saveBots` 的桩一律抛「后端未核验」，而这条路径恰好也报错，掩盖了载荷本身有问题。
-  现在桩按 host 语义拒绝含内置 id 的文档，并新增两条断言：新建 Bot 的载荷只有存储里的 Bot、改名后的载荷同样不含内置 id。
-  另用真实 host 的 API 验证过：只发存储 Bot 返回 200 并落盘，带内置 id 返回 400（就是用户看到的那条消息）。
-- render-check 338 条全过。
+验证：真实隔离浏览器发现后新增反例，旧实现明确失败；goals 回归覆盖签收前、普通归档、有效签收及既有 PR/合并/部署终点，完整门禁另见开发交接。
 
-## [1.2.4] — 2026-11-26
+### 等待测试规格写入后再刷新
 
-### Bot 页去掉两处重复
+GitHub Node 22 CI 暴露规格消失测试未等待异步写入的竞态；补齐 await，使刷新在实际规格落盘之后执行。验证运行 goals.test.js，集成结果以 PR 当前 head 的 CI 为准。
 
-- **列表只负责点名**：左侧每行回到「名称 + 标识」，后端标签、内置标签、能力标签都不再在列表里出现一次——它们
-  属于右侧详情。之前同一行绿色 `edit` 和详情标题下的绿色 `edit` 是同一件事说了两遍。
-- **详情标题只留「内置」**：能力标签从标题下撤掉，因为两行之后就是「能力」这一行；内置标签保留，详情里没有别处说它。
-- **编辑器只有一个取消**：右上角那个和底部动作行里的取消是同一个命令，撤掉右上角那个；保存失败时编辑器不动，
-  取消仍在底部。
-- render-check 增补一条「列表不重复标签行」，336 条全过。
+### 持久化失败回滚状态并保留实际消耗的不确定冻结
 
-## [1.2.3] — 2026-11-26
+背景：失败写入可在内存留下未提交的目标限额、节点和未启动预留；根索引重载可覆盖在途写入。实际运行后的结算失败又不能被当成未运行退款。
 
-### 三个页签各管一件事（第二轮）：工单入口只留一处，Bot 页改主从布局
+修改点：根状态和工作流 atomic 在失败时恢复原对象、数组及其引用，根索引重载与元数据写入共享队列。控制器元数据事务与外部工作分离，程序等待不占用叫停队列；失败的旧状态机推进可重试。用量落账失败冻结新启动，后续拥有权限的写入保存冻结标记；准确结算重试不会重复计费。接管时对已有运行迹象但未落账的预留保持 unknown，已知未启动的预留仍可恢复。
 
-- **触发页不再列「产生的工单」**：那条列表和来源页的已处理台账是同一批数据。现在工单入口跟在产生它的那条消息后面
-  （时间线每一项右下角的「打开工单」），点了直接进工单详情；线程页只讲会话本身。
-- **评估页的两个按钮合成一个**：「查看工单」和「查看运行」跳的是同一个工单详情页，「查看运行」只是多带了一个
-  run 参数。现在只保留「查看工单」，有运行时一并带上 run，点进去仍然停在那次运行上。
-- **Bot 页改主从布局**：左侧是 Bot 列表（内置三个置顶），右侧是该 Bot 的完整配置——后端、预设、模型、阶段、能力、
-  禁止工具、MCP、超时、修复轮数、角色提示词，以及编辑 / 复制 JSON / 另存为副本（自建另有删除）。「新建 Bot」在
-  列表下方。编辑器从弹窗改为在右侧原地展开，其他字段仍在「高级设置」里。
-- 每行右上角那套四个按钮的按钮簇随之消失：列表行只负责选中，动作按所选的 Bot 显示。
-- 详情里的键名用了短标签（阶段 / 能力 / 禁止工具 / MCP 服务器 / 超时），否则 `KeyValues` 的取值列会被最长标签
-  推到面板最右边。
-- docs/pages.md 的触发与 Bot 章节按新结构重写；render-check 更新 7 条 Bot 断言（列表无行内动作、选中换右栏、
-  编辑器为 `.sa-bots-editor`），335 条全过。
+验证：根写失败、根重载竞争、未启动预留反例先失败后通过；覆盖对象引用、字段恢复、失败 tick 重试、等待期间叫停、结算失败跨重载冻结、持久化标记、丢失回执不重复计费与接管恢复。完整门禁和独立探针见开发交接。故障回归为合成注入，不代表实际业务或生产磁盘故障验收，也不放行 C2。
 
-## [1.2.2] — 2026-11-25
+### 目标请求被生命周期拦截时返回 HTTP 冲突以避免界面误报成功
 
-### 执行页：一个「已结束」入口，手工建单收进执行器区
+背景：客户端把 HTTP 200 当作动作成功，控制器返回 skipped 仍可能触发成功提示。
 
-审查里最后一条界面问题：已结束的工单有三处展开入口，两处近义词。
+修改点：目标开启和目标动作的 stopped 结果映射为 409，提示刷新核对已提交事实，保留已知 sent/ticket 等返回信息。
 
-- **三合一**：以前同一件事有三种说法——视图栏的「显示已结束」开关、列表底部的「展开已结束（n）」按钮、以及已结束组末尾的
-  「查看全部（n）」。现在开关是「要不要看已结束」的唯一入口，不再有第二个按钮做同样的事；开关打开后已结束组仍只列最近
-  10 张，底部按钮改为「显示其余 N 张（共 M 张）」，只表示「把封顶补满」，不再和开关抢同一个词。
-- 开关标签不再带计数：阶段 chip 的「已结束 71」和组标题的「共 71 张」已经说了两遍，第三遍就在 40px 外。
-- **手工建单进执行器区**：它原本独占一行正文（按钮 + 一句说明），把队列往下压了约 40px，而且每次进页都重复同一句话。
-  现在它是执行器标题右侧的动作按钮，说明留在 `title` 里，进队列前少读一行。
-- 已结束的「两处近义词」在文案上分开：开关＝是否包含，底部按钮＝是否展开到全部。
-- docs/pages.md 的执行章节按新结构重写；render-check 增加两条断言（唯一入口、手工建单在执行器头部），331 → 333 条。
+验证：3 项实际 Host handler 回归覆盖开启、普通动作与已发送消息；当前源码 checkJs、最终全量及隔离 Host 重装结果见交接。无客户端源码或构建产物变更。
 
-## [1.2.1] — 2026-11-25
+### 截断程序工件不能支持 AC 结论
 
-### 审查里剩下的 P3：安全、可观测性和几个「悄悄算错」的计数
+背景：输出末尾的结构化通过断言可以被解析，但保存工件仅保留前缀，导致通过结论缺少完整原件。
 
-1.2.0 修的是能用眼睛看见的账本划分与前台 bug；这一版收拾引擎内部的边界情况。
+修改点：程序工件按 UTF-8 字节限制为 200000，返回原始长度与截断标记，保留完整字符边界。闸门和 fullVerify 遇到截断时保留诊断文件并拒绝写入该报告的 AC 证据，提示缩小输出后重跑。
 
-- **外部 CLI 不再继承面板自己的令牌**：worker 会运行仓库里的代码，Claude 写模式下还带网络，它没有理由读到
-  `OCTO_TOKEN` / `DECISION_TOKEN` / `GITLAB_TOKEN` / `GITHUB_TOKEN`。`runProcess` 现在用 `workerEnv()` 起进程，
-  PATH/HOME、代理和 CLI 自己的鉴权照旧继承——全部清空会直接把真实运行弄坏。
-- 「已到达」不再被重算：游标卡住时同一条消息会被反复跳过，每次重试都往 `events.received` 里加一遍；现在只把
-  真正的新消息计入（`already-processed` / `already-handled` 的跳过不算）。
-- 合并请求的流水线作业列表读满 10 页就停在半截，之前会把「没看到失败」当成绿；现在返回
-  `{ jobs, truncated }`，截断时汇总状态是 `unknown` 而不是 `success`。
-- 一张工单提交后被重新读取时，`finishPipeline` 里有一句永远为真的自赋值；交付过的工单现在明确保留
-  `deployed`，不再可能被降级成 `ci-pending` / `mr-open`。
-- 来源页 20 行曾经每行各读一次 `live.json`；仓库过滤与每行渲染共用一个 config，一页只读一次。
-- 分派模型缓存无上限、且只用标题做 key：现在最多 500 条、按插入顺序淘汰，key 用标题+正文（同仓库同名工单
-  不会再共用一次模型判断）。
-- evidence 临时文件在同一毫秒内会重名并互相删除，现在带随机后缀；一次读取失败不再把 rejected promise
-  永久缓存，下一轮会重试。
-- 仓库没配 `worktreeRoot` 时发布曾指向字面量 `undefined/<ticketId>`；现在直接报出配置错误。
-- GitHub 验证与重连过去只读环境里的 `GITHUB_TOKEN`，忽略了仓库自己配的令牌。
-- Worker 报告的进度/产物/校验数组现在各留最近 50 条，报告文件超过 2 MB 后停止追加——之前这些会整份进状态文档。
-- 引用工单超过上限时，被截掉的 id 会出现在「未找到或没有内容」里，截断可见。
-- `gates: []` 现在真的表示「不跑闸门」，不再回退到内置列表；`live.json` 解析失败时的默认配置也走一遍规范化
-  （之前这条路 `config.repos` 是空数组）。
-- `POST engine/settings/<未知子路径>` 不再被当成配置补丁执行，只接受正好两段。
-- 取作业日志时不再有「整份下载」的兜底——那正是流式尾部要避免的内存尖峰。
+验证：gate-evidence/workflow-run 76/76，覆盖尾部通过断言反例、无部分证据及 Unicode 截断边界；完整闸门另见开发交接。
 
-界面上三处重复消费顺手收掉：设置页「评估」组不再重复累计决定数与 24 小时决定数（改为一句跳转评估页），
-会话页的终端面板绑定到它所属的会话（切换会话不再留着上一个终端），文档里的 `#section` 锚点用滚动代替改
-写 URL（不会再把面板的 `#sa=` 路由冲掉），重放到建单成功时不再先刷新本页再跳走。
+### 多卡同时换组时改为原地淡入，飞行副本不再互相遮挡状态文字
 
-## [1.2.0] — 2026-11-25
+背景：独立动效审阅发现，同一帧内两张以上工单卡片同时换位时，过渡层的飞行副本会交叉，
+短暂遮住彼此的状态文字，UI-02 因此没有拿到 ship 结论。分组批量切换（按阶段 ↔ 按成员）
+必然触发多卡同帧移动，是这条路径的主要入口。
 
-### 三个页签各管一件事：来源看收件、触发看会话、评估看判定
+修改点：`client/src/board-motion.js` 先收集本帧的移动，只有一张卡片移动时仍走原有的
+650ms 可中断飞行；两张以上同时移动时不再生成飞行副本，改为在各自新位置做 160ms 原地淡入
+（`opacity 0 → 1`），淡入随 reset、reduced-motion、卸载一起取消。`docs/ui-redesign.md`
+动效表和 `docs/plans/ui/implementation.md` 同步记录降级条件。
 
-同一份数据在「来源」「触发」「评估」里被消费了两三遍：来源页把被过滤消息列了两次（`octo.filtered` 与原始信号台账是同一批消息的子集），触发详情又整段重画评估页的判定台账（结果、强度、规则命中），评估页每行还附一份原始判定 JSON。现在职责重新划开：
+验证：`node --test lib/live/board-motion.test.js` 2/2，新增用例断言两张同时移动只产生淡入、
+不出现 `.sa-board-flight-layer`，单卡仍产生 `translate` 飞行并在卸载时取消；完整 gates 见
+交接记录。隔离实例真实浏览器复核：3 张卡换组只发 3 个 160ms opacity 动画，零飞行副本与零过渡层，55ms 时三张卡同在 0.46 不透明度、各在自身泳道。
 
-- **来源** = 收件台账。只保留原始信号台账（判定、原因、重放、标注、筛选、分页），台账排在最前；配置卡片（IM 源 / 仓库）在它下面。删掉了「被过滤消息」整块，Octo 卡片的「查看被过滤」改成把台账筛选到「被过滤」并滚过去。
-- **触发** = 一次对话长什么样。线程信息（来源/创建/最近活动/消息数/工单数）、产生的工单、消息时间线（每条消息去了哪、为什么）。判定台账不再重画，改成一句「查看评估记录（n）」跳到评估页的该线程视图。
-- **评估** = 唯一的判定台账。带规则、强度、模型倾向、人工改判；新增 `threadKey` 过滤，从触发页跳进来只显示这个线程的判定，页内可一键显示全部。
+### 成员持单摘要不再计入已结束的历史任务
 
-### 原始 JSON 不再出现在界面上
+背景：完整任务投影补齐了历史终态，协作成员摘要不能把这些任务继续称为当前持单。
 
-「事实原始值」「原始决定」、整份工单载荷三处折叠 JSON 全部删除——用户既看不懂也不需要。工单页底部只留授权依据与规则表；引擎内部的原始数据仍在 state 里，需要时用日志或 API 取。
+修改点：协作链和成员抽屉共用当前任务过滤；工作、排队和待答问/闸门仍保留，已验收、已合并、已部署、已关闭、失败或停止的历史不计持单。历史任务继续在泳道中按真实状态显示，不删除证据。
 
-### 审查发现并修掉的逻辑 bug
+验证：任务模型与动效专项 5/5 通过；完整 gates 14/14（215.0 秒）、Host 1810/1810、发布工具 12/12，渲染夹具跳过 1 项 UAT。
 
-- 推送提醒永远不触发：`summarizeRun` 只在 `dryRun === true` 时写这个字段，判定却要求 `=== false`；真实 run 记录里根本没有该字段。改成 `!== true`，并补一条走写入路径的断言。
-- 已部署的 web-uat 工单再校验一次就被打回验收闸门：部署后的 UAT 指纹没变却被判「有变化」，写回 `deploy-pending` 后 `/accept` 永远 409。部署态现在会重新基线指纹，`changed` 只表示「相对已部署版本有变化」。
-- 合并 MR 的流水线滑出最近 20 条后，已部署工单被降级成「已合并」、验收重新打开；部署任务成功过的工单保持 deployed。
-- 手工建单在没配 `watchChatIds` 时抛 500；现在视为人工工单，来源会话回落到第一个监听群，输入类错误统一 400。
-- Bot 保存可能覆盖实时账本：`RESERVED_STATE_FILES` 漏了 `inbox.json` / `acceptance.json` / `signal-log.json`（及 `live-state.json.tmp`）。
-- 会话页回车发送没避开输入法：中文候选词确认被当成发送；时间少传语言，英文界面显示中文相对时间。
-- 请求超时不覆盖响应体读取，卡住的响应永远不超时（轮询不返回、写操作按钮一直转）；写操作成功后刷新失败会被当成操作失败，确认框不肯关。
-- 一个页面崩溃会让所有页签停在错误界面：边界按页面重新挂载。
-- 设置页「自动接单群」的仓库下拉读已保存配置、写草稿，选完弹回；第二次添加绑定会丢掉第一个未保存的绑定。
-- 复制按钮在旧浏览器分支里不看 `execCommand` 的返回值，复制失败也说「已复制」。
-- 评估台账的 `total` 没做数字归一化（host 给字符串时把一页长度当总数）；页码被夹紧的提示在合法页码上也出现；空结果集不回到第一页。
-- 自动执行配置在轮询时会冲掉正在编辑的表单；日期区间反了只显示「没有数据」，现在明说。
-- 深链到信号/会话时页头标签一律写「工单」。
+### Host 原因/摘要下发稳定 code，英文界面按 code 翻译
 
-### 界面
+背景：英文界面里 AC 行、工作流节点行和台账读问题仍原样显示中文（`没有验证记录`、`AC 验证还没有收口（incomplete）`、`确认被测版本 …`）。客户端只能翻译字典键，Host 投影只给了中文字面量；按中文字符串在客户端猜含义既不可靠也会在改文案时静默失效。
 
-- 每行都刷成实心主按钮的账本收进 outline：一个列表里 40 个主色按钮不是「主操作」，是噪音。
-- 会话输入框补上 `:focus-within` 焦点环（之前 `outline:none`，键盘用户看不到焦点）。
-- 状态图标在浅色主题下用加深的成功/警告色（2.28:1、2.15:1 → 达标），会话/终端 1px 边框统一回 0.5px。
-- 窄屏：Bot 名字不再从中间断开，执行行状态图标不再单独掉行、证据行回到左边，评估页刷新按钮不再独占一行，设置页横向导航保留「参考」分组标签、去掉与导航重复的 H2，工单页头收成一条操作带。
-- 空数据不再堆三句空话：概览页「过去 24 小时」在没有任何流量时只说一句。
-- 卡片单数时铺满整行，不再留半行空白。
+修改点：Host 在保留原文字段的前提下附加 `{code, values}` 的可本地化副本（`verification.js` 的 AC 原因、`workflow-run.js` 的节点原因/摘要、`goals.js` 的台账读问题），共 19 条 code，字符串契约不变、老客户端不受影响。客户端 `client/src/i18n.js` 新增 `codedText(t, text, i18n)`：字典命中按 code 渲染，否则回退原文；`cockpit.js` 的人工 AC 行、台账行、节点摘要/原因、读问题四处改用它。字典新增 `reason.*` 19 条中英双语。工作流程序其余 `reason:`/`summary:`、交付持有与投递错误仍只有原文，记在 `docs/plans/ui/implementation.md` 未完成第 6 条，沿用同一约定补。
 
-## [1.1.19] — 2026-11-25
+验证：`lib/live/verification.test.js`（14/14）断言每类 AC code 与中文原文并存；`lib/live/workflow-run.test.js`（73/73）断言 `workflow.ac-open` 与 `candidate-confirmed` 被持久化；`lib/live/goals.test.js`（137/137）断言读盘错误无 code、计数式读问题带 `ledger.unreadable`；`scripts/render-check.mjs` 新增 4 条英文渲染/占位符/回退断言。完整本地 gates 14/14（216.3 秒）。隔离实例英文界面实测：台账显示 `Candidate confirmed: candidate-ui-1213-final`、`AC verification has not settled (incomplete)`、4 条 `No verification record`，截图在 `verification/ui-ux-2026-12-14/reason-codes-en-ledger.png`。
 
-- 「会话」页现在会读回 **Claude Code 自己写的会话记录**（`~/.claude/projects/*/<session_id>.jsonl`）：
-  打开一条 CLI 会话时，之前问过什么、答了什么都在，不再是一片空白等你重新问。
-  - Host 新增 `GET engine/workers/transcript?sessionId=&limit=`（默认 40 条），只读，不写那个 JSONL。
-  - 只挑人读的东西：用户输入、助手文本、这一轮用过几次工具；`isMeta`/`isSidechain`/thinking/attachment/tool_result 跳过。
-  - 会话 id 不是 UUID、或本机找不到那个文件，都返回空列表而不是报错——读历史失败不该挡住聊天框。
-- 历史回合没有耗时，就说它做了什么：`完成 3 步`，不会再编一个 `完成 · 1s`。
-- 会话卡填满右栏，输入框贴在底边（之前两行对话时它会浮到半空）。
+### 英文界面人工 AC 行按钮改用动作词
 
-## [1.1.18] — 2026-11-25
+背景：英文界面的人工 AC 行把结论词当按钮文案（小写 `passed` / `failed`），与同屏其它按钮的动作式文案（`Confirm candidate`、`Retry node`、`Record and confirm`）不一致；而 `ck.action.passed` 同时还被「{ac} reads as {result}」句式使用，改一处会破坏另一处。
 
-### 滚动之后 ⋯ 菜单跟着主操作一起走
+修改点：`client/src/cockpit.js` 拆字典键——`ck.action.passed` / `ck.action.failed` 改为 `Pass` / `Fail` 供按钮，新增 `ck.confirm.result.passed` / `ck.confirm.result.failed` 保留句式所需的 `passed` / `failed`，句式的插值改读新键。重新构建 `client/index.js`。
 
-执行详情页把页头卷出视野后，主操作（干跑执行 / 发布 / 继续）会挪进粘性条，⋯ 菜单却留在看不见的页头里——校验、刷新 CI、发布、重跑、停止这些只能从菜单进的入口，在滚动之后等于消失。
+验证：隔离实例（独立 `DSH_HOME` + `DSH_SUPERAGENT_STATE_DIR`）英文界面实测：行按钮为 `Pass` / `Fail`，弹窗句式仍为「AC-ORD-005 reads as passed.」；1500px 与 390px 两档截图与字段记录在 `verification/ui-ux-2026-12-14/`。完整本地 gates 14/14（215.6 秒）、Host 1811/1811、发布工具 12/12，渲染夹具跳过 2 项 UAT。
 
-- `client/src/ticket-detail.js`：⋯ 菜单抽成 `overflowAction`，和主操作一起交给粘性条；页头那一份在粘性条显示时让位，DOM 里任何时刻只有一份，读屏软件不会听到两遍。
-- `scripts/render-check.mjs`：+2 条断言（把页头几何打桩成「已滚出视野」后，粘性条里必须有菜单；页头与粘性条不能同时带菜单）。打桩前先把 `requestAnimationFrame` 补进测试作用域——客户端在裸 `requestAnimationFrame` 上调度这次测量。
-## [1.1.17] — 2026-11-25
+### 未报告用量冻结剩余额度并支持授权 Agent 留证验收
 
-### 人按的重跑接着上一轮的对话
+停止或失联 Run 的 token 无法核实时，保留已报告消耗与未知标识，冻结全部剩余额度并阻止新增模型尝试；无限额目标也先拒绝新增，重启不解除冻结，重复结算不重复计费。成功节点读回已报告用量，驾驶舱显示冻结和可用零，取消“未报告按零计”的文案。
 
-「追加并重跑」过去只保留工作树里的改动，worker 每次都是新会话：它得重新读一遍代码，也不知道自己上一轮为什么那么写。现在 `manual` / `revise` / `resume` 触发的 run 会续上一轮 run 的 worker 会话——同 worktree、同后端，Claude 还要会话文件仍在磁盘上；自动分派（`auto`）仍开新会话。
+验收文档移除仅真人执行的走查与验收要求，允许用户明确授权的 Agent 按实际身份留证；版本、授权、独立复核与真实环境证据要求继续适用。
 
-- `lib/live/executor.js`：新增 `continuationOf({ previousRun, backend, log, exists })`；`executeTicketInner` 在占用 `ticket.runId` 之前读上一轮 run（`runOf`），把结论作为 `resume` 传给两个后端的主轮（CLI 走 `--resume`，DSH 走 `agents.resume`）；repair 轮仍然续自己这一轮的会话。换后端、会话文件丢失、首次运行三种情况都静默降级为新会话并记一行日志。
-- run 记录多一个 `worker.resumedFrom`；工单详情在 run 行上显示「续接上一轮」标签，鼠标悬停说明这次不是重新认识仓库。
-- `lib/live/worker-cli.js`：新增 `claudeSessionExists(sessionId)`——`claude --resume` 找不到会话会让整轮失败，所以续之前先确认 `~/.claude/projects/*/<sid>.jsonl` 还在。
-- 「追加并重跑」的提示改成「保留当前工作树的改动，也接着上一轮的对话改」。
-- `docs/worker-bots.md` 不变量 1 补一段：run 仍是会话边界，人触发的重跑是唯一有意的放宽，以及为什么。
+真实 G-000002 保留已报告 2319761 tokens，冻结 3680239，可用为 0，新增预留被拒且台账计数未改变。回归覆盖跨重启冻结、无上限保守处理与重复结算，完整结果见 handoff。
 
-### 验证
+### 未知仓库工作流模板保留诊断并阻止新目标静默降级
 
-- `lib/live/executor.test.js` +2（`continuationOf` 的四条边界；`revise` 把上一轮会话交给 worker 并记进 `worker.resumedFrom`，首次运行不带 `resume`）；全量 753 pass；`render-check` 323 项 0 FAIL。
-## [1.1.16] — 2026-11-25
+背景：读取手写或未来配置时，未知模板被归一化为 validation-only；既改变执行语义，也掩盖配置错误。
 
-### 交付边界从「提示词约定」变成 worktree 上的钩子
+修改点：仅缺省模板使用默认值，显式未知值保留在配置摘要中；新草案和开启目标在任何持久写入前检查已启用的模板，未知值返回 400。已有冻结目标继续读取，关闭工作流不隐式启用新语义。
 
-此前「提交、推送、MR 归执行器」只是一句写在 system prompt 里的约定：三个后端都拿得到 shell，机器上有凭据就能自己 `git push`（Codex 是唯一例外，它没有网络）。现在每个工单 worktree 在创建时就装上 `pre-push` 钩子，任何推送都会被拒绝，执行器自己的推送带 `--no-verify`。
+验证：专项 16/16，原基线 10 失败/6 正常模板控制通过；含配置、目标持久化和开启生命周期回归 193/193，Node 22.23.5 专项 16/16，checkJs 通过。无规格时也拒绝未知模板；拒绝保持确认草案、序号及领域文件原样。全量结果见交接。
 
-- `lib/live/repo.js`：新增 `installPushGuard({ path })`，在 `prepareWorktree` 的新建与复用两条路径上都执行；钩子文件放在 git common dir 的 `sa-hooks/no-push/` 下（在 worktree 之外，不进 `git status`），通过 `extensions.worktreeConfig` + 每-worktree `core.hooksPath` 生效——不能直接写 `$GIT_COMMON_DIR/hooks`，那份钩子是所有 worktree 共享的，会连人自己的推送一起挡掉。
-- `pushBranch` 的推送参数加 `--no-verify`，dry run 的 argv 同步；执行器是唯一被允许交付的一方。
-- 单测：worker 的普通 `git push` 被拒且远端没收到分支、执行器的 `pushBranch` 仍然成功、复用 worktree 会补装钩子、worktree 的 `git status` 保持干净。
-- 已知上限：worker 有权改仓库配置，删掉 `core.hooksPath` 就能绕过。这道钩子防的是手滑（模型顺手推到 main），不是防越狱——真隔离要靠容器。写进 `docs/worker-bots.md` §9。
+### 默认验证工作流确认候选后继续逐 AC 检查
 
-### 验证
+背景：默认 validation-only@1 的 confirm-target 未消费候选确认记录，verify-acs 也未被程序控制器识别；已确认的目标仍卡在确认候选。
 
-- `node --test lib/live/repo.test.js` 18/18（含新增两条）；`node --test lib/live/*.test.js` 全绿。
-## [1.1.15] — 2026-11-25
+修改点：confirm-target 与既有契约确认一起消费准确确认记录，verify-acs 复用逐 AC 求值。新确认重开默认流程的证据与人工接受节点，避免等待中的旧签收阻塞新候选重验。人工接受仍需独立显式决定，不因 AC 全通过而自动签收。
 
-### Claude Code CLI 不再被削成一个子集
+验证：隔离控制器先复现确认后仍 waiting-human、手动越过后报未知 verify-acs；定向回归覆盖确认推进、零 worker 调用、AC 通过仍等人及换候选不继承旧通过。整合 gates 14/14、Host 1197/1197、发布工具 12/12 通过，渲染夹具 1 项 UAT 跳过。默认流程最后的 accept 仍没有专用签收写入口，需另补受控操作；本项不宣告该模板完整验收完成。
 
-- 写回合改成 `--permission-mode bypassPermissions`，去掉 `--allowedTools` 与 `--disallowedTools`：既然把工单交给本机的 Claude Code，就用它自己的工具、它的 settings/hooks/MCP 与模型配置。之前的白名单只给了 `Read,Edit,Write,Glob,Grep,Bash`，并把联网、子 agent、Skill、Notebook、定时任务等一并禁掉——那不是在用 Claude Code，是在用一个残缺的它。`-p` 是非交互的，没有白名单时任何未预授权的工具不是「问一下」，而是直接拒绝，所以这一步必须走 bypassPermissions 才有满血能力。
-- 只读回合（评审、评估）保持 `plan` 模式 + `Read,Glob,Grep,Bash`：读 diff、跑测试够用，但不会改文件。
-- 交付边界没变：worker 拿到的仍是工单 worktree，提交、推送、MR、闸门与部署仍由执行器负责——`--append-system-prompt` 里的 brief 只在有内容时才加。
-- 声明表 `BACKEND_CAPABILITIES.claude` 的 `web` 由 `false` 改为 `true`（2026-11-25 冒烟：`WebFetch` 抓到页面标题才写），否则一个需要联网的工单还会被静态表误判为不可路由；未核验的后端仍由 `capabilityGaps` 拒绝，`引擎` 也不再拿 claude 的 web 当「缺能力」示例。
-- 设置页同步：worker 后端里 Claude 的说明改为「就是本机那个 Claude Code……工具不设限」，能力卡里 approval 写 `bypassPermissions（工具不设限）`、resume 改为 `--resume 续接同一会话`（1.1.13 起就支持，一直写着「一次性会话」）。
-- 测试：`worker-cli.test.js` 断言写回合没有白名单/黑名单、只读回合仍是 plan；`routing.test.js` 与 `api.test.js` 里以「claude 缺 web」为反例的三处断言换成现在的真实边界（未知后端、未启用的后端）。
-## [1.1.14] — 2026-11-24
+### 损坏验证原件不得拖垮驾驶舱或退回旧通过
 
-把 1.1.13 只做在 CLI 上的「修复轮续接」补到 DSH worker。
+背景：记录 JSON 为 null 时列表读取抛 500；数组会静默消失，损坏记录被跨类型重复计数。最近失败原件丢失后，旧通过还可能继续支持结论。
 
-### DSH worker 的修复轮续接
+修改点：读取核对原件对象、ID/类型/时间元数据及已有索引固定摘要；标出缺失的索引原件，合法崩溃孤儿仍可发现。无法核对的验证原件阻塞投影、控制器和终检，签收重放也拒绝；同一原件仅计一次。签收落账前在原子队列内重读验证及签收决定原件，拒绝准入后迟到的缺失/篡改。恢复原件后正常刷新可恢复原结论，不修改或补造原件；被拒的签收意图可保留，但不会完成节点或目标。
 
-- `lib/live/worker.js` 的 `runWorker` 新增 `resume`：给了持久化的会话 id 就走 `agents.resume({ resumeSessionId })`（宿主先加载对话），不再每轮 `agents.create` 开一个新会话。`setup` 照旧在新作用域里重建，所以 brief、工具守卫、审批策略、Bot 的 prompt sections 一个都不少。
-- `lib/live/executor.js`：自动修复轮传 `resume: run.worker?.sessionId`，与 CLI 分支同一条规则——修复时它记得自己上一轮读了什么、改了什么。
-- 两条兜底：宿主没有 `agents.resume`（旧 DSH）→ 记一行日志，照常开新会话；会话文件已不存在或被别的进程占着 → 同样退回新会话，不让「续不上」变成一个失败的 run。
+验证：原实现的 JSON 形状、摘要/类型篡改与最近失败缺失反例先失败；覆盖 GET 保持 200 并明确阻塞、不写盘、原件恢复、终检不信旧通过及签收重放拒绝。完整门禁与隔离 HTTP 数字见开发交接；不扩大业务 UAT 或 C3 放行范围。
 
-### 为什么 DSH 没有「在终端接管」
+### 工作流动作被拒后保留弹窗与输入
 
-DSH worker 的会话本来就是一等 Session：运行行的「打开 Session」就是接管，在 GUI 里能接着聊。本机也没有 TUI app（`dsh-tui` 不在安装包里，`~/.dsh/profiles` 只有 desktop/dev/headless/sdk/web），`dsh tui --resume` 直接报 profile 不存在；唯一能续跑持久化会话的是 `dsh --profile headless --session-id <id> "…"`，那是命令而不是终端。
+背景：确认候选、接受例外和记录发现处理结论在发出请求后立即关闭弹窗，遇到旧版本拒绝或服务错误时，输入被丢弃。
 
-### 验证
+修改点：三个动作返回实际异步结果，统一等待成功回执才关闭。409/503 时保留候选或说明及打开时绑定的上下文，操作者可继续核对、编辑或主动取消。
 
-- `node --test lib/live/*.test.js`：worker 新增三例（修复轮走 `agents.resume` 且重建 setup、宿主无 resume 时退回创建、resume 失败退回创建）。
-- `render-check`、`build-client --check`、`check-keys`、`npm run types`、`check:js` 全绿。
-## [1.1.13] — 2026-11-24
+验证：渲染反例先命中三个失败；新增失败保留输入、成功后关闭与原动作绑定断言。独立 DSH 真实打开确认弹窗后停止目标，旧实现收到 409 即丢失输入；修复复验与最终门禁见开发交接。未改服务端准入规则。
 
-把 Claude Code CLI 会话接进面板：CLI worker 不再是一次性黑盒，运行中可以看、跑完可以接着聊、还能直接接管到终端。
+### 目标索引重建后明确提示历史待恢复
 
-### 运行时可见（CLI worker 的实时 trace）
+背景：目标总索引损坏后重建，或索引丢失但台账目录仍在时，驾驶舱只显示首次使用空态，操作者无法知道历史列表可能不完整。
 
-- `lib/live/worker-cli.js`：`runProcess` 增加 `onStdout` 观测点，`runCliWorker` 增加 `onTrace` 与行缓冲，把 stream-json 的每一行即时解析成 trace 条目（新增导出 `streamedEvents`）；进程退出时冲刷最后一行（CLI 常不带尾随换行，`result` 就在缓冲里）。解析结果仍是权威来源，`run.trace` 的最终内容不变。
-- `lib/live/executor.js`：CLI 分支把 `onTrace` 接到 `liveTrace.push`，与进程内 DSH worker 同一条 §12 实时链路——CLI 运行期间详情页不再空白，直到回合结束才有 trace。
+修改点：重建索引保存恢复标记，跨新建目标和重启保留；目标 API 投影该事实，驾驶舱沿用现有警示条和空态组件，说明核对备份、恢复索引并重载插件。首次使用仍显示原引导，恢复经核对的无标记索引后解除提示；不会重建缺失历史元数据或把新建目标当作恢复。
 
-### 跨轮续接（同一条 Claude Code 会话）
+验证：两项历史恢复反例修复前失败、修复后通过；目标/引擎/备份定向 222/222。渲染补充损坏/缺失 × 空/非空四种状态；完整 gates 和独立 DSH/浏览器结果见开发交接。未进行真实业务 UAT 或 Desktop 验收。
 
-- `cliInvocation` 支持 `resume`（claude 加 `--resume <id>`，与 `--append-system-prompt`/`--json-schema`/权限参数并存，已用本机 claude 2.1.329 实测：续接后返回同一 `session_id`、记得上一轮的答案）。
-- 自动修复轮次 `resume` 主回合的会话：修复时不再从一段「刚写完什么都不记得」的新对话开始。Codex 暂无核实的续接方式，不加参数。
+### 目标索引保留丢回执时已提交的身份与草案
 
-### 在终端接管
+背景：目标创建已落盘但回执丢失时，根事务无条件回滚内存。下一次创建复用同一目标编号并覆盖先前已落盘目标，草案纠偏也会丢失已提交内容。
 
-- 新增 `lib/live/worker-terminal.js` + Host 路由 `POST /superagent/api/engine/workers/terminal`：为当前 GUI 会话开一个侧边终端（worktree 目录、120x32），输入 `claude --resume <id>`；没有可续接的 id 时开一个新的 `claude`。首个按键即由人接管，和自己在终端里开一样。
-- 会话标识按 `/^[A-Za-z0-9_-]{1,128}$/` 校验后才拼进 shell 命令行；缺会话 / 会话未运行 / 无终端服务 / 超出终端上限都返回带原因的 4xx，而不是 500。
-- `cliInvocation` 只在会话 id 是 UUID 形状时才加 `--resume`：`claude --resume <value>` 会把未知值当**会话标题**去匹配，而流里没拿到 `session_id` 时会退化成 `worker-xxxxxxxx` 这种合成 id——以前理论上可能续到别人的会话，现在直接不加该参数。
-- 客户端：`PanelProvider` 新增 `currentSessionId`（点击时读取：`sidebarRight.mounted`，面板占着主栏时它为空，退回工作区自己的选择记录 `dsh.sessions.current`），运行行在 `worker.backend === 'claude'` 且有 worktree 时显示「在终端接管」按钮；DSH 运行仍走「打开 Session」，Codex 运行两者都没有。
-- 同一个运行再点一次会回到已经在跑的那个终端（按标题认领，`reused: true`），不会占用宿主仅有的几个 agent 终端位、也不会在同一个会话上再起一个 Claude Code。
+修改点：失败后只读核对磁盘。确认候选已落盘时保留目标、序号和草案事实并仍向调用方报错；确认旧件时恢复原引用，未知结果拒绝根状态、工作流接管及笔记动作，直到恢复经核对原件后重载。未知结果下重载不重建缺失或损坏原件；序列化失败恢复原图并允许后续重试。未扩大为跨台账事务或自动补齐工作流初始化。
 
-### 「会话」页：左边会话列表，右边对话
+验证：新增 6 项专项；初始 5 项修复前均失败，实际 GoalStore.open 反例原本把首目标覆盖为同号第二目标。修复后保存两个不同目标及连续编号，草案纠偏保留，未知结果三态阻止覆盖。首轮目标/停机定向 147/147；最终 gates 数字见开发交接。无真实模型、外部消息或业务 UAT。
 
-- 新增「会话」页（页签在「执行」与「设置」之间），和宿主自己的形状一致：左边是这个仓库 Claude Code CLI worker 跑过的会话，右边是那条会话的对话——不是一块终端。
-- 对话是真的那条 CLI 会话：每条消息就是一次 `claude -p --resume <session_id>`（`POST /superagent/api/engine/workers/chat`），所以之前的上下文、它对仓库的了解都还在；回复由 CLI 的 stream-json 渲染成 markdown，上面一行写这次做了几步、花了多久（`完成 2 步 · 13s`），没跑完则写原因。
-- 列表来自引擎的 runs（`worker.backend === 'claude'`），按会话去重（修复轮与主回合同一个 `session_id`，不会变两行），一行显示工单标题、会话短 id 与时间；从运行行点「继续对话」直接落到这条会话。
-- 只有 UUID 形状的会话 id 才会续接（`claude --resume <value>` 会把别的值当**会话标题**去找），消息与工作区路径都在 Host 侧校验后才拼进 argv；一条消息最多一次跑 10 分钟，失败/超时作为一条带原因的回复留在对话里，不会静默消失。
-- 终端没有丢，只是退成逃生口：会话页右上「在终端里打开」还是那条 `claude --resume` 的 TUI（面板自己的 xterm 渲染，宿主只提供 PTY），给聊天框表达不了的场景用；「返回对话」回到聊天。
-- 终端渲染的细节（`client/src/terminal.js`）：`snapshot` 先 `reset()` 再按 `info.cols/rows` 定尺寸、`output` 直接写，写完 `acknowledge(revision)`；`ResizeObserver` 走 `fitGrid`（按 `environment.maxCols/maxRows` 夹紧）把容器尺寸同步回宿主；刚开的终端本窗口 roster 还是旧缓存，第一次 `refresh()` 会 `missingTerminal`，故退避重试（最多 8 次、间隔 350ms）；`view.state` 的订阅通知不带参数，用计数器重渲染、渲染时读 `getSnapshot()`。
+### 目标开启等待规格或草稿回执时不借重载创建新目标
 
-### 验证
+背景：隔离包后复核发现，旧 openGoal 等待草稿回执或 GoalStore.open 等待规格读取时 stop/load，后续会使用新 writer 创建目标；迟到工作流初始化失败也会在新索引里补偿删除已创建目标。
 
-- `lib/live/worker-cli.test.js` 28/28（新增 resume argv、续接透传、流式 trace 三例）；新增 `lib/live/worker-terminal.test.js` 6/6（接管参数与策略、无 id 开新会话、注入形态 id 拒绝、缺会话/无服务/超上限、写入失败关闭终端）。
-- `lib/live/worker-chat.test.js` 6/6：一条消息＝一次续接的 CLI 回合（工作区、`bot: 'write'`、不带 schema）、无 id 开新会话、非 UUID 一律 400 且不 spawn、消息/目录/长度校验、CLI 失败如实报错、历史读取（thinking/sidechain/工具结果不进对话，工具调用计数，只留最近 N 条）。
-- `render-check`：新增 claude 运行夹具，断言「claude 运行显示『继续对话』、Codex 与 DSH 运行不显示」；另加会话页六条（按会话去重、只有 UUID 可续接、列表与选中、聊天框与终端入口、开场说明、步数与失败提示）与帧协议三条。
-- 本机实测：真实 `claude` 走 `runCliWorker` 流式产出 `assistant`/`turn_end`，再用 `--resume` 续接同一 `session_id` 答出上一轮的 `PINEAPPLE`；dev 实例（独立端口 + 独立状态目录）上路由按 400/409 拒绝非法请求。接管全链路在浏览器里点通：运行行点「在终端接管」→ 会话页选中该会话并自动开终端、`connected`、屏上是 `claude --resume f46922bb-…` 恢复出的上一轮对话（PINEAPPLE 问答），可继续输入。
-## [1.1.12] — 2026-11-24
+修改点：Engine 开启链绑定入口生命周期，草稿/目标/工作流异步边界核对原令牌，已经返回的真实目标 ID 保留。GoalStore 在规格读取前捕获 writer，读取后、Root 队列、初始化/补偿前复核，旧初始化失败不删新索引里的目标。已经持久的目标仍保留实际事实，不声称跨文件创建可被撤销。
 
-### 设置 → 仓库改为列表
+验证：6 项专项在独立 8562c40 源码副本 5 失败/1 正常开启通过；修复后 6/6，真实规格文件 I/O 通过测试进程内 Node 内建导出同步屏障控制，结束恢复原读函数。包含新生命周期可从保留草稿正常创建同一首个 ID，以及迟到初始化失败不删新索引。仅临时目录、无真实 worker/模型/消息/合并；最终全量和重新打包见开发交接，不扩大到所有目标动作/群命令或业务 UAT。
 
-- 仓库不再用两列卡片：每行一个仓库，事实（项目、远程地址、本地路径、分支、闸门、验证/验收方式）折行排在行内，令牌编辑与测试结果仍在行内；行之间用发丝线分隔（`sa-repo-list` / `sa-repo-row` / `sa-repo-facts`）。
-- `render-check` 断言同步：由「两列卡片网格」改为「一行一个仓库、列表内没有卡片」。
+### 收件箱写入失败回滚内存并让幂等重试核对实际落盘状态
 
-### 打包文件名
+背景：已读或处理写盘失败后，内存提前保留 readAt/resolvedAt；相同请求重试会提前返回成功，磁盘却仍是未读/待处理。刷新或保留期清理失败也会遗留内存脏状态。
 
-- 新增 `npm run pack:release`（`scripts/pack-release.mjs`）：`npm pack` 的 scoped 文件名（`mystic7c-dsh-superagent-panel-<v>.tgz`）统一改成 `dsh-superagent-panel-<v>.tgz`，与 `local-install.mjs` 的默认查找、`docs/delivery.md`、`docs/self-development.md`、README 一致；不再需要 `--tarball` 绕过。
-## [1.1.11] — 2026-11-24
+修改点：收件箱动作共用串行失败回滚，保留原对象引用与正常无变化不写盘的规则；持久化失败后的下一动作先只读核对磁盘，以区分未落盘和成功回执丢失。原件缺失/损坏时拒绝重试，不在动作中备份或重建。首次成功已读时间不会因丢回执重试改写。
 
-第十批：整体代码走查 + UI 体检（设计 A 27/40、检测 B 1 个 P1）后的修复，重点是把「哪条信息归哪个页面」重新钉死。
+验证：已读/处理/刷新真实 EISDIR 反例、变更函数拒绝、丢回执、队列连续重试、保留期清理回滚和原件不可读/恢复均有回归；收件箱与备份矩阵定向 46/46，完整 gates 见开发交接。未发送消息或运行真实模型，不代表业务 UAT。
 
-### 信息归属（本次重点）
+### 收件箱与通知重载排队并保留待核对原件
 
-- **来源页不再复述仓库配置**：项目/远程地址/目标分支/令牌/本地路径/分支/验证与验收方式只留在「设置 → 仓库」；来源页的仓库卡改成运营卡（状态、执行工单/待合并 MR/UAT、打开项目、管理仓库），信号台账移到页面主体最前面。
-- **检查新消息只留两个入口**：顶部状态条与来源页；概览、执行页的自动化条都去掉了重复按钮。
-- **重新加载配置全站一个**：移到设置页头（与变更历史/复制路径同一行），来源与仓库分组里各自那份删掉。
-- **手工建单只在执行页**：设置 → 运行里的第二份表单删除，文案与 render-check 断言同步。
-- **概览不再重复暂停横幅**：暂停/未运行由顶部状态条与执行页自动化条负责；概览只保留设置清单（页头的「还有 N 项待配置」在概览页隐藏，不再和清单并排出现）。
-- **绑定的写入走草稿**：监听群 → 仓库绑定不再即时写 `live.json`，改为进入设置草稿，保存时按高风险变更确认。
-- **仓库编辑器补全**：远程地址、GitLab 项目、基分支/目标分支、验证/验收方式、UAT/健康检查地址现在都能在弹窗里改（Host 的 `updateRepoDefinition` 早已接受这些字段，之前 UI 只回传三个）。
-- **能力矩阵改为指向 Bot 页**：`设置 → Worker` 不再和 Bot 页的后端核验状态抢同一件事。
-- 部署与限制块只保留全局文件事实（配置文件、路径、worktree 根），逐仓库事实回到仓库卡。
+背景：load 与在途动作并行，可能返回成功却把变更丢掉，重新打开还会让停止前的动作恢复写权；持久化结果不明后重载会重建缺失或损坏原件。
 
-### 客户端逻辑
+修改点：两类存储的载入与动作共用队列，旧动作先完成或拒绝，重载才采用磁盘。待核对状态下只读已有原件，缺失、损坏或未知结构拒绝重建；通知台账首次已知空状态尚未创建文件时仍允许重试。
 
-- 详情页粘性头不再粘住不消失（`stuckRef` 跨轮询保留）；验收不通过的拒收理由移到按钮下方，切工单时清空。
-- 最近一次运行不再把 running/interrupted/stopped 一律写成「运行成功」，按 `runView` 给标签。
-- 执行器开关判定统一为 `executorOn()`，引擎开关统一为 `engineOn()`（此前有 truthy / `=== true` / `!== false` 三种读法）。
-- 相对时间由 30s 共享时钟刷新（轮询会在负载相同的时候跳过，`When` 原本会冻住）。
-- 顶部「需要你处理 N 件」优先用 blocking 行数，不再和概览的清单数字打架。
-- 触发页首行点击、空状态判定、翻页边界；评估页越界深链的诚实提示；弹窗 Esc 只关最上层、Tab 焦点跳过隐藏控件；信号列表只有一个 `role=status`；运行列表按开始时间排序（`sortRunsNewestFirst`）后再取最新闸门与改动。
-- 闸门「已通过」计数兼容没有 `state` 的旧运行（看 `exitCode`/`timedOut`），与交付证据的 6/6 一致。
+验证：新增 11 项专项，初始 10 项修复前全部失败；包含在途变更、停止后重开、三类未知原件和首次空通知例外。相关存储定向 49/49、checkJs 通过；完整 gates 数字见交接文档。使用临时目录，无真实发送或模型。
 
-### Host / 引擎
+### 进件轮次停止后不消费旧批次且信号回执跟随已提交工单
 
-- GitLab PAT 不再发给 api.github.com（GitHub 调用只读 `GITHUB_TOKEN`）；GitLab/GitHub 的响应体读取超时不再被 `.catch(() => '')` 吞成空成功。
-- 仓库禁用时消息在评估前就记为 `skipped`（可重放），不再先判成 accepted 再丢弃。
-- 自动化设置不再被运行落盘时的旧 ticket 覆盖；web-uat 先合并后建基线时会直接判定 deployed，不再永久卡在 deploy-pending。
-- 闸门输出改为有界滚动尾巴 + 流式 `markerSeen`（长日志不再整段驻留内存，`requireOutput` 也不会因为落在 4000 字符之前就误判缺证据）。
-- abort/timeout 的 `runCommand` 与 CLI `runProcess` 都加了硬结算定时器（孙进程占着管道时不再永久 working 并占住 claim）。
-- `maxExecutions: 0` 视为不限次（不再变成 1）；`verifySeconds` 读写同用 30 秒下限；显式 repo id 走字符集校验；legacy `gitlab.tokenFile` 只被第一个仓库继承；event id 超过安全整数时保留字符串。
-- `live.json` 顶层不是对象时拒绝覆盖；evidence/shadow/worker-bot 的临时文件名加随机后缀、evidence 写入串行化。
+背景：旧 events/sync 轮询在 stop/load 后继续接单或确认消息。Root 写入失败却先标 processed，会丢掉尚未创建的工单；反向的信号回执失败又可能在同步游标停留时重复建单。旧轮询 finally 还能释放新轮询的 busy 状态。
 
-### 体检项
+修改点：消息、判断、影子评估、Root 提交和确认边界核对原生命周期；busy 清理由轮次令牌拥有，新轮询不受旧 finally 影响。先提交工单/Decision/游标，再记录信号结果；LiveState 保存已确认落盘的 Decision 副本，去重不信任进行中根事务。回执失败后据已提交 Decision 去重并补齐元数据，不重跑判断或重复建单。影子队列保留已经完成的判断事实，停止后不再启动剩余调用。
 
-- 评估页筛选组标签对比度 3.71:1（低于 DESIGN.md 的 11–12px raised token 规则）改用 `--sa-label-tertiary`。
+验证：新增 13 项专项通过；初始 11 项有 10 项失败，另确认旧影子队列会继续下一模型调用。覆盖两种进件的消息/判断/影子等待、Root 写入失败、信号回执失败、丢 Root 回执、未提交 Decision 隔离、busy 所有权及模型队列。首轮含既有 Engine/通知/Root 定向 188/188，最终完整 gates 数字见交接。全部临时目录和假客户端，真实模型与外部消息 0。未自动复活旧版本已存在的不一致历史，也未宣称所有群指令、评审发送或后台回调均已完成生命周期保护。
 
-### 验证
+### 引擎根状态事务按实际落盘结果处理失败且重载等待在途写入
 
-- `node --test lib/live/*.test.js` → **734 pass / 0 fail**。
-- `node scripts/render-check.mjs` → **309 checks / ok:true / 0 fail / 1 skip**（唯一 skip 是本机没有可检查的 UAT 仓库卡）。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。
-- 独立实例逐页截图复核（7 页 + 工单详情），确认不再有重复的暂停横幅/配置清单/检查按钮。
-## [1.1.10] — 2026-11-24
+背景：LiveState.atomic 写盘失败后仍在内存推进 cursor/工单，导致内存 42、磁盘 0；并发 load 还可用旧磁盘覆盖待提交状态。直接回滚所有异常又会误撤销已成功落盘但回执丢失的动作。
 
-第九批：把上一轮 UI 体检里明确留作「重新设计量级」的三条 P2 补完。
+修改点：根状态事务保存原引用图，失败时只读核对磁盘；等于本次提交则保留事实并返回原错误，等于原状态则回滚，缺件/损坏/其它未知状态阻止本实例继续 atomic/save。阻塞期间重载只读原件，恢复经核对的原件后可重新加载解除。load 和事务共用串行队列，避免在途旧快照替换。
 
-### 详情页太长（390 下 56 屏）
+验证：根状态/存储/通知/备份定向 52/52，含实际 EISDIR、游标与工单引用恢复、变更函数拒绝、成功丢回执、三种不可核对结果、恢复及在途重载。已落盘丢回执行为是保留既有正确语义的回归，不计为修复前失败。完整 gates 见开发交接；不宣称已解决所有外部引用变更、跨实例写入、真实模型或业务 UAT。
 
-- **运行记录 / 时间线按长度折叠**：`Section` 新增 `collapsible` / `open` / `onToggle`，标题行变成整行可点的 disclosure（`aria-expanded` + `aria-controls`，右侧 chevron 只做旋转）。运行记录超过 3 条、时间线超过 10 条时默认折叠，短工单不折（不为折叠而折叠）。实测同一张工单：时间线 25 条时 1280 页面高度 6352 → 4188px，390 从 6126 起算只到正文主体。
-- **跳转条会先展开再滚**：点到「运行记录 / 时间线」时先打开目标区，等两帧再滚动，否则会停在一个只有标题的折叠块上（实测：折叠态点击跳转后 `aria-expanded=true`、`scrollTop` 落在 4005）。
-- **顺带修掉 390 上两处更刺眼的问题**：详情粘性条原本三行（标题、跳转、主操作各占一行），把 390 的 20% 屏幕长期盖住——改为标题与主操作同一行 + 跳转一行；运行记录行标题原本被挤成一字一行（「交 付 时：」），现在行内换行而不是压缩。
+### 旧通知泵与客户端不会在重载后继续发送或替换新缓存
 
-### 「主要失败原因」只读
+背景：通知泵只检查 disposed，stop 后 load 会使旧客户端等待和发送回调重新生效；旧客户端工厂还会覆盖新生命周期已经缓存的客户端。
 
-- 每条失败原因现在是按钮，点进执行页并已按「失败」档位过滤（`route.stage = 'failed'` 本来就被执行页读取）。实测注入两条失败数据后：两行都可点，`aria-label` 为「<原因> — 查看这些失败运行」，点击后 URL 变为 `execution?stage=failed` 且档位 chip 选中「失败」。
+修改点：通知泵捕获生命周期令牌，在载入、客户端等待、恢复/入队/领取及发送结果后核对；旧回调退出，不修改重载后的台账或继续发送下一条。客户端工厂只在所属生命周期仍有效时采用结果。已开始的发送保守保留 sending，过期后恢复 unknown，不自动重发。
 
-### 三组分段控件没有组名
+验证：新增 4 项实际 Engine 反例修复前全部失败；修复后相关存储/通知定向 42/42、checkJs 通过，含迟到客户端、成功或失败的迟到发送、新缓存不得被覆盖以及新泵正常可用。假客户端只计数，真实外部消息和模型均为 0；完整 gates 数字见交接。
 
-- 评估页三组 chip 现在带可见小标题「决定类型 / 时间窗口 / 评估视图」（视觉层，读屏仍用 radiogroup 的 `aria-label`）；≤900 容器宽度下标题隐藏，不给窄屏加噪。「全部 / 全部 / 全部」的同名问题也因为第三组叫「全部视图」而消失。
+### 通知写入失败恢复队列且不把成功发送误判为发送失败
 
-### 验证
+背景：通知一次写失败会使 Promise 队列永久拒绝并保留脏状态；恢复 IO 后仍不能重试。发送成功后的落账错误还会被引擎归为发送失败，旧通知实例在停机后也未被关闭。
 
-- `node --test lib/live/*.test.js` → **733 pass / 0 fail**。
-- `node scripts/render-check.mjs` → **311 checks / ok:true / 0 fail / 0 skip**。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`（24 modules, 548858 bytes）、`node scripts/check-keys.mjs`（1068 / 541 / 1518）全绿。
-- 独立实例（`/tmp/sa-r2`、独立端口、CDP 1280/390）逐条截图与 DOM 断言验证，见上。
-- 回归防护再次生效：写 CSS 注释时带了反引号，`build-client.mjs` 的模板字面量守卫直接报 `style.js: 47 comment open(s) vs 46 close(s)`，在进浏览器之前就拦住了。
-## [1.1.9] — 2026-11-24
+修改点：通知事务失败回滚并保持队列可用，下次动作先核对实际磁盘，保护已落盘但丢回执的 claim/sent。仅已知首次空状态允许在 notify.json 尚未创建时重试；已有状态缺件或损坏时拒绝重建。引擎分开发送错误和发送后落账错误，后者保持 sending/unknown 并报错；停机关闭通知存储，停止余下 claimed 发送，拒绝旧实例后续写入。
 
-第二轮整体审查（代码 + UI）后的第八批修复：客户端 12 条逻辑缺陷、Host / 引擎 20 条缺陷，以及两轮 UI 体检（设计 A 28/40、检测 B 0 个 P1）发现的可用性与无障碍问题。四条上批反馈的修复在本轮实测确认未回归。
+验证：通知/引擎/备份定向 52/52，覆盖首次真实 EISDIR、队列连续重试、claim/sent 回执丢失、发送后 IO、缺件/损坏恢复、变更函数拒绝和停机。实际发送、超时、失败均使用本地假客户端，不向外发送消息；实际 send 错误仍分别为 failed/unknown 且不自动重试。完整 gates 见开发交接；不代表真实 Octo 或业务 UAT。
 
-### 客户端逻辑（client-review）
+### Run 台账隔离执行对象并只展示已落盘快照
 
-- **每条已结束的运行都被展开**：trace 的默认展开条件是「有 stopReason」，而任何结束的运行都有，于是一页里所有运行轨迹全开。现在按 `RUN_FAILURE_STOP_REASONS`（error/timeout/gate_failed/…/repair_limit）只展开失败运行。
-- **自动化开关会自动弹回**：`mode === 'off'` 时切换开关，下一次渲染又按 `enabled` 复位。现在 `checked = form.enabled && form.mode !== 'off'`，且关闭态下开关禁用。
-- **保存成功会把整组草稿清空**：`commitGroup` 在 reload 未回来前用服务端旧值覆盖 `drafts[group]`，保存期间输入的内容消失。现在保存前快照 `submitted`，reload 后只保留与快照不同的键。
-- **深链会改写「上次查看」**：概览写入 `ovSaveLastSeen` 时不区分是否带 `route.id`，从工单深链进来会把游标推进。现在 `deepLinked` 时不写。
-- **触发 / 来源页翻页在 popstate 后被重置**：筛选变化 effect 会把刚恢复的 offset 打回第一页。现在用 `restoringFilters` / `restoringSignalFilters` 标记 + `currentSlice` 镜像，只有筛选真的变化才重置。
-- 其余：`stopped` / `gates-passed` 缺视图导致「状态未知」（补 TICKET_VIEW 与文案）、`runTrigger.heartbeat/repair` 没文案（定时巡检 / 自动修复）、执行器负载为 0 时整块消失（渲染图例、只省轨道）、搜索面板切换关键词时旧结果仍可点（先清空再 busy）、`uatBusy` 是全局布尔（改按 repoId，一次只跑一个仓库）、详情页头尾各有一份主操作（头随滚动让位时只保留粘性条那一份）。
+背景：执行器的可变 Run 被直接保存在台账内，写盘失败仍会使内存显示成功；队列等待期间的后续变化、读取结果的修改和失败的保留裁剪也会污染历史。
 
-### Host / 引擎（host-review）
+修改点：保存调用时冻结输入，独立构造候选台账，成功持久化后才替换已提交视图；get/all/list 返回副本。失败后核对磁盘，确认已提交则保留事实，结果不明则阻止覆盖并要求恢复原件后重载。停止后的排队写入明确拒绝，重载与写入共用队列。状态轮询使用轻量摘要，避免复制完整 trace。实际运行对象不回滚，也不因此重跑模型。
 
-- **已处理的信号会被重评并重复建单**：游标回退到 `firstFailed - 1` 后，其后已 `accepted/ignored` 的信号再次进入 `buildRecords`，而信号此刻读回不带 `status`，于是又开一张工单。现在按 `TERMINAL_SIGNAL_STATUSES` 跳过，游标回退不再复活已决信号。
-- **追加要求返回 202 但什么都没跑**：`POST ticket/:id/revision` 直接 `executeTicket`，工单被占用时内部 409 只写日志。现在先 `assertTicketFree`，占用即 409。
-- **轮询间隔可以设成 0 或极大值**：`pollSeconds` / `verifySeconds` 在 config 归一化、live-json 校验、调度 `setTimeout` 三处都没有上限，`setTimeout` 溢出会变成「每 tick 轮询一次」。现在夹在 2–3600s / 60–86400s。
-- **重载后旧引擎还能写台账**：`stop()` 只关 LiveState，`pollSync` / `pollEvents` 循环没有 `disposed` 守卫，重载后旧循环会覆盖新引擎的台账。现在 `stop()` 关全部五本台账，循环开头检查 `disposed`，关闭后写入静默丢弃。
-- **同一毫秒的临时文件互相覆盖**：收件箱、操作、验收、信号四处临时名用 `pid + Date.now()`。现在加 `randomBytes(6)` 并 try/catch 清理。
-- **定时派发失败也吃掉配额**：`runs` 没增长时 `attempts/lastRunAt` 已落库。现在 `restoreScheduledAttempt` 归还配额与时钟。
-- 其余（P3）：gate 的 `stop` 不再被 `requireExecutor` 403（release/retry 才查，release 另加 `requirePush`）；`refreshInbox` 路由包 try/catch；`/run` 校验 `body.backend` 在已启用后端内；`ticketView` 存在性检查改读 `state.tickets`（纯性能）；`labelSignal` 的读改写搬进 `signals.commit`；`replaySignal` 先去重 + 原子占位再 shadow，并新增 `markReplayedSignal` 治愈崩溃窗口；毒事件只把游标冻到失败点之前；远端分支删除按 `${repo.featurePrefix}${ticketId}` 精确匹配；认领到已 `merged` 的 MR 直接记 `merged`；`verifyTicketInner` 拒绝 `dismissed/closed`；新增 `assertBranchName`（拒前导 `-`、空白、`..`）；非 sha 的 diff base 直接丢弃；`failRun` 清 `stopRequested`；抽 `runGateBootstrap` 让手工发布也跑 `pnpm install --frozen-lockfile`。
+验证：新增 12 项存储测试通过，覆盖失败、丢失确认、未知结果、500 条保留、续接 Session 和冻结候选、停止与重载队列、真实目录阻挡及临时文件清理。执行器与既有存储首轮定向 240/240。500 条、25MB trace 的本机样本中，10 次均值摘要约 0.44ms、单条列表约 0.74ms；不是生产性能承诺。完整 gates 结果见开发交接。
 
-### UI 体检（设计 A 28/40 + 检测 B）
+### 手动刷新隔离回归等待实际挂载与读取完成
 
-- **「更多筛选」是空转开关**：`.sa-textlink { display: inline-flex }` 的优先级压过 `.sa-filter-toggle { display: none }`，点了只翻 `aria-expanded`，输入框位置不动。现在用 `.sa-filter-toggle.sa-textlink` 精确匹配，折叠区用 `.sa-filter-extra--collapsed` / `[data-open]` 控制。
-- **触发页筛选墙**：左栏 5 个常驻输入把首条线程推到 y≈530。现在只留档位 chip + 搜索，「更多筛选」展开仓库/原因/日期（从 / 至）。
-- **详情页 390 分区导航溢出**：跳转条 353px 只能放下 5 项，`运行记录`/`时间线` 被裁且容器不可滑。现在 `overflow-x: auto` 且当前项自动滚入视野。
-- **两个 disclosure 的 `aria-expanded` 与可见性矛盾**：改动文件与时间线把「展开全部」写成 `aria-expanded={expanded}`，但被控制的区域一直可见，读屏播报「已折叠」。现在溢出项放进独立区域（`#sa-changed-files-more` / `#sa-timeline-more`），折叠时 `hidden`，`aria-controls` 指向它。
-- **深色模式 placeholder 3.41:1**：全站没有 `::placeholder` 规则，13 个输入框用浏览器默认 `#757575`。现在统一取 `--dsw-alias-label-secondary` 并 `opacity: 1`。
-- **搜索面板不是 combobox**：输入框没有 `role/aria-expanded/aria-controls/aria-activedescendant`，方向键不动。现在按 combobox 语义接线，↑/↓ 移动选中项、Enter 打开，选中行有可见底色。
-- 其余：术语表在 ≤520px 改堆叠（弹窗在 `.sa-page` 外，容器查询管不到，改 `@media`）；390 主标签改 4 列网格（第七个不再单独折行成「小节标题」）；路由变化聚焦页面标题时先在 10 帧内重试（详情页数据未到时标题还不存在），并且仍然不聚焦滚动容器；`Section` 标题 `aria-label` 只留标题文字；相对时间 <60s 读「刚刚」而不是「现在」；「已验收」与「6 项未过闸门」冲突处补「已由人工验收放行（N 项未过）」；执行页窄屏的 MR 行加「证据 ·」前缀，不再像下一行的证据；`保存令牌 / 清除令牌` 在窄屏改为 outline 变体；Bot 的「复制内置」改「另存为副本」（旁边就是「复制为 JSON」）；来源页「最近同步」两种写法统一；评估页第三个「全部」改「全部视图」。
-- **两处自伤（本轮实测发现并修掉）**：`unfinished` 在 `TicketDetail` 头里越界引用（移到 `DeliveryEvidenceCard` 并传 `accepted`）、`evidenceLabel` 加在 span 上但 `TicketRow` 没收这个 prop。两次都只有实测截图能发现——构建是绿的。
+背景：最终头的一个 Node 22 CI 在手动刷新隔离断言失败，其余矩阵通过。固定 80ms 基线可能早于另一面板首次读取完成，随后把首次读取误判为跨面板刷新。
 
-### 验证
+修改点：渲染夹具等待两个根的资源挂载和初次结果，刷新等待自身 Promise 完成，卸载等待 usePoll 清理后的生命周期标记。保留精确增量、跨面板不刷新和卸载注销三项边界，不放宽断言、不改产品刷新实现。
 
-- `node --test lib/live/*.test.js` → **733 pass / 0 fail**（host 侧 19 条新断言，覆盖信号重放、占用即 409、间隔上限、`disposed`、临时名、配额归还、分支名、diff base、`stopRequested`、bootstrap 等）。
-- `node scripts/render-check.mjs` → **311 checks / ok:true / 0 fail / 0 skip**。门槛里三条断言按新行为重写：列头在分组名之前、改动文件/时间线的溢出区域用 `hidden` 表达、路由聚焦接受 `sa-page-head-title`。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1067 / 541 / 1517）全绿。
-- 独立实例实测（`DSH_SUPERAGENT_STATE_DIR=/tmp/sa-r2`、独立端口、CDP 1280/390）：触发左栏折叠区高 0 → 展开 112px 且带「从 / 至」，首条线程上移到 y≈380；评估在 1280 无「更多筛选」、390 点开后 0 → 72px；执行页 390 的证据行带「证据 ·」前缀；详情页改动文件 5 + 1（折叠）/ 时间线 8 + 7（折叠）且 `aria-expanded` 与 `hidden` 一致；搜索输入框 `role=combobox`、14 个 option、↓ 后 `aria-activedescendant=sa-search-option-0` 且行有底色；设置页从 scrollTop 240 切「运行 / 仓库」后 Intro 与按钮仍在视口内。
-## [1.1.8] — 2026-11-23
+验证：120ms 慢 B 面板读取的确定性探针，旧断言重现与 CI 相同计数，修复后通过；Node 22/24 聚焦结果及完整门禁见开发交接。Node 22 使用 /tmp 官方二进制，按官方 SHASUMS256 校验，未修用户 Homebrew 安装；这是 jsdom/夹具验证，不是浏览器或业务 UAT。
 
-整体代码 + UI 审查后的第七批修复：4 条使用中反馈（触发页线程栏被 160px 内滚动条夹住、评估页筛选空档消失、执行页按仓库分组缺「查看全部」且列头压住分组名、设置页切页签把说明和按钮顶出屏幕），加上客户端 12 条逻辑缺陷、Host 侧 12 条缺陷，以及两轮 UI 体检（设计 A / 检测 B）发现的 17 条可用性与无障碍问题。
+### 评审回答续派前核对当前意见与权限，拒绝回执不再声称已接单
 
-### 用户反馈的四条
+背景：同一生命周期中，评审在等待信号重放时已被回答、过期、更换、删除，或操作者/评审/执行权限收紧，旧回答仍会派单、写意见与标签。拒绝回执也沿用“已接单/已忽略”标题，和实际结果不符。
 
-- **触发页左侧线程列表太短 + 内部滚动条**：`.sa-pane-aside` 同时是 `position: sticky` 又带 `max-height: calc(64px + 32px*3)` 与 `overflow-y: auto`，1280 下只有 160px 高、线程只能露两行，还会和页面滚动条套成双滚动条。现在去掉 sticky/max-height/overflow，线程栏按内容撑开、由页面统一滚动（窄屏本来就是这套行为），并删掉 `@container (max-width:960px)` 里已冗余的覆盖。
-- **评估页筛选条件因无数据而消失**：`kindOptions` 用 `value === 'all' || value === kind || counts[value] > 0` 过滤，于是「续做 / 停止 / 未完成」在没有命中时整颗 chip 消失，用户无法切到一个空结果再回看。现在固定渲染 `EVAL_KINDS` 全量六档，计数留给小标题。
-- **执行页按仓库分组没有「查看全部 / 收起」，列头位置也错**：`队列头（工单 / 证据 / 操作）` 原先由 `TicketGroups` 塞进第一个 `Section` 内、跟在「已结束」「ebs」这些分组名后面，读起来像分组自己的说明；按仓库分组时又完全不带 10 条上限与展开按钮。现在列头在两种分组下都渲染在分组名之前（`execution.js` 直接放在 `.sa-exec-queue` 下，`TicketGroups` 的 header 提到 Section 之外），仓库分组同样复用 `EXEC_DONE_RECENT` 上限与共享的「查看全部（N）/收起」按钮。
-- **设置页点左栏页签把说明和按钮顶出屏幕**：`selectGroup` 在 `setTimeout(0)` 里无条件 `scrollPanelTo(bodyRef)`，把面板滚到右栏正文顶部，于是 Intro 说明与「变更历史 / 复制路径」被顶走；右栏不够高时又不会滚，所以只在长分组上跳。现在只在正文顶部已经离开可视区时才滚（`top < 0 || top >= clientHeight`），并且滚的是正文而不是整个面板。
+修改点：采纳回答前、异步重放后、Root 队列内及后续标签/回执前核对评审身份、有效性和当前操作人权限。执行开关按派发时的配置读取；只改备注不影响有效回答，自己的已提交回执可以继续完成标签。失效请求不覆盖新意见，已开始的重放与派发事实仍保留。拒绝回执显示未接单/未忽略，运行中无法撤销时显示意见已记录。
 
-### 客户端逻辑（client-review）
+验证：17 项专项覆盖意见/身份/权限变化、正常备注、排队期间新意见和五种拒绝回执。初始 16 项中 15 项失败，新增队列反例也在独立源码副本复核；相关定向 37/37、checkJs 通过，完整门禁见开发交接。仅实际 Engine 与假影子/派发/发送，真实模型、消息、合并均 0。
 
-- **仓库「测试配置」每次都抛错**：`ReposCard` 从 `usePanel()` 解构 `actions`，而 Panel context 里没有它（只有 `t/call/navigate/...`），每次点击都是 `TypeError`。改为 `usePanelData().actions`。
-- **关掉「显示已结束」仍显示 10 条已结束**：`recentDone` 判断的是已被过滤后的 `inStage`，条件恒真。改为按 `doneAllowed` 判断并保留最近 10 条。
-- **信号翻页越界后无路可回**：信号偏移超过总数时列表空、分页器又整块不渲染，只能刷新。现在 `clampPageOffset` 把越界偏移夹回最后一页（评估页同一式）。
-- **URL 里带未知 kind/range 时整组筛选没有 tab 停靠点**：`evalUrlState` 不校验取值，`SegmentedControl` 于是所有 chip `tabIndex=-1`。现在 URL 状态按 `EVAL_KINDS` / `EVAL_RANGES` 校验，`SegmentedControl` 在值未知时也给第一颗可选项 `tabIndex=0`。
-- **触发 / 来源页的仓库与原因筛选每个键都发一次请求**：防抖 effect 把 `repo`/`reason` 设成它们自己的旧值，依赖不变。现在输入先进 `repoInput`/`reasonInput`，300ms 后统一提交三个文本筛选。
-- 其余：`total` 非数字时 `NaN` 分页；评估「已夹到最后一页」提示永不清除、`restoringFilters` 用 `setTimeout` 释放（改为消费即清）；`toast` id 用 `Date.now()` 会撞（改自增）；Markdown 标题层级在正文从 `##` 起跳时被固定成 h3/h4（按文档最小标题为基准）；`useLiveResource` 在 disabled 时永远 `loading: true`；清令牌被宿主拒绝后对话框仍关掉（`useAction` 现在返回 `result !== false`，确认框按 `false` 保持打开）；`Section` 的 `<h2>` 里塞了计数与按钮，屏幕阅读器把「运行质量去执行页」当标题念（加 `aria-label`）。
+### 评审提示发送不覆盖已回答结果并停止旧批次
 
-### Host / 引擎（host-review）
+背景：迟到发送在 stop/load 后继续下一提示，还会把重载后 answered 的评审改回 sent/failed；同一生命周期中，人在发送等待时已经回答，也会被回执覆盖。
 
-- **已忽略 / 已关闭的工单还会被定时派发**：`dismissTicket` 保留 `automation`，`automationSkipReason` 又不看 `dismissed|closed`，`maxExecutions` 没配时限不住。现在 `automationSkipReason` 直接返回 `dismissed`/`closed`，`executeTicketInner` 里非显式触发（manual/resume/revise）也拒绝已结束工单。
-- **游标越过没有评估到的消息**：`fillSyncGap` 报出回填缺口、或某条消息评估失败时，`cursors[chatId]` 仍被推到 `maxSeq`，那段消息永远不会再读。现在游标取 `max(baseline, min(maxSeq, gap.from-1, failedSeq-1))`。
-- **修复预算三处不一致**：执行器 `REPAIR_LIMIT = 3` / 默认 1、live.json 允许 6、workflow 默认 2。现在统一 `lib/live/repair.js`（上限 6、默认 2），配置归一化、校验消息、bot、repos、workflow 与执行器共用。
-- **能力证据过期永远检测不到**：`environmentFor` 不传 `ctx.versions[backend]`，`version` 恒为 undefined。现在传 `hostVersionOf(ctx)`，且没有 `evidence.version` 的非兜底探针判 `unverified`。
-- 其余：仓库停用时体检重放仍写入一个没落库的 `decisionId`（改在 markSignal 前返回 invalid）；同一 `dedupeKey` 的重复收件箱行永远不 resolve（改为 resolve 所有非规范行）；设置补丁类型不对时 500 而不是 400；`acceptAt` 状态面默认值 0.8 与配置 0.5 不一致；`7d` 窗口退化成全时段；worker 的 `setTimeout(Math.max(1, undefined))` 变成立即触发；原子写在 rename 后不 fsync 目录（新增 `syncDirectory` / `renameDurable`，11 个存储共用）；自动验证的传输超时也吃掉重试预算（现在按 `transportFailure` 退还一次）。
+修改点：批量提示捕获生命周期，在每次发送及根状态更新时核对；旧回调保留实际发送计数后退出，不写新历史。回执更新保留 answered/expired，已进入这两种状态的评审不再开始新发送，缺少客户端时也不把它们判失败。已开始的发送不能撤销，停止时保留最后已提交记录，不自动重新发送。
 
-### UI 体检（设计 A + 检测 B）
+验证：新增 8 项专项通过；生命周期初始 3 项全失败，另确认并修复同生命周期人答覆盖、无客户端误判与已回答/过期提示重发。首轮评审/Engine 定向结果及最终完整 gates 见交接，checkJs 通过。客户端仅在临时目录计数，真实外部消息/模型 0；群指令和评审回答内部其他异步路径仍须独立核对。
 
-- **列表标题把 Markdown 源码当正文**：评估 / 执行 / 概览 / 命令面板的行标题直接打印 `[标题](/Users/...)` 并在中途截断。新增 `plainTitle()` 去掉链接语法、反引号与多余空白。
-- **窄屏筛选墙**：390 下 14 个筛选控件占掉半屏。现在仓库/原因/日期收进「更多筛选」折叠（仅 ≤600 容器），首行只留档位 chip、时间窗与搜索。
-- **日期区间没有「从/至」**：两个「年/月/日」并排无法分辨。加上前后缀标签。
-- **开关「开」看不出来**：`--dsw-alias-interactive-bg-active` 在本主题是 `#2631481a`（淡到看不见），DESIGN.md:157 要求的中性底导致开关与关闭态几乎同色。改用 `--dsw-alias-label-primary`（本主题 `#0f1115`）作图轨，视觉上明确、也没有抢走品牌色（U-05 仍通过）。这是对 DESIGN.md:157 字面要求的有意偏离，理由记录在此。
-- **点击页签后整页出现 2px 黑框**：`shell.js` 路由变化时在没有页面标题的页面上聚焦滚动容器（`tabindex=-1`），焦点环把整个内容区框住，像调试框。现在只聚焦页面标题，没有标题时聚焦面板 h1；`.sa-scroll:focus-visible` 恢复 DESIGN 的 2px。
-- **390 第七个页签被裁成半个字**：`.sa-tabs` 在 ≤600 容器改为换行。
-- **触控目标只有 16.8px**：折叠摘要与复制链接加上 24px 最小高度。
-- **Cmd+K 在术语表弹窗之后失焦**：弹窗自身的 `dialog.focus()` 在子组件之后执行，把输入框的焦点抢回来（3/3 复现）。现在弹窗只在内部没有任何焦点时才接焦点，搜索框连续两帧聚焦。
-- **群 ID 输入框只有 placeholder**（补 `aria-label`）、清除令牌按钮在窄屏折行后像字段标题（改 outline 变体）、「明确」裸词（改「明确请求 / 推断候选」）、`24h`/`24 小时` 用词（统一 24 小时）、执行页「已忽略 8」与「全部 71」口径（改「其中已忽略 8」）、概览「主要失败原因」只显示一行省略号（改两行夹取）。
+### 定时调度的旧批次、退款与占用清理不跨重载续用
 
-### 验证
+背景：定时批次在 stop/load 后仍继续下一张，迟到失败还把新自动化计数退回旧值。tick 提交后等待返回会排入新实例；旧 finally 也会清掉新 tick 或运行的占用。
 
-- `node --test lib/live/*.test.js` → **712 pass / 0 fail**（新增：已忽略/已关闭工单不再自动执行、缺口与失败消息的游标不回退、修复预算默认 2 上限 6、版本缺失的探针判 unverified、停用仓库重放返回 invalid、重复收件箱行 resolve、设置补丁 400、acceptAt 0.5、7d 窗口、worker 超时兜底、rename 后目录 fsync、传输失败退还验证预算）。
-- `node scripts/render-check.mjs` → **311 checks / ok:true / 0 fail / 0 skip**。渲染门槛的「列头在分组名之前」断言按新行为重写（旧断言编码的是被修掉的 bug）。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。
-- 独立实例实测（`DSH_SUPERAGENT_STATE_DIR=/tmp/sa-review`、独立端口、CDP 截图）：1280 触发页线程栏从 160px 内滚动改为整页滚动且分页器可见；评估页六颗档位 chip 在 0 命中时仍全部渲染；执行页列头在「已结束」/仓库名之上，`查看全部（71）` 在按仓库分组下同样出现并展开到 71 行；设置页从 scrollTop 240 切到「运行 / 仓库」后落在 scrollTop 12，Intro 与两个按钮仍在视口内；术语表 → Esc → Cmd+K 后焦点落在搜索输入框。
-- 回归防护：`scripts/build-client.mjs` 增加模板字面量守卫——CSS 注释里出现反引号会让 `PANEL_CSS` 提前结束（本次实际踩到：整站样式变成 `<style>NaN</style>`），现在构建直接报 `style.js: N comment open(s) vs M comment close(s)`。
-## [1.1.7] — 2026-11-23
+修改点：tick、队列、执行与退款捕获原生命周期，异步提交/模块预检后不续派，迟到失败不退款新 Root。stop 为新生命周期分开 tick 槽、调度队列和占用集合，finally 只清理自己持有的槽或集合。已开始执行的返回仍保留实际结果；新派发继续经过原执行器与退出未知校验。
 
-整体审查后的第六批修复（P3 批量）：一次 429/5xx 就让整次执行变红、GitLab 的登录页被报成「JSON 无效」、流水线第二页的失败 job 看不见、超长 job 日志整份读进内存、判定模型的输入没有上限，以及面板侧「失败和成功长得一样」的六处细节。
+验证：9 项实际 Engine 专项修复前全失败，含队列等待、成功/失败、提交后等待、计数保护和新旧槽所有权；修复后含既有 Engine 定向 167/167、checkJs 通过。假执行器只记录入口调用，不证明真实 worker 退出或同工单可并行；真实模型/消息/合并 0，完整门禁见交接。此批不宣称已完成同生命周期调度编辑/退款身份或持久化队列恢复协议。
 
-### 根因与修改
+### 调度预留与退款核对同一快照，保留后续自动化编辑和活动
 
-- **一次 429/5xx 让整次执行失败**：`gitlab.js` / `github.js` 的请求层没有重试，GitLab 侧抖一下就是一张红工单等人工重跑。现在只有幂等读（GET）会重试，默认三次、指数退避（500ms 起）、尊重 `Retry-After`（上限 5 秒）；写请求（建 MR、合并、发 note）一次都不重试，避免重复建单。
-- **登录页被读成「JSON 无效」**：token/SSO 过期时 GitLab 回 200 + HTML 登录页，旧代码把它报成 invalid JSON，看的人以为是响应格式问题。现在按 `content-type`（或正文以 `<` 开头）识别为「返回了 HTML 页面，令牌或 SSO 会话可能已过期，请重新登录」。
-- **流水线第二页的失败 job 看不见**：`listPipelineJobs` 只取首页 100 条，矩阵构建超过 100 个 job 时，第二页的失败被 `summarizeJobs` 判成绿、执行器照常放行。现在按页读到不满一页为止（上限 10 页）。
-- **job 日志整份进内存**：`getJobTrace` 先 `response.text()` 再截尾，几十 MB 的 trace 全量进了内存和事件循环。现在优先流式读取、只保留尾部窗口；注入的 fetch 没有可读流时回退到原路径。
-- **判定模型的输入没有上限**：`judge` 把整条消息原样作为 `state` 发给 provider，长消息既可能被截断也可能超时。现在 `clampJudgeState()` 在 8000 字符处从中间省略（保留开头 6000 + 结尾 2000 并写明省略了多少）。
-- **失败提示和成功提示一样**：`notify(text, 'error')` 的第二参被 `notify` 丢掉，保存失败与保存成功同色同语气。现在 toast 接收 `tone`，失败渲染为 `.sa-toast-error` + `role="alert"`（新增 CSS 规则）。
-- **删除失败但对话框关掉**：Bot 删除（`settings.js`）与收件箱「忽略并清理」（`overview.js`）都吞掉异常后正常返回，`ConfirmButton` 判成功、对话框关闭，而对象还在。现在抛出错误，对话框保留并显示原因。
-- **`tone="warn"` 是没有的档位**：Tag 只有 `warning`，`tone="warn"` 让降级提示退化无警示色。
-- **`scrollIntoView` 又回来了**：设置页跳组、跳段与外壳页签滚动都用它，会把宿主外框一起带动（正是之前移除它的原因）。现在统一走 `scrollPanelTo`。
-- **快速切文件看到旧 diff**：`loadDiff` 无序列号，慢的旧响应会覆盖新选择。现在只有最新一次请求能写状态。
-- **`i18n.js` 的三个未用 import**（`Input`、`same`/`stay`、`apply`）顺手删掉，也解开了 i18n↔controls↔api↔apply 的循环依赖。
+背景：同一生命周期内的失败退款会覆盖操作人改过的计数、下次/上次时间，并误删最后一条无关 run 活动；Root 排队后被停用或推迟的自动化仍会收到旧预留，排入后撤权也能继续派发。
 
-### 验证
+修改点：Root 内核对选取时的自动化快照和当前许可，只排已提交的预留。队列携带该预留的精确快照及活动 ID，退款只有仍匹配时才恢复自己的字段、删除自己的活动；无证明或后续编辑则保留当前状态。执行前复核自动化及当前许可，自己的预留不重复占用预算末个名额，自己的队列占用标记不被误判为其他运行。原暂停退款测试补上明确的预留与活动身份。
 
-- `node --test lib/live/*.test.js` → 703 pass / 0 fail（新增 7 条：读请求重试而写请求不重试、200 HTML 登录页的提示、流水线第二页的失败 job、流式 trace 只留尾部、GitHub 503 重试与 HTML 提示、超长消息中间省略）。
-- `node scripts/render-check.mjs` → 311 checks / ok:true / 0 fail / 0 skip（新增两条：失败动作是 `role="alert"` 的 `.sa-toast-error`、该规则真的写在 CSS 里）。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。
-- 负向验证：去掉 `tone` 透传后 toast 检查拿到 `sa-toast role=status`；GitLab 写请求的 503 计数为 1（重试会重复建 MR）。
-## [1.1.6] — 2026-11-23
+验证：初始 10 项中 8 项失败、2 项正常退款/元数据保留通过；新增预算最后一格的正常控制，总专项 11 项。定向与完整门禁见开发交接。临时实际 Engine 与假执行入口，真实 worker/模型/消息/合并 0；计数编辑后保持当前数，不声称已实现持久队列恢复或证明未知执行未发生。
 
-整体审查后的第五批修复（P2，Host 侧十二条）：并发写丢更新、孤儿工单每两分钟撞一次平台 API、信号日志只增不减、机器人自己的回复回流成候选、重放被双击成两张工单、UUID 事件永久重取、`tkt_1` 的工作树被当成 `tkt_10` 的、没有 base 时推送守卫不扫已提交的密钥、旧 MR 状态盖住新 MR、远端删掉分支后跳过 push、MR 建失败读成已交付、`/gate` 同步等到分钟级操作跑完。
+### 信号动作与评审回答不跨重载续写，重放影子结果先隔离后提交
 
-### 根因与修改
+背景：重放、人工接单和标签操作在异步读取后仍可借新生命周期继续；重放等待影子结果后会续写新信号日志，评审链还会继续派单与发送回执。重放已落盘的判定对象直接交给影子判断，也在提交前暴露了内存改动。
 
-- **设置自动化丢掉一次执行**：`setTicketAutomation` 在临界区外以 `this.state.tickets[id]` 快照做 `normalizeAutomation`，再进 `atomic` 写回；调度 tick（`executions+1`、写 `nextAt`）插在中间时被整块覆盖，并可能把 `nextAt` 退回已触发的档位再派一次。现在 normalize 与合并都在同一个 `atomic` 里、读 `doc.tickets[id]`。
-- **孤儿工单每 `verifySeconds` 撞一次平台 API**：`failed|pushed` 且有分支、没有 MR 的工单几乎每张都算孤儿，`reconcileTicketFromGitlab` 在 `no-mr` 时直接返回且不记尝试数，于是永久 120 秒一次。现在 `links.reconcile` 记 `attempts`/`nextAt`（10 分钟起、指数退避到 12 小时、8 次后 `exhausted`），`reconcileDue()` 决定这一轮要不要问，成功路径清掉它。
-- **信号日志的回收豁免让上限失效**：`sweepPayloads`/`sweepScope` 对所有带 `decisionId|triggerId` 的行永久跳过，而每条被处理的消息都会被盖上这两个字段——2000/scope 只约束被过滤掉的行，`candidate.text` 永久保留，每次 commit 整份 `JSON.stringify`。现在豁免有 30 天时限，过期后正文照常清掉。
-- **events 入口的过滤器比 sync 少五条**：`candidateOf(event)` 只查 channel 与监听群，`allowAnyHuman` 开启时机器人自己的回复会回流成新候选（自触发循环）。现在两条入口共用 `messageSkipReason()`：channel、监听群、系统消息、非文本、bot 自己、bot 发送者、回复前缀。
-- **双击重放会建两张工单**：幂等检查在 `atomic` 外，两次并发都读不到对方的 replay decision。现在写库的同一个 `atomic` 里再查一次，命中就返回已存的那条（不 absorb）。
-- **UUID 事件永久重取**：非数字 cursor 被刻意不写回，`failed` 时 `nextCursor` 退回原值，于是同一事件每次重取、每次失败。现在 `live-state.json` 记最近 500 个 `handledEvents`，处理过的事件直接 `already-handled` 跳过并 ack。
-- **`tkt_1` 命中 `tkt_10` 的工作树**：`git worktree list` 的解析用 `block.startsWith('worktree ' + path)` 做前缀匹配，短 id 读到长 id 的块 → 分支不符 → `worktree-conflict`。现在按整行精确比较。
-- **没有 base commit 时推送守卫不扫已提交文件**：`changedPaths` 的 `git diff base...HEAD` 失败被静默吞掉，publish 的 `baseSha` 是 `.catch(() => undefined)`，于是只剩 `git status`，已提交的 `.env` 之类不会被发现。现在 base 缺失或 diff 失败时用 `git log --name-only HEAD --not --remotes` 兜底，兜底也失败则报错；publish 把取不到路径的原因写进日志而不是静默空列表。
-- **旧 MR 状态盖住新 MR**：发布收尾用 `['merged','deployed'].includes(ticket.status)` 无条件保留 merged，而验证已被清空、链上的是新开的 MR。现在只在本次真的合并（`mergedNow`）时写 merged。
-- **远端分支被删后跳过 push**：publish 的 `reusePushed` 只信本地 `links.push.sha`，不读远端。现在复用前用 `remoteBranchSha()` 校验（`checked` 且 sha 相等才复用），远端没了就重推。
-- **MR 建失败被读成已交付**：api 模式下非 `mr_lookup_failed` 的 MR 创建失败只写 `run.errorCode`，随后 `run.status = ticket.status`（`pushed`），证据按成功写。现在记 `run.mergeRequestUnconfirmed`、工单链 `mergeRequest.pending/unverified/error`，`run.status` 保持 `failed`。
-- **`/gate` 同步等到分钟级操作跑完**：`release` 会跑闸门、commit、push、开 MR（可能含数分钟的 `postGatesCommand`），却和 `/publish`（202）不同步。现在默认 202 + 后台执行，`wait: true` 保留同步形式；`未知工单→404`、`不处于 gate-blocked→409` 这两类拒绝提到启动之前，不会出现「202 之后才发现工单不在等闸门」。
+修改点：各动作及评审回答捕获入口生命周期，在异步读取、Root/信号队列、后续派单/标签/回执前核对。旧动作以 stopped 退出，已落盘判定与工单仍保留，新调用按既有幂等记录采用并补齐信号回执。影子判断使用独立判定副本，通过同生命周期 Root 事务才发布结果；已停止的评审确认不开始新发送。
 
-### 验证
+验证：修正读取夹具后在独立的 3437d24 源码副本验证 11 项全部失败，补充两次接单重叠、等待信号回执的分支后专项 12/12 通过，覆盖未加载信号、影子成功/失败、内存隔离及评审链不续派/标注/发送。临时目录、假影子判断/执行器/发送，真实模型、消息和合并均 0；完整门禁结果见开发交接。同生命周期更换评审意见及权限收紧仍单独核对。
 
-- `node --test lib/live/*.test.js` → 696 pass / 0 fail（新增 7 条：自动化合并在文档上而非快照、复用的远端分支被删后重推、UUID 事件不重复处理且 `handledEvents` 有界、`tkt_1`/`tkt_10` 工作树互不干扰、base 缺失仍能扫到已提交的 `Secrets/key.pem`、evidence 超过 30 天后正文清掉、`/gate` 默认 202）。
-- `node scripts/render-check.mjs` → 309 checks / ok:true / 0 fail / 0 skip。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。
-- 负向验证：改动前 `setTicketAutomation` 的旧实现会让新断言读到 `intervalMinutes: 15`（排队中的 tick 写的 45 被覆盖）；移除 `handledEvents` 后第二次 poll 会重新记一条信号而不是 `already-handled`。
-## [1.1.5] — 2026-11-23
+### 信号台账失败后保留原始证据与去重索引
 
-整体审查后的第四批修复（P2，客户端优先）：一次没回音的请求会把轮询队列永久卡住、等回答的工单在两个分组里各算一半、Bot 改名会留下一份旧副本、没选线程时每 30 秒请求一次 `thread/undefined`。
+背景：信号分类、原始记录插入或保留期裁剪写盘失败后仍改变内存，导致未落盘的 processed 状态与去重索引可见，停止后的动作也会假成功。
 
-### 根因与修改
+修改点：信号事务失败恢复原对象、引用、去重索引和保留期删除，进行中读者看到已提交视图。失败核对实际磁盘，保留已确认但丢回执的提交；未知结果拒绝覆盖，恢复经核对原件并重载后继续。重载与事务排队，停止在准入、变更结束及临时文件同步后拒绝写入。信号台账只保存证据，不回滚已在其他地方执行的指令或工单，不宣称跨台账事务。
 
-- **一次挂起的请求冻结整个面板**：`apiCall` 用裸 `fetch`，没有超时也没有 `AbortSignal`；`usePoll` 的队列是 `queue = queue.then(once)`，`once` 只有 `fetch` 返回才会结束——连接半开时队列永远 pending，错误不出现、下一次轮询也不排期，页面停在上一份文档或骨架屏。现在读请求 20 秒、写请求 2 分钟超时（`AbortController`），超时抛 `ApiError`（`status 0`、`details.timeout`）并提示「服务可能仍在处理」；跑闸门/等待式运行这两条本来就以分钟计的路线传 `timeoutMs: 0`，不会被切断在半次提交中间。
-- **等回答的工单在芯片与行之间错位**：Host 的 `STAGE_OF_STATUS`（`lib/live/engine.js`）缺 `awaiting-answer`，落回 `working`；而面板的 `TICKET_VIEW` 把它归在 `waiting`。于是「等你处理」芯片少一张、`working` 多一张，点进去的行数与芯片不符。Host 补 `'awaiting-answer': 'waiting'`，两侧同一口径。
-- **Bot 改名保存出两个 Bot**：`save` 用 `bots.filter(item => item.id !== bot.id)` 排除被编辑的那一行，而 `bot.id` 取自**表单**；把 id 从 `mine` 改成 `mine2` 时旧 id 不在排除列表里，旧 Bot 原样留在 store。现在同时排除 `editor.id`（打开编辑器时的 id）。
-- **没选线程也在轮询 `thread/undefined`**：`ThreadDetail` 调 `useLiveResource('engine/thread/:key', { key: threadKey }, 30000)` 时没传 `{ enabled }`，`threadKey` 为空时路由把 `undefined` 编进路径，每 30 秒一个 404。现在传 `{ enabled: Boolean(threadKey) }`。
+验证：新增 13 项专项通过（含序列化失败回滚），修复前前 11 项中 9 项失败，覆盖实际 Engine.markSignal、读隔离、插入与去重、丢回执、未知结果三态、2000 条裁剪、载入排队和停机新实例保护。完整回归与 gates 数字见开发交接；无真实模型、外部消息或业务 UAT。
 
-### 验证
+### 停止请求在 Root 事务内落状态与活动，保存失败可正确重试
 
-- `node --test lib/live/*.test.js` → 689 pass / 0 fail（新增一条：`awaiting-answer` 的工单进 `waiting` 分组、不进 `working`，且芯片计数与行数一致）。
-- `node scripts/render-check.mjs` → 309 checks / ok:true / 0 fail / 0 skip（新增三条：改名只留一份、请求超时而不是永久挂起、无线程时不发请求）。
-- 负向验证：把 `timeoutMs` 改回 0 → 超时检查报 `still pending` 且整轮 exit 1；把排除条件改回只看 `bot.id` → 改名检查报 `["generalist","surgical","reviewer","mine","mine2"]`。
-- `npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 全绿。
-## [1.1.4] — 2026-11-23
+背景：requestStop 在事务前改动排队/运行中工单；保存失败后内存已呈现停止或待停，重试却可能直接返回成功而未落盘。停止的 Engine 和排队期间已终结的工单也未正确复核。
 
-整体审查后的第三批修复：全部落在界面契约上——弹窗不说明它要做什么、整行点击靠一层伪元素、页标题与「需求」各说一遍、路由切换把键盘用户丢在 `<body>`、品牌色铺到开关和设置左栏、以及十一条细则（字号、禁用态、术语表、时长与失败原因的读法）。
+修改点：停止投影、停止请求与活动统一进入 Root 事务，队列内再核对当前工单状态及原生命周期。失败恢复原图，新调用能真正提交；丢失确认时保留已落盘的请求与第一位操作者，不重复活动。停止后旧请求退出，关闭工单不被误报为已停止。
 
-### 根因与修改
+验证：新增 7 项实际 Engine 专项，修复前 5 失败/2 丢失确认控制通过；修复后含既有 Engine/自动派单/验证循环定向 178/178、checkJs 通过。仅临时持久状态和故障注入，真实 worker/模型/消息/合并均 0；完整门禁与候选包验证见开发交接，不把排队停止等同于已确认真实进程退出。
 
-- **弹窗只报名字，不报后果**：`Modal` 的 `description` 渲染成裸 `<p>`，`role="dialog"` 只有 `aria-label`，读屏只会念标题；打开时也不锁页面滚动，背后的长页面还能滚。现在每个弹窗用自己的 `aria-describedby` 指向那句后果说明（`sa-modal-desc-N`），打开时 `body.overflow = hidden` 并在关闭/卸载时还原。
-- **整行可点靠 `::after` 覆盖层**：行内主按钮只有标题那么大，点击区由 `.sa-open::after { inset: 0 }` 撑出来，还带 `outline: none` + 只画伪元素的焦点环。DESIGN.md §Rows 明文禁止这条路，而且覆盖层会吃掉 chips 的命中/hover 语义。现在主列就是真按钮（`button.sa-row-open > .sa-row-main`，`align-items: stretch`），删掉 `::after` 与 `outline: none`，焦点环回到按钮本身；执行台的栅格列也改由按钮持有（`.sa-exec-queue .sa-row .sa-row-open { grid-column: 2 }`）。
-- **页标题与「需求」重复**：工单标题本身常常就是需求原文，下面「需求」段把同一段再印一遍，页头又折成两三行。现在 `requestIsTitle()` 判断「正文与标题同一段」时不再渲染需求段、对应的跳转项也一并收起，页头两行截断、全文进 `title`。审查里「页标题应为 h1」这条经实测不成立——外壳已经有页面唯一的 `h1.sa-title`「超级智能体」（`client/src/shell.js`），页头再出一个 h1 就是两个；页头保持 `h2`，DESIGN.md 已写清这条层级。
-- **路由切换丢焦点**：`PanelShell` 只重置滚动，点进去的那一行按钮随即卸载，焦点落到 `<body>`。现在路由变化（且焦点本来不在别处）时把焦点交给新页面的 `.sa-page-head-title`（必要时补 `tabindex="-1"`），与搜索面板原有的做法一致。
-- **品牌色超量**：开关选中态挂 `brand-primary` 底色、设置左栏当前项挂品牌色左边框，同屏出现三处品牌色。现在两处改用 `--dsw-alias-interactive-bg-active` 中性底色（带回退），品牌色只留当前页签下划线；危险动作统一 `variant="danger"`（忽略/停止确认、打回验收，原来是 `primary` 与 `outline`）。
-- **十一条细则**：warning 内联色改 `--sa-warn-text`；输入框 hover 改底色而非换边框色；禁用态 opacity 统一 0.4（原来 0.55/0.72/0.4 三种）；裸 `gap: 2px|1px` 改 `var(--sa-sp-2)`；开关圆点 50% → `var(--sa-r-pill)`；diff 正文 11px → 12px；补 `.sa-signal-toggle/.sa-signal-text/.sa-signal-full` 样式（原来 role=button 的信号预览没有 cursor、没有焦点环、命中区只有 12px 高）；术语表补「验收/在飞/干跑/接单/发布」五条。
-- **概览的可读性**：平均耗时原来直接印 `659.9s`，现在 `durationText()` 输出 `11m`／`1m 30s`（整分省秒）；旧数据里已带标签的失败原因会二次包裹成「其他原因：其他原因：…」，`collapseRepeats()` 先收起连续重复段，`failureReasonTextOf()` 再检测已有前缀，不再叠加。
+### 引擎停机后旧目标服务拒绝迟到写入及工作流接管
 
-### 验证
+背景：Engine.stop 关闭工作流缓存后，旧 GoalStore 根事务仍可在异步等待后把新索引 next=99 覆盖回42；旧服务还可新建缓存并接管替代 writer，或覆盖可变笔记。根索引临时名只有 PID/毫秒也有同进程冲突。
 
-- `node scripts/render-check.mjs` → 305 checks / ok:true / 0 fail / 0 skip（新增 15 条：行按钮持有主列、路由切换焦点、单 h1、弹窗 `aria-describedby` 与滚动锁、滚动释放、品牌色只在下划线、禁用态单一 opacity、信号触发器 cursor/焦点环、diff 字号、`requestIsTitle`、`durationText`、失败原因去重、危险确认语气）。
-- `node --test lib/live/*.test.js` → 688 pass / 0 fail；`npm run types`、`npm run check:js`、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check` 全绿。
-- `DESIGN.md` 同步两处：Page 标题是每页唯一的 `h1` 且两行截断；One Accent Rule 明确开关与设置左栏的选中态用中性底色，品牌色留给页签下划线。
-## [1.1.3] — 2026-11-23
+修改点：绑定 Engine 的目标服务在根重载/写入、排队变更前后、工作流写入准入及笔记保存处核对所属 Engine 已 disposed；停机旧写返回既有 409，事务回滚，已加载历史仍可读。临时根文件加随机后缀避免同进程同毫秒碰撞。独立 GoalStore 的正常使用保留。
 
-整体审查后的第二批修复：全部是「记录的数据与实际发生的事对不上」——轮询丢了消息还说同步完成、轮询链每保存一次设置就翻一倍、关掉的收件箱项再也不回来、停机时把没落盘的游标 ack 掉、后台批次失败无人接收、UAT 结果落在别的仓库卡上、详情页草稿跟着路由跑到别的工单。
+验证：四项停机反例修复前失败，补同毫秒双保存，目标/引擎/验收定向 212/212。首轮新断言误用 status，已按既有 goalError.httpStatus 验证 409，并保留失败日志。完整 gates 见开发交接。无实际模型或外部消息，不声明全局跨实例/所有 native IO 阶段已具备 fencing。
 
-### 根因与修改
+### 自动验证循环不跨重载或暂停继续下一阶段
 
-- **停机后的消息缺口被静默吞掉**：`pollSync` 用 `syncMessages({ limit: 100 })`（`--start-message-seq/--end-message-seq` 恒为 0），只拿最新一窗，然后把 cursor 无条件推到批内 maxSeq。停机超过 100 条时中间的缺口永远不会被读，且 `lastStatus` 说同步成功。现在 `syncMessages({ fromSeq, toSeq })` 传真实窗口，新增 `fillSyncGap()`：满批且 `oldest-1 >= baseline+1` 时按区间补拉一次；补拉后仍有缺口就把 `{ chatId, from, to }` 记录进 `result.gaps` / `lastStatus.gaps` 并写日志，剩余缺口不再当作已同步。
-- **轮询链倍增**：`schedule()` / `scheduleVerify()` / `scheduleAutomation()` 的 `setTimeout` 回调跑完会无条件重新排期，`refresh()` 之后新旧两条链同时自续，每保存一次设置 poll 频率就翻一倍。三条链各用一个世代令牌（`pollGeneration` / `verifyGeneration` / `automationGeneration`），旧链在回调里发现世代已变就直接退出。
-- **收件箱项解决后永不回来**：`applyDesiredInbox` 的 upsert 保留 `resolvedAt`，而 dedupeKey 是稳定的（`engine:last`、`source:<id>`、`accept:<ticketId>`），所以同一个错误手动 resolve 一次，90 天内同样的错误再现也不会进收件箱，也没有任何「重新打开」入口。现在条件复发时重开：自动解决（`resolvedAction === 'auto'`）后再现同文即重开；手动解决后需要内容或时间真的变了（`changedSinceResolve()` 比对 kind/title/summary 与 `refs.at|updatedAt|lastAt`）才重开，重开时清掉 `resolvedAt`/`resolvedAction`/`readAt` 并计入 `result.reopened`。
-- **停机时 ack 掉没落盘的事件**：`pollEvents` 先 `state.save()` 再 ack，但 `stop()` 先 `state.close()`，此后 `save()` 是 no-op，ack 却照发——游标都没落盘就把服务端事件标成已读。现在 `state.closed` 时不 ack，并记一条 `ack skipped: engine stopped before N recorded events were persisted`。
-- **自动批次失败无人接收**：`pollSync` 末尾 `this.dispatchQueue = this.autoExecute(ids)` 没有 catch，`autoExecute` 抛错就是 unhandled rejection（Node 下会打挂 host 进程）。现在 `.catch()` 记日志 `auto-run batch failed: …`。
-- **UAT 结果落在别的仓库卡上**：客户端 `checkUat()` 不带参数、结果只存一份，`uatResult(source)` 又对每张执行仓库卡渲染同一份结果；host 侧找不到指定仓库时还会回落 `web-uat` 或 `repos[0]`。现在 `checkUat(repoId)` 带仓库、结果按 `repoId` 分组渲染，host 对「指定了不存在的仓库」答 404，只有完全没指定时才按 `web-uat` 挑默认。
-- **详情页草稿跟着路由跑到别的工单**：`TicketDetail` 的两个挂载点（执行页、概览深链）没有 `key`，换 id 时 React 复用同一个组件实例，上一张工单的追加需求、回答框与 待确认状态 都会留在新工单上；`usePoll` 换 deps 也不清旧 `data`。现在两个挂载点都写 `key={route.id}`，`usePoll` 在 deps 变化时先清空上一份数据。
+背景：单张 CI/执行器有生命周期检查，但旧 verifyOpenTickets 循环在等待 CI、验证或 MR 对账后仍能在新生命周期调用下一张工单或落验收回执；等待期间暂停也只在入口生效。
 
-### 验证
+修改点：验证循环入口捕获生命周期，模块加载、逐张处理及各异步结果后核对原令牌与当前暂停状态。停止前的循环不继续孤立 MR 对账、自动验证预算、CI、验证或后续验收；旧写入失败按原生命周期退出，新调用仍可工作。已持久的观察/尝试保留实际事实。
 
-- `node --test lib/live/*.test.js`：688 pass / 0 fail（新增 7 条：满批补拉用真实 `fromSeq/toSeq` 且补拉消息被处理；超大缺口记进 `result.gaps` 与 `lastStatus.gaps` 且 cursor 仍前进；补拉抛错时记 `range read failed` 且最新窗仍处理；`schedule()` 跑三次 tick 只有一条链；`state.closed` 后 `pollEvents` 不 ack；`autoExecute` 抛错被 `.catch` 记日志；收件箱自动/手动解决后的重开口径）。
-- `node scripts/render-check.mjs`：290 checks / 0 fail（新增 4 条：UAT 请求带上被点的仓库且只有那张卡显示结果；换工单后详情草稿不残留）。
-- `node scripts/check-keys.mjs`：1059 literal keys / 530 shared / 1505 page-local；`node scripts/build-client.mjs`：24 modules / 529880 bytes（`--check` up to date）；`npm run types`、`npm run check:js`、`node --check index.js` 全绿。
+验证：新增实际 Engine + 假平台/验证器专项 8 项修复前全失败，覆盖 CI、验证、手工仓、对账、初始停止、异步模块加载和中途暂停；相关门禁结果见开发交接。真实模型、合并和消息均 0；不宣称本批完成定时派发、目标命令或所有同生命周期对象变更的核对。
 
----
-## [1.1.2] — 2026-11-23
+### 接管工作流时保留前任最新台账并拒绝用旧快照覆盖损坏原件
 
-整体审查后的第一批修复，全部是「开关与守卫被绕过」这一类：执行器关着仍能交付、token 被静默删除、推送守卫漏大小写、并发保存丢配置、Bot 文件可覆盖 live.json、群消息可重复发送。
+背景：新实例预加载后，前任仍可能完成结算或写入证据。原接管只重读所有权，再把预加载的旧完整状态写回，使已记账用量、证据索引和契约倒退。
 
-### 根因与修改
+修改点：接管在原文件锁内以只读方式重新加载并校验完整台账，再换代写入；当前原件缺失、损坏、未知 schema 或用量结构不可核对时拒绝，不用旧内存重建。失败仍恢复原对象引用和本地标记，实际已启动但未结算的预留继续冻结。
 
-- **群消息重试没有幂等键（P0）**：`lib/live/octo.js` 的 `run(argv)` 对任意命令在 stderr 命中 `TRANSIENT_RE` 时都重试一次，`sendText` 正是走它。消息已入库但返回时超时/断开就会发两遍。现在 `run(argv, { retry = true })`，`sendText` 传 `{ retry: false }`：只有 poll/ack/sync/list 这类幂等调用还会重试。
-- **执行器总开关可被绕过**：`/gate`、`/resume`、`/answer` 三个路由没有 `requireExecutor`（`/run`、`/publish` 有），且 `resumeTicketInner` 只算 `allowPush`、不查 `executor.enabled`。关闭执行器后点「放行」照样 commit + push + 开 MR。现在三个路由补 `requireExecutor(engine, { dryRun: false })`，`resumeTicketInner`/`answerTicketInner` 各自加 `if (!dryRun && !config.executor.enabled) return { invalid }`；`action==='stop'` 仍然允许（它只结束一次运行），`answerTicketInner` 的检查在写入 Q/A 之前，被拒的回答不会把工单推到 `ready`。路由层用新助手 `ticketDryRun()` 取该工单上一次运行的 `dryRun`，与 `/run` 的口径一致——干跑不写任何东西，执行器关着也能回答/放行。
-- **仓库 token 被静默删除**：`POST engine/repo/:id/token` 把 `body?.token` 直接交给 `saveRepoToken`，非字符串被 `saveTokenFile` 当成 `''`（= 断开连接）→ 已存 token 被 `rm`。现在与 octo/eval token 路由一致，非字符串答 400。
-- **推送守卫漏大小写**：`lib/live/repo.js` 的 `FORBIDDEN_PATH_PATTERNS` 没有 `i` 标志（同文件 `SECRET_PATH_PATTERNS` 有）。在大小写不敏感的 APFS/Windows 上 worker 建 `.ENV` 就是 `.env`，守卫放行。九个模式统一补 `i`。
-- **live.json 三个写入口绕过串行队列**：只有 `updateLiveConfig` 在 `configWrites` 队列里；`addRepoDefinition` / `updateRepoDefinition` / `restoreLiveConfig` 是裸 read-modify-write，且临时名 `${pid}.${Date.now()}.tmp` 同毫秒不唯一。现在四个入口共用同一队列，临时名统一走 `tmpPath()`（带 6 字节随机后缀）。
-- **Bot 文件可覆盖 live.json**：`executor.botsFile` 只校验「裸文件名」，写成 `live.json` 就能让每次保存 Bot 把配置与工单整份覆盖。`botsFileOf` 现在拒绝 stateDir 保留名（`live.json` / `live-state.json` / `operations.json` / `shadow-samples.json` / `backend-verify.json` / 各 `*.token` / `live-history` `runs` `evidence` `worktrees` 目录），它自己的默认名 `worker-bots.json` 仍是唯一合法占用者。
+验证：新增三项回归修复前均失败；台账测试 67/67，涵盖最新契约/节点/等待/结算/索引保留、四种损坏与缺件拒绝，以及失败接管重试和未知用量冻结。完整 gates 结果见开发交接；未运行真实模型或业务 UAT。
 
-### 验证
+### 工作流文件锁不再仅凭年龄删除活跃或身份未知的锁
 
-- `node --test lib/live/*.test.js`：681 pass / 0 fail（新增 6 条：`sendText` 遇到 socket hang up 只调用一次；仓库加库与保存设置并发时两者都落盘、无 tmp 残留、两份快照完整；`.ENV`/`Secrets/`/`Node_Modules/` 被判为禁止路径；`botsFile` 拒绝 live.json/LIVE.JSON/live-state.json/gitlab.token/octo.token 且接受 worker-bots.json；执行器关闭时 release+retry 均被拒、stop 仍生效、无任何 git 命令；执行器关闭时 answerTicket 不写 Q/A 且工单留在 `awaiting-answer`，打开后同一回答可通过；路由级：非字符串 token 答 400 且已存 token 仍在，`/gate` `/resume` `/answer` 在关闭执行器时答 403）。
-- `node scripts/render-check.mjs`：286 checks / 0 fail。
-- `node scripts/check-keys.mjs`：1059 literal keys / 530 shared / 1505 page-local；`node scripts/build-client.mjs --check`：24 modules / 529684 bytes up to date（本次无客户端改动）；`npm run types`、`npm run check:js`、`node --check index.js`、`npm ci` 全绿。
+背景：锁超过十秒便被当成崩溃残留删除，耗时写入可因此与新 owner 并行落盘，使磁盘从第二代退回第一代。重复调用旧释放回调也会删除后继锁。
 
----
-## [1.1.1] — 2026-11-23
+修改点：锁持久记录实际进程 PID 与随机 token，释放只作用于本 token；回收须同时满足锁已过期、身份可核对、实际进程已退出，并串行化回收者后重新读取身份。活进程、缺失/损坏身份及无法确认的回收锁继续阻塞，须确认相关实例退出后人工核对；不拿“时间很久”代替进程退出。
 
-交付之后才失败（MR 流水线红了、dev 部署 job 红了、MR 被关掉）的工单，在面板里点不动：行内只有「查看原因」，菜单里的「发布 MR」被状态白名单挡住，而「重试」即便跑起来也会复用那张**已经合并**的 MR，于是永远盯着旧 merge commit 的流水线。
+验证：实际在途写入反例修复前出现新 claim 第二代、最终磁盘第一代；活锁/旧释放/未知身份回归修复前失败。补充系统进程查询 EIO 反例后，只明确 ESRCH 才作为退出；最终台账 77/77，含死亡锁双竞争者仅一人持锁、后继锁保护。实际文件复验为原写入期间接管拒绝、写入完成后接管第二代、旧写拒绝、无锁残留、模型运行 0。完整 gates 见开发交接；仍是本机单 owner 保护，不声明 C2 放行。
 
-### 根因与修改
+### 工作流释放后保留代号高水位阻止旧实例重新写入
 
-- **合并后的 MR 被当成「这次交付」反复复用**：`lib/live/executor.js` 的 `openOrAdoptMergeRequest` 先找 `state==='merged'`、再找 `opened`，且不比对 head。现在 `opened` 优先，`merged` 只有在仍指向当前 HEAD 时才采纳（新增 `headSha` 入参，取 `item.sha ?? item.diffRefs?.headSha`），否则新建 MR；两条调用（`executeTicket` 与 `publishTicketInner`）都传 `headSha`。
-- **推送证据被复用时直接沿用旧 MR**：`executeTicket` 的 `reusePush` 分支原本无条件 `mr = ticket.links.mergeRequest` 并打印 "already opened"。现在 stored MR 只有在 `opened`、或 `merged` 且仍指向 HEAD、或没有 `state`（旧工单）时才复用，否则落到 API 分支重新开 MR。
-- **新 MR 背着旧交付的账**：`linkMergeRequest` 在 MR `iid` 变化时丢弃 `deployment` / `autoMerge` / `pipeline` / `verification`。否则旧的 `autoMerge.state='merged'` 会让自动合并守卫直接拒绝新 MR，旧的 `verification.merged=true` 会让新交付在落地前就被判成已合并。
-- **失败态不可发布**：`PUBLISHABLE_STATUSES` 从 `lib/live/executor.js` 导出（`ready`/`failed`/`pushed`/`ci-failed`/`deploy-failed`/`closed`），`index.js` 与 `client/src/live-ui.js` 的 `publishableStatusOf` 共用同一份口径；409 文案改为「只有待执行、交付失败或已推送的工单可以发布 MR」。
-- **行内主按钮给出口**：`ci-failed` / `deploy-failed` 的 primary 从 `diagnose` 改为 `redeliver`（文案「重新交付」/「Re-deliver」），`primaryActionOf` 映射到已有的 `publish` 通道（重跑闸门 → 提交 → 推送 → 开新 MR），执行器未启用或不允许推送时该按钮禁用。
+背景：释放把 owner 清空后，下次接管从第一代重新计数。引擎以稳定目标 ID 认领时，仍持有第一代的旧实例可能重新匹配所有权，覆盖新的台账。
 
-### 验证
+修改点：接管和显式恢复保存独立的 ownerGeneration 高水位，释放保留该字段；旧台账从已有 owner 代号迁移，缺省字段继续兼容。非法或超过安全整数的代号阻塞，代号耗尽拒绝递增，不允许舍入或复用。
 
-- `node --test lib/live/*.test.js`：675 pass / 0 fail（新增 3 条：合并 MR 的 head 落后于 HEAD 时新开 MR 且清掉旧交付账；head 未变时仍采纳已合并 MR；`deploy-failed` 可发布、`merged` 不可发布）。
-- `node scripts/render-check.mjs`：286 checks / 0 fail（R2-10 扩到失败态，新增「失败交付在行内可重新交付」）。
-- `node scripts/check-keys.mjs`：1059 literal keys / 530 shared / 1505 page-local；`node scripts/build-client.mjs`：24 modules / 529684 bytes，`--check` up to date；`npm run types`、`npm run check:js`、`node --check index.js` 全绿。
-- 真实工单 `tkt_67d46ecb809d4ce4` 复现的链路：MR !70 在修复提交前自动合并，dev 流水线 533268 的 `agent-package` 因 skill/CLI 版本不一致失败，之后的 job 全 skipped；修复提交合入（MR !71，merge commit `31b3ba6`）后 dev 流水线 533279 的 `agent-package` 转绿。
+验证：三项新增反例修复前失败、修复后通过；台账测试 70/70，覆盖同进程稳定身份的 1→2→释放→3、旧写入拒绝、旧台账迁移/释放/恢复及非法/耗尽代号。完整 gates 见开发交接；不代表 C2 并发写入或真实模型 UAT 放行。
 
----
-## [1.1.0] — 2026-11-23
+### 工作流所有权写入失败恢复内存状态并支持重试
 
-Bot 从「设置里的一个分组」升级成顶层页签，位置在「执行」左边：先把「谁来做」定下来，再看队列。设置页回到只配置工作流本身，Bot 的定义、查看、编辑、核验全部集中在 Bot 页签。
+背景：接管、人工恢复和释放未使用普通事务的失败回滚；磁盘拒绝写入后，内存可能提前换代、解除阻塞或丢失 owner，使后续重试失效。
 
-### 根因与修改
+修改点：三个所有权生命周期操作在队列和原有文件锁内保存状态图与本地 owner/generation/blocked，写入失败恢复原对象及引用；不解除未知用量冻结或绕过所有权隔离。
 
-- **Bot 藏在设置里**：`SETTINGS_GROUPS` 的 `bots` 分组默认不在首屏，第一次用的人要先找设置、再找分组才看得到"这类活由谁做"。现在 `client/src/router.js` 的 `TABS` 在 `eval` 与 `execution` 之间插入 `bots`（Alt+5 直达），`shell.js` 的 `pageView` 直接渲染 `BotsCard`；设置页的 `bots` 分组与 `settingsGroup.bots` 标签随之删除，rail 上不再有它。
-- **入口都跟着走**：工单详情「存为 Bot」原本 `navigate({page:'settings',group:'bots'})`，现在送到 `{page:'bots'}`；`BotsCard` 挂载时消费 `superagent-panel/bot-draft` 的行为不变，草稿仍然落到新页签的编辑器里。
-- **标题不再重复**：`st.botsTitle` 从「Bot」改为「Bot 列表」，避免页签与区块标题都叫 Bot 时读起来像重复渲染。
-- **文档与验收同步**：`README.md`、`docs/pages.md`（新增 Bot 章节）、`docs/ui-workflow.md` 由六个页签改为七个；`scripts/verify-panel.mjs` 的 tablist 计数 6→7；`render-check` 新增两条断言——Bot 页签紧邻「执行」左侧、Bot 页签带着文件/内置/后端核验/新建 Bot 四块且设置页不再有 Bot 分组。
+验证：台账测试 64/64，新增三个反例修复前全部失败、修复后通过。独立临时目录实际 EISDIR 写入故障覆盖三项操作，磁盘和内存保持原值、锁清理、同操作重试成功，未运行模型。完整 gates 结果见项目交接。
 
-### 验证
+### 工作流排队动作在关闭后拒绝而非回执未落盘的成功
 
-- `node --test lib/live/*.test.js`：672 pass / 0 fail。
-- `node scripts/render-check.mjs`：285 checks / 0 fail。
-- `node scripts/check-keys.mjs`：1059 literal keys / 530 shared / 1504 page-local；`node scripts/build-client.mjs`：24 modules / 529511 bytes，`--check` up to date；`npm run types`、`npm run check:js`、`node --check index.js` 全绿。
-- 独立端口 + 独立状态目录（`DSH_SUPERAGENT_STATE_DIR=/tmp/...`）起实例，页面 200 且插件加载，无 Host 报错；测完已关闭。
+背景：关闭前已排队或正在等待的工作流动作可绕过入口 closed 检查，底层 write 丢弃写入却返回成功，留下内存变化且磁盘不变。
 
----
-## [1.0.24] — 2026-11-23
+修改点：队列内写入检查、fenced 写入、接管/恢复及底层写入均重新确认实例未关闭；临时文件同步后也检查，关闭后的失败正常回滚并返回409。已停止实例不能成功回执排队的变更、原件追加或恢复。
 
-Bot 编辑器的首次使用体验：20 个字段一次平铺，第一次用根本不知道该填什么，而且没有样式——`sa-bot-modal` / `sa-field-grid` 这些类名在 `style.js` 里根本没有规则，于是每个输入框占满整行。数据模型与契约不变，只动 `client/src/settings.js` 与 `client/src/style.js`。
+验证：修复前探针 rejected=false、内存出现未落盘摘要而磁盘未变；台账定向82/82，补排队变更/原件/恢复和等待中的关闭。完整 gates 与最终重新打包见开发交接。初版整包9145ac0验证保留为历史，不作为本项最终候选。
 
-### 根因与修改
+### 按关键流程复核 AC 分类并区分真实记录与可复跑源码
 
-- **20 个字段平铺**：身份、后端、模型、能力、工具、阶段、预算全在同一屏。编辑器现在只留第一屏四件事——名称、标识、一句话说明、后端——加上角色提示词（改成 4 行 textarea，带占位说明「留空跟随工作流默认」）；其余字段原样搬进 `DisclosureRow`「高级设置」，折叠时在标题旁显示「已设置 N 项」，值不丢、可回改，`stageSpecs` 等未渲染字段照旧静默往返。
-- **补了缺失的样式**：`style.js` 新增 `.sa-field-grid`（两列、容器 <620px 退单列）、`.sa-field-wide`（整行）、`.sa-bot-modal`（720px）、`.sa-settings-stack`；Bot 列表行改用已有的 `sa-row` 类，不再是一堆挤在一起的裸文本。
-- **`description` 一直没有输入框**：`emptyBotForm`/`botToForm`/`formToBot` 都带着它，列表也读它，但编辑器不渲染——现在它是第一屏的「一句话说明」。
+背景：独立服务尚未交付，旧引擎与新存储基础不能让关闭插件后仍运行的场景进入待真实验收；首交记录也不代表所有固定模板运行组合均真实通过。
 
-### 验证
+修改点：AC-ORCH-039 收紧为尚未实现/待验，保留局部存储实证入口；002 分开实际单实施/独立复核与固定模板源码/回归。59 条持续保留限定证据与剩余条件。
 
-- `node --test lib/live/*.test.js`：672 pass / 0 fail。
-- `node scripts/render-check.mjs`：282 checks / 0 fail（新增一条——打开编辑器时阶段行位于折叠区、未展开则不渲染；预览区改在展开后断言）。
-- `node scripts/check-keys.mjs`：1059 literal keys / 530 shared / 1504 page-local；`node scripts/build-client.mjs`：24 modules / 529570 bytes，`--check` up to date；`npm run types`、`npm run check:js`、`node --check index.js` 全绿。
+验证：分类汇总现在已有实现 6、部分实现 38、尚未实现 15；验证为首交适用范围 16、自动化 24、待真实 4、待验 15。台账门禁核对 59 个唯一编号、证据引用及汇总，不能替代完整验收。
 
----
-## [1.0.23] — 2026-11-23
+### 同步分期进度并建立 59 条 AC 的实现与证据台账
 
-P6 的阶段编排 UI 补齐：§10.2 的数据通路在 1.0.21 就通了，但面板上既选不了阶段 Bot，也看不到某个阶段跑了谁。这一版只动 UI 与 `botsView` 的返回体，契约不变。
+背景：产品设计首页仍写尚未实施，历史风险段落与已完成 C1 首交、后续稳定性修复混用；59 条完整系统 AC 缺少逐条当前状态。
 
-### 根因与修改
+修改点：新增独立 AC 台账，逐条区分实现、限定验证范围、证据和剩余条件；同步设计、文档索引及交接。文档门禁检查 59 个唯一编号、状态、证据引用/路径和汇总一致，不把该检查当产品验收，不把首交局部通过换算为完整完成率。
 
-- **阶段 Bot 只能改文件**：编辑器只有阶段勾选，`{stage, bot, budget}` 只能手写 JSON。`client/src/settings.js` 现在为每个已勾选阶段（`gates` 除外，由执行器跑）渲染一行——Bot 下拉（选项来自 `bots[].id`，留空 = 整单 Bot）与 `budget.timeoutMs` 输入；空值不落键，避免保存时留下 schema 会拒的空对象。`botToForm`/`formToBot` 的 `stageSpecs` 已能往返，这一版只是把它接到控件上。
-- **`preset` 要手填 id**（§18 D2）：`GET engine/bots` 的返回体新增 `presets`（`hostPresetIds(ctx)`，宿主不答时不下发），编辑器据此把 `preset` 渲染成只读下拉；宿主不答时仍是自由文本，不凭空造列表。
-- **详情页看不出阶段换了后端**：`stages[].bot`（1.0.22 记录）没有渲染。分阶段流程的阶段行现在显示 `阶段 · 后端 (Bot) · 状态`，混用后端的工单不用打开 Bot 文件就能读出来。
+验证：新增 9 项台账校验回归，包含漏项/重复、虚构状态、无证据及汇总漂移；定向和全量结果见开发交接。初始分类为已有实现 6、部分实现 39、尚未实现 14；完整系统验收仍未关闭。
 
-### 验证
+### 按 ADE 典型能力明确超级智能体面板的 C1–C3 分期
 
-- `node --test lib/live/*.test.js`：672 pass / 0 fail。
-- `node scripts/render-check.mjs`：281 checks / 0 fail（新增两条——编辑器里某阶段的 Bot 下拉与预算是该 Bot 的值、阶段行只对 review 显示 `claude (rechecker)`）。
-- `node scripts/check-keys.mjs`：1054 literal keys / 530 shared / 1499 page-local；`node scripts/build-client.mjs`：24 modules / 527565 bytes，`--check` up to date；`npm run types`、`npm run check:js`、`node --check index.js` 全绿。
+背景：面板已有工单、工作树、差异和逐项证据，需要明确从目标到审阅、接手和真实验收还缺哪些能力。
 
----
-## [1.0.22] — 2026-11-23
+修改点：产品设计更新至 1.8。C1 补齐目标内审阅和受控接手，C2 明确并行现场重建和整合审阅，C3 明确获准浏览器验证与实际部署绑定。记录 D93–D104 和 8 项增量验收场景。
 
-`docs/worker-bots-spec.md` §18 的八个未决问题定下六条（D1–D5、D8），两条属于 CLI 后端的问题（D6 claude 联网、D7 codex 思考深度）推迟到 P4/P5。D6/D7 之外真正要改代码的只有三处，其余是把已经长成的行为写进契约。
+验证：`npm run gates` 14/14（211.8 秒），Host 1158/1158、发布工具 12/12。现有渲染夹具的 1 项 UAT 检查因无启用入口跳过。59 个本地链接、104 项决定、8 项 ADE 场景、59 项系统 AC 映射、6 项 NFR、文档检查、发布预演与 `git diff --check` 通过。未执行新增场景的真实试点。
 
-### 根因与修改
+### 收敛 ADE 首交并明确并行写入与浏览器试点门槛
 
-- **`requires` 为空的 Bot 会被整单分派选中（D8）**：`reviewer` 的 `requires: []` 让 `(bot.requires ?? []).every(...)` 恒真，于是只读复核器能当整单执行者被自动选中。`lib/live/dispatch.js` 现在把自动层（决策模型候选、`executor.bot` 默认层）限制在 `requires` 非空的 Bot 上；显式层（`ticket.botOverride`、`backendOverride`、`repo.bot`、规则点名）仍可选中——那是人的显式决定，`covers()` 照旧校验能力。不加 `stageOnly` 字段。
-- **`run.bot.capability` 与阶段 Bot 的关系（D1）**：不记能力并集。整单快照保持原样，阶段级信息记在阶段条目上——`stages[].backend`（1.0.21 已有）之外补 `stages[].bot`（`lib/live/workflow-worker.js`），面板据此能说清"这一单用了哪两个 Bot"。
-- **决策模型的工单节选要自报（D3）**：`dispatchRequestOf` 一直把 `title` 截 400、`body` 截 4000，但模型看不出这是节选；现在被截断时请求里带 `truncated: true`。
-- **ad-hoc 的角色不再依赖 plan（D4）**：`role` 用工单标题（≤500 字符），标题为空时回退「按 `<workType>` 处理这件事」，避免 simple 模式下空提示词。
-- **契约文档**：§18 从"未决问题"改为"已定问题与推迟项"（D1–D8，逐条给依据与落地版本）；§3.4 写明 claude 的 `web` 是被我们自己的 `--disallowedTools` 关掉的、`codex` 的 effort 在 P5 前不生效；§4.5/§7.1 写死"`requires` 为空不进自动候选"；§7.2 加 `truncated`；§8.2 改角色的真实来源；§10.2 写记录口径。
+背景：优先验证操作者能否从目标查到有效证据并安全接手。并行写入和浏览器能力需有可观察的实际需求。
 
-### 验证
+修改点：产品设计升为 1.9。C1 首交改用一个已核验后端和真实单 Agent 工单验收审阅、接手与交付。C2 并行写入与 C3 浏览器取证按实际问题、保护条件和对照结果决定试点及扩大。保留完整系统验收，新增 D105–D113。
 
-- `node --test lib/live/*.test.js` → **672 pass / 0 fail**。新增 `dispatch.test.js` 四条：`reviewer` 当 `executor.bot` 时不会被整单选中（显式仍可用）、决策模型候选里看不到它且选它只降级不采纳、超长 body 带 `truncated: true` 且短 body 不带、空标题的 ad-hoc Bot 拿到备用角色。`executor.test.js` 两处补断言：阶段条目记 `bot`（`review` 是 `rechecker`、`implement` 没有），以及整单 Bot 必须声明 `requires`（否则按 D8 不会被自动选中）。
-- `node scripts/build-client.mjs --check` 24 modules / 526072 bytes（无客户端改动，产物未变）；`check-keys` 1051/530/1496；`npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/render-check.mjs`（exit 0）全绿。
+验证：`npm run gates` 14/14（212.0 秒），Host 1158/1158、发布工具 12/12。现有渲染夹具 1 项 UAT 检查因无启用入口跳过。59 个本地链接、113 项决定（原 104 项保持原文）、8 项 ADE 场景、59 项系统 AC 映射、6 项 NFR、文档检查、发布预演和 `git diff --check` 通过。未执行真实首交或试点。
 
-### 升级提示
+### 发布前保留设计和交接引用的变更记录原件
 
-- 自查：如果你有**只当执行器用**的自建 Bot 却没写 `requires`，它现在不会被自动选中（规则点名或手动指定仍可以）。给它补上真实需要的 `edit`/`exec`/`web` 即可。
-- `reviewer` 依旧只能当阶段 Bot；`executor.bot: "reviewer"` 不再让整单跑在它上面。
-- 代码没有改名，文件仍是 `worker-bots.json` `version: 2`。
-## [1.0.21] — 2026-11-22
+背景：发布脚本聚合后删除 changelog.d 碎片，交接与产品设计的四条链接将指向不存在的文件。
 
-`docs/worker-bots-spec.md` §10.2（阶段级 Bot 与阶段级预算）落地。此前 `stages` 只能写阶段名，一个 Bot 的所有阶段共用同一后端/模型/预算；现在某个阶段可以指定**另一个 Bot** 和它自己的预算，没指定的阶段继续用整单 Bot。
+修改点：将四份被引用的原件逐字归档到 docs/changelog/source-notes/2026-12-11，相关链接改指向归档。开发碎片仍由既有发布流程聚合和删除，不改变版本或发布行为。
 
-### 根因与修改
+验证：四份归档与当前原件逐字节一致；四条引用目标存在，归档本身无相对链接；check-docs 与 git diff --check 通过。未执行发布或 Desktop 安装。
 
-- **数据通路**：`lib/live/worker-bot.js` 的 `stages` 条目接受 `"implement"` 或 `{ "stage": "review", "bot": "rechecker", "budget": { "timeoutMs": 600000 } }`；新增 `stageNamesOf()`（取名字，给工作流用）与 `stageBotOf()`，`normalizeStages()` 保留对象形态并按 stage 名去重，`sortBot` 让阶段对象的键序稳定（文件与 digest 可复现）。
-- **保存期校验**：阶段名仍必须是有序子序列且含 implement+gates；阶段对象额外要求 `stage` 合法、`bot` 匹配 Bot id 且（`environment.botIds` 给出时）确实存在、不得引用自身、`budget` 各键在 §6 区间 —— 分别报 `BOT_STAGES_INVALID` / `BOT_BUDGET_INVALID`。`engine.saveBots` 现在把「内置 Bot + 本次提交的 Bot」的 id 列表一并交给校验，所以引用不存在的 Bot 存不进去。
-- **派单期**：`executor` 在整单 Bot 解析后构造 `stageBots`，用与候选完全相同的判定（`dispatch.environmentOf`：同一个探针、同一个版本/启用规则）校验阶段 Bot；不通过就按该 Bot 的错误码拒单（例如阶段 Bot 后端未核验 → `BOT_BACKEND_UNVERIFIED`，消息带「阶段 review 的 Bot xxx」）。阶段 Bot 的后端可以与整单不同，只看它自己是否核验通过。
-- **生效**：被指定 Bot 的那个阶段用阶段 Bot 的 backend/model/preset/effort/deny/allowMcp；预算按「阶段 budget > 阶段 Bot 预算 > 整单 Bot 预算 > executor 默认」，`timeoutMs`/`idleTimeoutMs` 都按这条链取。`stages` 传给工作流时用 `stageNamesOf()`，避免对象形态破坏阶段判定。
-- **面板**：设置页的 Bot 表单仍只编辑阶段勾选（阶段 Bot 选择器属 P6），但 `botToForm`/`formToBot` 会把 `{bot, budget}` 原样带过保存，不会静默丢字段。
+### 人工决定写路径落盘实测（确认候选版本）
 
-### 验证
+背景：此前的 UI 复核只做到「表单可打开、按钮按条件禁用」，人工决定的写路径（服务端落盘、回执、UI 回读）没有实测；C1 验收要求「能作出一次实际决定」并有回执可查。
 
-- `node --test lib/live/*.test.js` → **668 pass / 0 fail**。新增：`executor.test.js` 两条（阶段 Bot 用 claude + sonnet-4 + 600000ms 跑 review、其余阶段仍走 dsh；阶段 Bot 未核验时拒单且不执行命令）；`worker-bot.test.js` 两条（阶段对象归一化与键序；未知 Bot/自引用/越界预算/非法阶段名的错误码）。修复过程中发现：阶段 Bot 的 claude 模型是 `{provider, model}` 对象，CLI 只吃 model id，已在 workflow-worker 的 cli 分支取 `model?.model`。
-- `node scripts/build-client.mjs` 24 modules / 526072 bytes 且 `--check` up to date；`check-keys` 1051/530/1496；`npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/render-check.mjs`（exit 0）全绿。
+修改点：只在文档与证据里记录一次真实提交，不改产品代码。在隔离实例上对 G-000002（真实 C1 归档物料复刻载体）走完 UI 的「确认候选版本」，落盘 `dec_e8019ca4759e437b.json`（`decision=confirm`、`target=e8ce7f5`、`contractRevision=3`、`actor=local-operator/panel`、`at=2026-12-14T05:31:27.191Z`），`workflow/G-000002/state.json` 的 `contract.confirmedAt/confirmationRef` 同步更新，UI 回读时间戳与记录逐字一致。
 
-### 升级提示
+验证：`goals.json` 哈希 `5b83d3…` → `d022aa…`；新增 `workflow/G-000002/records/dec_e8019ca4759e437b.json`。真实状态当前没有 goals，所以没有在真实 `live.json` 上落决定；载体仓库缺 `docs/specs/use-cases`，写入后契约 AC 列表为空（验收 0/0）属载体缺文件。AC 级人工决定与决定回滚入口未验。证据在 `verification/c1-write-2026-12-14/`（gitignore）。
 
-- 现有 Bot 文件无需迁移：`stages: ["implement","gates"]` 仍有效。阶段级写法是新增能力，不写就等于整单 Bot。
-- 阶段 Bot 必须自己核验通过（dsh 走探针，claude/codex 需要 `<stateDir>/backend-verify.json` 里的 smoke 证据），否则整个 run 拒单，不会悄悄退回整单 Bot。
-## [1.0.20] — 2026-11-22
+### 补齐 C1 协同产品设计与决策记录
 
-用 dev 实例（`scripts/dev.mjs`，链接工作树、`DSH_SUPERAGENT_STATE_DIR=/tmp/sa-dev-state`）在真实宿主 0.2.2-rc.5 上实测 Bot 页，桌面 profile 未动。三个问题：两个把设置页打成 500，一个是探针在真机上永远测不出能力。
+背景：产品设计 1.6 已明确岗位与实例分离、逐步授权和 Octo 简单决定，需要把未决交互收敛成实施和验收可依循的行为。
 
-### 根因与修改
+修改点：产品设计升为文档修订 1.7。补齐岗位库、实例与交接、计划权限、类别授权与局部阻塞、Octo 绑定、独立投递尝试及并发决定、目标概览、深链接与页面状态、停止恢复、唤醒与预算核对、后端角色核验、A0/C1 验收和试点投放、来源评估、证据与签收、旧版兼容、C2 并行整合和 C3 部署验收；记录 92 项代理决策、理由和影响，同步 README 索引，并列出现有隔离实证对应的试点放行阻断。
 
-- **Cordis 未声明属性会抛异常**：`hostVersionOf` 里 `ctx?.hostVersion`、`probeBackend` 里 `ctx?.stateDir` 在宿主上是 `cannot get property "hostVersion" without inject`（不是 undefined），`GET engine/bots` 直接 500（1.0.18 引入的回归）。改为：`hostVersionOf` 用 try/catch 包住注入读取；`probeBackend` 新增显式 `stateDir` 参数（JSDoc 写明不从宿主 Context 上读），`engine.backendStateOf` 传 `this.stateDir`，`executor.probesForRun` 透传 `engine.stateDir`。回归测试用 Proxy 模拟严格 Context（未知键抛错，仍能取到 `DSH_VERSION`）。
-- **真机探针三能力全 false**：宿主全局 `tools` 注册表只列 MCP/team/workspace 等 49 个工具，`write`/`edit`/`bash`/`web_*` 是随 agent 注册的；`agentPresets.resolve()` 只返回 `{ id }`，没有 `tools`。于是 `dsh` 探针「成功」却报 `{edit:false,exec:false,web:false}`，候选集恒空 —— 等于整个功能不可用。改为：新增 `compositionModulesOf(ctx, presetId)` 读 `agentPresets.inspectCompositions()`（或 `compositionInventory()`）里该 preset 的 `modules`，新增 `MODULE_CAPABILITIES`（`dsh-tool-fs`/`dsh-tool-apply-patch`/`dsh-tool-notebook` → edit；`dsh-tool-bash`/`dsh-tool-bash-persistent`/`dsh-terminal-bash` → exec；`dsh-tool-web` → web），能力 = 工具名命中 **或** preset 挂载了对应插件；`dsh-tool-fs-search` 不算 edit（只读搜索）。证据行新增 `evidence.modules`（前 40 个模块名），两边都读不到才退回 `fallback`（全未核验）。
+验证：全量闸门 14/14（211.7 秒），Host 1158/1158，发布工具 12/12；渲染夹具跳过 1 项无可用 UAT 入口的检查。22 项 FR、6 项 NFR、59 条 AC 及其设计映射、92 项决策编号、产品设计本地链接与 `git diff --check` 通过。独立临时状态和替身 Octo 核对两项现状：群预览草案 +1、发送调用 +1 且游标不变；另一个监听群可由旧指令停止原群的活动目标。在临时 Git 仓库验证两个子候选各自通过而组合候选失败、修复需要新候选；另用隔离数据复核部署身份函数及发现归并，确认当前身份函数无需部署 ID，先前报告的乱序重放会重复计数。用替身 CLI 核对同版本更换执行路径可能复用旧可用结论；本机双进程隔离演练核对台账所有权与预加载状态接管后的已耗/未知额度连续性。独立预算台账演练核对未知预留继续占用、重复上报与未归属用量的现行边界。隔离检查确认旧回调可覆盖新成功，过期项可向移出监听的旧群尝试发送；合成输入核对来源元数据和长消息 ID 的现有投影边界。隔离路由函数验证旧工单链接正确，扩展的目标和决定修订字段尚不参与返回栈同页判断。隔离 AC 求值复核历史原件缺失可阻断最新通过、旧例外可覆盖同范围的后来失败、旧失败迟到后可能以入账时间覆盖新通过；隔离工件写入失败后，旧控制器仍保留短摘要并派发后继。隔离派单调用核对旧普通工单的候选回退、明确工作流分配的阻塞及当前派单阶段的职责筛选边界；合成超额 Bot 文件确认旧读取会带提示截断超额定义，临时岗位库确认旧完整列表保存会覆盖先前新建项。临时仓库和配置证明当前未知模板会归一化回退、旧确认卡可以用变化后的规格启动。本次仅变更文档，未执行 A0、真实 Octo 或实地 UAT。
 
-### 验证
+### 清理旧设计与历史开发指令，统一当前文档入口
 
-- dev 实例（端口 63419）：`GET engine/bots` → 200，`backends.dsh` = `state:"verified"`, `source:"probe"`, `{edit:true,exec:true,web:true}`；`claude`/`codex` = `unverified`（fallback），保存 claude Bot 仍被拒（`BOT_BACKEND_UNVERIFIED`）；保存 dsh Bot 成功，写入 `/tmp/sa-dev-state/worker-bots.json`（`version: 2`）。桌面 profile 未安装、未启动。
-- `node --test lib/live/*.test.js` → **664 pass / 0 fail**（新增两条：composition 作为证据、search-only fs 不给 edit）；`node scripts/build-client.mjs` 24 modules / 525702 bytes 且 `--check` up to date；`check-keys` 1051/530/1496；`npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/render-check.mjs`（exit 0）全绿。
-- 文档：`docs/worker-bots-spec.md` §3.3 补「DSH 探针的证据来源」（工具名 ∪ preset 组成），§3.7 版本来源处补「`stateDir` 是参数，不从 Context 读」。
+背景为旧目标方向、工作流评审、历史交接和灰度线框仍混在开发入口中，与当前产品设计和 UI/UX 规格容易产生歧义。
 
-### 升级提示
+修改删除 23 个过时文件，包含旧评审/规范、工作流方案、通知与改进旧稿、重复变更原件、旧线框和执行截图。现有目标状态/动作、43 条 AC-SDLC 与 10 条 FR-SDLC、Bot 兼容说明提炼到 reference，状态检查和已有测试只改对应文档路径。整理文档导航、交接当前基线与 UI 开发流程，修正产品、系统需求、详细设计和原型入口，保留当前两份主设计、59 条 AC 台账、C1 验收、现行操作说明、用户指定原型及正式发布历史。
 
-- 1.0.18/1.0.19 若在真实宿主上打开 Bot 页报 `cannot get property … without inject`，升级到本版即可；无需改配置。
-- 能力表仍只用于拒绝：composition 是宿主运行时声明，`routing.js` 的静态表不授权任何能力。
-## [1.0.19] — 2026-11-22
+验证核对 23 项删除清单、有效引用、43 个 AC 与 10 个 FR 编号保留、10 个页面状态与 13 个原因码一致性。完整 gates 14/14、Host 1804/1804、发布工具 12/12、仓库文档与差异检查通过，渲染夹具跳过 1 项 UAT。原型与正式业务验收按各自已记录范围理解。
 
-把「档位（profile）」整套命名换成 **Bot（bot）**（`docs/worker-bots-spec.md` 附录 C）：用户定义、面向一类固定重复工作的执行者。行为不变，但对操作员可见的每一条路径都换了名字，旧配置与旧 Bot 文件需要按附录 C 迁移。
+### 按当前实现与证据统一 UI 开发交接
 
-### 改名：代码、配置、文件、UI
+背景：交接虽追加了多轮记录，实施基线和下一步仍保留旧起点，英语原因、多卡遮挡与真实 C1 复验状态互相矛盾。
 
-- `lib/live/worker-profile.js` → `lib/live/worker-bot.js`（测试同 ren 名）；`readProfiles`/`writeProfiles`/`saveProfiles`/`normalizeProfiles`/`normalizeProfile`/`validateProfile`/`resolveProfile`/`synthesizeProfile`/`parseProfilesDocument` → `readBots`/`writeBots`/`saveBots`/`normalizeBots`/`normalizeBot`/`validateBot`/`resolveBot`/`synthesizeBot`/`parseBotsDocument`；`BUILTIN_PROFILES`/`BUILTIN_PROFILE_IDS`/`DEFAULT_PROFILE_ID` → `BUILTIN_BOTS`/`BUILTIN_BOT_IDS`/`DEFAULT_BOT_ID`；`profilesView`/`profileDrift`/`profileChoices`/`profileSetDigest`/`profilesDigest`/`profilesPath`/`profilePromptSections` → `botsView`/`botDrift`/`botChoices`/`botSetDigest`/`botsDigest`/`botsPath`/`botPromptSections`。
-- 错误码前缀 `PROFILE_*` → `BOT_*`（含 `BOT_FILE_CORRUPT`、`BOT_FILE_VERSION_UNSUPPORTED`、`BOT_BACKEND_*`、`BOT_CAPABILITY_GAP`、`DISPATCH_RULE_BOT_UNKNOWN` 等，见附录 A）。
-- `live.json`：`executor.profile` → `executor.bot`、`executor.profilesFile` → `executor.botsFile`、`dispatch.rules[].profile` → `.bot`、`repos[].profile` / `octo.chatRepos[].profile` → `.bot`；工单字段 `profileOverride` → `botOverride`；运行记录 `run.profile` / `run.profileId` → `run.bot` / `run.botId`；阶段配置 `stages[].profile` → `stages[].bot`。
-- Bot 文件：`<stateDir>/worker-profiles.json` → `<stateDir>/worker-bots.json`，文档 `version` 1 → **2**；读到旧 `version: 1` 直接拒绝（`BOT_FILE_VERSION_UNSUPPORTED`）并提示「旧版档位文件（version 1）…重命名并改 version 后重试」，不猜键名、不静默退回内置（§4.1/§4.6）。
-- 面板：设置页「档位」组 → 「Bot」，页内文案（内置三个 Bot、换 Bot 重跑、存为 Bot、Bot 文件、后端核验）、`st.profiles*` → `st.bots*`、详情页 `detail.profile*` → `detail.bot*`、`sa-run-profile` → `sa-run-bot`；API `GET/POST engine/profiles`、`POST engine/profiles/verify` → `engine/bots`、`engine/bots/verify`。
-- 保留不动：`execProfile` / `ROUTE_PROFILES` / `routeProfile`（都是 routing 的只读·可写判定，与 Bot 无关）；DSH 安装 profile（`--profile desktop`）同理。
+修改点：以 0603d94 为核对版本汇总 UI-01–UI-05 实现与剩余条件，记录精确 Node 22/24 推送和 PR CI 已通过；更新接续基线与可执行下一步，区分归档材料回放、隔离候选确认写入和真实逐 AC 验收。保留历次原始范围，不将缺少规格的 0/0 或归档候选的不同身份算作完整 C1 通过。
 
-### 验证
+验证：核对 Git、PR #175、远端 CI、当前源码及本机两份 C1 evidence.json 和落盘决定原件；文档与差异检查通过。不改运行代码，不重跑业务决定或扩大验收结论。
 
-- `node --test lib/live/*.test.js` → **662 pass / 0 fail**（新增一条：旧 `version: 1` Bot 文件被拒并给出改名提示；`version: 9` 仍是「请升级插件」）。
-- `node scripts/build-client.mjs` → 24 modules / 525702 bytes，`--check` up to date；`node scripts/check-keys.mjs` → 1051 / 530 / 1496；`npm run types`、`npm run check:js`（`tsconfig.check.json` 的文件清单同步改名）、`node --check index.js`、`node scripts/render-check.mjs`（exit 0）全绿。
-- 文档：`docs/worker-bots-spec.md` 头部实现进度与附录 C 标注「已在 v1.0.19 落地」，§3.7 补版本来源口径，§9.3 改按宿主 `llm.resolveModel` 取目录（`modelDirectories` 只在客户端注册）。
+### 交接记录 PR #165 已合入 develop 与后续处置
 
-### 升级提示
+背景：PR #165 已在 head `117bd35` 的必需检查全绿、本地 gates 14/14 后由授权 Agent 留证评审并合入 `develop`，项目交接需更新基线与下一步。
 
-- 自定义 Bot 需从 `worker-profiles.json`（`version: 1`）改名为 `worker-bots.json` 并把 `version` 改成 `2`；字段名不变，仅文件与版本号变化。
-- `live.json` 里旧的 `executor.profile` / `profilesFile` / `dispatch.rules[].profile` / `repos[].profile` 现在会被忽略（键不存在），请在设置页重新指认，或按附录 C 手改。
-## [1.0.18] — 2026-11-22
+修改点：`docs/handoff.md` 记录 merge commit `b4a38dd`、评审范围与未发版事实；下一步改为试点 PR #168/#167 处置、发布批次与下一阶段门槛。
 
-按 `docs/worker-bots-spec.md`（v3，即 1.0.15–1.0.17 期间评审过的 v2 规则，只改了「档位 → Bot」命名）做了一轮契约合规修复：1.0.17 的测试全绿，但闸门绿不等于契约符合 —— 对照 §3.2/§3.5/§3.7/§4.1/§9.3/§12 逐条核对后，有五处实现与规范相反，另有四处根本没接上。
+验证：`node scripts/check-docs.mjs` 与 `npm run gates`（文档闸门部分）通过；其余闸门不受本次纯文档改动影响。
 
-### 修复 1：能力表只用于拒绝，未核验的后端不再靠它放行（§3.5 / §3.2 / I3）
+### 多 Agent 编排系统需求与产品设计（讨论稿）
 
-- 根因：`dispatch.js` 的默认层有一条 `unverifiable()` 分支，后端探针是 `fallback`（即直接读 `BACKEND_CAPABILITIES` 静态表）时，只要表里写着这个工单要的能力就照派；现拉档位同理。这张表按 §3.2 只能解释拒绝，不能授权执行，而且它本身就是错的（下一段）。
-- 修改点：删掉该分支与 `fallbackCapabilities` 导出，默认层只在候选集里找 `executor.profile`；现拉档位的后端能力一律取探针。`capabilitiesOf()` 增加 `observed = source !== 'fallback'`，静态表推不出任何能力。`executor.probesForRun` 改为对每个已启用后端各取一次探针（CLI 后端读 smoke 账本），不再只探 dsh。
-- 顺带修正静态表（§3.5 点名的两条 + report 不是能力）：`claude.exec` 改 `true`、`codex.web` 改 `true`，`CAPABILITIES` 收为 `['edit','exec','web']`，`REQUIRED_CAPABILITY` 删掉 `interactive:'report'`。`claude.web` 保持 `false`：CLI help 只提到 WebFetch，没有 smoke 证据（§3.4 / Q6）。
+背景：明确 dsh-superagent-panel 的独立编排产品定位，以工作流管理确定边界，允许 Agent 在边界内协同探索；整轮设计按新的变更碎片机制统一记录，文档修订不触发软件包升版。
 
-### 修复 2：版本线接上，`stale` 不再不可达（§3.7 / AC-B2）
+修改点：
+- 新增系统需求与产品设计 1.6：独立内核/DSH 插件入口、代码/Agent/人的职责、专职协调者、成员直接交流、动态计划和 A0/C1–C3 路线；22 FR、6 NFR、59 AC 及设计映射。
+- 明确默认观察再逐类放开、整版采纳/要求修改、结论与下一步优先、即时提醒与异步待办；首期使用 Octo 提醒并支持群内直接处理简单决定，包含身份、版本与幂等边界。
+- 新增目标概览、协同详情、决定详情与窄屏 SVG/PNG，修正专职协调者示例；同步 README 和旧工作流文档关联。新计划预览/通知/群内决定状态仍待补绘。
+- 整合本轮待发布记录并明确文档版本与软件版本独立；保留旧操作/检查历史，后续按发布流程统一定版。本轮不修改软件包/锁文件版本和已发布 CHANGELOG，不修改业务代码。
 
-- 根因：`capabilityStateOf(probe, { version })` 的版本从来没人传 —— 调用方只传 probe，宿主也不暴露版本服务，于是「后端版本变了 → 重新核验」这条状态机永远是死代码。
-- 修改点：新增 `hostVersionOf(ctx)`（`ctx.hostVersion` 函数/字符串 → `process.env.DSH_VERSION` → `undefined`）；`probeBackend` 的缓存键与证据行都用它，`engine.backendStateOf` 把它传给 `capabilityStateOf`。CLI 后端的探针现在直接读 `<stateDir>/backend-verify.json`（1.0.15 写了账本，但 `probeBackend` 从来不看它，等于白记）。
+- 明确岗位定义 → Agent 实例 → Run；默认组队、协调者按需生成并保留岗位、职责冲突与有效执行说明、定义版本及旧 Bot 兼容，新增 FR-022 和 AC-055–059。实例跨目标身份/记忆与新增管理界面待继续设计。
 
-### 修复 3：保存期查宿主目录，`PROFILE_PRESET_UNKNOWN` / `PROFILE_EFFORT_UNSUPPORTED` 真的会报（§9.3 / §3.6）
+验证：`npm run gates` 14/14（181.0 秒），Host 1158/1158、发布工具 12/12；渲染夹具 1 项 UAT 检查因无启用入口跳过。22 FR、6 NFR、59 AC 的编号及需求/验收/设计映射、101 个本地链接、4 份 SVG/PNG 结构及尺寸检查通过；沿用此前线框实际渲染和目视检查结果。发布预演成功且输入文件不变，当前两项碎片预计聚合为 1.6.0；文档/碎片与 `git diff --check` 通过。未修改软件包版本或已发布 CHANGELOG，未执行正式发布。新岗位/协同能力尚未实现，未执行 A0、真实 Octo 或 UAT。
 
-- 根因：`engine.saveProfiles` 给 `validateProfile` 的环境只有能力与后端状态，`presetKnown` / `effortSupported` 从没被算过，两条错误码只在单测里存在。
-- 修改点：保存前用宿主服务取目录 —— `agentPresets.list()` 得 preset 名单、`llm.resolveModel(provider, model)` 的 `reasoning.efforts` 得该模型支持的思考档；`writeProfiles` 把它们并进每个 bot 的校验环境。模型目录查不到时不作结论（不阻断保存），只报「确实不存在」的。
-- 说明：规范原文写的是 `ctx.get('modelDirectories')`，该服务只注册在客户端 UI 插件里，宿主侧没有，因此改用 `llm`。
+### 明确独立编排内核与 C1 技术详细设计
 
-### 修复 4：Bot 文件读不出来就拒单，不再静默退回内置（§4.1）
+背景：产品设计 1.7 已明确协同边界和用户路径，需要可实施评审的技术契约及 A0/C1 验收依据。
 
-- 根因：`executor` 读到 `readProfiles().code`（JSON 损坏、version 不匹配）只 `log()` 一行，接着派单 —— 现拉档位开着时还能凭空合成一个跑起来。
-- 修改点：在派单结果落盘后、开工作树之前直接 `fail(PROFILE_FILE_CORRUPT 或 PROFILE_FILE_VERSION_UNSUPPORTED, 文件名与原因)`。面板设置页同时补上两处提示：文件读不出来（错误码 + 人话 + 修好后重试）与被忽略的未知字段（`droppedKeys`，§4.3 的非致命归一化结果此前没渲染，AC3 的 UI 半边）。
+修改点：定义编排内核与宿主桥、权威数据模型、本机受控接口、授权、计划、调度与对账、Octo 和证据交接、迁移回滚，以及 C2/C3 扩展。记录 11 项技术决定，关联产品设计与 README。
 
-### 修复 5：运行中的 trace 边跑边落盘（§12 E1/E3/E4/E5 / AC11）
+验证：`npm run gates` 14/14（211.8 秒），Host 1158/1158、发布工具 12/12。现有渲染夹具的 1 项 UAT 检查因无启用入口跳过。新稿 28 个本地链接、59 项 AC、6 项 NFR、11 项技术决定及请求示例校验通过。产品稿保留 92 项决定，文档、变更碎片和发布预演通过。A0、真实 Octo 与 UAT 待执行。
 
-- 根因：DSH worker 的 events 只在 `await invokeWorker()` 返回后才写进 `run.trace`，运行期间面板空白，被停/超时的轮次也没有 trace。
-- 修改点：`worker.js` 的 `record()` 每记一条就回调 `onTrace`（消费方抛错不影响 worker）；`executor.js` 新增 `liveTraceSink`，按 §12 归一化后进 80 条环，500ms 或积攒 8 条就 `persist()`（E4），停止/超时/worker_lost 的终止事件照常留在末尾（E5）；worker 返回后仍用 `traceOf(worker.events)` 覆盖为权威终值。
+### 增加项目开发交接规范与 Agent 接手入口
 
-### 验证
+背景：项目进度、试点证据和集成状态分散。新 Agent 需要可核对的当前基线及接手步骤。
 
-- `node --test lib/live/*.test.js` → **662 pass / 0 fail**（新增 5 条：损坏 Bot 文件拒单、停止的轮次保留流式 trace、worker 每条事件都到达 `onTrace`、保存期 preset/effort 目录校验、smoke 账本使 CLI 后端可核验且换版本即 stale）。
-- `node scripts/build-client.mjs` → 24 modules / 526599 bytes，`--check` up to date；`node scripts/check-keys.mjs` → 1051 / 530 / 1496；`npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/render-check.mjs`（exit 0）全绿。
+修改点：新增项目交接、工单模板与维护规则，在 AGENTS 和文档索引接入阅读路径。记录 C1 证据和未完成项，提出复用现有工单运行记录的交接卡方案。
 
-### 行为变化（升级前请看一眼）
+验证：`npm run gates` 14/14（211.6 秒），Host 1159/1159、发布工具 12/12。现有渲染夹具因无启用入口跳过 1 项 UAT 检查。259 个本地链接及适用锚点、发布预演和 `git diff --check` 通过。
 
-- **未核验的后端不再能派单**：旧 `executor.workerBackend: 'codex'`（或 `claude`）配置现在需要先有一条 Bot + smoke 账本证据，否则拒绝并说明「没有可用 Bot」/「后端尚未核验」。这是 §3.7 的本意，但确实是行为变化。
-- 默认层/现拉层不再用静态能力表兜底；宿主 `agentPresets` 不可用时，DSH 后端同样按未核验处理。
-- 已知遗留：宿主不暴露版本，`stale` 只在设置了 `DSH_VERSION` 或注入 resolver 时可达；CLI 的增量事件（`onLine`）与 C1–C10 仍属于 P4/P5；阶段级 Bot（§10.2）未实现。
-## [1.0.17] — 2026-11-21
+### 分类整理 docs 并清理已被替代的旧文档
 
-1.0.16 打开「设置 → 档位」直接把宿主打崩（`应用无法启动或已意外停止`，`dsh: fatal load failure`），1.0.15 的档位契约层因此完全不可用。
+背景：工作流方案、现行实现参考和历史快照混在同一层，旧功能清单及 Bot 草案容易与现行说明混用。
 
-### 修复：能力探针不再调用 `tools.resolve()`，也不再丢掉它的 Promise
+修改点：新增文档导航，按工作流、实现参考和历史材料归类 9 份文档。删除过时的功能成熟度清单与旧 Worker Bot 设计稿。保留旧 Bot 规范的迁移对照、验收材料、原型、发布历史和主要文档入口。更新受影响的索引与引用。
 
-- 根因：`lib/live/backend-capability.js` 的 `serviceToolNames` 在枚举工具名的最后一步调用宿主 `tools` 服务的 `resolve`。宿主的契约是 `async resolve(context: ToolActivationContext): Promise<ResolvedToolSet>`，`context` 必须带 `agent`/`modelSelection`/`signal`；无参调用在 async 函数里变成 **rejected Promise**，而 `call()` 是同步的、只 catch 同步异常，于是这个 rejection 没人接 —— 宿主以 `TypeError: Cannot destructure property 'agent' of 'context' as it is undefined` 退出进程。真实 `AgentPreset` 也没有 `tools` 字段，所以每次探针都会走到这条兜底路径。
-- 修改点：`serviceToolNames` 改为读宿主的只读枚举面 `definitions()` / `schemas()`，再对 `TOOL_CAPABILITIES` 里的候选名逐个问 `tools.get(name)`（契约里三者都不需要 Agent）；`resolve` 与那段同步 `call()` 一起删掉。探针里任何一次调用抛错都只记「未核验」，不再影响宿主。
-- 顺带修复同一函数的第二个偏差：`web.searchReady()` / `fetchReady()` 是 async，原代码不 await，Promise 既不是 `true` 也没有 `ready` 字段，于是 web 能力**永远**被判未核验。`readiness` 改为 async 并在 `probeDsh` 里 await，`evidence.providers` 也落成布尔值。
+验证：`npm run gates` 14/14（211.6 秒），Host 1158/1158、发布工具 12/12。现有渲染夹具 1 项 UAT 检查因无启用入口跳过。33 份 Markdown 的 243 个本地链接及适用锚点核对通过，发布预演与 `git diff --check` 通过。
 
-### 验证
+### UI-05 设计归档补同步（动效实现、状态与读取健康、台账保守显示）
 
-- `node --test lib/live/*.test.js` → **657 pass / 0 fail**（新增 3 条：宿主形状的 `tools` 服务按名探测且 `resolve` 调用次数为 0、只有 `definitions()` 也能探测、只有 `resolve` 的服务退化成未核验而不是崩溃）。
-- `npm run check`、`npm run check:js`、`node --check index.js`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs` 全绿（客户端未变）。
-- 属于 Host 半修复：装上新版本后需要**重启 DSH**（重载插件即可）才生效。
-## [1.0.16] — 2026-11-21
+背景：UI-05 要求「更新 `DESIGN.md` 与生成 sidecar」，但 `DESIGN.md` 的动效一节还停在此前的 650ms 单次过渡，也没有 UI-03 新增的页头元信息（最后活动 / 读取于 / 状态已更新）、读取失败状态和验证台账原件缺失时的保守显示；`.impeccable/design.json` 只有 9 个组件，与实现不一致。
 
-`tkt_f96ee85ca71d4577`：按 `docs/worker-profiles-spec.md` 落 **P2 派单层 + P3 面板 UI**。1.0.15 只交付了档位契约层与 DSH 参数，谁来选档位、选了之后记在哪、操作员怎么看和怎么换，都还缺。
+修改点：`DESIGN.md` 的 Task movement 改成实际实现——单卡走 650ms `cubic-bezier(.16,1,.3,1)` FLIP/WAAPI，多卡同时换组整组 160ms 原地淡入、不用飞行副本（结构性避免互相遮挡），替换点写明在 `useBoardMotion` 的多卡分支；Goal workspace 一节补页头元信息与读取失败行为、验证台账「未验证 / 没有验证记录」和「验证台账待恢复」的保守显示。`.impeccable/design.json` 新增 `Status tag (updated)` 与 `Read failed status` 两个组件及对应 html/css，补一条页头元信息规则，更新 `generatedAt`。
 
-### 新增：P2 派单层与 run.profile 记账
+验证：`node scripts/check-docs.mjs` 通过（110 碎片）；`node scripts/build-client.mjs --check` 确认产物未变（本轮无客户端源码改动）；成员页「现在在干什么 / 参与目标」与点击回驾驶舱由 `scripts/render-check.mjs` 的成员夹具断言覆盖，本轮只核对归档、不改行为。真实浏览器动效与读取失败证据沿用 `verification/ui-ux-2026-12-14/`。
 
-- `lib/live/dispatch.js`：`resolveDispatch(ticket, config, profiles, ctx)` 四层判定 —— 显式（`profileOverride` → `backendOverride` 映射内置档位 → 仓库 `profile` → 来源会话映射的仓库 `profile`）不可用即拒绝执行（`source: 'explicit'`、`degraded: 'explicit-unusable'`，绝不悄悄换一个）；`dispatch.rules` 按序第一条全条件命中（workTypes/keywords/repos/sources/deliverable 之间 AND、数组内 OR）；决策模型只在 `mode != rules` 且有候选时调用，严格 `validateChoice`（三个键、profile 必须在候选集或 null、confidence 0–1、reason ≤200），缓存键含 `profileSetDigest`、TTL/每轮询上限/同键单飞，失败分别记 `model` / `model-null`（§7.5 只允许这两个加 `explicit-unusable`，本轮轮询额度用完也归入 `model`，下一轮重试）；最后回退 `executor.profile`（`source: 'default'`）与现拉档位（`synthesizeProfile`，`source: 'adhoc'`），都不行才拒绝并说明是现拉关了还是现拉没有能覆盖本次工作的后端。候选集只含后端已核验且 `requires ⊆ capabilities` 的档位；探针没跑过的后端按 §3.2 的降级表判断，`default` 与现拉两层都不许把 `requires` 不满足的工作派出去（例如 research 要 web）。
-- `lib/live/executor.js`：每轮先跑能力探针 → 派单 → 拒绝（`DISPATCH_DEGRADED`：没有可用档位，或显式指定的档位从未生效——AC4，此时连工作树都不开）→ `run.profileId` / `run.profile{id,backend,source,reason,degraded,capability,capabilitySource,verifiedAt,configDigest,resolvedAt}`；现拉档位额外带 `resolved` 与 `synthesizedFrom`；`profileOverride` 只写进这一轮的 run（§7.6），不改工单持久字段。预算、preset、model、deny、MCP 白名单、阶段与提示词全部从解析后的档位取。
-- `lib/live/prompts.js`：提示词段名与顺序收敛到 `PROMPT_ORDERS`（100 brief / 120 task / 140 约定 / 160 role / 165 must / 170 skills），`worker.js` 按 order 注册并按顺序排序。
-- `lib/live/worker.js`：新增 `promptSections` 与 `allowMcp`（`mcp__<server>__*` 前缀白名单，白名单外的 MCP 工具在 guard 处被拒）。
-- `lib/live/workflow.js` / `workflow-worker.js`：`stages` 透传，`surgical` 这类档位不再跑 plan/review，`gates` 恒在。
-- `lib/live/config.js`：`dispatch.adhocOrder` 缺省收窄为 `['dsh']`（§8.2：CLI 后端要等 smoke 通道落地才进现拉顺序）；`lib/live/repos.js` 支持 `repos[].profile`。
+### 将 UI-01 至 UI-05 纳入产品前后端联合交付
 
-### 新增：P3 面板 UI
+背景为用户确认 UI/UX 纳入当前产品计划，要求正在开发的 Agent 能按对应业务切片执行前后端任务。
 
-- `index.js`：`GET engine/profiles`、`POST engine/profiles`（校验失败返回 `code` + `problems`，面板就地显示）、`POST engine/profiles/verify`；`POST engine/ticket/:id/run` 接受 `profile`（换档重跑）。
-- `lib/live/engine.js`：`profilesView/saveProfiles/verifyBackend/backendStateOf/profileDriftOf`；`profilesView.ruleWarnings` 把指向不存在档位的分派规则报成 `DISPATCH_RULE_PROFILE_UNKNOWN`；`ticketView` 增加 `profileDrift`（仓库里的档位文件被忽略，附两侧路径）与 `profileChoices`（换档下拉）。
-- `client/src/settings.js`：新增「档位」组 —— 内置三档置顶且标「内置不可删」、编辑器按 §4.3 字段、保存期错误码 + 人话就地显示、「预览它能拿到什么」（能力集合/禁止工具/MCP 前缀/阶段）、复制内置、删除二次确认、后端核验状态与重新核验；`sessionStorage` 承接详情页送来的现拉档位草稿。
-- `client/src/ticket-detail.js`：每轮运行显示档位摘要（`来源 · 判定依据`）、能力与来源（`能力：edit, exec（探针 / 日期）`）、未核验警示色、降级不折叠、失败/被拒/超时的 trace 直接展开、工作树内的档位文件提示、换档重跑与存为档位。
-- `client/src/api.js`：错误响应保留 Host 的 `code`/`problems`。
-- 文案口径按 I5：只写「限制/不给」，不承诺隔离、沙箱或安全边界。
+修改在 product-design.md §11.4 明确 C1 基础、A0 与完整协同实现包、C2/C3 的 UI 归属，列出前后端任务、数据依赖和共同接受条件。UI-04 的异常条件随对应功能收口，UI-05 跟随配套页面能力。同步 ui-redesign.md 和 handoff.md 的分期、执行顺序、任务交接内容，并记录 D114–D115。
 
-### 未包含（后续工单）
+验证覆盖三份文档的 UI 编号、任务/依赖/验收映射、相对文件与章节引用，以及完整 gates 14/14、Host 1804/1804、发布工具 12/12、仓库文档和差异检查。渲染夹具跳过 1 项 UAT。代码实现与联合业务验收按后续任务记录。
 
-- P4 Claude（C1–C10 进程契约、smoke 核验通道）与 P5 Codex；`dispatch.adhocOrder` 到那时再放开。
-- P2.5 的 CLI 增量事件（`runProcess` 的 `onLine`、`applyClaudeLine/applyCodexLine`）留给 P4/P5：DSH 走进程内事件流，
-  增量通道只服务于还没有上线的 CLI 后端，先做就是没有消费者的代码。
-- 阶段级档位编排 UI（§10.2 的数据通路已通，面板还没有阶段选择器）。
+### 真实 C1 材料复验新 UI 的候选差异与台账显示
 
-### 验证
+背景：UI 交接的未完成第 1 条是「在获准真实 C1 工单上复验候选差异、逐 AC 原件与最终工作流决定」。当前真实状态目录已没有 `goals.json` 与 `workflow/`，G-000002 与候选只存在于 `verification/c1-retest-2026-12-11/` 的归档原件里，原 Run 结果目录也已清理，无法直接对活状态复验。
 
-- `node --test lib/store.test.js lib/live/*.test.js` → **654 pass / 0 fail**（新增 `dispatch.test.js` 14 条，以及 prompt 段顺序、MCP 白名单、stages 跳过 plan/review、per-backend 保存校验、`run.profile` 记账、显式档位不可用即拒跑、仓库档位文件被忽略、未知规则档位被上报、档位路由各 1 条）。
-- `node scripts/render-check.mjs` → **279 checks / ok true**（新增详情页档位摘要/能力来源/降级/未核验/仓库文件提示/换档下拉，以及设置页档位列表、内置档位不可编辑、未核验警示、编辑器预览、错误码就地显示、核验状态、规则档位缺失提示）。
-- `node scripts/build-client.mjs` 24 modules / 525,931 bytes；`check-keys` 1049 / 530 / 1494；`node --check index.js`、`npm run types`、`npm run check:js` 全绿。
-- 属于 Host 半 + 客户端改动：Host 半装上新版本后需要**重启 DSH**；客户端刷新页面即生效。
-## [1.0.15] — 2026-11-21
+修改点：把归档的真实台账（`final-goal-open.json`、`current-ledger.json`、`first-real-candidate.json`）装进隔离状态目录 `/tmp/dsh-c1-replay/state`（fixture 骨架 + 真实数据），用独立 `DSH_HOME` 起实例复核新 UI；未改动真实状态目录，也没有候选确认等写操作。回放时清空未随归档保存的 `recordRefs`，让台账可读但逐 AC 结论保持「未验证 / 没有验证记录」的保守显示。
 
-`tkt_2ee8c4b1fbf7429d`：按 `docs/worker-profiles-spec.md` 落 P0 契约层与 P1 DSH 参数。此前 worker 只有「后端 + preset」一层配置，没有可声明、可校验、可复现的档位（profile）概念。
+验证：真实 G-000002 台账显示 5 条 `AC-C1DELIVERY-01..05` 与真实标题、模板 `change` v3、节点 delivery/gates/testing、终点 `pr-ready`、候选 `cand_4d835131806e0392`、计数「AC 通过 5、例外 0」；点「审阅候选差异」打开真实改动（2 个文件 · +17 −1，候选 `cand_7cc67ee1433a0ab9` · `90d4b34cc0`，基线 `9dde5432`，内容为 `docs/delivery.md` 与 changelog 的真实修改）；真实工单 `tkt_8bf445bf938d4ea4` 抽屉显示闸门 `c1-delivery-ac` 未通过（退出码 1）、精确候选 `e8ce7f5` 修订 2 与 `local` 确认时间。台账原件缺失时显示「验证台账待恢复」，不冒充通过。证据在 `verification/c1-replay-2026-12-14/`（gitignore）。
 
-### 新增：档位数据模型、校验与状态目录存储
+### 固化动态协作工作台的 UI/UX 设计规格
 
-- `lib/live/worker-profile.js`：档位 schema 常量与内置档位（`generalist` / `surgical` / `reviewer`）；`normalizeProfile(s)` 白名单归一（未知键只报告、数组去重/截断、id/backend/stages 小写）；`validateProfile` 输出 `PROFILE_*` 码（含 `PROFILE_REQUIRES_NOT_CAPABILITY`、`PROFILE_CAPABILITY_GAP`、`PROFILE_BACKEND_UNVERIFIED/STALE/DISABLED`、`PROFILE_PRESET_UNKNOWN`、`PROFILE_EFFORT_UNSUPPORTED`、`PROFILE_STAGES_INVALID`）；`capabilitiesOf` 只采信探针未标 unverified 的能力；`resolveProfile` 合并硬黑名单 + 档位 deny、预算与提示词；`synthesizeProfile` 生成确定性的 `adhoc:` 档位；`readProfiles/writeProfiles` 读写 `<stateDir>/worker-profiles.json`（0600、原子写，缺失即内置、损坏/未来版本拒绝而非静默回退）。
-- `lib/live/backend-capability.js`：能力探针与状态机。DSH 走进程内 `agentPresets.resolve` + 工具集映射（write/edit…→edit、bash→exec、web_search/web_fetch→web，并要求 `web.searchReady()/fetchReady()`），按 `(preset, host version)` 缓存；Claude/Codex 只认显式 smoke，证据记录在 `<stateDir>/backend-verify.json`，版本变化即 stale。
+背景为本轮用户以 goal-cockpit.html 为基准，要求将需要你、候选证据、AC 回执与动态协作原型整理为后续前端开发依据。
 
-### 新增：executor 配置与 Host 半接线
+修改包含 docs/ui-redesign.md 的新版信息架构、视觉、协作链、泳道、卡片流转、阻塞恢复、候选换版、动效、数据衔接与验收规格，同步产品上下文、页面与开发流程入口和项目交接。独立 C1 原型随设计保留素材及模拟边界。
 
-- `lib/live/config.js`：`executor.profile`（默认 `generalist`）、`executor.profilesFile`（只允许 stateDir 下的裸文件名）、`executor.dispatch`（mode/adhoc/cacheSeconds/maxPerPoll/adhocOrder/rules）按白名单归一，非法值逐项丢弃且不影响其余配置；旧 `live.json` 的 `workerBackend/workerPreset/implementer/reviewer` 行为不变。
-- `lib/live/worker.js`：`runWorker` 接受 `reasoningEffort` / `denyTools` / `preset`，档位 deny 只能叠加在硬黑名单之上；`agentOptions` 在带模型时把 reasoning effort 一并传给宿主，`auto` 不下发。
-- `lib/live/worker-cli.js`：新增 `effortArgs(backend, effort)`（Claude `--effort`，DSH 透传，Codex 未验证前不加），由 `cliInvocation`/`runCliWorker` 统一使用。
-- `lib/live/executor.js`：执行前读取档位，把 preset/model/reasoningEffort/deny/budget/maxRepairRounds 传给 worker（staged 与单 worker 两条路径一致）；档位不存在时退回 1.0.14 的行为，不阻断运行。
-- `tsconfig.check.json`：两个新 Host 文件入档。
+验证包括原型交互检查通过、Ego Lite 的协作与验收路径走查、6 份文档的相对文件引用检查，以及本轮完整 gates 14/14、Host 1804/1804、发布工具 12/12 和差异检查。渲染夹具跳过 1 项 UAT，真实业务验收按独立记录核对。正式宿主接线、完整最终候选差异、双语与双主题、真实事件驱动及逐帧性能验证列入后续实施范围。
 
-### 未包含（后续工单）
+### 区分 Desktop 发布包安装与 dev 工作树安装
 
-- P2 派单层（`lib/live/dispatch.js`：规则/决策模型/现拉档位、缓存与并发上限）与 `run.profile` 记账、P3 面板 UI（档位设置、换档重跑、trace 展示）、P4/P5 Claude/Codex 实跑与 C1–C10 进程契约。规范 §17 的 P0–P3 约 8–10 人日，本轮只交付 P0 契约层 + P1 DSH 参数。
+背景：README 将本地 checkout 路径列为 Desktop 安装选项，会把日常使用的 profile 链接到开发工作树。
 
-### 验证
+修改点：README 安装节分别说明 Desktop 的 `file:…tgz` 发布包安装和 dev 的 `link:` 工作树安装，并链接到隔离验证步骤。
 
-- `node --test lib/live/*.test.js` → **631 pass / 0 fail**（新增 `worker-profile.test.js` 18 条、`backend-capability.test.js` 9 条，并扩展 config / worker / worker-cli / executor 的档位与 effort 断言）。
-- `node scripts/render-check.mjs` → **263 checks / ok true**；`build-client --check` 24 modules / 504,910 bytes（客户端未变）；`check-keys` 991/529/1421；`node --check index.js`、`npm run types`、`npm run check:js` 全绿。
-- 属于 Host 半改动：装上新版本后需要**重启 DSH** 才生效。
-## [1.0.14] — 2026-11-18
+验证：`git diff --check`、安装节静态断言和 Bash 命令块语法检查通过。安装与启动留待实际环境验证。
 
-`tkt_68e399abfed64ae6` 的 `run_fb00585a0b08484a`：worker 06:31:13 正常结束、四个闸门（standards / backend / frontend / uat-sql-smoke）06:31:46.792 全绿，06:31:46.799 却以 **`其他原因：Workflow evidence is missing or stale; rerun the workflow`** 失败 —— 19 个文件留在工作树里没提交，分支 0 提交；随后点「发布」也在同一处失败。
+### 交付状态说明：真实 PR、精确 head 与必需检查
 
-### 修复：workflow 的评审证据规则只在 workflow 轮生效，不再拦非 workflow 轮
+## GitHub 交付状态说明（首轮）
 
-- 现场：同一工单上一轮 `run_896abf4007064892` 走 staged workflow，`plan` 抛出 2 个 open question，`executeWorkflow` 在 `workflow blocked: …` 处抛错，`ticket.workflowDigest = await digest()` 从未执行，于是工单上留下一份 `status: blocked / reason: plan_open_questions`、没有 digest 的 `ticket.workflow`。19 秒后（快照 `live-history/1794982636011-000001-14cnfd.json`，label `settings: executor.workflowMode`）配置从 `auto` 改为 `off`，重跑走单 worker 路径。
-- 根因：交付守卫原来只判断 `if (ticket.workflow && (!ticket.workflowDigest || …))`，看的是「工单上有没有 workflow 记录」而不是「这一轮是不是 workflow 轮」。非 staged 分支永远不会写 digest（`delete ticket.workflowDigest` 只在 `if (staged)` 内），于是上一轮 blocked 的残留让之后每一次普通运行都在闸门通过之后、commit/push 之前失败。
-- `lib/live/executor.js`：`finishPipeline` 的守卫改为 `run.workflow?.status === 'ready'` 才比较 digest —— `run.workflow` 只由 `executeWorkflow` 写入，正是「这一轮经 workflow 实现并交付」的证据；配置关闭、或 report/read-only 路由，都不会再有可比较的证据，残留记录对它们无效。
-- `publishTicketInner` 同一守卫改为 `workflowMode` 打开 **且** `ticket.workflow.status === 'ready'` 才校验：发布本身就是普通交付，被禁用配置遗留的 blocked 记录不拦发布。
-- 不清理 `ticket.workflow`：只要判断逻辑正确，workflow 轮留下的记录对非 workflow 轮就是惰性的；是否替换/续跑由下一轮 staged 执行自己决定。
+- 根因：原说明把推送输出的 PR 链接直接作为 `mr-open` 依据，未区分创建入口、真实 PR、交付版本和 CI 就绪条件。
+- 修改：仅在 `docs/delivery.md` 的「面板侧的工单状态」落实 AC-C1DELIVERY-01–03，说明真实 PR 身份与分支核对、实际 head SHA 与交付提交完全一致，以及精确 head 上 Node 22、Node 24 必需检查通过后才可判定 `pr-ready`；保留人工评审与验收。
+- 验证：定向静态检查 AC 01–03 文义、指定用词和两文件修改范围；`git diff --check` 通过。整仓闸门由执行器运行，未验证真实 PR 或远端 CI。
+- 待办：AC-C1DELIVERY-04 由操作者审阅首个冻结候选后补齐，保留已实现内容，再重新冻结和验证；独立复核及 AC-C1DELIVERY-05 人工验收尚未完成。
 
-### 验证
+### 补齐人工处理原件校验的故障回归矩阵
 
-- `node --test lib/live/*.test.js` → **592 pass / 0 fail**（新增 4 条：残留 blocked workflow 不拦普通运行、report 路由在 `workflowMode: on` 下也不被残留拦住、`workflowMode: off` 时发布忽略旧 digest、`workflowMode: on` 时发布仍拒绝过期证据）。
-- 属于 Host 半改动：装上新版本后需要**重启 DSH** 才生效。
-## [1.0.13] — 2026-11-17
+背景：人工处理原件检查已接入投影及终检，需要单独固定各类损坏和绑定漂移的边界，避免后续重构只保留正常路径。
 
-`tkt_59a2d395723646b9` 的 `run_2ac91627b4374739`：`assess` 通过（判为 planned），`plan` 跑了 44 步、写出一份很完整的计划，却以 **`其他原因：invalid acceptance IDs`** 结束。
+修改点：新增 finding-resolution 独立测试，覆盖旧元数据、缺件/解析错误、索引缺失、篡改、人员/说明变化、新观察/契约及请求绑定变化；同时证明只读投影不改历史，新复发无需恢复上轮处理原件。
 
-### 修复：契约只说键名，模型把 acceptanceCriteria 写成了字符串数组
+验证：新增 13/13 通过；本项只增加回归覆盖，最终全量数字见开发交接。
 
-- 现场：`~/.dsh/sessions/.../workflow-run_2ac91627b4374739-plan-2` 的最终回答里，`acceptanceCriteria` 是十二个编号字符串（`"1. …", "2. …"`），不是 `{id, requirement, verification}` 对象。旧校验 `result.acceptanceCriteria.map(item => item?.id)` 于是全拿到 `undefined`，抛一句没法读回原因的 `invalid acceptance IDs`。
-- 根因：DSH 阶段拿到的契约只有键名 —— `Return only a json object with keys: summary, steps, acceptanceCriteria, openQuestions.` —— 没有说数组元素长什么样；CLI 阶段有完整 `outputSchema`，所以只有 DSH 路径踩。
-- `lib/live/workflow-worker.js`：新增 `schemaSketch(schema)`，`stageJsonMarker(role)` 从「只列键名」改为 `… keys: … . Shape: {"summary":"string","acceptanceCriteria":[{"id":"string",…}],…}`。枚举渲染成 `"simple|planned"` 字符串（若写成数组字面量，模型容易把 string 字段也答成数组）。
-- `lib/live/workflow.js`：`plan` 的校验改为说清哪一项错 —— `plan acceptanceCriteria[0] must be an object with id, requirement and verification (got string)` / `… [i] has no id` / `… repeats the id AC-1`，同时保留在 `stage.error` 里供面板复盘。
+## [1.5.340] — 2026-12-09
 
-### 验证
+### 需求与设计 1.4：首期 Octo 提醒和群内直接处理简单决定
 
-- `node --test lib/live/*.test.js` → **588 pass / 0 fail**（新增：计划把 AC 答成字符串时报 shape 错误、缺 id / 重复 id 各自点名；marker 断言含 Shape 与枚举写法）。
-- `node scripts/render-check.mjs` → **263 checks / ok true**；`build-client --check` 24 modules / 504,910 bytes（客户端未变）；`check-keys` 991/529/1421；`node --check index.js`、`npm run types`、`npm run check:js` 全绿。
-- 属于 Host 半改动：装上新版本后需要**重启 DSH** 才生效。
-## [1.0.12] — 2026-11-17
+**背景**：用户确定首期沿用 Octo 主动提醒，并须支持在群内直接处理简单决定；同时确认待办按目标归类、决定独立、影响优先排序和手动置顶。
 
-1.0.11 的「等推送再试一次」没救回来：`tkt_59a2d395723646b9` 的运行结束后再点，宿主仍答 `sessions.retain: unknown session workflow-run_2ac91627b4374739-plan-2` —— 而同一个 id 在新起进程的列表里是有的（651 行，含 plan-2 / assess-1 / 旧 assess-1）。
+**修改点**
+- 系统需求与产品设计升为 1.4，定义目标通知绑定、版本专用决定码、采纳/要求修改/不采纳及普通预设选项；合法回复直接生效并回执，复杂取舍回面板。
+- 明确 fromUid/目标授权、跨群与旧码拒绝、消息重放幂等、面板并发和未知发送核对；不将任意自然语言推断为授权，不把简单回复再送面板二次确认。
+- 新增 AC-050–052，共 52 条 AC，真实 Octo 提醒/决定闭环纳入 A0/C1。同步索引和旧文档关联；未修改运行代码/绘图，未实际对外发送消息。
 
-### 修复：等不到推送时，主动拉一次列表
+**验证**：21 项功能需求、6 项非功能要求、52 条 AC 的编号/验收/设计映射、99 个相关本地链接、元数据一致性及 `git diff --check` 通过。`npm run gates` 13/13（180.8 秒），Host 1158/1158；渲染夹具 1 项 UAT 检查跳过。不代表已实现或通过真实 Octo 验收。
 
-- 根因：客户端 `summaries` 只在连接时 pull 一次、之后靠宿主推送。运行由执行器 Host 半经 `agents.create` 起会话，这类会话不保证产生列表变更帧；页面又从运行开始前就加载着，于是这份快照整个页面生命周期内都不会自己补上那一行 —— 单靠「等」永远等不到。
-- 客户端 `sessions` 的**文档面**没有 `refresh`（`retain/using/retainInfo/refreshProjections/search/fork/scope/binding`），但实现里有：`service.refresh()` → `manager.refreshList()`（`dsh-api-session-controller/src/client/sessions/service.ts:373`、`manager.ts:395`，单飞、重连时也走它）。实机确认桌面端可调用。
-- `client/src/session-open.js`：被宿主拒绝后先 `refreshList(sessions)`（`typeof === 'function'` 才调、异常吞掉，缺席不算错）→ 再 `waitListed`（3s 等推送）→ 再试一次 `openSession`；仍被拒才报 `session-open-unavailable` 并带宿主原话。
+## 历史版本
 
-### 验证
-
-- `node scripts/render-check.mjs` → **263 checks / ok true**（新增两条：列表过期 → 一次 refresh 后直接打开；refresh 后仍没这行 → 不重试、报 unavailable 且带 `unknown session worker-void`）。
-- `node --test lib/live/*.test.js` → **586 pass / 0 fail**；`build-client --check` 24 modules / 504,910 bytes；`check-keys` 991/529/1421；`node --check index.js`、`npm run types`、`npm run check:js` 全绿。
-- 实机（dev 实例，真实 `~/.dsh/sessions`）：新拉取的列表 `phase:'ready'`、含 `workflow-run_2ac91627b4374739-plan-2` 与 `assess-1`；`ctx.get("sessions").refresh` 为函数。
-## [1.0.11] — 2026-11-17
-
-1.0.10 之后仍然复现：`tkt_59a2d395723646b9` 的新运行（`run_2ac91627b4374739`）正在跑、它的 `assess` 会话也确实出现在左侧「未分组」，点 run ID 却还是「DSH 的会话列表里没有这个 Session」。
-
-### 修复：运行中的会话还没进列表投影，跳转就放弃了
-
-- 根因在宿主的 `retain` 而不是本面板的守卫：`sessions.retain` → `resolveTarget` 只用「已实例化的 Session」和最近一次 `session.list` 拉下来的 `summaries` 做判断（`dsh-api-session-controller/src/client/sessions/manager.ts:147`），两者都没有就抛 `unknown session <id>`。一次还在执行中的运行刚创建出来的会话，磁盘上已经有了，列表那次 pull 里可能还没有 —— 于是 1.0.10 的「交给宿主裁决」把宿主的这句拒绝原样变成了「不存在」。
-- `client/src/session-open.js`：被宿主拒绝后不再立刻放弃，改为等「列表点到这个会话的那一帧」（最多 3s，`retryMs` 可覆盖）→ 再试一次 `openSession`；第二次仍被拒绝才报 `session-open-unavailable`。注意客户端的 `sessions` 服务面**没有** `refresh`（只有 `retain/using/retainInfo/refreshProjections/search/fork/scope/binding`，列表由宿主推送），所以不能主动重拉，只能等推送；这也是为什么「真没了」和「还没推」需要靠提示语里的原因区分。
-- 提示语带上宿主原话（`openSessionReason`）：`…还没登记）。DSH 给出的原因：unknown session worker-…`，这样「会话真没了」和「列表没追上」不再长得一样。`openSessionUnavailable` 的措辞也从「还在加载」改成「还没登记」，因为等待已经由代码做掉了。
-
-### 验证
-
-- `node scripts/render-check.mjs` → **261 checks / ok true**（新增三条：拒绝后等到列表推送到位即打开、列表始终没点名 → unavailable、提示语带宿主原因）。
-- `node --test lib/live/*.test.js` → **586 pass / 0 fail**；`build-client --check` 24 modules / 504,779 bytes；`check-keys` 991/529/1421；`node --check index.js`、`npm run types`、`npm run check:js` 全绿。
-## [1.0.10] — 2026-11-17
-
-两个都在 `tkt_59a2d395723646b9` 上暴露：staged 工作流的 `assess` 阶段把散文当 JSON 交回来，整条运行直接 failed；那条运行留下的 run ID 又在会话列表还没投影出这个会话时被 opener 判成「不存在」。
-
-### 修复：DSH 阶段没有回答契约，模型交回散文
-
-- 根因：CLI 阶段靠 `outputSchema` 告诉模型交什么，DSH 阶段只拿到 `instructions.assess`（"Read relevant source and tests. Assess complexity…"）这类散文指令，没有任何「用一个 JSON 对象回答」的要求；`parseStageResult` 随后对一个 markdown 报告做 `JSON.parse`，冒出的就是 V8 的 `Expected property name or '}' in JSON at position 1`。
-- `lib/live/workflow-worker.js` 新增 `stageJsonMarker(role)`：按 `SCHEMAS[role]` 生成 `Return only a json object with keys: workflow, reason.`，只对 `backend === 'dsh'` 的阶段追加（CLI 已有 `outputSchema`，`implement` 仍要求散文总结）。
-- `lib/live/review-json.js` 把 JSON 模式的判据从 review 专用标记泛化成 `JSON_OBJECT_PROMPT`（"Return only a json object with keys:"），于是 assess / plan 的收尾回合也拿到 DeepSeek `response_format: {type:'json_object'}`；「还没看到任何 tool 结果前不开 JSON 模式」这条规则保持不动，避免模型先答后读。
-- `parseStageResult` 改成括号配对扫描：接受裸对象、```json 围栏、带前言的回答、嵌套对象与字符串里的花括号；只有整段都解析不出对象时才失败，错误改成 `assess did not answer with one JSON object: <原文前 160 字>`，不再把裸解析器的报错丢给用户。
-
-### 修复：会话列表还没投影出会话时，run ID 链接误报不存在
-
-- `client/src/session-open.js` 的 `createSessionOpener` 不再拿 `sessions.list` 当闸门：列表只用来「等它别再 loading」和「查是不是归档」，真正的裁决交给宿主的 `openSession`；宿主拒绝（`unknown session`）才报 `session-open-unavailable`。列表比执行器慢一拍、或当前列表根本没投影这个会话时，跳转照常发生。
-
-### 验证
-
-- `node --test lib/live/*.test.js` → **586 pass / 0 fail**（新增 `lib/live/workflow-worker.test.js` 5 条：schema 文案、裸/围栏/前言、嵌套与字符串花括号、散文报错文案、数组与标量；`review-json.test.js` 补 assess 也进 JSON 模式、implement 不进）。
-- `node scripts/render-check.mjs` → **258 checks / ok true**（新增「列表里没有该会话仍交给宿主」「列表永远不 ready 也照常跳」两条）。
-- `build-client --check` 24 modules / 504,064 bytes；`check-keys` 990/528/1421；`node --check index.js`、`npm run types`、`npm run check:js` 全绿。
-## [1.0.9] — 2026-11-17
-
-一条：把「运行记录」里的 run ID 变成进执行器会话的门。此前 worker 的 DSH Session 在左侧「未分组」下能打开，但要从一次运行里看它跑的过程，只能自己去会话列表里一个个找。
-
-### 新增（客户端）
-
-- **run ID 即入口**：`client/src/util.js` 新增 `executorSessionId(run)`，只认 DSH worker 的会话（`run.worker.backend === 'dsh'` 且有 `sessionId`；staged 工作流取最后一个 dsh 阶段的 `sessionId`）。CLI worker（Codex / Claude Code）留下的是它自己的 thread id，不能当 Harness Session 打开，所以它们不进这条链路。
-- `client/src/live-ui.js` 新增 `RunSessionLink`：run ID 渲染成 ghost 小按钮（图标 `session`，`title` 带完整 run id），点击调用面板早已接入的 `openSession`（`client/src/apply.js` 拿到的宿主 `uiWorkspace.openSession`），失败仍走 `useAction` 的统一报错。`LiveRunRows` 与工单详情的 `TicketRunRows` 都是「有可打开会话就链接、否则保留原来的复制按钮」，两者不并列。
-- `client/src/i18n.js` 加 `openSessionHint`；`client/src/style.js` 加 `.sa-runid-open`（链接色 + hover 下划线）；`docs/pages.md` 的运行记录一行补上这条入口。
-
-### 修复（实机验证后补的）
-
-- 直接调 `uiWorkspace.openSession` 有两种失败态，实测都会掉回落地页（「选择一个工作区开始」），看着像插件没反应：
-  - **页面刚加载**：`openSession` 内部先 `sessions.retain()`，而此时 Session 列表还是 `pending`，抛 `unknown session`，什么都不会打开；
-  - **运行已结束、会话被归档**：`openSession` 不抛错，但 Workspace 控制器的 `clearArchivedCurrent()` 立刻把 selection 清掉。
-- 新增 `client/src/session-open.js`：`createSessionOpener(ctx, { waitMs })` 先等 `sessions.list` 变成 `ready` 且 `byId` 里有这个 id（`missing` 才算打不开，6s 内仍未就绪也按「找不到」报错；列表形状读不出来就不拦截），命中 `archivedSessionIds` 就先 `unarchiveSession()` 再 `openSession()`；`openSessionMessage()` 把两种失败映射成 `openSessionUnsupported` / `openSessionUnavailable` 的人话。`apply.js` 的 `Mounted` 改用它（原来那段「没有 uiWorkspace 就抛中文」的判空逻辑搬进 opener）。
-- 语义说明：点已归档运行的 run ID 会**顺带取消归档**——不这么做，Harness 会立刻把 selection 清掉，看不到会话。
-
-### 验证
-
-- `node scripts/render-check.mjs`：**256 checks / `"ok": true`**（原 247 + 3：DSH run 有链接、CLI run 无链接且仍是复制、点击后宿主收到 `worker-tkt_demo_accept-abc123`；+ 6 条 opener 单测：等 pending 列表、先取消归档再打开、未知会话报 `session-open-unavailable`、失败文案是人话、无 uiWorkspace 报 `session-open-unsupported`、列表形状不可读时不拦截跳转）。
-- 实机（dev profile + 临时状态目录，ego lite 点真按钮）：
-  - 运行中的 worker 会话 `worker-tkt_84fa0db527e24a0a-d64987` → 打开成功，标题「修复 freeze.md 并完成 BI-02」；
-  - 已归档的 `worker-tkt_640380ab550b4e54-f04262` → 取消归档并打开，标题「发出商品报表数据传BI开发」；
-  - 修复前同一操作停在「选择一个工作区开始」落地页（对照证据见本轮排障）。
-- `node --test lib/live/*.test.js`：**580 pass / 0 fail**。
-- 其余闸门：`node --check index.js`、`build-client --check`（24 modules / 504,063 bytes）、`check-keys`（990/528/1421）、`npm run types`、`npm run check:js` 全绿。
-## [1.0.8] — 2026-11-17
-
-两条：把「只读」从关键词升级为语境判断（工单 `tkt_e3c4b7ce8ddd4399` 只出报告、不落地需求的根因），并让一张工单能在标题/正文/追加要求里引用另一张工单，执行时自动带上被引用工单的报告。
-
-### 修复（路由）
-
-- **裸「只读」不再把工单钉成报告**：`lib/live/routing.js` 的 `READ_ONLY_INTENT` 现在只认只读**动作**（只读分析/审查/评审/梳理/本次只读/`read-only review` 等）与明确的禁改措辞（只分析/不要修改/不改代码）；引用语境里的“EBS 只读”“只读输入框”“`--verify` 只读检查”不再压制显式修改动词。根因是 0.4.31 引入的裸词把“修正 freeze.md 的 EBS 只读口径”判成只读分析，run 以 `report_delivered` 结束、worktree 干净。
-- `routing.test.js` 补回归：引文式「只读」仍判 `change`；`只读分析/本次只读/read-only review` 仍判 `report`。
-
-### 新增（工单引用）
-
-- 新文件 `lib/live/references.js`：`ticketIdsIn(text)` 解析 `tkt_…`；`referenceContext(engine, ticket)` 取被引用工单的 `links.report.text`（没有报告则正文）拼成 worker 上下文块；最多 5 张、单张 40k 字符、总计 60k，缺号只写「未找到」不失败。
-- `lib/live/executor.js` 的 `workerContext()` 把引用块接到 extraContext 之后，staged 工作流、单轮 worker 与发布修复三处都使用（`workerTask` 本身保持纯函数）。
-- 引用内容是「背景需求」而非新指令：块头重复硬边界（不执行参考内容里的部署/发版/生产/EBS DDL/DML）。引用文本在建单时不再经过 R3（它已作为独立工单被接手并产出报告），新工单正文本身仍走 R3。
-- 文档：`docs/pages.md` 手工建单说明；`docs/panel-improvements-2026-11.md` 的行为契约同步。
-
-### 验证
-
-- `node --test lib/live/*.test.js`：**580 pass / 0 fail**（新增 references 5 条、routing 1 条、executor 2 条）。
-- `node scripts/render-check.mjs`：**248 checks / `"ok": true`**（hermetic fixture）。
-- `node scripts/isolated-verify.mjs`：**PASS**（临时 DSH profile + 临时状态 + headless Chrome，随机端口独立启动；真实面板挂载、6 个页签、0 console error，未触碰运行中的面板与 `~/.dsh/superagent`）。
-- 其余闸门：`node --check index.js`、`build-client --check`（23 modules / 501,251 bytes）、`check-keys`（986/525/1421）、`npm run types`、`npm run check:js` 全绿。
-- 独立验证（真实状态只读）：`tkt_e3c4b7ce8ddd4399` 现在判 `dev/change/write`；草稿工单「按 tkt_e3c4b7ce8ddd4399 的报告落地」判 `change`、R3 不命中、worker task 已带 17,374 字符引用块；`live-state.json` 的 sha 前后一致（未写状态）。
-## [1.0.7] — 2026-11-16
-
-仓库卫生：把 `impeccable` 的工作目录从版本控制的口子上挡掉，并写清 `.github/` 与 `DESIGN.md` 侧的契约产物各自该不该进仓库。
-
-### 文档
-
-- **`.impeccable/` 只留契约 sidecar**：`.impeccable/design.json` 是 `DESIGN.md` 的机器可读另一半（impeccable `document`
-  流程随 `DESIGN.md` 一起重生成），属于设计契约，继续纳入仓库且不手改；`config.local.json`、`critique/`、`build/`、
-  `review/`、`mocks/` 是工具在一个人机器上的工作目录（评审报告、构建状态、组件评审清单、示意图），已加入 `.gitignore`，
-  避免以后整目录 `git add` 时把本机产物和截图提交上去。
-- **`AGENTS.md` 结构一节补两条**：`.github/` 下是功能性文件（`ci.yml` 就是分支保护引用的 required checks、
-  `auto-pr.yml` 是交付桥），不进 `.gitignore`；`DESIGN.md` 与 `.impeccable/design.json` 是人读/机器读两半，
-  `design.json` 是生成物，跟着 `DESIGN.md` 重生成。
-## [1.0.6] — 2026-11-16
-
-渲染闸门原来是「看本机脸色」的：同一句 `node scripts/render-check.mjs`，本机跑 246 条、CI 跑 245 条，结果还不一样。
-1.0.4 的 CI 红就是这么漏过去的——本地全绿，合进 `main` 之后 CI 才红。这一版把闸门固定在一份自带状态上。
-
-### 修复（闸门）
-
-- **`render-check` 不再读 `~/.dsh/superagent`**：原来 `DSH_SUPERAGENT_STATE_DIR` 未设时会直接拿本机真实 `live.json`，
-  于是决策条数、信号、线程都随机器变，面板的请求断言（深链 offset、筛选、空态）跟着变；CI 上干净检出只有 1 条决策，
-  本机 42 条，两边断言命中的分支不同。现在默认永远用 `test/fixtures/live.json` 在临时目录建状态，本机与 CI 跑的是同一个
-  条件。`DSH_SUPERAGENT_STATE_DIR=<目录>` 保留为排障用的显式 opt-out（目录里必须有 `live.json`），会打印
-  `[render-check] 用外部状态目录 …（结果可能与 CI 不同；CI 跑的是自带 fixture）`；目录里没有 `live.json` 时警告并回退 fixture。
-- **fixture 补远程凭据占位**：`gitlab.token` / `octo.token` 写进临时状态目录。原来干净 clone 上「允许合并 MR」开关因为
-  没有 token 而 disabled，U-06 的两步确认检查被 SKIP（`no second writable high-risk switch on this machine`）——
-  这条覆盖洞跟凭据无关，是 fixture 缺省值造成的。
-- **新增一条 hermetic 断言** `the gate runs on its own fixture state unless an operator opts in (hermetic)`：
-  状态目录若不是 fixture 又没显式 opt-in，闸门自己报红，避免以后有人又把本机状态接回来。
-
-### 验证
-
-- 默认（本机，有真实状态）：**247 checks / 0 failed / 0 skipped**。
-- 无 `~/.dsh/superagent` 的干净状态：同样 **247 / 0 / 0**（此前 245 + 1 SKIP）。
-- `DSH_SUPERAGENT_STATE_DIR=/tmp/<有 live.json 的目录>`：走外部状态并打印警告；目录不存在或没有 `live.json`：警告后回退 fixture。
-- 其余闸门不变：`node --check index.js`、`build-client --check`（23 modules / 501,251 bytes）、`check-keys` 986/525/1421、
-  `npm run types`、`npm run check:js`、`node --test lib/live/*.test.js` 572 pass / 0 fail。
-## [1.0.5] — 2026-11-16
-
-纯文档：把「怎么改这个仓库」从只有面板自开发一种角色，补成两种开发方式并列出共同的 GitFlow 硬线。
-
-### 文档
-
-- **AGENTS.md 区分两种开发方式**：`禁止`一节原来写的是「不要 `git push` / `git merge` / `git tag` / `gh pr`：执行器负责
-  提交、推送与交付；worker 只改工作树」——那是**面板自开发**（工单驱动、执行器开 worktree）的角色分工。在 DSH 会话里
-  直接改本地仓库时，提交者就是会话里的 Agent 自己，照字面读容易得出「Agent 不能提交/推送」，或者反过来直推受保护分支。
-  现在新增「两种开发方式（同一套 GitFlow）」一节，把两者并排列出，并写清共同的硬线：只在交付分支提交、交给 auto-pr 开 PR、
-  PR 前 CI 必须绿、不直推 `main`/`develop`、不 `--force`、不 squash；`禁止`一节的措辞同步按两种方式改写。
-- **补一条「推之前用干净状态跑渲染闸门」**：`render-check` 在 `~/.dsh/superagent/live.json` 存在时读的是本机真实状态，
-  干净 clone 与 CI 读 `test/fixtures/live.json`，两边结果可以不同——1.0.4 的 CI 红（本机 42 条决策、CI 只有 1 条）就是这么
-  漏出去的。现在写明 `DSH_SUPERAGENT_STATE_DIR=$(mktemp -d) node scripts/render-check.mjs` 就是 CI 的条件。
-## [1.0.4] — 2026-11-15
-
-一轮开发视角深挖审计（`verification/dev-audit-round2.md`）的 10 条缺陷，加上用户第二轮点检（`verification/ui-review-round2.md`）的 13 条修复与 5 条体验问题，合并发布。服务端修的是「并发/契约/生命周期」，界面修的是「刷新、筛选、命名与可达性」。
-
-### 修复（服务端）
-
-- **两组设置同时保存会丢改动并报 500**：`updateLiveConfig` 先读整份 `live.json` 再写回，临时文件名只用进程号加毫秒，
-  同一毫秒的两个请求撞名后，后一个 `rename` 找不到临时文件（`ENOENT … .live-<pid>-<ms>.json`），先到的那组改动也
-  被后写者覆盖。现在读改写整段进单进程串行队列，临时名带随机后缀（`lib/live/live-json.js`）。
-- **同一工单的并发动作返回 500 和英文内部文案**：`withTicketClaim` 撞上在跑动作时抛普通 `Error`，Host 只把
-  `ActionError` 映射成 4xx；详情页双击「运行/重试/回答」会看到 `ticket … is already busy (executing)`。
-  现在抛带 `httpStatus:409` 的 `TicketBusyError`，文案是「工单 … 正在执行「…」，请等这次操作结束再试。」，并且
-  Host 在 run/gate/resume/answer/publish 前主动检查（`lib/live/executor.js`、`index.js`）。
-- **发布 MR 接口先答应再失败**：对不存在或状态不对的工单也立刻返回 202，真正的失败只进 Host 日志；`wait:true` 时
-  甚至返回 `undefined` 字符串（不是 JSON）。现在前置校验「未知工单 404 / 状态不允许 409 / 执行器关闭 403 /
-  未允许推送 409」，`wait:true` 恒返回 JSON，异步失败写进工单时间线（`index.js`）。
-- **`awaiting-answer` 工单没有出口**：stop、dismiss、追加要求三个入口都拒绝等待回答的工单，唯一出路是「回答」，
-  而回答会整单重跑。现在可以「放弃并清理」：`dismissTicket` 收 `awaiting-answer`，把停在 `waiting_for_human` 的运行
-  结算成 `failed/abandoned`，清工作树与分支；`requestStop` 也改成指路「回答或忽略」（`lib/live/engine.js`）。
-- **禁用/重载插件时在跑的工单被写成「已中断」**：`engine.stop()` 只清定时器，旧运行仍在写盘；新引擎 `reconcile()`
-  把它标 `interrupted` 后，旧运行完成时的整份文档写回又把状态改回去，两边的写入互相覆盖。现在 `stop()` 置
-  `disposed`、关闭文档（`LiveState.save()` 不再落盘），执行器在停止检查、持久化与证据写入前都看 `disposed`
-  （`lib/live/engine.js`、`lib/live/state.js`、`lib/live/executor.js`）。
-- **`allowPush=false` 把「真跑」也拦掉了**：只关推送时，入口 403，用户既跑不了也看不懂。现在 `allowPush` 只决定
-  「推不推」：真跑照常执行、本地 commit、落 `gates-passed`，待办明确写「改动已完成但未推送（allowPush=false）」；
-  发布 MR 返回 409 并给出「打开推送后再发布，或忽略并清理」两条路（`index.js`、`lib/live/executor.js`）。
-- **运行停止原因有 5 个码没有文案**：`worker_lost` / `route_unsupported` / `review_stale` / `report_delivered` /
-  `waiting_for_human` 曾显示成「其他原因（raw）」，现在各有中文结论与情绪色（`client/src/live-ui.js`）。
-- **设置项越界返回 500 + 英文**：`updateLiveConfig` 的字段校验抛的是普通 `Error`，Host 只能按 500 回包，提示还是
-  `executor.timeoutMs must be whole milliseconds between …`。现在校验失败带 400 语义、文案改中文并带字段名与范围，
-  Host 统一映射成 400（`lib/live/live-json.js`、`index.js`）。
-- **状态文件的临时名没有随机后缀**：`live-state.json` 的原子写临时名同样只含进程号与毫秒，写失败时还会留下 0 字节
-  残留。现在带随机后缀，异常时清理该临时文件（`lib/live/state.js`）。
-- **验收清理失败的分支永远不会触发**：Host 判断 `result.cleanupFailed`，`acceptTicket` 返回的却是 `cleanup.failed`，
-  清理失败只能静默 200。现在对齐真实返回（`index.js`）。
-
-### 修复（界面）
-
-- **来源页翻页后刷新/分享回到第 1 页**：首屏的「筛选变了就回第 1 页」effect 在挂载时也跑一次，把 URL 里的
-  `srcOffset` 归零。现在首屏按 URL 取数，翻页写回 URL，`offset=0` 省略（`client/src/source.js`）。
-- **评估页显示英文 `modelSkip` 等原因码**：全局原因字典缺模型判断与过滤类编码。现在补齐 `modelSkip` / `modelRisk` /
-  `modelUncertain` 及 9 个过滤码，来源页与评估页共用一套文案（`client/src/i18n.js`）。
-- **「模型调用（成功 / 失败 / 跳过）」后面有 4 个数字**：标签只列 3 桶。现在标签写「总计 / 成功 / 失败 / 跳过」，
-  与 `${calls} / ${ok} / ${errors} / ${skipped}` 一一对应（`client/src/settings.js`）。
-- **GitHub 仓库被叫「GitLab 项目 / GitLab token」**：同卡还并排「GitLab 项目」与「GitHub 地址」。现在「项目 / 地址 /
-  令牌」按托管方取词（GitHub / GitLab），表单字段保持中性的「远端项目 / 远端地址」（`client/src/util.js`、
-  `settings.js`、`source.js`、`live-ui.js`）。
-- **触发页搜索无结果时谎报「还没配来源」**：现在区分「没有符合当前筛选的线程」并给「清除筛选」，只有真的没有线程
-  才引导去来源页（`client/src/trigger.js`）。
-- **「24 小时运行失败 0 次 →」仍可点**：点进去是历史失败单。现在 0 次时只显示一句「24 小时没有运行失败」，不再可点
-  （`client/src/execution.js`）。
-- **评估页筛选切页签再回来全清**：跨页清理把同页筛选也删了。现在每页的最近筛选/分页写进 `sessionStorage`，切回时
-  恢复，URL 仍只留当前页参数（`client/src/router.js`、source/trigger/eval）。
-- **排队未执行的工单也能点「发布 MR」**：现在入口与服务端白名单一致，只有 `ready` / `failed` / `pushed` 可发布
-  （`client/src/live-ui.js`、`ticket-detail.js`）。
-- **评估页 offset 越界误报「筛选无记录」**：现在收回到最后一页并提示「你打开的位置超出范围；已显示最后一页」
-  （`client/src/eval.js`）。
-- **概览「主要失败原因」显示原始码**：指标里的失败原因是 `stopReason` 或错误码，页面上直接出现 `stopped`、
-  `workflow blocked`。现在已知原因走运行字典（如「人工终止」），`workflow blocked: …` 翻成中文结论，未知标识
-  写成「技术标识：…」而不是冒充一句人话（`client/src/overview.js`）。
-- **失败工单在概览「系统问题」里没有清理入口**：失败待办是非阻塞项，会被并进系统问题块，而那里只有「去工单」。
-  现在该行同样提供「忽略并清理」（`client/src/overview.js`）。
-- **首次带 token 打开带筛选的链接丢筛选**：模块求值时先捕获初始 query，宿主清理地址栏后仍能回落到它；每页只回落
-  一次（`client/src/router.js`）。
-
-### 体验
-
-- **变更历史只有一句标签**：展开每条历史即可看到字段的「旧值 → 新值」，开关类写「开 / 关」，长值截断后可展开全文；
-  Host 用快照 diff 出改动清单，不再需要额外接口（`lib/live/live-json.js`、`client/src/settings.js`）。
-- **新单的「需求」藏在改动内容里**：工单详情把需求提成独立章节、默认展开并加进页内跳转，改动内容仍可折叠
-  （`client/src/ticket-detail.js`）。
-- **「配置 3/4」是死文本**：自动化状态条（`AutomationBar`，设置流程卡出现时它仍是实际可见的那一条）和头部配置条目
-  改成「还有 N 项待配置」，保留可点的「继续配置」（`client/src/live-ui.js`、`client/src/shell.js`、`client/src/setup.js`）。
-- **Token / 令牌 / chatId 混用**：凭据类统一「令牌」并区分「已配置 / 未配置」，群标识统一「群 ID」（`client/src/settings.js`、
-  `live-ui.js`）。
-- **禁用菜单项读屏无法得知原因**：禁用项补 `aria-disabled="true"`（`client/src/controls.js`）。
-- **折叠标签统一为「技术详情」**（原「原始错误」），与 CHANGELOG 及注释一致（`client/src/i18n.js`、`live-ui.js`、
-  `ticket-detail.js`）。
-
-### 已知限制
-
-- 禁用/重载插件仍可能中断在跑的工单（本次在停止后不再写盘，但不提供运行租约）；带筛选的深链依赖宿主不提前改写
-  `query`，被改写时首屏只能回落到模块加载时捕获的那份参数。
-## [1.0.3] — 2026-11-15
-
-一轮 11 条用户点检（`verification/ui-review-team.md`）加 4 条自查缺陷的修复，分「修复」（行为确实不对）和「体验」
-（行为对、但用户读不懂或够不着）两组。
-
-### 修复
-
-- **待办箱里出现过没人能解掉的验收条目**：`ACCEPT_STATUSES` 曾把 `mr-open` / `ci-passed` 也算成「等待验收」，
-  这两张工单的前端验收按钮是禁用的（验收要等合并/部署），于是它变成一条 `blocking` 待办，`resolveInbox` 又因
-  `blocking` 拒绝关闭（409），只能等外部系统推进才消失。现在 `lib/live/engine.js` 只把 `deployed` 当验收待办，
-  合并后验收仍由 `acceptance='merged'` 分支覆盖。
-- **`allowPush=false` 的真跑结果没有待办**：跑完闸门、`run.status='gates-passed'`、工单停在 `ready`，但待办箱只认
-  `dry-run`，运营看不到「该发 MR 了」。现在 `deriveInboxItems` 的 publish 分支同时收 `dry-run` 与 `gates-passed`，
-  标题按哪种完成分别说「干跑完成」/「闸门已通过」（`lib/live/engine.js`）。
-- **空装时首屏谎报「绑定仓库已完成」**：`normalizeRepos` 恒合成一条占位仓库（`repo-1`，路径与项目都为空），
-  而配置卡按 `repos.length > 0` 打勾。现在 `client/src/setup.js` 的 `setupStateOf` 要求仓库有本地路径或远程项目
-  才算绑定（4 步里会正确显示 0/4）。
-- **干跑会被依赖安装卡死**：frontend 闸门前会先跑 `pnpm install --frozen-lockfile`，失败即 `bootstrap_failed` 致命退出，
-  于是任何没有 pnpm/lockfile 的仓库连第一次干跑都过不去。现在 `lib/live/executor.js` 的 `runGatePhase` 在干跑时把
-  安装失败降级成 `bootstrap:pnpm` 的 `warn` 步骤并继续跑闸门；真跑仍按致命处理（失败原因更接近「仓库没准备好」
-  而不是「改动有问题」）。
-- **启动失败的引擎会永远显示「运行中」**：`engine.start()` 抛错时 Host 只打 warning，`lastStatus` 停在 `starting`，
-  侧栏把 `starting` 归入「运行中」，所有 `engine/*` 接口却是 503。现在 `lib/live/engine.js` 新增 `setStartError()`，
-  `index.js` 在启动失败时调用，头部显示明确的错误态。
-- **被停止的 bootstrap 步骤永远停在「运行中」**：`pnpm install` 或闸门命令在停止请求到达后 `aborted` 早退，只把
-  运行记录收成 stopped，却没有给该步骤写终态，执行页于是同时显示「已停止」和一条转圈的步骤。现在
-  `lib/live/executor.js` 的三处早退（bootstrap、`runGatePhase`、`publishTicket` 的闸门）都补 `state:'stopped'`
-  + `aborted:true` 的终态步骤。
-
-### 体验
-
-- **章节锚点会把整个宿主外壳滚走**（`client/src/ticket-detail.js` 的回答/查看验收/运行记录跳转，`client/src/source.js`
-  的筛选定位）：原来用 `scrollIntoView`，浏览器会连带滚动宿主的外层框架。现在统一走 `client/src/util.js` 的
-  `panelScroller`/`scrollPanelTo`，只改面板自己的 `.sa-scroll`。
-- **带 `#sa=…` 刷新不回到面板**：`client/src/apply.js` 在注册主区后，如果本次加载带着面板的深链，就反复尝试用
-  宿主的 `ctx.layout.selectPanel(PANEL_ID)` 把面板激活（每 120ms 重新取一次 layout 服务，最多 17 次≈2s，成功或
-  用户自己切走就停）。`layout` **不再写进 `inject`**：旧宿主没有这个服务时插件仍然照常激活，只是深链打不开面板
-  （深链自动挂载依赖宿主的 `layout` 服务；没有它的宿主上，链接会像以前一样停在落地页，不报错）。
-- **`dry-run` / `starting` 被读成「运行中」**：`client/src/shell.js` 的 `globalHealth` 不再把干跑和启动中说成运行中，
-  引擎未启用时一律落到「已停止」，并新增 `shell.starting`（启动中）。干跑后头部与「自动化未启动」的矛盾随之消失。
-- **手工建单的两个下拉没有可见标签**：`client/src/live-ui.js` 的交付目标/执行后端各自补 `<label>` 与字段标题，
-  `aria-label` 不变。
-- **评估页「筛选后为空」说的是「还没有记录」**：`client/src/eval.js` 的 `evalEmptyState` 增加筛选态分支（「这个筛选条件下
-  没有记录／换个决定类型，或清除筛选」），与执行页口径一致；`decisionsView` 的 counts 改为按历史（不含 kind/view）算，
-  避免「分歧」视图下总数显示成 1。
-- **原始信号的长文本只能看 160 字**：`lib/live/engine.js` 的 `signalRow` 额外下发 `text`（>160 字时截到 1000），
-  `client/src/source.js` 的行标题带 `title` 全量，点击/回车就地展开全文（不弹窗、不跳页、折叠态行高不变）。
-  展开后标题变成「收起」、原来的预览段不再重复渲染，正文只出现一次。
-- **保存高危开关只差一次点击就写盘**：`client/src/settings.js` 对 `enabled`、`executor.enabled/autoRun/allowPush/
-  allowMerge` 的变化先展开人话差异清单（「启用引擎：开始自动轮询群消息…」），确认后才写；普通字段仍一步保存。
-  监听群的新增/移除本来就有独立确认，未改动。点「确认保存」的瞬间会按**当前草稿**重算一次风险差异：打开清单之后
-  又改过的高危开关不会被当成旧清单里的样子写盘——清单变了就先刷新清单、要求再确认一次；差异归零（改回原值）
-  则按普通保存处理。
-- **执行记录里的「恢复」看起来像按钮**：`client/src/live-ui.js` 的触发方式标签改「恢复触发」，两处渲染从
-  `Tag tone="outline"` 改为 `quiet` 并带「这次运行是怎么触发的」提示（`client/src/execution.js`、`client/src/ticket-detail.js`）。
-- **GitHub 仓库被写成「GitLab 地址」**：`client/src/source.js` 的 `sourceRepoRows` 按托管方选标签（GitHub 地址／
-  GitLab 地址／远程地址），token 缺失改「未配置（不影响本地只读）」，仓库卡在无 token 时状态改「本地可用」并说明
-  仍可本地只读；来源页「已启用 x/y」不再把未绑定的占位仓库算进去。
-- **筛选参数在页签之间串台**：`client/src/router.js` 新增每页的参数白名单 `PAGE_QUERY_KEYS` 与 `prunePageQuery`，
-  切页时只清掉不属于该页的参数，保留 `#sa` 深链与宿主自己的参数。
-- **后台枚举值直接透出**（`bot-sender`、`modelSkip`、`workflow blocked: …`）：`client/src/source.js` 补齐跳过码中文，
-  未知码显示「未识别原因（技术标识：…）」；`client/src/live-ui.js` 的失败映射新增分阶段流程阻塞（含独立审查要求修改），
-  未知英文错误首行给「其他原因：…」结论，原文收进可展开的技术详情。
-
-### 验证
-- `node --check index.js`、`node scripts/build-client.mjs`（23 modules / 492,485 bytes）、`node scripts/check-keys.mjs`
-  （967 / 513 / 1398）、`npm run types`、`npm run check:js`、`node --test lib/live/*.test.js`（557 pass / 0 fail）、
-  `node scripts/render-check.mjs`（217 checks / 0 failed / 0 skipped）。
-- 真机（dev 实例）复验深链：F5 保留 `#sa={"page":"eval"}` 后 252ms 自动挂载并落在评估页，冷开
-  `?token=…#sa=…` 同样挂载，console 0 error。
-## [1.0.2] — 2026-11-14
-
-### 文档
-- `docs/ui-workflow.md` 重写：原文还把面板描述成「裸 DOM、无 JSX，规范写在 `spec/panel-ui.md`」，与 0.8.0 之后的实现
-  （ES 模块 + JSX、`jsxFactory: 'h'`、esbuild bundle）和公共仓库的现实（`spec/` 不入库）都不符。新版补了模块地图、
-  「React 只从 `./react.js` 引入」的硬约束、`npm ci` 与 `check:js`/`render-check`/`isolated-verify` 的完整闸门，
-  真机点检改成 dev profile（`npm run dev`），模板 prompt 同步。
-- `DESIGN.md` 对齐代码：补「实现形态」段（ES 模块 + JSX、单一 CSS 模板字符串、token 定义在 `.sa-page`/`.sa-main`/`.sa-toast`）；
-  修正三条与 `client/src/style.js` 不一致的说法——`.sa-md` 不再声称显式 opt out `tabular-nums`、列表行点击区
-  是 `.sa-row-open` 自身撑满（没有 `::after` 覆盖层）、按钮变体就是四个 CSS 类。
-## [1.0.1] — 2026-11-14
-
-### 文档
-- 分发渠道修正：1.0.0 **只**通过 GitHub Release 的 tarball 分发，npm 暂不发。README 的「安装」回到 tarball 优先、
-  去掉 npm 安装示例；`docs/delivery.md` 的 npm 步骤标注为「暂未启用」并保留操作说明，等启用时照做即可。
-- `package.json` 保留 `publishConfig.access: public`、保持非 private：启用 npm 时不需要再改元数据。
-## [1.0.0] — 2026-11-14
-
-第一个公开发布版本。仓库转为 public，通过 GitHub Release 的 tarball 分发（`package.json` 已去掉 `"private": true`
-并写好 `publishConfig.access: public`，npm 发布暂未启用）。
-
-### 自 0.9.13 起
-- 无功能变化；只改分发元数据与安装文档：`package.json` 去掉 `"private": true`、加 `publishConfig`，版本 1.0.0；
-  README 的「安装」一节改成 npm 优先，tarball 与本地 checkout 作为备选。
-
-### 1.0 之前发生了什么（0.4.39 → 1.0.0 摘要）
-- **0.4.39–0.9.4**：开源准备（LICENSE / CI / `npm ci` 与 lockfile / 可复现的 jsdom 渲染回归 / CONTRIBUTING、COC、
-  SECURITY、issue 与 PR 模板）、客户端构建层从「手写拼接」换成 esbuild（产物 782 KB → 481 KB + sourcemap）、
-  客户端全面迁移到 JSX、客户端拆成真正的 ESM 模块并把文件名语义化。
-- **0.9.5–0.9.12**：`checkJs` 分档推进到全量（Host 半 + 客户端入口，28 个文件、0 错误）；删除旧「演示管理层」
-  1,752 行与 25 条遗留路由；交付桥覆盖 `fix/**`、`chore/**`、`docs/**`；README 重写并拆出 `docs/pages.md`
-  与 `docs/quickstart.md`；历史中的内部域名/仓库名/本机路径用 `git-filter-repo` 重写清除。
-- **0.9.13**：修「改动 diff」弹窗在工单已消失时永远停在「正在读取 diff…」。
-
-### 验证
-- `check:js` 0（28 文件）、`types` 通过、`--check` 23 modules / 481,428 bytes、`check-keys` 959/513/1360、
-  Host 554 pass / 0 fail、render-check 198 checks / 0 failed / 0 skipped、`isolated-verify` PASS（console errors 0）。
-- `npm pack` 后在干净临时目录 `npm i <tgz>` + `dsh plugin --profile <临时> add <tgz>` 可启动面板。
-## [0.9.13] — 2026-11-14
-
-### 修复
-- 「改动 diff」弹窗在工单已不存在时会永远停在「正在读取 diff…」。`engine.ticketDiff(...)` 对已删除/重置的工单返回
-  `undefined`（`lib/live/engine.js` 的 `ticketDiff`），而 `loadDiff` 会把 `{ path, data: undefined }` 存进对话框状态——
-  既不 `loading` 也不 `error`，于是 `DiffCard` 的 `if (!data) return <Hint>{ticket.diffLoading}</Hint>` 一直成立。
-- 修法：`loadDiff` 区分「读到了」与「读完了但没有数据」，后者记 `{ path, gone: true }`；新增纯函数
-  `diffPlaceholderKey(state)` 决定占位文案（`ticket.diffLoading` / 新增的 `ticket.diffTicketGone` / `null`），
-  `DiffCard` 按它渲染；正常路径（工单还在、只是没执行过）仍走原来的 `data.available !== true` 分支，行为不变。
-
-### 验证
-- `scripts/render-check.mjs` 新增 4 条断言（在飞行中 / 读完但数据为空 / 已加载 / 读取失败），总数 194 → **198 checks，
-  0 failed / 0 skipped**；其中「读完但数据为空」在没有修复时会渲染成「正在读取 diff…」，这条断言会失败。
-- `npm run check:js` 0、`--check` 23 modules / 481,428 bytes、`check-keys` 959/513/1360（新增一个 key）、
-  Host 554 pass / 0 fail、`isolated-verify` PASS（console errors 0）。
-## [0.9.12] — 2026-11-14
-
-### 变更
-- checkJs 的最后一档：`tsconfig.check.json` 加入 `client/src/index.js`，`npm run check:js` 现在覆盖**全部代码**——
-  Host 半（`index.js` + `lib/`）与整个客户端（入口 `index.js` 顺着 import 检查每个片段）。清单 26 → 28 个文件，
-  0 个错误。
-- 客户端补完的 JSDoc/类型（只加类型，不改行为，含两个子代理并行完成的两个大文件）：
-  - `types/dsh.d.ts` 补 `declare namespace JSX`（`Element`/`IntrinsicAttributes.key`/`IntrinsicElements`/`
-    ElementChildrenAttribute`）——这一步把 390 个错误降到 276；`SlotEntry.label` 放宽为 `string | (() => string)`，
-    依据是 `dsh-client-ui-plugin-manager` 里传的是 thunk。
-  - `client/src/controls.js`（14 个基础控件）、`widgets.js`（16 个展示组件）的 props 一律可选，并用
-    `[attribute: string]: any` 承接 `...rest`。
-  - `markdown.js` 增加 `MarkdownBlock` 联合类型；`i18n.js` 的字典构建从 `flatMap` 改成显式循环（保留原分组规则）；
-    `live-model.js` 增加 `EngineActions`（35 个动作的签名与参数顺序）；`apply.js` 收口 `ctx.get?.(…)`；
-    `shell.js` 修 DOM 聚焦与类组件 `props`；`live-ui.js` 补 `TicketRow`/`TicketList`/`ManualTicketForm`（`onCancel?`）。
-  - `ticket-detail.js` 增加 `DiffRequestState`（对照 `lib/live/diff.js` 的 `worktreeDiff` 与 `engine.js` 的
-    `ticketDiff` 的真实返回形状）+ `DiffCard` 的 `@param`；`settings.js` 给 `SettingsSwitchRow`/`SettingsStatusLine`
-    补可选 props，并把 DOM 聚焦处的 `Element` 收口成 `HTMLElement`。
-- 文档同步：`AGENTS.md`/`CONTRIBUTING.md`/`README.md` 的闸门说明从「Host 半全量、客户端尚未入档」改为
-  「Host 半 + 客户端入口全量」。
-
-### 验证
-- `npm run check:js` 0 错误（28 个文件）；`npm run types` 通过。
-- `node scripts/build-client.mjs` → 23 modules / 481,032 bytes（JSDoc 被压缩器去掉，产物只少了 20 字节的代码改动）；
-  `node --check client/index.js` OK；`check-keys` 958/513/1359。
-- `node --test lib/live/*.test.js` → 554 pass / 0 fail。
-- `node scripts/render-check.mjs` → 194 checks / 0 failed / 0 skipped。
-- `node scripts/isolated-verify.mjs` → PASS，console errors 0，六个 tab 都在。
-## [0.9.11] — 2026-11-14
-
-> 发布说明：v0.9.11 是 0.9.5–0.9.11 的汇总发布（checkJs 分档、删除旧管理层、交付桥前缀、Host 半全量入档），
-> 只通过 GitHub Release 的 tarball 分发，`package.json` 仍是 `"private": true`。
-
-### 变更
-- `tsconfig.check.json` 的 tranche 4：`index.js` 入档，`npm run check:js` 现在覆盖**整个 Host 半**（含入口）。
-- `index.js` 只有 10 个错误，都是 `resumeTicket(...)` / `answerTicket(...)` 的联合返回（`{run, ticket}` vs
-  `{missing, invalid}`）在 `if (result?.missing)` 处收窄失败；修法是
-  `const result = /** @type {any} */ (await resumeTicket({ … }))`，`answerTicket` 同款。
-- `AGENTS.md` / `CONTRIBUTING.md` / `README.md` 的闸门说明改成「Host 半全量入档；客户端 `client/src/*.js` 尚未入档」。
-
-### 为什么
-`engine`/`executor` 在 0.9.10 清零后，`index.js` 的错误从 151 掉到 10——绝大多数是引擎返回类型没标注时的连锁报错。
-把入口也纳入清单，P4 的 checkJs 部分就只剩「客户端片段」这一档。
-
-### 验证
-- `npm run check:js` 0 错误（清单 26 个文件）；`npm run types` 通过；`node --check index.js`。
-- `--check` 23 modules / 481,052 bytes；`check-keys` 958 / 513 / 1359。
-- Host `554 pass / 0 fail`；render-check `194 / 0 failed / 0 skipped`。
-## [0.9.10] — 2026-11-14
-
-### 变更
-- `tsconfig.check.json` 的 tranche 3：`lib/live/engine.js`、`shadow.js` 进 `files`；`engine.js` 会拉进 `executor.js`，
-  所以三个文件一起清零（清单 23 → 25 个文件，`npm run check:js` 0 错误）。`index.js` 仍在清单外（会牵出整条引擎链，
-  留最后一档）。
-- 修法全是类型标注，没有行为改动：给「解构出一个 options 对象」的函数补 `@param {any} [options]`
-  （`engine.js` 的 `deriveInboxItems`/`routePreview`/`signalsView`/`operationsView`/`acceptTicket`/`dismissTicket` 等，
-  `executor.js` 的 `runCommand`/`gateCommandFor`/`workerBrief`/`createRunRecorder`/`markRunComplete`/`executeTicketInner` 等，
-  `shadow.js` 的 `collectShadowSamples`）；`error.code`/`error.status`、`records.ticket.routeSelection`、
-  `candidate.signalId`、`built.decision`、`check.onFail`、`worktreeDiff` 的返回联合等用 `/** @type {any} */` 收口；
-  `deps = {}` 统一改成 `deps = /** @type {any} */ ({})`，`log` 参数标成 `(line: string) => void`。
-- `lib/live/shadow.js` 的 `collectShadowSamples` 补了 `@param {any} [options]`。
-
-### 为什么
-`check:js` 分档的价值是「新代码在已清档的模块里必须类型干净」。`engine`/`executor`/`shadow` 互相 import，
-不一起清零就无法单独入档；它们是 Host 半最重的三个文件（放探针时 257/161/267 个错误），清零后
-`npm run check:js` 覆盖了除 `index.js` 之外的整个 Host 引擎。
-
-### 验证
-- `npm run check:js` 0 错误；`npm run types` 通过；`node --check index.js`。
-- `--check` 23 modules / 481,052 bytes（未动客户端）；`check-keys` 958 / 513 / 1359。
-- Host `554 pass / 0 fail`；render-check `194 / 0 failed / 0 skipped`；`isolated-verify` PASS（console errors 0）。
-## [0.9.9] — 2026-11-14
-
-### 变更
-- `tsconfig.check.json` 的 tranche 2：`lib/live/repos.js`、`config.js`、`signals.js`、`inbox.js`、`live-json.js`、`worker.js`
-  进 `files`（tranche 1 → 2 共 23 个文件），`npm run check:js` 仍 0 错误。
-- `lib/live/worker.js` 补 JSDoc：`joinChildrenBeforeTurnEnd` 的 `{ subagents, payload, log }` 参数类型与返回形状；
-  `runWorker` 补 `readOnly`/`preset`/`signal` 三个漏掉的 `@param`；`ctx.agents` 与 `agentCtx.on` 用 `any` 兜住宿主未声明的服务；
-  `offs`/`stopChildren` 显式标类型（否则从 `ctx.on` 的返回值推成 `never`，`release?.()`/`stopChildren()` 都报 TS2349）。
-
-### 为什么
-`worker.js` 是唯一还有错误的叶子模块：其余五个（`repos`/`config`/`signals`/`inbox`/`live-json`）实测 0 错误，
-加进清单即可防回归。`engine`/`executor`/`shadow`/`index.js` 分别 257/161/267/275 错误，留作 tranche 3。
-
-### 验证
-- `npm run check:js` 0 错误；`npm run types` 通过；`node --check index.js`；`--check` 23 modules / 481,052 bytes；
-- `check-keys` 958 / 513 / 1359；Host 554 pass / 0 fail；render-check 194 / 0 failed。
-## [0.9.8] — 2026-11-14
-
-### 变更
-- `docs/delivery.md` 的分支前缀表补上 `fix/**`、`chore/**`、`docs/**`（与 0.9.7 的 `auto-pr.yml` 触发面一致）。
-- `ci.yml` 的 push 触发面补上 `docs/**`：此前 docs 分支只有 `auto-pr` 会跑，分支保护要求的 `test (22)`/`test (24)`
-  不出现，PR 反而合不了。这条 `docs/**` 分支本身就是验证：推送后 `auto-pr` 自动开了 PR，CI 也照常跑。
-## [0.9.7] — 2026-11-14
-
-### 变更
-- `.github/workflows/auto-pr.yml` 的触发前缀补上 `chore/**` 与 `docs/**`（此前只有 `feature/**`、`fix/**`、
-  `release/**`、`hotfix/**`）：这两类分支 push 后不会再只跑 CI、需要人手动 `gh pr create`。
-- `ci.yml` 的 push 触发早已含这两个前缀，现在两套工作流的触发面一致。
-## [0.9.6] — 2026-11-14
-
-### 变更
-- 删除旧「管理层」：`lib/views.js`、`lib/actions.js`、`lib/store.js`、`lib/seed.js`、`lib/prompts.js`，以及它们挂的
-  25 条非引擎路由（`GET state|overview|search|sources|settings|threads|decisions|tickets|policy/history|models|prompts`、
-  `PUT settings|prompts|prompts/preview`、`POST threads/:id/unsubscribe|triggers/:id/requeue|decisions/:id/dismiss|
-  tickets/:id/retry|tickets/:id/stop|sources/:id/labels|policy-sync/:id|executor/pause|setup/check|demo/reset`）。
-  `index.js` 从 719 行降到 590 行，只剩引擎 API；`/superagent/api/<unknown>` 现在直接回 404。
-- `index.js` 不再构造那个给旧视图用的 `host`（`createHost`/`readModels`/`FALLBACK_MODELS`/`MACHINE_LIMITS` 一并删除），
-  `apply()` 只等引擎启动；`ActionError` 改为本文件内的 4 行类。
-- 测试脚本从 `node --test lib/store.test.js lib/live/*.test.js` 收敛成 `node --test lib/live/*.test.js`
-  （`store.test.js` 随 `store.js` 删除）；`tsconfig.check.json` 去掉已删除的 `lib/prompts.js`。
-- `AGENTS.md` 结构段、`index.js` 头注释、`docs/quickstart.md` 的「演示种子/`/demo/reset`」说明同步更新。
-
-### 为什么
-客户端从 0.4.x 起只调 `/superagent/api/engine/*`，旧管理层早已是死代码：它需要另一份 `state.json`、另一套 actions，
-却仍在 `apply()` 里被加载和注册，读代码的人会以为面板有两套数据源。删掉后 `/superagent/api` 只对应 `lib/live`。
-
-### 验证
-- `node --check index.js`；`node scripts/build-client.mjs --check` 23 modules / 481,052 bytes（未动客户端）。
-- `node scripts/check-keys.mjs` 958 / 513 / 1359；`npm run types` 与 `npm run check:js` 均通过。
-- Host 测试 554 pass / 0 fail（少了 `store.test.js` 的 2 条）。
-- `node scripts/render-check.mjs` 194 checks / 0 failed / 0 skipped；`node scripts/isolated-verify.mjs` PASS，console errors 0。
-## [0.9.5] — 2026-11-14
-
-### 变更
-- 新增 `tsconfig.check.json` 与 `npm run check:js`：用 `checkJs` 真正类型检查 JS 源码，但只覆盖
-  「分档清单」里已经清零的文件。第一档是 Host 侧 21 个不依赖 `engine`/`executor` 的叶子模块
-  （`lib/util.js`、`lib/prompts.js`、`lib/live/{repo,worker-tools,workflow,workflow-worker,acceptance,evidence,
-  operations,worker-cli,review-json,diff,github,routing,eval,judge,octo,gitlab}.js`），0 错误。
-- `ci.yml` 增加同名步骤；`AGENTS.md`、`CONTRIBUTING.md`、`README.md`、`docs/ui-workflow.md` 的验收命令同步，
-  并写明规则：修好一个旧文件就把它加进 `files`，不要为了让绿灯把文件移出去。
-- 给第一档文件补齐 JSDoc：批量把 27 处 `{ … } = {}` 默认参数标成 `Record<string, any>`（TS 会把 `{}` 推成空对象类型，
-  属性访问全报 TS2339）；`acceptance.js` 的 `requirement`、`repo.js` 的 `prepareWorktree`、`worker-tools.js` 的
-  `registerWorkerTools` 补参数/返回类型；`eval.js` 的 `ignore` 闭包、`gitlab.js` 的 `createGitlabClient`、
-  `octo.js` 的 `firstDefined`/`toNumberOrRaw`、`review-json.js` 的 `log` 与扩展注册表补显式类型；
-  `prompts.js` 的 `defaultChanged` 拆出带类型的 `changedPart`，避免 `flatMap` 返回联合数组。
-
-### 为什么
-P4（类型契约）此前只做了一半：`types/dsh.d.ts` 只校验声明本身，源码里 700 多个 `checkJs` 错误完全没进闸门，
-类型注解写了也不验。一次性清零需要跨十几个模块补 JSDoc，一个 PR 不可审，所以改成只增不减的分档清单：
-CI 从第一天起就守住已清零的部分，剩下的按 `engine`/`executor`/客户端逐档推进。
-
-### 验证
-- `npm run check:js` 0 错误；`npm run types` 通过；`node --check index.js` 通过。
-- `node scripts/build-client.mjs --check` 23 modules / 481,052 bytes（只改 Host 半，客户端产物不变）。
-- `node scripts/check-keys.mjs` 958 / 513 / 1359。
-- Host 测试 556 pass / 0 fail。
-- `node scripts/render-check.mjs`（`DSH_SUPERAGENT_STATE_DIR=/tmp/rc-t1`）194 checks / 0 failed / 0 skipped。
-- `node scripts/isolated-verify.mjs` PASS，console errors 0。
-## [0.9.4] — 2026-11-14
-
-### 变更
-- 新增 `scripts/dev.mjs` 与 `npm run dev`：用 `dev` profile（软链到本工作树）起一个 DSH 实例并打印带 token 的 URL，
-  自动按 runtime CLI → app bundle → PATH 的顺序找 `dsh`，参数原样转发。
-- `AGENTS.md` 的「本机两种安装态」把开发态收成一个命令，并补充两条注意事项（dev 实例用临时
-  `DSH_SUPERAGENT_STATE_DIR`；全局 `~/.dsh/cordis.patch.yml` 的 MCP 条目也会加载，连不上只告警）。
-- `dev` profile 已补齐 bundles（`dsh-base` + `dsh-web-app` + 本插件），此前只带 `dsh-base`，起不来 Web UI。
-
-### 为什么
-「边改边看」如果只写在文档里，每次都要拼全路径、记 profile 名；收成一条命令后这条路径才有可能天天走。
-
-### 验证
-- `node scripts/dev.mjs --help` 能转发到 dsh；用临时 `DSH_SUPERAGENT_STATE_DIR` 实起一次实例：
-  `GET /superagent/api/engine/status` → 200（`phase: disabled`，`x-superagent-request: 1` 头），
-  停掉后端口关闭、进程退出。`--dump-config` 显示 `superagent-panel` 与 `dsh-web-app` 都在合成树里。
-## [0.9.3] — 2026-11-14
-
-### 变更
-- `AGENTS.md` 新增「本机两种安装态（必须分清）」：`desktop` profile 是干净安装（依赖指向 Release tarball、包目录是实体目录），
-  `dev` profile 才软链到工作树供边改边看；明确禁止把仓库目录 `add` 进 `desktop`，并写清升级/核对命令
-  （`node scripts/local-install.mjs`、`--verify`）与 dev 实例起法。
-
-### 为什么
-之前用 tarball 装桌面端时，pnpm 把依赖解析成了指向工作树的 `link:`，桌面端跑的是未发布代码却显示成 0.5.1；
-这类「安装态漂移」不写在规则里，下次还会重犯。
-
-### 验证
-- 只改文档与版本号：`node --check index.js`、`--check`、`npm run types`、Host 556 pass、render-check 194/0 未变。
-## [0.9.2] — 2026-11-14
-
-这是 v0.8.0 之后累计到 `main` 的发布：0.8.1 证据空态语义、0.8.2 CI 去人工 approve + README 带数据截图、
-0.9.0 P4 类型契约、0.9.1 文档状态标注，以及本节的 render-check 轮询修复。仍然 `"private": true`，只发 Release
-tarball，不进 npm。
-
-### 修复
-- `scripts/render-check.mjs` 挂载后不再固定 `await sleep(900)`，改为轮询等待「`.sa-page` 出现且没有骨架屏」，
-  超时 20 秒才报 `WAIT panel first data load timed out`。PR #50 的 Node 24 任务曾出现一次
-  `FAILED 53/194`：CI 上首次数据加载晚于 900 ms，收件箱还没到，后面所有经它进入的断言连锁失败
-  （`gh run rerun` 即通过，本地 Node 24 也通过——典型的固定等待 vs 机器速度）。轮询让这道闸门验行为，
-  不验机器快慢；真加载不出来时仍然会超时报错。
-
-### 验证
-- 本机 `node scripts/render-check.mjs`（Node 24.22.2）：194 checks / 0 failed / 0 skipped，exit 0。
-- `node --check index.js`、`--check`、`npm run types`、Host 556 pass 未变。
-## [0.9.1] — 2026-11-14
-
-### 变更
-- 两份 2026-11 的评审文档标注状态：`docs/product-review-2026-11.md` 改为「历史输入」（六项改进已在
-  0.4.19–0.4.38 落地），`docs/panel-improvements-2026-11.md` 明确为仍然有效的行为契约。仓库公开后这两份
-  最容易让人误判「这些是待办」，先写清楚。
-
-### 验证
-- 只改 Markdown 与版本号：`node --check index.js`、`--check`、`npm run types`、Host 556 pass、render-check 194/0。
-## [0.9.0] — 2026-11-14
-
-### 新增
-- **手写的宿主类型契约 `types/dsh.d.ts`**（P4）：只声明本插件真正用到的两面——Host 的
-  `apply(ctx, config)`（`logger`、`effect`、`webServer.register`、`get`）与 Client 的 `apply(ctx)`
-  （`slots.inject/register`、`locale.register`、`get('uiWorkspace')`），外加 `window.__ModuleLoader__` 的
-  `load({ id, factory })`。**刻意不引用 `@deepseek-ai/dsh-*`**：那会把插件钉死在某个 DSH 版本的内部类型上，
-  而这里要的是「宿主至少提供过什么」。
-- `tsconfig.json` + `npm run types`（`tsc -p tsconfig.json`，`typescript` 5.9.3 精确锁定），只做 `noEmit`
-  检查声明文件自身；CI 增加同名步骤，这样声明不会悄悄失效。
-- `index.js` 的 `apply` 与 `client/src/apply.js` 的 `apply` 加了 JSDoc（`@param {DSH.HostPluginContext}` /
-  `{DSH.ClientPluginContext}`），编辑器装了这个包就能顺着跳进类型定义。
-
-### 变更
-- `package.json` 的 `files` 增加 `types/**/*.d.ts`；`docs/self-development.md`、`docs/ui-workflow.md`
-  里「render-check 依赖 `/tmp/sa-harness`」的旧说法改成 devDependencies（那是 P0 之后就过期的描述），
-  闸门清单补上 `npm run types`。
-
-### 验证
-- `npm run types`（tsc 5.9.3）通过；`node --check index.js`；`--check` 23 modules / 481,052 bytes；
-  check-keys 958/513/1359；Host 556 pass；render-check 194 checks / 0 failed。
-## [0.8.2] — 2026-11-14
-
-### 变更
-- **CI 在投递分支的 push 上直接跑**：`ci.yml` 的 `push` 触发从 `[develop, main]` 扩到 `feature/**`、`fix/**`、
-  `release/**`、`hotfix/**`、`chore/**`。push 运行不需要人工 approve，而分支保护读的是挂在 head commit 上的
-  check run，两者的效果一致——之前每个 PR 的 `pull_request` 运行都停在 `action_required`，要手工
-  `gh api -X POST …/actions/runs/<id>/approve`。
-- README 首图从空状态换成带数据的执行页（三条排队工单、执行器负载、视图筛选），
-  文件改为 `docs/images/panel-execution.png`。
-
-### 验证
-- `node --check index.js`；`node --test lib/store.test.js lib/live/*.test.js` 556 pass。
-- `node scripts/build-client.mjs --check`（产物未变）；check-keys 958/513/1359；render-check 194/0。
-- 截图来自隔离 DSH 实例（fixture 状态 + 通过 Host API 建的三条工单），console errors 0。
-## [0.8.1] — 2026-11-14
-
-### 修复
-- **待运行工单的「交付证据」被渲染成读取失败**：`GET /superagent/api/engine/evidence/<ticketId>` 在没有证据记录时
-  统一返回 `404 没有这段交付证据`，客户端 `DeliveryEvidenceCard` 把 404 当成错误，显示「没有这段交付证据 +
-  可以先重试… + 原始错误」，而页面本来已经有「这段交付还没有持久化的证据（旧工单或尚未跑完）」这条空状态文案。
-  - Host：工单**存在**但没有证据时返回 `200 { ticketId, rounds: [] }`（走空状态）；工单不存在仍返回 404。
-    `evidence/:id/compare` 缺少可比较轮次时改为 `404 没有可比较的交付证据`，与「工单不存在」区分开。
-  - 新增路由测试：已存在但无证据的工单 → 200 空轮次；未知工单 → 404。
-- Host 测试 555 → 556。
-- `.github/workflows/auto-pr.yml` 的触发分支补上 `fix/**`（此前只有 `feature/**`、`release/**`、`hotfix/**`，
-  `fix/` 分支要手工开 PR）。
-
-### 验证
-- `node --check index.js`；`node --test lib/store.test.js lib/live/*.test.js` 556 pass / 0 fail。
-- `node scripts/build-client.mjs --check`（产物未变，481,039 字节）；check-keys 958/513/1359。
-- `node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-## [0.8.0] — 2026-11-14
-
-### 变更
-- **客户端模块改成语义化文件名**：数字前缀只是拼接时代的加载顺序，P3 之后顺序已由 `client/src/index.js` 的
-  import 列表显式表达，因此 `git mv` 重命名 23 个文件——`00-react.js`→`react.js`、`00-util.js`→`util.js`、
-  `05-style.js`→`style.js`、`06-i18n.js`→`i18n.js`、`07-md.js`→`markdown.js`、`10-controls.js`→`controls.js`、
-  `15-api.js`→`api.js`、`20-widgets.js`→`widgets.js`、`21-localtext.js`→`localtext.js`、`25-router.js`→`router.js`、
-  `30-shell.js`→`shell.js`、`32-live-model.js`→`live-model.js`、`33-setup.js`→`setup.js`、`34-live-ui.js`→`live-ui.js`、
-  `35-overview.js`→`overview.js`、`40-source.js`→`source.js`、`45-trigger.js`→`trigger.js`、
-  `48-thread-detail.js`→`thread-detail.js`、`50-eval.js`→`eval.js`、`55-execution.js`→`execution.js`、
-  `58-ticket-detail.js`→`ticket-detail.js`、`60-settings.js`→`settings.js`、`90-apply.js`→`apply.js`；
-  同时更新 `index.js` 的 import 列表、`scripts/client-exports.mjs` 的映射与文档里的引用。
-  产物逐字节不变（481,039 字节，23 模块）。
-- **README 重写**：从 153 行的内部说明收缩成面向使用者的 88 行——一句话定位 + 截图、功能要点、安装（Release tarball
-  或本地 checkout）、快速开始、开发命令、文档索引；原来的逐页细节与配置/排障拆到 `docs/pages.md` 与
-  `docs/quickstart.md`，删掉原型仓库出身、GitFlow 沿革、内部自开发叙述等对外无意义的段落。
-- 新增 `docs/images/panel-overview.png`（概览页真机截图，1280×900）作为 README 首图。
-- `AGENTS.md`、`CONTRIBUTING.md`、`docs/*.md` 的交叉引用与"按数字顺序"的描述同步更新。
-
-### 验证
-- `node scripts/build-client.mjs --check`：23 模块，481,039 字节，逐字节一致。
-- `node --check client/index.js`；check-keys 958/513/1359；Host 555 pass / 0 fail。
-- `node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0，六个页签齐全。
-## [0.7.0] — 2026-11-14
-
-### 变更
-- **P3：客户端从"按文件名拼接的片段"变成真正的 ESM 模块**（issue #35）。
-  - 新增 `client/src/index.js` 作为入口：按数字顺序 `import` 其余模块，并从 `90-apply.js` 再导出 `{ inject, apply }`；
-    数字前缀不再承载加载顺序（顺序由 import 列表显式表达），`22 片段` 的隐式契约消失。
-  - 新增 `client/src/00-react.js`：把宿主提供的 `react` 收敛成一张导出表（`React`、`h`、常用 hooks），
-    每个模块显式 `import` 需要的名字；`h` 不再来自工厂作用域的 prelude。
-  - 22 个模块的顶层声明全部 `export`，跨模块引用改为显式 `import { … } from './xx-name.js'`；
-    419 个顶层名字此前共用一个工厂作用域，现在各自归属到定义它的模块。
-  - `scripts/build-client.mjs` 从 esbuild `transform` 改为 `bundle`：`format: 'cjs'`、`platform: 'browser'`、
-    `external: ['react', 'react-dom', 'react/jsx-runtime']`，banner/footer 提供 `module`/`exports` 并包回
-    `window.__ModuleLoader__.load({ id, factory(require) { … } })`——对外契约与之前完全一致。
-  - 新增 `scripts/client-exports.mjs`：`check-keys.mjs` 与 `render-check.mjs` 通过它按同一套 esbuild 参数打包
-    一个虚拟入口，取出 `App`/`DICTS`/`PANEL_CSS` 等内部名字，替代原来的"拼接文本 + `new Function`"。
-- 产物 484,636 → 481,039 字节（−3,597）；`client/index.js.map` 同步重生成。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（23 模块，逐字节）。
-- `node scripts/check-keys.mjs`：958 literal keys / 513 shared / 1359 page-local，OK。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0，六个页签齐全。
-## [0.6.0] — 2026-11-14
-
-### 变更
-- **P2 完成**：客户端六个片段全部从 `h(...)` 迁移到 JSX（issue #34）。0.5.2–0.5.7 六个补丁版本合起来是这一步：
-  `10-controls.js`、`20-widgets.js`、`30-shell.js`、`34-live-ui.js`、`58-ticket-detail.js`、`60-settings.js`，
-  共 6,657 行、约 2,000 处调用点，产物 485,801 → 484,636 字节，产物契约与 `window.__ModuleLoader__.load` 工厂不变。
-- 构建层先切成 `loader: 'jsx'` + `jsxFactory: 'h'`（只换 loader 时产物逐字节相同），之后每个文件一个 PR 单独迁移，
-  diff 里只有写法变化；`scripts/check-keys.mjs` 与 `scripts/render-check.mjs` 同步改成先用 esbuild 编译再求值。
-- `60-settings.js` 里十二个重复的仓库字段收敛成 `repoInputField(key, labelKey, { required, placeholder, hintKey })`，
-  动态标签统一改成大写变量（`const Dot = detail ? 'span' : 'div'`）。
-- 阶段意义：从此 `client/src` 可以按文件读写 JSX，P3（issue #35，真正的 ESM 模块边界）才有动手的前提。
-
-### 验证
-- 每个补丁版本的 PR 都跑过完整闸门：`node --check client/index.js`、`build-client --check`（22 片段）、
-  `check-keys`、Host 555 pass、`render-check` 194 checks / 0 failed / 0 skipped、`isolated-verify` PASS（console errors 0）；
-  CI 的 `test (22)` / `test (24)` 两个矩阵全绿后才 merge。
-- 真实浏览器（隔离 DSH 实例 + `test/fixtures/live.json` 夹具状态）验过：概览/设置各组、执行列表、工单详情
-  （改动内容/验收/自动化/阶段链路/运行记录/时间线）、添加仓库对话框（13 字段 + 必填校验）、编辑仓库对话框、
-  配置示例对话框，均无控制台报错。
-## [0.5.7] — 2026-11-14
-
-### 变更
-- `client/src/60-settings.js`（2306 行，420 处 `h(...)`）从 `h(...)` 迁移到 JSX（P2 第六步，issue #34）：
-  `SettingsSwitchRow`、`SettingsStatusLine`、`WorkerCapabilityCard`、`ReposCard`、`settingsHeading`、`saveBarFor`、
-  `reloadButton`、`renderRepos`、`renderOctoToken`、`renderGroupPicker`、`renderSenders`、`renderSource`、`renderEval`、
-  `renderReview`、`renderRun`、`renderWorker`、`renderWrite`、`renderPrompt`、`settingsNavButton`、`repoFieldError`，
-  以及四个对话框（变更历史、编辑仓库、添加仓库、配置示例）与最终返回树。
-- 添加仓库的表单原本十二个字段各写一遍，抽成 `repoInputField(key, labelKey, { required, placeholder, hintKey })`
-  一个 helper；编辑仓库的差异表 `repoEditRows`、闸门编辑器、各组的保存/丢弃/重载逻辑保持不变。
-- 产物 486,236 → 484,636 字节（−1,600），构建层与契约不变。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（22 片段）。
-- `node scripts/check-keys.mjs`：958 literal keys / 513 shared / 1359 page-local，OK（数字从 967 降到 958，是因为
-  九个字段标签改成通过 `repoInputField` 的 `labelKey` 参数传入，不再出现在 `pt(t, '…')` 字面量位置；键本身没变）。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0。
-- 真实浏览器（隔离实例 + 夹具状态）：设置页各组切换、添加仓库对话框（13 个字段、必填校验报「请填写此项。」并聚焦
-  `sa-repo-field-id`）、编辑仓库对话框（12 个输入、闸门编辑）、配置示例对话框（`pre` 360 字）均正常渲染，无控制台报错。
-  截图 `verification/browser-run-settings-0.5.7.png`、`verification/browser-run-add-repo-0.5.7.png`。
-## [0.5.6] — 2026-11-14
-
-### 变更
-- `client/src/58-ticket-detail.js`（1951 行，403 处 `h(...)`）从 `h(...)` 迁移到 JSX（P2 第五步，issue #34）：
-  `TicketStamp`、`TicketTimeline`、`TicketLazyFolded`、`RunTrace`、`RunHandoff`、`RunReport`、`TicketGateResults`、
-  `AcceptanceRecordCard`、`TicketActivities`、`TicketRunRows`、`DiffBody`、`DiffCard`、`AutomationCard`、
-  `DeliveryEvidenceCard` 以及 `TicketDetail` 整体（primaryAction 链、确认/差异对话框、四条 banner、四个 section、返回树）。
-- 只改写法：字典、`TICKET_STEP_KEYS`、纯函数（`ticketEvents`、`changesOf`、`gateOnFailOf`、`failureHint`、
-  `ticketVisibleJumps` 等）与交互逻辑不变；条件渲染仍用同一组判定。
-- 产物 486,055 → 486,236 字节（+181），构建层与契约不变。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（22 片段）。
-- `node scripts/check-keys.mjs`：967 literal keys / 513 shared / 1359 page-local，OK。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0。
-## [0.5.5] — 2026-11-14
-
-### 变更
-- `client/src/34-live-ui.js` 从 `h(...)` 迁移到 JSX（P2 第四步，issue #34）：`AutomationBar`、`TicketRow`、
-  `TicketList`、`TicketGroups`、`ManualTicketForm`、`FunnelBar`、`ExecutorLoad`、`GateSummary`、`StageRail`、
-  `MergeRequestCard`、`UatCard`、`ticketEvidence`、`rowAcceptanceChip`、`automationChip`、`PilotStatusTag`、
-  `TicketStatusTag` 以及三个过渡 shim 只改写法，输出逐节点等价。
-- `StageRail` 的 `span`/`div` 二选一改成大写变量 `const Dot = detail ? 'span' : 'div'`；`TicketGroups` 的
-  `className` 分支与 `TicketList` 的常驻 live region 保持原有开关逻辑。
-- 产物 485,946 → 486,055 字节（+109），构建层与契约不变。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（22 片段）。
-- `node scripts/check-keys.mjs`：967 literal keys / 513 shared / 1359 page-local，OK。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0。
-## [0.5.4] — 2026-11-14
-
-### 变更
-- `client/src/30-shell.js` 从 `h(...)` 迁移到 JSX（P2 第三步，issue #34）：`GlobalStatus`、`GlobalSearch`、
-  `Header`、`Pages`、`PanelBoundary`、`PanelShell`、`App` 只改写法。`PanelBoundary` 仍是 class 组件（它要
-  `getDerivedStateFromError`），`Back`/`globalHealth`/`pageView` 等纯函数不动。
-- 组件型 props 直接用元素：`icon={<Icon name="search" size={16} />}`、`<PanelState.Provider value={model}>`，
-  与原来的 `h(Component, props, children)` 同构。
-- 产物 485,926 → 485,946 字节（+20），构建层与契约不变。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（22 片段）。
-- `node scripts/check-keys.mjs`：967 literal keys / 513 shared / 1359 page-local，OK。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0。
-## [0.5.3] — 2026-11-14
-
-### 变更
-- `client/src/20-widgets.js` 从 `h(...)` 迁移到 JSX（P2 第二步，issue #34）：`Section`、`KeyValues`、
-  `Inlines`、`MarkdownLite`、`ClampText`、`ConfirmButton`、`ExternalLink`、`PageHead`、`EmptyState`、
-  `ErrorState`、`Skeleton`、`SaveBar`、`RawValue`、`Folded`、`GlossaryButton`、`GlossaryModal` 只改写法，
-  输出保持逐节点等价：同样的 class 名、`data-*`、ARIA 属性与文本。
-- Markdown 标题与列表改用动态标签变量（`const Heading = \`h${...}\`、`const List = block.ordered ? 'ol' : 'ul'`），
-  JSX 里的组件名保持大写以免被当成字符串标签。
-- 产物：`client/index.js` 485,818 → 485,926 字节（+108，来自 JSX 编译后的辅助代码），契约不变。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（22 片段）。
-- `node scripts/check-keys.mjs`：967 literal keys / 513 shared / 1359 page-local，OK。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-- `node scripts/isolated-verify.mjs`：PASS，console errors 0，真实 DSH 里六个页签都在。
-## [0.5.2] — 2026-11-14
-
-### 变更
-- 客户端构建层接受 JSX：esbuild 以 `loader: 'jsx'` + `jsxFactory: 'h'` 编译拼接后的片段。产物契约不变——
-  同一 esbuild 版本下，仅切换 loader 时 `client/index.js` 逐字节相同（485,801 字节）。
-- `client/src/10-controls.js` 从 `h(...)` 迁移到 JSX（P2 第一步，issue #34）：markup、class 名、ARIA 属性、
-  焦点行为与无障碍名全部保持原样，只改写法。
-- `scripts/check-keys.mjs` 与 `scripts/render-check.mjs` 用同一套 esbuild 参数编译片段后再求值，否则 JSX
-  片段在 `new Function` 里会直接语法错误。
-- 文档：`CONTRIBUTING.md` 与 `README.md` 说明片段可写 JSX 或 `h(...)`，可以按文件逐个迁移。
-
-### 验证
-- `node --check client/index.js`；`node scripts/build-client.mjs --check`（22 片段，485,818 字节）。
-- `node scripts/check-keys.mjs`：967 literal keys / 513 shared / 1359 page-local，OK。
-- Host 测试 555 pass / 0 fail；`node scripts/render-check.mjs`：194 checks，0 failed，0 skipped。
-## [0.5.1] — 2026-11-14
-
-### 修复
-- 测试里不再出现真实的自建 GitLab 主机名（`lib/live/executor.test.js:298` 的 push-option 断言改用
-  `gitlab.example.com`），发布前把内部域名从公开仓库里清掉；断言的行为不变。
-
-### 验证
-- `node --test lib/live/executor.test.js` 通过；全量 555 pass / 0 fail。
-## [0.5.0] — 2026-11-14
-
-开源首发版本：把 0.4.39（开源准备 P0）与 0.4.40（客户端构建层 P1）合进一个可以对外发布的版本。
-功能行为与 0.4.38 一致，变化都在工程与文档层。
-
-### 内容
-- 仓库可被外部贡献：MIT LICENSE、GitHub Actions CI（Node 22/24，五道门）、`CONTRIBUTING.md`、行为准则、
-  安全策略与威胁模型、issue 表单与 PR 模板、`docs/delivery.md` 交付流程。
-- 干净 clone 可自查：`jsdom`/`react`/`react-dom` 进 `devDependencies`（精确版本 + lockfile），渲染回归
-  内置 fixture，194 项检查在无任何本地状态时也能跑通。
-- 客户端构建层换成 esbuild：仍按文件名拼接进同一个工厂作用域，产物压缩到 486 KB 并附 sourcemap，
-  `--check` 逐字节校验产物与 map。
-- 基线 Node.js 22；`testConfig` 的 Node 检查、`engines`、CI 矩阵与文档统一。
-
-### 验证
-- `node scripts/build-client.mjs --check`、`node --check index.js`、`node scripts/check-keys.mjs`、
-  Host 测试 555 pass / 0 fail、`node scripts/render-check.mjs` 194 checks / 0 fail / 0 skipped。
-- 以上在干净 clone（`npm ci`）与 GitHub Actions（node 22、node 24）上各跑过一遍。
-## [0.4.40] — 2026-11-14
-
-开源准备（P1）：客户端构建层从"手写拼接"换成 esbuild 压缩，产物契约与运行时行为都不变。
-
-### 内容
-- `scripts/build-client.mjs` 仍按文件名排序拼接 `client/src/*.js`、仍在同一个工厂作用域里包
-  `window.__ModuleLoader__.load`，但拼接结果交给 esbuild `transform`（不是 `bundle`）压缩：
-  `require('react')` 保持为 loader 调用，React 不进入产物。
-- 产物从 782,094 字节降到 485,801 字节（`client/index.js`），并生成 `client/index.js.map`（映射回片段源码）。
-  `--check` 现在逐字节校验**两个**文件，读产物的人可以先看 `client/src`，必要时用 map 对齐。
-- `esbuild@0.28.2` 精确锁定在 `devDependencies`：换版本会改变压缩字节，必须与重新生成的产物同一次提交。
-- 文档同步：README 的目录树与开发命令、CONTRIBUTING 的产物契约说明；`package.json` 的 `files` 增加 map。
-
-### 验证
-- 干净状态目录：`node scripts/render-check.mjs` 194 checks / 0 fail / 0 skipped（压缩后的产物照常挂载）。
-- `npm ci` 干净 clone 上 `node scripts/build-client.mjs --check` 逐字节一致；Host 测试 555 pass / 0 fail；
-  `node --check client/index.js` 通过；`scripts/check-keys.mjs` 不变。
-## [0.4.39] — 2026-11-14
-
-开源准备（P0）：让一个干净 clone 能自查、能被外部贡献者读懂，并把仓库里的"内部习惯"与"外部契约"分开。
-功能行为不变，所有改动都在构建、测试与文档层。
-
-### 内容
-- 新增 `LICENSE`（MIT）与 `.github/workflows/ci.yml`：Node 22/24 矩阵，`npm ci` 后跑 Host 语法、产物一致性、
-  双语 key、Host 测试与渲染回归五道门。
-- 渲染回归不再依赖 `/tmp/sa-harness`：`jsdom`/`react`/`react-dom` 改为 `devDependencies`（精确版本）并提交
-  `package-lock.json`；`scripts/render-check.mjs` 缺依赖时提示 `npm ci` 并以 2 退出。
-- 新增 `test/fixtures/live.json` 与渲染回归的内置 fixture：状态目录里没有 `live.json` 时自动在临时目录搭建
-  一套演示状态（2 个仓库、2 个监听群、四条演示工单、一条接单历史），干净 clone 上不再是 172 检查 + 18 跳过。
-- 新增 `CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、issue 表单与 PR 模板；交付桥与发布流程拆到
-  `docs/delivery.md`，`AGENTS.md` 只留指向与 Agent 硬线。
-- CI 基线定为 Node 22/24：`testConfig` 的 Node 检查要求 major ≥ 22，Node 20 已 EOL，降到 20 只会制造
-  声明与实现不一致。
-- 历史快照同一毫秒内写入时排序不稳定（`listLiveConfigHistory` 只按 `at` 排），文件名里的序号现作为二级排序键。
-- 首次在 Linux/UTC 上跑 CI 暴露的三处测试问题（生产代码未改）：`lib/live/api.test.js` 的搜索用例被写进了
-  status 用例体内（子测试抢跑导致偶发 cancelled），已移回顶层；`lib/live/gitlab.test.js` 的超时用例只剩
-  `AbortSignal.timeout` 的 unref 定时器撑着事件循环，补了一个 ref 定时器；`lib/live/schedule.test.js` 的
-  `nextDailyAt` 断言写死 `+08:00`，在 UTC runner 上必然失败，改为按时钟本地构造。
-- 文档卫生：README 去掉写死的 `0.4.31`，改为 CHANGELOG/Releases 入口并加 CI/License/Node 徽章；开发验证一节
-  改为从 `npm ci` 开始、写明前七条可在干净 clone/CI 上跑、后两条需桌面 DSH + Chrome；`docs/self-development.md`
-  去掉本机绝对路径与内部仓库名；`engines.node` 提到 `>= 22`（与 `testConfig` 的 Node 检查、CI 矩阵一致）；`package.json` 补 `repository`/`homepage`/`bugs`。
-
-### 验证
-- 干净状态目录（`DSH_SUPERAGENT_STATE_DIR` 指向空目录）：`node scripts/render-check.mjs` 194 checks / 0 fail /
-  0 skipped；操作者真实状态目录同样 194 / 0 / 0。
-- `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、
-  `node --test lib/store.test.js lib/live/*.test.js`（555 pass）全部通过；本地与 `TZ=UTC` 两种时区各跑一遍。
-- GitHub Actions：PR #29 上 node 20/22 两条 job 全绿。
-## [0.4.38] — 2026-11-13
-
-按 `/impeccable audit`（对着 DESIGN.md 契约跑的 16/20 审计）逐条修复。核心一条是 token 语义错用：`--dsw-alias-bg-overlay`
-是叠加用的薄染层，深色主题下解析成 `#61666b`，菜单/弹窗的二次文本只有 3.85:1。
-
-### 内容
-- 新增 `--sa-surface-raised`（= `var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-overlay))`），`.sa-menu-pop` 与
-  `.sa-modal` 改用它。深色下弹窗描述 3.85 → 8.03:1、菜单说明 3.27 → 6.83:1，浅色下底变纯白。
-- `.sa-info`（16px）与 `.sa-sender-remove`（约 8×12）加 24×24 的居中命中盒（`::before`），图形尺寸不变，满足 2.5.8。
-- `.sa-sender-remove:focus-visible` 的圆角从 2px 改回 `--sa-r-sm`（检测器唯一命中的越界刻度）。
-- 禁用态不透明度 0.4 → 0.55（按钮、图标按钮、分段控件），文字不再"消失"。
-- `.sa-modal:focus-visible` 补焦点环：弹窗接管焦点时键盘用户仍能看到落点。
-- `DESIGN.md`：Neutral 一节把 Overlay 改述为"薄染层"、新增 Raised 一节；Modal 组件绑定 `surface-raised`；
-  `.impeccable/design.json` 同步。
-
-### 验证
-- 隔离 DSH web 实例（真实工单数据）实测：浅色菜单底 `#fff`、说明 5.50:1；切深色后底 `#353638`、说明 6.83:1、
-  弹窗描述 8.03:1；`.sa-info` 与 sender chip 的 × 在 ±11px 处仍命中；390 / 600 / 760 三档容器无横向溢出。
-- `node --check index.js`、`build-client --check`（22 fragments，11682 行）、`check-keys`（967/513/1359）、
-  `node --test`（555 pass）、`render-check`（194 checks / 0 fail）。
-## [0.4.37] — 2026-11-13
-
-真浏览器点检（隔离 DSH web 实例 + 真实工单数据）发现的漏项：触发页的三个筛选分段把「条数」只写在 `title`
-里，键盘与读屏都拿不到（WIG A3 同类问题在 0.4.36 清扫时漏掉了这一处）。
-
-### 内容
-- `SegmentedControl` 支持 `option.description`，渲染为按钮内的 `.sa-sr-only` 文案，因此可访问名变成
-  「已订阅 4 条」；`45-trigger.js` 的三个筛选项同时传 `title`（悬停仍显示）与 `description`（读屏/语音输入可见）。
-- 其余 0.4.36 改动在真机同路径点检中表现正常（见 `verification/ui-review-team.md` 的「真机点检」一节）。
-
-### 验证
-- `node scripts/build-client.mjs`（22 fragments，11672 行）、`node scripts/check-keys.mjs`（967 literal / 513 shared /
-  1359 page-local）、`node --test lib/store.test.js lib/live/*.test.js`（555 pass）、`node scripts/render-check.mjs` 全绿；
-  隔离实例里重载后 `.sa-segment` 的可访问名已含条数。
-## [0.4.36] — 2026-11-13
-
-按 Web Interface Guidelines 全渲染层审查（89 条）与 CSS 设计审查（14 条）逐条修复；不改变页面信息架构，只修
-语义、键盘路径、对比度与 token 契约。
-
-### 内容
-- 组件层：`Input` 的 `label` 真正成为可访问名（不再泄漏成 DOM 属性）并默认 `spellCheck=false`；`Switch` 换成
-  `<input role="switch">` + 可见 track（调用方用 `<label>` 包裹文案，整行可点）；`DisclosureRow` 改成真 `<button>`；
-  `CopyButton` 用 `role=status` 播报「已复制」；`ConfirmButton` 支持动作级 `confirmLabel`；`MarkdownLite` 输出真
-  h3–h6（`07-md.js` 保留 heading 级别）。
-- 对比度/token：修掉不存在的 `--sa-radius-8`、`--dsw-alias-border-secondary`、`--dsw-alias-bg-secondary`、
-  `--dsw-alias-label-error`；toast/tooltip 改用 `--dsw-alias-toast-label`/`--dsw-alias-tooltip-label`；状态文本统一
-  走 `--sa-danger-text`/`--sa-warn-text`/`--sa-success-text`/`--sa-label-tertiary`。
-- 焦点与键盘：菜单项、输入框、`.sa-scroll` 都有可见焦点环；列表/队列/收件箱的行点击改成行内真按钮（`.sa-row-open`），
-  鼠标仍整行可点；消息列表加 roving tabindex + ↑/↓/Home/End。
-- 深链：路由（含 `stage`/`group`/`focus` 等视图内选择）写入自身 `#sa=` 片段并可在冷启动恢复，sessionStorage 仍是
-  兜底；宿主 URL 不属于本插件时不读不写。
-- 语义与播报：搜索面板改成 `role=search` 表单并播报结果数；异步结果（列表刷新、保存、复制、建单、评测）统一
-  `role=status`/`aria-busy`；`data-empty` 写到计数元素，配合 `.sa-count` 的尺寸契约。
-- 文案与校验：破坏性操作使用动作级确认文案；设置页数字/时间/必填字段有字段级错误与 `aria-invalid`；设置草稿存入
-  sessionStorage 并在离开前提示；`title` 不再作为唯一信息来源（改用可见提示或 focusable InfoTip）。
-- 样式细节：行高收敛到 1/1.35/1.4/1.5，列表分隔线上下对称，sticky 偏移统一 `--sa-sticky-top`，删除死规则
-  （`.sa-cards`/`.sa-grid2`/`.sa-grid3`/`.sa-chip-count[data-zero]`），补 `overscroll-behavior`、
-  `touch-action`、`text-wrap: balance` 与 `prefers-reduced-motion`。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`（22 fragments / 11670 行）；`node scripts/check-keys.mjs`
-（967 literal / 513 shared / 1359 page-local）；`node --test lib/store.test.js lib/live/*.test.js`（555 通过 0 失败）；
-`node scripts/render-check.mjs`（194 项检查全过）。审查清单与逐条状态见 `verification/ui-review-team.md`。
-## [0.4.35] — 2026-11-13
-
-收口 0.4.34 遗留的运行质量口径、事件队列 ack/cursor、持久化掉电与证据排序问题。
-
-### 内容
-- 运行质量：24 小时失败数改为按 `runCategoryOf` 分类（`stopReason` 的 gate_failed/worker_failed 等与遗留
-  `status=failed` 同口径），不再只数 `status === 'failed'`。
-- 事件队列：只 ack 已处理（接单/忽略/跳过/指令消费）的事件；处理失败的事件留在队列并保持原 cursor；
-  UUID 形式的 `eventId` 会 ack 但不再把数字 cursor 归零（`Math.max(cursor, NaN)`）。
-- 持久化：新增 `lib/live/durable.js`，所有 temp+rename 写入在 rename 前 fsync 临时文件；掉电时不再可能留下
-  0 字节的 `live-state.json`/`acceptance.json`/`operations.json` 等。
-- 证据：人工决策（采纳/拒绝/覆盖）只推进 `updatedAt`，交付轮次的 `at` 不变，证据列表按最近处理排序。
-- 并发：`verifyTicket` 与 `refreshTicketCi` 也纳入工单锁，避免与执行/发布/回答重叠改同一张工单。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`（22 fragments / 10854 行）；`node scripts/check-keys.mjs`
-（938 literal / 513 shared / 1304 page-local）；`node --test lib/store.test.js lib/live/*.test.js`（555 通过 0 失败）；
-`node scripts/render-check.mjs`（194 项检查全过）。
-## [0.4.34] — 2026-11-13
-
-按代码评审与实机点击评审收口：修掉 URL 注入、干跑消费上下文、发布/回答的并发与干跑语义，补齐实机暴露的
-i18n 与状态文案问题；数据加载不再把权限错误当成空状态。
-
-### 内容
-- 安全：`ExternalLink` 只接受 http(s) URL，其余渲染为纯文本；Markdown 链接沿用原有 http(s) 白名单。
-- 干跑：`pollSync`/`pollEvents` 的 `attachContext` 移到 dry-run 返回之后，且只对会入库的仓库执行；实机干跑不再
-  在内存里消费 contextOnly 决策。
-- 执行器：`executeTicket/publishTicket/answerTicket/resumeTicket/resumeInterruptedTicket` 共用进程内工单锁
-  （重复调用报 `already busy`）；`publishTicket` 只接受 ready/failed/pushed；回答追问沿用原 run 的 dryRun；
-  发布修复只对 `onFail=auto_repair` 的闸门生效；去掉重复的 stop 清理；CLI worker 接收 `AbortSignal`，停止会
-  立即终止 CLI 进程组；采用已合并 MR 时不再把工单回退成 ci-pending/mr-open。
-- 数据：`live-state/inbox/signals/operations/acceptance/store` 只在 ENOENT 时按空状态初始化，EACCES/EIO 直接
-  抛错；`live-json` 写入遇到损坏配置拒绝覆盖并提示；新增仓库不再硬编码 `createMr:api`，并拒绝重复本地路径。
-- Host：同源判断比较 host（HTTPS/反代可用）；非法 URL 编码返回 400；`normalizeRepo` 容忍不完整 base。
-- 视图：`signalsView`/`decisionsView` 每次请求只读一次配置；无仓库时 `verifySeconds` 为 null；`requestStop` 走
-  `atomic()` 队列；标题上限 64→160。
-- 客户端：修复重复 `src.signalReason`（原因列显示“按原因筛选”）；补齐 8 个 `repos.*` 文案；仓库卡片改为
-  “执行器未启用”；暂停时概览不再说“等待群消息”；“查看已处理工单”带 `stage=done`；评估筛选空态提供清除筛选；
-  已合并工单不再显示“已推送，等待创建 PR”；信号标题不再被 300px 截断。
-- 工具：`check-keys` 支持三元表达式取 key，并检测重复 PAGE_TEXT key。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`（22 fragments / 10854 行）；`node scripts/check-keys.mjs`
-（938 literal / 513 shared / 1304 page-local）；`node --test lib/store.test.js lib/live/*.test.js`（551 通过 0 失败）；
-`node scripts/render-check.mjs`（194 项检查全过）。
-## [0.4.33] — 2026-11-13
-
-落地产品评审六项改进（AC-01…AC-12）并按七轮独立验收返工收口：路由贯穿分阶段执行、停止真正取消 worker 与
-CLI 进程组、恢复时对远端推送对账、评测与来源深链可回溯、证据与部署判定可复核、仓库与闸门可直接在设置页编辑。
-
-### 内容
-- 路由：`lib/live/routing.js` 与 `executor.js` 的 staged 分支按 `routeBackend`/`routeProfile` 选择实现后端与只读/
-  可写 profile，人工选择不可用时原样报 `unsupported`；设置页展示路由预览（交付类型、后端、是否自动、改动范围）。
-- 停止：`requestStop` 对 queued 工单立即结束排队；executor 每步检查 `ticket.stop`，worker 通过 `AbortSignal` 取消
-  宿主 agent，CLI 以进程组 SIGTERM→3s SIGKILL 升级；停止的 run 可恢复。
-- 推送/部署：`publishTicket` 先持久化推送请求再执行，未知结果按远端分支与 MR 对账；部署判定按记录的 SHA 比较，
-  不用最新流水线代替目标 commit。
-- 证据与评测：gate 记录 `at` 时间戳，reused 判定生效；证据包补齐被截断标记与 `deployCommit`；评测搜索覆盖
-  `candidate.text`/`payload.text`；来源与评估记录深链到具体 id；URL 恢复保留视图、页码与滚动位置。
-- 设置页：仓库对象中的闸门（名称、命令、目录、超时、失败策略、干跑命令）按完整对象编辑与保存，保存后刷新
-  不回退；`POST engine/repo/:id` 与 `POST engine/config/test` 补 API 测试；live-json 的 `onFail` 补断言。
-- 文档：README、`docs/self-development.md`、`docs/feature-maturity.md` 与实际测试数、停止能力对齐。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`（22 fragments / 10826 行）；`node scripts/check-keys.mjs`
-（882 literal / 513 shared / 1295 page-local）；`node --test lib/store.test.js lib/live/*.test.js`（541 通过 0 失败）；
-`node scripts/render-check.mjs`（194 项检查全过，含仓库闸门保存后刷新的回归断言）。
-## [0.4.32] — 2026-11-13
-
-Claude 验收报 `Unexpected end of JSON input`：不是模型没答，是读不到答案。`runProcess` 的 stdout 上限 8 MB 在
-达上限后丢弃**新到的** chunk，而 Claude stream-json 每个 thinking token 就产出一条 `thinking_tokens` 事件
-（实测约 320 B/token，一次 1 万 token 的思考就有 3.5 MB），真实验收一越过 8 MB，最后那条含 verdict 的 `result`
-就被丢掉，解析器只能拿到空字符串，`JSON.parse('')` 便报这个错。stage 里还留着 sessionId，正是「CLI 跑了、
-只是尾巴没了」的证据。
-
-### 内容
-- `lib/live/worker-cli.js`：`runProcess` 达上限后**保留尾部**（`stdout = stdout.slice(-maxStdout)`），并支持
-  注入 `maxStdout` 便于测试；`parseClaudeStream` 在 `result` 文本缺失时回落到 `structured_output`
-  （`--json-schema` 的正式载荷）；CLI 退出 0 但没有任何结果文本时，错误改为
-  `claude CLI returned no result text (stdout N bytes): …` 并带 stderr/stdout 尾部，不再让 JSON.parse 报误导性错误。
-- 测试：`runProcess keeps the stream tail when the stdout cap is reached`、`a CLI that exits 0 without result
-  text is reported instead of failing JSON parse`、`Claude structured output is used when the result event carries
-  no text`。
-- `package.json` 0.4.32。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`；`node scripts/check-keys.mjs`；
-`node --test lib/store.test.js lib/live/*.test.js`（449 通过 0 失败）。
-## [0.4.31] — 2026-11-13
-
-独立验收现在可以选 DSH（独立只读会话），Claude 验收拿到 JSON schema，DSH 验收在 DeepSeek 路由上真正开
-JSON Output。上一版把「DSH 没有验收入口」当成「DSH 不支持结构化输出」，这是错的：DSH 只是没有把
-DeepSeek 的 `response_format` 接进评审请求，而 Claude Code CLI 2.1 早已支持 `--json-schema`（此前只给
-codex 传了 `--output-schema`）。
-
-### 内容
-- `lib/live/worker-cli.js`：Claude 评审把 schema 文件内容以 `--json-schema <json>` 传给 CLI（不是路径），
-  与 codex 的 `--output-schema` 对齐；repro：`claude --help` 的 "JSON Schema for structured output"。
-- `lib/live/workflow-worker.js`：评审提示词追加固定标记 `Return only a json object with keys: verdict,
-  findings, evidence.`（同时满足 DeepSeek JSON 模式「prompt 必须含 json」的要求）；DSH 评审调用带
-  `readOnly: true`（实现轮仍可写）；新增 `parseStageResult()`，容忍 ```json 围栏与前后缀文字，解析失败才抛错。
-- 新增 `lib/live/review-json.js`：`deepseekLlmApiExtensions.register('response_format', provider)`，仅当请求体
-  含评审标记、且（无工具或已见过 tool 结果）时注入 `{type:'json_object'}`——首轮探索保持自由输出，避免
-  JSON 模式打断读代码；宿主没有该扩展注册表时静默跳过，评审退回自由 JSON。
-- `lib/live/config.js` / `lib/live/live-json.js`：`executor.reviewer` 白名单加入 `dsh`（错误文案改为
-  `must be "codex", "claude" or "dsh"`）；设置 → Worker 的「独立验收后端」出现 DSH，选项仍跟随启用后端过滤。
-- `index.js`：插件挂载时注册 JSON mode，失败只记 debug 日志。
-- 测试：`review-json.test.js`（标记门控、工具结果门控、注册/降级）、`worker-cli` 的 `--json-schema` 断言、
-  live-json/config 的 dsh 白名单、执行器 `a DSH reviewer runs read-only and its fenced JSON verdict parses`。
-- `package.json` 0.4.31；`client/index.js` 重建（22 fragments，9828 行）。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`（最新）；
-`node scripts/check-keys.mjs`（775 literal / 513 shared / 1157 page-local）；
-`node --test lib/store.test.js lib/live/*.test.js`（446 通过 0 失败）；`node scripts/render-check.mjs`（exit 0）。
-## [0.4.30] — 2026-11-13
-
-修掉三件事：设置页保存返工预算报 `unsupported setting: executor.maxRepairRounds`；独立验收后端不能切到 Claude；
-DSH worker 无法按仓库指定 Agent 预设。
-
-根因：`lib/live/live-json.js` 的 FIELDS 白名单漏了 `executor.maxRepairRounds`（设置页能显示、保存被拒）；
-`workflow-worker.js` 把验收后端硬编码为 `config.executor.reviewer ?? 'codex'`，且该配置项既不在白名单也不在 UI；
-`worker.js` 一律 `presets.resolve()` 跟随宿主默认预设，没有按仓库覆盖的入口。
-
-### 内容
-- `lib/live/live-json.js`：FIELDS 增加 `executor.maxRepairRounds`（整数 0..6）、`executor.reviewer`（codex|claude）、
-  `executor.workerPreset`（单行）；对应校验错误文案。保存设置不再报 unsupported setting。
-- `lib/live/config.js`：executor 归一化 reviewer（仅 codex/claude，dsh 不能当 reviewer）与 workerPreset（trim、拒换行）。
-- `lib/live/repos.js`：仓库项支持可选 `reviewer` 与 `workerPreset`（缺省回落到 executor 级配置）。
-- `lib/live/worker.js`：`runWorker({ preset })` 显式解析预设，解析不到时记录一次并回落到宿主默认，不中断运行。
-- `lib/live/executor.js`：`workerPreset = repo.workerPreset ?? config.executor.workerPreset` 传给进程内 DSH worker
-  （分阶段与经典路径都传）；`executeWorkflow` 新增 `reviewer = repo.reviewer ?? config.executor.reviewer`。
-- `lib/live/workflow-worker.js`：验收/规划后端取 `reviewerOverride ?? config.executor.reviewer ?? 'codex'`，
-  实现仍走 `implementer`；启停检查同时看两个后端。
-- `lib/live/worker-cli.js`：Claude 的调用放开 Bash（只读 review 仍用 `plan` 权限模式，编辑被禁；实现轮用 `acceptEdits`），
-  验收可以自己 `git diff`、跑测试，不再需要把 diff 塞进 prompt。
-- 设置 → Worker「分阶段执行」新增「独立验收后端」（Codex / Claude Code）与「Worker 预设（DSH）」输入，
-  每个控件都带可见标题（`sa-field-head`）；两个下拉的选项跟随「启用的后端」过滤，被关闭的后端不再出现
-  （仅当它是已保存值时保留并标灰）；render-check 增加「控件必须有可见标签」「选项跟随启用后端」两条回归断言。
-  patch 白名单同步加入两项。
-- 测试：live-json 白名单/校验、config 解析、仓库 presets/reviewer、执行器按 `executor.reviewer` 选择 CLI 后端。
-- `package.json` 0.4.30；`client/index.js` 重建（22 fragments，9814 行）。
-
-### 验证
-`node --check index.js`；`node scripts/build-client.mjs --check`（22 fragments，最新）；
-`node scripts/check-keys.mjs`（773 literal / 513 shared / 1157 page-local）；
-`node --test lib/store.test.js lib/live/*.test.js`（442 通过 0 失败）；`node scripts/render-check.mjs`（exit 0，ok:true）。
-## [0.4.29] — 2026-11-13
-
-分阶段流程停下来时不再只报「workflow blocked: blocked」，返工预算真正生效并且可以在设置里调大后接着返工。
-根因有三处：`runWorkflow` 达到返工上限时把 workflow 置为 blocked 但从不写原因，`executeWorkflow` 抛错时只能拿
-`reason ?? status`，于是用户只看到 `blocked`；`executeWorkflow` 调用 `runWorkflow`/`resumeWorkflow` 时没有把
-`config.executor.maxRepairRounds` 传进去，配置项只管到经典闸门自动修复，分阶段流程永远用默认 2；`workflowResumable`
-只认「最后阶段 failed」，评审要求修改（completed + changes_requested）把预算用完时界面连「继续执行」都不给。
-
-### 内容
-- `lib/live/workflow.js`：`deliver` 内统一经 `blocked(reason, detail)` 停单，写 `state.reason` 与一行
-  `state.detail`：规划遗留问题（带条数）、闸门失败（列出失败闸门）、review 明确 blocked、验收连续要求修改
-  （`review still requested changes after N repair round(s) (M findings); raise executor.maxRepairRounds to keep repairing`）、
-  候选在验收期间变化。导出 `blockedMessage(workflow)`；`resumeWorkflow` 在「最后是 completed changes_requested」时
-  校验 key 里的 plan/gates/digest 与当前候选一致、预算尚有余额，然后 `repairs += 1` 并接回交付循环跑下一轮。
-- `lib/live/workflow-worker.js`：`executeWorkflow` 把 `maxRepairRounds`（0–6，默认 2）传给两个入口；
-  `assertResumable` 接受上述「验收要求修改」的停点，预算不足时报同一句可读原因；失败时抛
-  `workflow blocked: ${blockedMessage(...)}`。
-- `lib/live/executor.js`：`resumableWorkflowOf` 带上预算；`resumeInterruptedTicket` 无法续跑时返回
-  `ticket … workflow blocked: <detail>`，不再只回 `has no interrupted run`。
-- `lib/live/repos.js`：`workflowResumable(ticket, maxRepairs)` 对「验收要求修改」的停点按预算余额判定，
-  `decorateTicket` 传入配置。
-- `lib/live/config.js`：`executor.maxRepairRounds` 上限 3 → 6（0–6，默认 2；经典闸门自动修复仍按 1 起步、
-  最多 3）。
-- 设置 → 运行新增「返工预算」数字输入（0–6，默认 2，含校验与说明）；工单详情的 workflow 行显示停单 detail，
-  「继续执行」确认文案覆盖「失败的一步」与「下一轮返工」两种续跑。
-- `package.json` 0.4.29；`client/index.js` 重建（22 fragments，9800 行）。
-
-### 验证
-- `node --check index.js`：通过
-- `node scripts/build-client.mjs --check`：通过（22 fragments，产物最新）
-- `node scripts/check-keys.mjs`：通过（770 literal / 513 shared / 1152 page-local）
-- `node --test lib/store.test.js lib/live/*.test.js`：438 通过，0 失败。新增 8 条：各种停点都写原因与可读 detail；
-  评审用尽预算后调大预算可续跑下一轮返工（阶段、repairs、verdict 序列）；候选变化拒绝续跑；`executeTicket` 在
-  预算耗尽时给出可读错误、调大后只多跑一轮 implement + review 并交付；`resumeInterruptedTicket` 仍拒但带原因；
-  配置 0–6 边界；`workflowResumable` 对 failed review / 预算余额 / 其它状态的判定。
-- `node scripts/render-check.mjs`：通过（ok=true，0 失败）。
-## [0.4.28] — 2026-11-13
-
-分阶段执行失败后可以从失败的那一步继续，不再整条重跑。之前的「继续执行」只识别被插件重载中断的运行，
-而分阶段流程的失败（例如 Codex 验收时额度用尽）是普通 failed run，界面只给「重试执行」，等于把已完成的分析、
-实现和闸门全部重做。本单给失败的分阶段工单补上真正的断点续跑：沿用 `ticket.workflow` 里已完成的阶段，
-只用失败阶段 key 里记录的输入重放该阶段，通过后照常提交、推送并按仓库策略交付。
-
-### 内容
-- `lib/live/workflow.js`：新增 `failedStageOf` 与 `resumeWorkflow`，交付循环抽成 `deliver`，支持带
-  `pendingReview`（沿用已记录的 gates 证据与 digest）续跑 review；`makeStage` 复用同 key 的失败项原地重试，
-  不再追加重复阶段。`RESUMABLE_ROLES = ['implement', 'review']`——评估/规划失败仍走整条重跑，闸门有既有
-  的停单/重试路径。
-- `lib/live/workflow-worker.js`：`executeWorkflow({ ..., resume })` 续跑时校验
-  mode、requirementRevision、最后阶段为 failed 且 role 可续，然后采用 `ticket.workflow` 调用
-  `resumeWorkflow`；digest 与验收证据不一致时拒绝续跑（`candidate changed since the gated review`）。
-- `lib/live/executor.js`：`executeTicket({ ..., resumeWorkflow })` 传入续跑标记并记 `workflow:resume` 步骤；
-  新增 `resumableWorkflowOf`，`resumeInterruptedTicket` 在没有 interrupted run 时改走
-  `executeTicket({ trigger:'resume', resumeWorkflow:true })`，两者都没有仍返回 409。
-- `lib/live/repos.js`：`workflowResumable(ticket)` 派生「failed + workflow blocked + 最后阶段 failed 且可续」，
-  `decorateTicket` 以 `workflowResumable` 暴露给客户端（不持久化）。
-- `client/src/58-ticket-detail.js` + i18n：失败且可续时主按钮改为「继续执行」，确认框说明只重跑失败的一步、
-  已完成的分析/实现/闸门保留，「重试执行」仍在 ⋯ 菜单；新增 `detail.resumeWorkflowTitle/Confirm` 中英 key。
-- `package.json` 0.4.28；`client/index.js` 重建（22 fragments，9772 行）。
-
-### 验证
-- `node --check index.js`：通过
-- `node scripts/build-client.mjs --check`：通过（22 fragments，产物最新）
-- `node scripts/check-keys.mjs`：通过（767 literal / 513 shared / 1149 page-local）
-- `node --test lib/store.test.js lib/live/*.test.js`：430 通过，0 失败。新增 5 条：review 续跑只重跑 review 且
-  阶段台账原地复用；digest 变化拒绝续跑；implement 失败按记录的 plan/feedback 续跑；无失败阶段拒绝续跑；
-  `executeTicket({ resumeWorkflow:true })` 在 planned 模式下只多调一次 review、implement 只跑一次、交付 dry-run，
-  且新 run 继承闸门结果与实现摘要（续跑不会让运行记录变成空壳）。
-- `node scripts/render-check.mjs`：通过（ok=true，0 失败）。
-## [0.4.27] — 2026-11-12
-
-新增可选分阶段 Worker：自动复杂度评估，或直接选择简单/方案驱动执行。复杂流程由 Codex 规划、Claude/DSH 实现、程序闸门、全新 Codex 会话验收组成，支持最多两轮返工与方案修订。默认关闭，保留现有路由行为。
-
-- 新增 workflow/workflow-worker，结构化阶段结果写入台账与工单详情；Codex 使用 JSON Schema 输出。
-- 候选指纹包括 HEAD、tracked diff 和未跟踪文件；验收中/发布前变更阻止交付；失败、禁用后端和无效验收结果不放行。
-- 设置页新增执行流程与实现后端，live.json 白名单及归一化同步支持；客户端产物已构建。
-- Host 425/425 通过；渲染检查通过；构建、i18n 与语法通过。隔离 DSH Host API 正常，但两次 Chrome 启动均未在 30 秒内暴露 CDP 端口，随后改用 ego lite，验证六个页面入口、Worker 控件保存与刷新持久化通过；发现并修复 settingsPatchOf 遗漏新字段，补对应渲染断言。
-- 边界：未做真实 CLI 模型调用/远程交付；当前失败后重跑流程，精确阶段恢复、CLI 实时流和执行中自动升级尚未接入。详见 docs/staged-workers.md。
-## [0.4.26] — 2026-11-12
-
-移动端容器 500–600px 时，头部状态行与溢出菜单的触控区没有硬隔离：0.4.24 及更早版本里触发器是
-`.sa-head-tools` 的最后一个子项，状态行排到内容右边缘后，40px 菜单点击区会压在「数据更新于 17:21」上；
-0.4.25 已把触发器移进 `.sa-head-title`，状态行因此换到下一行，但工具行仍未给自己留出触发器列。本单补上
-44px 右余量，并用回归断言锁住「触发器只在标题行」这一前提，即使以后两行再合并，状态文字也不会进入
-40px 点击区。
-
-### 内容
-- `client/src/05-style.js`：`@container (max-width:600px)` 下 `.sa-head-tools` 增加
-  `padding-right: calc(40px + var(--sa-sp-4))`，为标题行右端的 40px 溢出触发器保留 44px 列宽（触控目标 +
-  间距）；601px 以上与桌面布局不受影响。
-- `scripts/render-check.mjs`：新增 2 条断言——移动端溢出触发器必须位于 `.sa-head-title` 内且不在
-  `.sa-head-tools` 内；600px 块的 `.sa-head-tools` 必须声明上述 44px 右余量。同时把「概览只有一条数据更新于」
-  的文本断言收窄到列表行以外：本工单标题本身就引用了「数据更新于 17:21」，整页计数会把它误算成第二条状态行。
-- `package.json` 0.4.26；`client/index.js` 重建（22 fragments，9730 行）。
-
-### 验证
-- `node --check index.js`：通过
-- `node scripts/build-client.mjs --check`：通过（22 fragments，产物最新）
-- `node scripts/check-keys.mjs`：通过（760 literal / 513 shared / 1134 page-local）
-- `node --test lib/store.test.js lib/live/*.test.js`：418 通过，0 失败
-- `node scripts/render-check.mjs`：148/148 通过，0 SKIP
-- `node scripts/isolated-verify.mjs`：由执行器运行（本工作树不创建 `verification/` 产物）
-## [0.4.25] — 2026-11-12
-
-对超级智能体面板做了一轮 Impeccable 系统评分（Operate 模式；设计审查 + 1280/960/390 实机截图与
-DOM/检测器证据），总分 33/40。评分暴露的是同一类问题：执行页的词汇在筛选片、分组标题、行标签和负载图例
-之间各说各话；一个 40px 的移动端溢出菜单在标题下自成一行；工单头的验收跳转与主行动并排成两个「去验收」；
-列头压在分组标题之上；四段负载条没有图例。本次把这几项落掉，不改 Host 契约。
-
-### 系统评分
-| 维度 | 分数 | 依据 |
-|---|---|---|
-| 系统状态可见 | 4/4 | 全局状态行、系统脉搏、执行器条都有实时值 |
-| 贴合真实世界 | 3/4 | 词汇漂移：等待你 / 等待人 / 等待回答 |
-| 用户控制与自由 | 4/4 | 确认、返回、Esc、菜单均可退出 |
-| 一致性与标准 | 2/4 | 同页四种等待说法、列头位置、重复 CTA |
-| 错误预防 | 4/4 | 暂停/重试/写操作均有确认与禁用态 |
-| 识别而非记忆 | 3/4 | 图标按钮有 aria/title；负载条此前不可解码 |
-| 灵活与高效 | 3/4 | Alt+1..6、Ctrl+K、筛选持久化 |
-| 美学与极简 | 3/4 | 密度合理，但重复列头/空图例制造噪声 |
-| 错误识别与恢复 | 4/4 | 失败原因、重试、not-found 空态完整 |
-| 帮助与文档 | 3/4 | 术语表与页内提示齐全，缺 PRODUCT.md |
-
-### 内容
-- `client/src/58-ticket-detail.js`：`needsAcceptance` 时验收注记只保留「待你验收」文字，不再渲染第二个
-  「去验收」跳转按钮；主行动本身已滚到 `#sa-acceptance`，两个同文案控件相邻会被读成重复操作。已验收/已打回
-  仍保留「查看验收」跳转。
-- `client/src/34-live-ui.js`、`client/src/55-execution.js`、`client/src/06-i18n.js`：统一执行页词汇为
-  **排队 / 执行中 / 等你处理 / 失败 / 已结束**。分组标题、筛选片、`waiting_for_human` 行标签、负载图例使用
-  同一组词；`awaiting-answer` 保留更具体的「等待回答」。`loadbarRunning` 由「运行中」改为「执行中」。
-- `client/src/34-live-ui.js`、`client/src/55-execution.js`：队列列头只渲染一次，放进第一个分组 `Section`
-  的标题之下（阶段分组、仓库分组、已忽略单组一致）；此前列头先于「等你处理 3」出现，读起来像页面级表头。
-- `client/src/55-execution.js`：执行器负载条恢复图例（`ExecutorLoad` 默认 `labels=true`），四段颜色由同一组
-  阶段词解码；零负载仍不画条。
-- `client/src/30-shell.js`、`client/src/05-style.js`：移动端溢出菜单移入标题行（`.sa-head-title`）右端，
-  标题格在 `@container (max-width:600px)` 下 `flex:1` 撑满，状态行因此整体换到下一行；菜单不再在状态行后
-  单独占一行，也不会压住状态文字，40px 触控目标保留。`@container (max-width:760px)` 下
-  `最近一次执行` 左对齐，换行后不再右飘。
-- `scripts/render-check.mjs`：新增 3 条断言——工单头只有一个「去验收」、列头位于分组标题之后、负载条图例
-  含四个阶段词；阶段词断言同步为新词汇。
-- `package.json` 0.4.25；`client/index.js` 重建（22 fragments，9726 行）。
-
-### 未落地（记录，不在本单）
-- 评估页 39 条记录整页铺开（约 3390px），无分页/搜索；属于日志页信息架构改动，另开。
-- 概览「策略规则」胶囊是只读 `Tag`，与状态标签同一惯用法；不改交互外观以免制造假按钮。
-- 全局搜索遮罩使用宿主 `--dsw-alias-bg-mask-1`（24% 黑），实测像素 194 vs 255，遮罩有效，不改。
-
-### 验证
-- `node --check index.js`：通过
-- `node scripts/build-client.mjs --check`：通过（22 fragments，产物最新）
-- `node scripts/check-keys.mjs`：通过（760 literal / 513 shared / 1134 page-local）
-- `node --test lib/store.test.js lib/live/*.test.js`：418 通过，0 失败
-- `node scripts/render-check.mjs`：147/147 通过，0 SKIP
-- `node scripts/isolated-verify.mjs`：PASS（6 个 tab，0 console error；用 `CHROME_PATH` 包装脚本补
-  `--no-sandbox --disable-crashpad`，否则本会话沙箱下 Chrome 在 `Runtime.enable` 超时）
-## [0.4.24] — 2026-11-12
-
-群回复「接单 A7K2」用于人工推翻模型否决时，replay 会按规则重新判定并建单，但这条路径此前只建单、不执行
-（`outcome.started=false`），群回复固定为「已建单」；即使 `executor.enabled=true`，操作人还得再到面板点一次
-执行，与「接单即执行」的语义不一致，也和已排队工单被接单时的行为不一致。规则重放本身只走规则（高风险硬闸门
-仍然生效，规则判定 ignore 时不建单），因此启用执行器时应在 replay 建单成功后立即 autoExecute，并把群回复
-改成「已开始执行」。
-
-### 内容
-- `lib/live/engine.js`：`applyReviewAnswer` 的 replay 分支在建单成功后，若工单仍为 `queued`/`ready` 且
-  `executor.enabled === true`，置 `outcome.started = true` 并调用 `autoExecute([replay.ticket.id])`；与
-  「已排队工单被接单」路径一致，闸门是 `executor.enabled` 而不是 `autoRun`（`autoRun` 只控制新工单的自动派发）。
-  规则判定高风险时仍是 `blocked: 'high-risk'`，不建单也不执行。
-- `lib/live/engine.test.js`：新增 2 个用例——(a) 模型否决的评估收到「接单」后 replay 建单并立即执行（即使
-  `autoRun=false`），群回复是「已开始执行」、`review.outcome.kind = 'started'`；(b) 规则硬拦的高风险信号即使
-  回复「接单」也不建单、不执行，回复仍是「规则判定高风险」。原「replay 建单」用例继续覆盖
-  `executor.enabled=false` 时只建单（`已建单`）。
-- `docs/intake-and-eval.md`：复查动作表补充「`executor.enabled=true` 时同时立即执行」。
-- `package.json` 版本 0.4.22 → 0.4.24（本工单开工后 `develop` 已由空闲看门狗工单升到 0.4.23）；`client/index.js`
-  无变化（未改客户端源码）。
-
-### 验证
-- `node --check index.js`：通过
-- `node scripts/build-client.mjs --check`：通过（22 fragments，产物最新）
-- `node scripts/check-keys.mjs`：通过（760 literal / 513 shared / 1134 page-local）
-- `node --test lib/store.test.js lib/live/*.test.js`：418 通过，0 失败（0.4.24 新增 2 例、0.4.23 新增 3 例）
-- `node scripts/render-check.mjs`：143/143 通过（`ok: true`，0 SKIP）
-- `node scripts/isolated-verify.mjs`：PASS（6 个 tab、0 console error）。本会话的 DSH 文件沙箱会挡住 Chrome 自带沙箱，裸跑在 `Runtime.enable` 超时；用 `CHROME_PATH` 指向补 `--no-sandbox` 的临时包装脚本后通过
-## [0.4.23] — 2026-11-12
-
-空闲看门狗只看 session 事件：`tool/call` 之后到 `tool/result` 之前没有任何事件，长 bash（如连续 12 次 render-check，约 5–6 分钟）必然超过 `workerIdleTimeoutMs`（默认 300000），worker 仍在跑却被判 `worker_lost` 并 cancel。本次让在途工具调用成为看门狗的活动窗口。
-
-### 内容
-- `lib/live/worker.js`：`runWorker` 新增 `pendingTools`（`callId` → 调用名与自身超时截止时间）。`tool/call` 到达时按 `callId`（兼容 `toolCallId`、`message.toolCallId`）登记，并解析该工具声明的 `timeoutMs`（bash 工具自身的执行上界）+ 15s 结果投递宽限作为截止时间；`tool/result`（兼容旧 `tool/end`）按同一 `callId` 释放。
-- 空闲检查发现存在未过期的在途调用时只重新武装计时器，不再触发 `worker_lost`；全部在途调用都超过各自声明的超时后才以 `worker tool timeout` cancel 并记为 `worker_lost`。未声明超时的工具不设截止时间，由整体 worker 超时兜底，避免永不返回的工具无限等待。
-- `session/disposed` / `agent/disposed` 立即失败路径保持不变；`idleTimeoutMs` 语义与 `live.json` 的 `workerIdleTimeoutMs` 配置不变。
-- 测试：新增 3 个用例——(a) 只有 `tool/call`、静默跨过多个空闲窗口仍不判 `worker_lost`；(b) 同一 `callId` 的 `tool/result` 之后继续静默超过 `idleTimeoutMs` 仍判 `worker_lost`；(c) 其它 `callId` 的 result 不会释放在途调用。
-- `package.json` 版本 0.4.22 → 0.4.23；`client/index.js` 无变化。
-
-### 验证
-- `node --check index.js`：通过
-- `node scripts/build-client.mjs --check`：通过（22 fragments，产物最新）
-- `node scripts/check-keys.mjs`：通过（760 literal / 513 shared / 1134 page-local）
-- `node --test lib/store.test.js lib/live/*.test.js`：416 通过，0 失败（`worker.test.js` 新增 3 例通过）
-- `node scripts/render-check.mjs`：143/143 通过，0 SKIP（首跑 1 例共享 harness 抖动，连续重跑全过）
-- `node scripts/isolated-verify.mjs`：PASS（6 个 tab、0 console error）。本会话的 DSH 文件沙箱会挡住 Chrome 自带沙箱，裸跑两次在 `Runtime.enable` 超时；用 `CHROME_PATH` 指向临时包装脚本补 `--no-sandbox` 后通过
-## [0.4.22] — 2026-11-12
-
-本机安装态已切换为 `main` 分支打包产物：桌面 profile 的依赖是 `file:<tarball>`，`node_modules/@mystic7c/dsh-superagent-panel` 是 tarball 解包后的实体目录。但 `docs/self-development.md`、`AGENTS.md` 仍描述旧的 stable clone + `link:` 模型，且每次切换/回滚都要手工提取 tarball、改 profile manifest。本次把文档统一到打包模型，并新增可重复的本地打包安装脚本。
-
-### 内容
-- `docs/self-development.md`：`## 本机稳定安装（与开发仓库分离）` 改为 `## 本机安装（main 打包产物）`，写明 profile dependency 为 `file:<tarball 绝对路径>`、包目录是实体目录、升级必须显式安装新 tarball 再重载插件、stable clone 不再是安装源（仅作回滚参考）；新增「本地打包与安装」bash 示例（`git switch main` + `npm pack --pack-destination ../releases`、备份 `package.json`、删除旧目录/链接、`tar --strip-components=1` 解包、dependency 改 `file:<绝对路径>`、插件管理重载 + 刷新页面）；新增「升级边界」小节（develop 工单与 6 个闸门只作用于 `~/.dsh/superagent/worktrees`、安装态只有显式安装才更新、回滚用 `package.json.bak-local-install-*` 与旧 tarball）；分支策略、自开发流程、常见坑中关于安装/升级的措辞同步为打包模型，隔离验证的临时 `link:` profile 明确标注仅用于该闸门
-- `scripts/local-install.mjs`（新增，Node 18+ ESM）：`--tarball <path>`（默认仓库同级 `releases/` 下当前版本的 `.tgz`）、`--profile-dir <path>`（默认 `$DSH_HOME/profiles/desktop`）、`--dry-run`、`--verify`、`--allow-branch`；非 dry-run 校验 `main` 分支、工作树干净、tarball 内 `name`/`version` 与仓库一致、profile 存在；备份 `package.json` 为 `package.json.bak-local-install-<时间戳>`，删除旧包目录或 symlink，解包到 `profile/node_modules/@mystic7c/dsh-superagent-panel`，dependency 改为 `file:<tarball 绝对路径>`；只写 profile 目录，不调用面板、不重启 DSH、不改 `live.json`，失败保留备份并清理解包临时目录
-- `AGENTS.md`：`scripts/` 结构行补 `local-install.mjs`；发布交付语义改为显式安装 `main` tarball（stable clone 仅回滚参考）
-- `package.json` 版本 0.4.21 → 0.4.22
-
-### 验证
-- `node --check scripts/local-install.mjs`
-- `node scripts/local-install.mjs --verify`：当前安装态是 `file:...0.4.21.tgz` + 实体目录 0.4.21，只读通过；仓库已升 0.4.22，脚本只提示需显式安装
-- `node scripts/local-install.mjs --dry-run --tarball ...0.4.22.tgz`：打印计划；profile `package.json` 哈希与 mtime 不变、无临时目录残留
-- 临时仓库 + 临时 profile 端到端：默认从 `../releases` 发现 tarball、备份、删除旧 symlink、解包实体目录 0.4.22、改写 dependency，重跑 `--verify` 通过；`--allow-branch` 在 `feature/x` 上按预期放宽
-- 6 个闸门：`node --check index.js`、`node scripts/build-client.mjs --check`（22 fragments）、`node scripts/check-keys.mjs`（760/513/1134）、`node --test lib/store.test.js lib/live/*.test.js`（413/413）、`node scripts/render-check.mjs`（143/143、0 SKIP）、`node scripts/isolated-verify.mjs` PASS（本 worker 沙箱内 Chrome 需经 `CHROME_PATH` 包装脚本补 `--no-sandbox` 才能初始化，面板 6 tab、0 console error）
-## [0.4.21] — 2026-11-12
-
-工单 tkt_16e724f48ddd41b0 的交付收尾。GitHub 仓库 `createMr: "push"` 的工单交付后，详情卡片的 MR 区显示
-「还没有合并请求」，但同一张工单的合并状态又显示「已合入目标分支」。根因是 push 模式只把
-`links.mergeRequest.webUrl`（`/pull/new/` 链接）落库，不写 `iid`；卡片与列表的 `hasMr` 只看 `iid`，于是把
-「有链接」当成「没有 MR」。同时 `acceptTicket` 的 cleanup 只删本地 worktree 与本地分支，远程
-`feature/<ticketId>` 一直留在 origin。本次让 webUrl 也算 MR 证据，并在 merged 工单验收后 best-effort
-删除远程 feature 分支。
-
-### 内容
-- `client/src/34-live-ui.js` / `client/src/58-ticket-detail.js`：`hasMr` 改为 `iid || webUrl`；push 模式（只有 webUrl）
-  的 MR 卡片显示「MR 链接 → 打开 PR」，并提示该 PR 由推送后的 `.github/workflows/auto-pr.yml` 创建；
-  `links.verification.merged === true` 时保留链接并显示「已合入目标分支」，不再落到「还没有合并请求」空状态；
-  列表证据列与阶段链路同步显示「PR 已创建」；中英文案同步（`ticket.openPr`、`mr.pushHint`、`row.evidencePr`）
-- `client/index.js`：按 `client/src` 重建（22 fragments）
-- `lib/live/repo.js`：新增 `deleteRemoteBranch({ repo, branch, timeoutMs = 120_000 })`，执行
-  `git push origin --delete <branch>`；分支已不存在按已删返回（`{ deleted: true, alreadyGone: true }`），受保护分支
-  直接拒绝，其它失败抛 `RepoError('remote-delete-failed')`
-- `lib/live/engine.js`：`acceptTicket` 的 cleanup 阶段，在 `links.verification.merged === true` 且分支以 `feature/`
-  开头时调用 `deleteRemoteBranch`，结果写 `links.cleanup.remoteBranchDeleted`（或 `remoteBranchError`）；删除失败
-  只告警，不影响验收；未合入、非 feature 分支、缺分支名时跳过
-- `lib/live/repo.test.js`：新增 3 个用例（删除成功、分支已不存在按已删返回、远端失败保留 RepoError 且拒绝受保护分支）
-- `lib/live/engine.test.js`：新增 4 个用例（merged 验收删远程并落盘、未 merged 不删、release/ 分支不删、
-  删除失败不阻塞验收且写 `remoteBranchError`）
-- `scripts/render-check.mjs`：新增仅 webUrl 的 push 模式 fixture，断言 MR 卡片出现「打开 PR」与 auto-pr 提示、
-  不出现「还没有合并请求」、合入后仍显示「已合入目标分支」
-- `package.json` 版本 0.4.20 → 0.4.21
-
-### 验证
-- `node --check index.js`
-- `node scripts/build-client.mjs --check`（`client/index.js is up to date (22 fragments)`）
-- `node scripts/check-keys.mjs`（760 literal keys / 513 shared keys / 1134 page-local keys）
-- `node --test lib/store.test.js lib/live/*.test.js` 413/413（新增 7 个用例）
-- `node scripts/render-check.mjs`：143/143 通过、0 SKIP，含 2 条 push-mode MR 卡片用例；连续重跑一致
-- `node scripts/isolated-verify.mjs` PASS（6 个 tab、0 console error）
-- 说明：worktree 起点早于 v0.4.20（Inlines 递归修复）与确定性 render fixture（PR #14），合并 `origin/develop`
-  后按合并结果重跑以上检查；CHANGELOG 中 0.4.20 两条为 develop 已有历史
-## [0.4.20] — 2026-11-12
-
-自开发状态里 threads 与 triggers 同时存在时，打开「触发」页会让渲染进程堆内存暴涨（render-check 可复现 OOM，
-桌面 renderer 也被带崩重启）：`client/src/20-widgets.js` 的 `Inlines` 对 link/ref 的标签文本递归调用
-`inlines()`，而裸 URL 的标签就是该 URL 本身，二次解析又得到同一个 link，于是无限递归创建 `<a>`。本次给嵌套
-渲染加上一层深度上限，并补一条 render-check 回归探针（裸 URL 只产出一个链接、不再出现嵌套 `<a>`）。
-
-### 内容
-- `client/src/20-widgets.js`：`Inlines` 增加 `depth`；link/ref 的标签只在最外层再解析一次，嵌套层直接输出文本
-  （裸 URL 的自链接不再递归，也不再产生 `<a>` 嵌套告警）
-- `scripts/render-check.mjs`：新增回归探针「a bare URL renders as one link without recursing」，直接挂载
-  `MarkdownLite` 验证裸 URL 只渲染一个链接；`MarkdownLite` 从客户端片段中导出仅用于该检查
-- `client/index.js`：按新片段重建
-## [0.4.19] — 2026-11-12
-
-工单 tkt_ed2bb9e10a3b46e2 的 run_3953a38ea58c476a 在 prepare-worktree 之后卡在 worker 步骤：worker 没有产出报告，
-run 一直保持 `working`，只能重载插件让 reconcile 把 run 标成 `interrupted` 再 `/resume`。根因是
-`lib/live/worker.js` 的 `runWorker` 只靠 `ctx.on('session/event')` 的 `turn/end` 来 settle；worker 会话/代理在没有
-`turn/end` 的情况下结束或事件流中断时，`done` 永远不 settle，run 只能等 `executor.timeoutMs`（默认 1_500_000ms）
-超时才失败，期间工单一直 `working`、也无法重试。本次加空闲看门狗与宿主结束信号，并让 worker_lost 的失败可重试。
-
-### 内容
-- `lib/live/worker.js`：记录最近一次 worker 事件时间（`assistant/message`、`tool/call`、`tool/result`、`turn/end`、
-  `error` 等 `session/event`）；新增 `idleTimeoutMs` 参数（默认 300_000，由 executor 从配置传入），超过该窗口没有
-  新事件时调用 `handle.agent.cancel?.('worker idle timeout')` 并返回 `{ error: 'worker_lost', timedOut: false }`，
-  `events` 里追加一条 `error` / state `worker_lost` 的终止事件；同时监听 `session/disposed` 与 `agent/disposed`
-  （`{ agent }`），worker 会话/代理被宿主关掉时立即 settle，不再等总超时。所有监听器在 `finally` 统一注销，
-  `worker_lost` 只在 idle/lifecycle 路径记录一次 error 事件
-- `lib/live/executor.js`：`invokeWorker` 透传 `idleTimeoutMs: config.executor.workerIdleTimeoutMs`；
-  worker 返回 `error === 'worker_lost'` 时以 `stopReason/errorCode = 'worker_lost'` 结束 run（worker 步骤 failed）；
-  `failRun` 对 `worker_lost` 把工单放回可重试的 `ready`（保留 branch/worktree），写一条 `run` activity，
-  终态仍由 `finally` 的 `persist()` 落盘，不再出现长期 `working`
-- `lib/live/engine.js`：`deriveInboxItems` 在 `run.stopReason === 'worker_lost'` 且工单为 `ready` 时仍派生
-  `kind: 'failure'` 待办（标题「worker 失联，可重试」），保证失败在桌面可见
-- `lib/live/config.js`：`DEFAULT_EXECUTOR.workerIdleTimeoutMs = 300_000`，合并时只接受 60_000..3_600_000 的整数
-- `lib/live/live-json.js`：白名单新增 `executor.workerIdleTimeoutMs`（kind `worker-idle-ms`，60_000..3_600_000）
-- `lib/live/worker.test.js`：新增 5 个用例（无事件 → idleTimeoutMs 后 `worker_lost`、窗口内有事件则重新计时、
-  正常 `turn/end` 不受影响、`session/disposed`/`agent/disposed` 立即 settle）；`fakeHost` 按事件类型记录监听器，避免生命周期事件与
-  `session/event` 混淆
-- `lib/live/executor.test.js`：新增 worker_lost → run failed/stopReason worker_lost/工单 `ready`/worktree 保留/
-  activity 与 inbox failure 待办/未提交未推送，并断言 `idleTimeoutMs` 从配置透传
-- `lib/live/config.test.js`、`lib/live/live-json.test.js`：覆盖默认值 300_000 与 60_000/3_600_000 边界及越界回退
-- `package.json` 版本 0.4.18 → 0.4.19
-
-### 验证
-- `node --check index.js`
-- `node scripts/build-client.mjs --check`（`client/index.js is up to date (22 fragments)`）
-- `node scripts/check-keys.mjs`（756 literal keys / 513 shared keys / 1131 page-local keys）
-- `node --test lib/store.test.js lib/live/*.test.js` 406/406（新增 8 个用例）
-- `node scripts/render-check.mjs` 本机 137/138；基线上同一个失败（`overview names the needs-you vs worth-a-look split`，
-  本机 state 无 worth-a-look 项），与本次 Host 改动无关
-- `node scripts/isolated-verify.mjs` 本机在 `Runtime.enable timed out` 失败；基线同（Chrome/CDP 环境问题）
-## [0.4.18] — 2026-11-12
-
-README 虽已在 0.4.17 把自开发细节移出，仍有 308 行：其中「hybrid 接单试点（0.3.4）」「评估确认（群消息复核，0.4.2）」
-「决策模型 shadow（可选，落地第一步）」「功能成熟度」四节约占 170 行，属于机制/排障/历史细节，按 AGENTS.md 的
-「文档分层」应放 `docs/`，README 只留概览与入口。本次把四节原样迁到两个新文档，README 只留「进阶能力」入口。
-只改文档与版本号，不改 `index.js`/`lib`/`client`，不重建 `client/index.js`。
-
-### 内容
-- 新增 `docs/intake-and-eval.md`：原样迁入「hybrid 接单试点（0.3.4）」「评估确认（群消息复核，0.4.2）」
-  「决策模型 shadow（可选，落地第一步）」三节（保留 H2 层级、表格、代码块、链接与数字），开头注明
-  本文件是评估与接单的进阶配置、非安装必读
-- 新增 `docs/feature-maturity.md`：原样迁入「功能成熟度」整节（稳定/可用/部分/未实现分级、P1/P2 批次、
-  多后端路由与 P1 诚实边界）
-- README 删除上述四节，替换为 6 行以内的「## 进阶能力」：评估接单与确认、决策模型 shadow 指向
-  `docs/intake-and-eval.md`，功能成熟度指向 `docs/feature-maturity.md`；README 308 → 141 行，其余章节不动
-- AGENTS.md 的 `docs/` 结构描述补上两个新文档名
-- `package.json` 版本 0.4.17 → 0.4.18（`files` 已含 `docs/**/*.md`，无需调整）；README 顶部「当前版本」同步
-
-### 验证
-- `node --check index.js`
-- `node scripts/build-client.mjs --check`
-- `node scripts/check-keys.mjs`
-- `node --test lib/store.test.js lib/live/*.test.js` 398/398
-- `node scripts/render-check.mjs` 138/138
-- `node scripts/isolated-verify.mjs`
-## [0.4.17] — 2026-11-12
-
-README.md 已到 418 行，自开发的全部操作细节（`live.json` 仓库配置与字段语义、GitFlow、6 个闸门表、交付流程、
-状态流转、入口、本机稳定安装、隔离实例验证、常见坑）都堆在「用面板开发本仓库（自开发）」一节，项目概览与操作手册
-混在一起。本次做文档分层：细节原样移到 `docs/self-development.md`，README 只留一句话闭环、闸门名与入口链接。
-只改文档与版本号，不改 `index.js`/`lib`/`client`，不重建 `client/index.js`。
-
-### 内容
-- 新增 `docs/self-development.md`（130 行）：`live.json` 字段语义（`verifyMode`/`acceptance`/`createMr`/`ci`）、
-  GitFlow 分支策略、6 个闸门表与依赖说明、交付流程 1–5、状态流转与失败处理、入口、本机稳定安装、隔离实例验证、
-  常见坑（merge commit 与 ancestry、GitHub 免费私库无分支保护、desktop profile 由 Electron 管理）；命令、路径、
-  字段名与数字保持原样，只归并小标题并新设「常见坑」一节
-- README「用面板开发本仓库（自开发）」由 132 行压缩到 12 行：一句话说明自开发闭环 + 一行 6 个闸门名 +
-  指向 `docs/self-development.md` 与 `AGENTS.md` 的链接；README 418 → 308 行，其余章节不动
-- AGENTS.md 新增「文档分层」约定：README 只放概览/安装/5 分钟接入/简短验证命令/入口链接，机制与排障细节放 `docs/`，
-  版本变更写 `CHANGELOG.md`，README 超过约 250 行先考虑拆文档
-- `package.json` 版本 0.4.16 → 0.4.17，`files` 加入 `docs/**/*.md`（README 链接的文档随包分发）
-- README 顶部「当前版本」同步到 0.4.17
-
-### 验证
-- `node --check index.js`
-- `node scripts/build-client.mjs --check`
-- `node scripts/check-keys.mjs`
-- `node --test lib/store.test.js lib/live/*.test.js` 398/398
-- `node scripts/render-check.mjs`
-- `node scripts/isolated-verify.mjs`
-## [0.4.16] — 2026-11-12
-
-README 的闸门表只写了 `isolated` 验证什么，没写闸门清单从哪来、本机需要什么依赖、失败时看什么；在没装 Chrome 的
-机器上只会读到 `no Chrome/Chromium binary found (set CHROME_PATH)`，不知道 `CHROME_PATH` 的作用与失败标记长什么样。
-本次只补文档与版本号，不改代码、不重建 `client/index.js`。
-
-### 内容
-- README「用面板开发本仓库（自开发）」在闸门表后补一段：executor 的闸门清单来自 `live.json` 的 `repo.gates`；
-  0.4.15 起第 6 项 `isolated` 由 `node scripts/isolated-verify.mjs` 承担（临时 `DSH_HOME`/state + 真实 Chrome
-  headless CDP）；本机需 Chrome/Chromium，可用 `CHROME_PATH` 指定可执行文件；失败时打印
-  `[isolated-verify] FAIL <原因>`
-- README 顶部「当前版本」同步到 0.4.16（此前停在 0.4.14，0.4.15 漏更新）
-- `package.json` 版本 0.4.15 → 0.4.16
-
-### 验证
-- `node --check index.js`
-- `node scripts/build-client.mjs --check`
-- `node scripts/check-keys.mjs`
-- `node --test lib/store.test.js lib/live/*.test.js` 398/398
-- `node scripts/render-check.mjs`
-- `node scripts/isolated-verify.mjs` 单独跑通
-## [0.4.15] — 2026-11-12
-
-`render` 闸门在 jsdom + 共享 `/tmp/sa-harness` 上渲染客户端，证明不了「真实 DSH Web UI 里 Host 半 + 客户端能一起挂载」。
-新增 `scripts/isolated-verify.mjs`：临时 `DSH_HOME` 与 `DSH_SUPERAGENT_STATE_DIR`、随机端口、真实 Chrome headless CDP，
-打开左侧栏「超级智能体」并断言 6 个 tab、空状态引导、console 无错误，截图写入 `verification/`（gitignore）。
-
-CLI 定位兼容 `DSH_NODE_EXECUTABLE` + `DSH_INSTALL_DIR`（executor gate 环境可能没有这两个变量），
-其次探测 macOS 应用包（asar 内的 `lib/bin.js` 由 Electron 以 `ELECTRON_RUN_AS_NODE=1` 读取），最后回退 PATH 上的 `dsh`。
-
-### 验证
-- 本机 `node scripts/isolated-verify.mjs` PASS（清空 `DSH_*` 环境变量后走 app-bundle 兜底）
-- `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`
-- Host 测试 398/398、`node scripts/render-check.mjs`
-## [0.4.14] — 2026-11-12
-
-README 的数字与仓库实际状态脱节：顶部还写着 0.4.8（`package.json` 已到 0.4.13），「开发与验证」里的 Host 测试数量
-仍停在 396，实际已是 398。本次只同步文档与版本号，不改代码、不重建 `client/index.js`。
-
-### 内容
-- README 顶部「当前版本」改为 0.4.14，并注明 0.4.13 起交付走 GitFlow（feature→develop，release/hotfix 走独立分支），
-  版本历史指向 CHANGELOG
-- README「开发与验证」的 Host 测试数量 396 → 398，与 `AGENTS.md`、闸门表和实跑结果一致
-- `package.json` 版本 0.4.13 → 0.4.14
-
-### 验证
-- `node --check index.js`
-- `node scripts/build-client.mjs --check`
-- `node scripts/check-keys.mjs`
-- `node --test lib/store.test.js lib/live/*.test.js` 398/398
-- `node scripts/render-check.mjs`
-## [0.4.13] — 2026-11-12
-
-自开发链路改用 GitFlow，并把自开发代码与本机日常安装彻底分开。此前仓库只有 `main`：工单 PR 以 `main` 为 base、
-合并即发布，dev 代码通过 `link:` 直接进入桌面 profile；本版本把交付、发布、本机运行三层拆开，并新增隔离实例闸门。
-
-### 内容
-- `auto-pr.yml` 按分支前缀选 base：`feature/**` → `develop`，`release/**`、`hotfix/**` → `main`（幂等，已有 PR 跳过）
-- 仓库配置：`baseBranch`/`targetBranch` 改为 `develop`，工单合入集成分支即 `merged`，`main` 只由 release/hotfix 合入
-- README 增加「分支策略（GitFlow）」「本机稳定安装（与开发仓库分离）」「隔离实例验证」三节，交付流程与
-  `verifyMode: manual` 的 ancestry 判定改为 `origin/develop`
-- 新增 `scripts/isolated-verify.mjs` 与 `isolated` 闸门：临时 `DSH_HOME` + 临时 state + 随机端口起一次性 DSH，
-  Chrome headless CDP 实机断言侧栏入口、面板页签与空状态、console 无错误，结束后清理
-- `AGENTS.md` 交付语义改为 GitFlow（feature→develop、release/hotfix→main、tag 发布、stable clone 跟随 tag）
-
-### 验证
-- `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`
-- `node --test lib/store.test.js lib/live/*.test.js`
-- `node scripts/render-check.mjs`
-- `node scripts/isolated-verify.mjs`（本机 Chrome；闸门上线后在真实工单上再验证一次）
-## [0.4.12] — 2026-11-11
-
-README 补上「用面板开发本仓库（自开发）」一节：自开发链路已经跑通（工单 → 闸门 → 推送 → auto-pr → merge commit →
-验收），但操作口径只散落在 `AGENTS.md` 与 CHANGELOG 里，照 GitLab/旧仓库的旧习惯操作容易踩坑（例如用 squash
-合并，面板的 ancestry 判定认不到已合入，工单停在 `mr-open`）。
-
-### 内容
-- README 在「开发与验证」后新增该小节，按本仓库在 `live.json` 的仓库项说明：
-  - `verifyMode: "manual"`（只观察提交是否合入 `main`）、`acceptance: "merged"`（合入后仍需人工验收）、
-    `createMr: "push"`（只推分支，推送输出的 `pull/new` 链接记为 pending MR）、`ci: false`（发布后直接 `mr-open`）
-  - 5 个闸门 `syntax` / `client-build` / `i18n` / `host-tests` / `render` 的命令与各自验证范围
-  - 交付流程：闸门 → 提交 → 推送 `feature/<ticketId>` → 面板记 pending MR 并进入 `mr-open` →
-    `.github/workflows/auto-pr.yml` 自动开 PR → 人工评审
-  - 合并必须用 merge commit（fast-forward 可以；squash/rebase 会重写 commit，`git merge-base --is-ancestor`
-    判定不到，工单一直停在 `mr-open`）
-  - 状态流转 `queued → working → mr-open → merged → 人工验收`；失败时先看「闸门结果」与运行记录里的证据
-  - 入口：执行页「手工建单」时选本仓库（`live.json` 的默认仓库不是本仓库，不能沿用默认）
-- 改动范围：README、CHANGELOG 与 `package.json` 版本号；不涉及 Host/客户端代码，`client/index.js` 不重建
-
-### 验证
-- `node --check index.js`、`node scripts/build-client.mjs --check`（22 fragments 最新）、
-  `node scripts/check-keys.mjs`（756 literal / 513 shared / 1131 page-local）通过
-- `node --test lib/store.test.js lib/live/*.test.js` 398/398
-- `node scripts/render-check.mjs` 138/138（无客户端改动，渲染回归不变）
-## [0.4.11] — 2026-11-11
-
-第一张自开发工单的实测暴露了两个问题，都在这里修掉：GitHub 仓库带着 GitLab push options 推送会被服务端拒绝；
-render 闸门失败时证据只剩 40KB JSON 的尾巴，看不到是哪条断言失败。
-
-### 内容
-- **GitHub 仓库不以 push options 推送**：`createMr: "push"` 原先无条件带 `merge_request.*` push options。GitHub 忽略这些
-  选项（PR 由 `.github/workflows/auto-pr.yml` 在分支推送后创建），而实测带 options 的推送被 GitHub 以
-  `remote unpack failed: no voting servers succeeded` 拒绝两次，同一分支不带 options 立即推送成功。新增
-  `usesPushOptionMr(repo)`：`gitlab.baseUrl` 指向 github.com 时不带 options，GitLab 仓库行为不变；GitHub 输出里的
-  `pull/new/<branch>` 链接仍由 `parseMergeRequestFromPush` 记为 pending MR，工单照常进入 `mr-open`
-- **闸门失败证据可定位**：`executor.runCommand` 只保留命令输出末尾 4000 字节，而 render-check 的 JSON 约 40KB，
-  失败断言的 `FAIL` 行正好落在被截断的前段。`render-check.mjs` 在 JSON 之后补打 `FAILED n/total: 名称 | …` 与最多
-  3 条 `DETAIL`，自动修复 worker 拿到的证据能指向具体断言
-
-### 验证
-- `node --test` 398/398（新增 GitHub 仓库不带 options 推送、`usesPushOptionMr` 的两组断言）
-- 自开发工单实测链路：worker 修复 → 5 个闸门通过 → commit → push 两次被 GitHub 拒绝（带 push options）→ 人工 retry
-  不带 options 成功 → Actions 自动开 PR #1 → merge commit 合入 `main` → 面板按 ancestry 判定 `merged` → 人工验收
-## [0.4.10] — 2026-11-11
-
-修复 `metricsView` 时长夹具的 1ms 竞态（flaky）：`metricsView classifies runs, windows them and rolls up
-durations/triggers/stop reasons (p2c §1)` 偶发失败——2026-11-10 的全量运行里实际值 `totalMs=5280001`、
-断言期望 `5280000`，其它字段一致，重跑即过。
-
-根因在测试夹具自身，不在引擎：`seedMetrics` 里每个 run 的 `startedAt` 与 `completedAt` 是两次独立调用
-`hoursAgo(...)` / `daysAgo(...)` 得到的（例如 `startedAt: hoursAgo(1)`、`completedAt: plusMinutes(hoursAgo(1), 10)`）。
-两次 `Date.now()` 之间跨过 1 毫秒时，该 run 的时长就从 600000 变成 600001，聚合结果随之漂移。
-
-- `seedMetrics` 在夹具开头冻结一次 `base = Date.now()`，`hoursAgo` / `daysAgo` 增加可选 `base` 参数
-  （默认仍是 `Date.now()`，其它用例行为不变），每个 run 的两端都由同一基准推导；断言意图与期望聚合值
-  保留不变（avgMs 528000 / p50Ms 360000 / p95Ms 1800000 / totalMs 5280000）
-- 用例新增一条守卫断言：每个已结束 run 的 `completedAt - startedAt` 必须是整分钟数（`% 60000 === 0`），
-  漂移会直接指向出错的那一行，而不是只表现为聚合值差 1
-- 只改测试夹具，运行时行为（`lib/live/engine.js`）不变，`client/index.js` 无需重建
-
-### 验证
-- `node --test` 397/397；该用例单跑与全量均通过，重复运行稳定（该用例连续单跑 10 次也全过）
-- 复现对照（时钟每次 `Date.now()` 前进 1ms）：旧夹具单 run 600001ms、10 个 run 合计 5280010ms；
-  新夹具 600000ms / 5280000ms
-- `node --check index.js`、`build-client --check`、`check-keys` 通过
-- `render-check` 138/138，连续复跑 20 次均通过（含 `bash -lc` 登录 shell 的 node 24.14、8 路并发与 CPU 满载）；
-  发布闸门曾报过一次 render exit 1，同一工作树/live 状态下未能复现，本轮不改客户端与闸门脚本
-## [0.4.9] — 2026-11-11
-
-为「用面板开发面板」补齐 GitHub 交付侧的唯一缺口，并把仓库规则落成 worker 可直接读取的 `AGENTS.md`。
-
-### 内容
-- **GitHub 推送后解析 create-PR 链接**：`parseMergeRequestFromPush` 增加 GitHub 的 `/pull/new/<branch>` 形态，
-  返回 pending merge request（`created:false`、无 `iid`）。GitHub 会忽略 `merge_request.*` push options 且不创建
-  PR，此前工单停在 `pushed`（已推送·缺 MR）；现在工单进入 `mr-open`，manual 仓库的巡检继续用 git ancestry
-  判断合并，面板详情页也能直接点开建 PR 链接
-- **`.github/workflows/auto-pr.yml`**：GitHub 仓库的交付桥，`feature/**` 分支推送后自动 `gh pr create`
-  （幂等：已有 PR 就跳过）。PR 仍需人工评审合并；合并请用 merge commit，否则 ancestry 判定不到
-- **`AGENTS.md`**：仓库结构、改动最低验证命令（build --check / check-keys / host tests / render-check）、版本与
-  CHANGELOG 约定、禁止项、GitHub 交付语义，供 Superagent worker 在干净 worktree 里直接遵循
-- `CHANGELOG.md` 把 H1 移回文件顶部（0.4.8 的版本节误加在 H1 之前）
-
-### 验证
-- `node --test` 397/397（新增 GitHub create-PR 解析用例）；`build-client --check`、`check-keys`、`render-check` 通过
-- 真实 GitHub 推送输出回归：`remote: Create a pull request ... /pull/new/...` 解析出 pending MR URL
-## [0.4.8] — 2026-11-11
-
-Impeccable 系统评分（28/40，含两路独立评估与实机检测）后的修正：先修三处界面与数据自相矛盾，再修窄屏、对比度与
-键盘可达性。评分报告与优化清单见本轮交付；未落地的结构性建议（自动化开关收成一张状态卡、评估行 meta 收敛）
-保留在后续清单。
-
-### 界面与数据自相矛盾
-- **闸门结果按 run 实际记录的闸门渲染**：`TicketGateResults` / `GateSummary` 原来固定映射 standards/backend/frontend，
-  仓库自定义闸门（`ebs-deploy`、`ebs-access`）显示成三个「—」，而同页阶段链路写着「闸门 2/2」。现在遍历
-  `runs[].gates`，未知名称保留原名，失败门附 exit code / 超时文本，并给每个门补 `aria-label`（名称·通过/未通过）
-- **概览「3 张工单在失败后被忽略 → 查看」不再是死路**：watch item 带 `stage:'dismissed'` 深链；执行页新增
-  「已忽略」切片（chip 计数、`ex.dismissedNote` 说明、按 dismissed 过滤），`ExecutionQueuePage` 接受 route stage
-- **概览运行脉搏与来源页统一口径**：来源改用「已启用 1/3」（与来源页同分母）；执行器 `enabled=false` 时显示
-  「已停用（设置→运行）」而不是「空闲 · 无排队或运行中工单」；来源页每张卡始终显示自己的停用原因，且仓库卡
-  指向「启用执行器」而不是「启用引擎」
-- **自动化未启动横幅**：暂停/引擎/执行器三个事实各带修复位置（设置→来源/运行）；警告图标与标题包进
-  `.sa-automation-head`，390 下不再独占一行
-- **规则标签「命中/未命中」→「通过/未通过」**：R3 的 reason 本来写「未命中生产/DDL/…」，旁边却标「命中」；
-  「{hit} 命中 / {miss} 未命中」同步改为「{hit} 通过 / {miss} 未通过」
-- **人工复核只记录时标「（仅记录）」**：`humanReview.outcome==='recorded'` 的评估行不再只写「人工：接单」
-
-### 可达性与窄屏
-- 执行页阶段计数徽标去掉 opacity（0.42/0.66 → 1）：实测 1.82:1 / 2.75:1 → 5.5:1，达到 WCAG AA
-- `.sa-tag` 加 `flex: none`：390 下来源页 20/25 个标签被压到 ~20px 并与标题叠字；现在换行不裁切
-- 设置：表单 760→640、开关 36×20→40×24、紧凑开关 30×18→36×24、`.sa-input input` 拉到 32px 高度（24px 目标下限）
-- 搜索：Ctrl+K 打开、Esc 关闭时若 opener 是 `<body>`，焦点回搜索按钮（`Modal restoreTo`）；Alt+数字切页签时
-  焦点随选中项同步（原来选中项 tabindex 已变 -1 而焦点仍留在旧页签）
-- 手工建单：提交改为 32px 主按钮 + 「取消」，不再是从左下角 28px 按钮提交
-
-### 验证
-- `node --test` 396/396；`render-check` 138/138（新增 5 条：闸门自定义名、已忽略切片、规则标签、手工建单动作等）
-- `build-client --check`、`check-keys` 通过；`impeccable detect --cdp` 六页面板内 findings 0（修前 1 条 low-contrast）
-- 实机复检 1280/960/390：概览 来源「已启用 1/3」+ 执行器「已停用」、执行页 7 个阶段 chip 与「已忽略」切片、
-  工单详情闸门区显示 `ebs-deploy`/`ebs-access`、390 横幅图标同行、标签不压字
-## [0.4.7] — 2026-11-11
-
-修复「运行记录」把交付时的阶段当成实时状态：`tkt_f6a66f97a4ab41fe` 的 MR 已合并、已部署 UAT 并验收，
-运行记录里仍有一条「等待 CI」在转圈，看起来像 CI 一直没回来。
-
-根因是两段事实不一致：`run.status` 在交付那一刻被写成工单当时所处的阶段（`lib/live/executor.js` 的
-`run.status = ticket.status`，例如 `ci-pending`），此后 CI 通过、MR 合入、部署、验收都只改 `ticket.status`
-与 `ticket.links`，不会回写 run（run 是只追加证据，唯一的回写是 reconcile 把陈旧的 `running` 标成
-`interrupted`）。而运行记录行直接拿 `run.status` 走工单状态表渲染，`ci-pending` 在状态表里是 `ongoing`
-（默认转圈），于是**已经结束几小时的 run 一直在转**。
-
-- 新增 `runView(t, run)`（`client/src/34-live-ui.js`）：run 有 `stopReason` 且状态不是 `running` /
-  `waiting_for_human` 即视为已结算，形状由结束原因（`RUN_STOP_STATE`）决定；若它的末状态是交付阶段
-  （`ci-pending` / `ci-passed` / `mr-open` / `pushed` / `merged` / `deploy-pending` / `gates-passed` / `ready`），
-  文案改为「交付时：{阶段}」，不再借用该阶段的实时形状。交付时的阶段作为历史保留，`stopReason` 标签
-  （完成 / 失败 / 中断…）不变
-- 三处同源渲染改走 `runView`：工单详情运行记录行（`58-ticket-detail.js`）、阶段链路「执行」步结果、
-  `LiveRunRows` 兼容层
-- 回归：render-check 把演示工单的 run 固定成 `status:'ci-pending' + stopReason:'done'`（真机上该工单的形态），
-  新增「已交付 run 写交付时阶段」「已结算 run 不转圈」两条断言，136/136；`node --test` 396/396；
-  `build-client --check` 与 `check-keys` 通过
-## [0.4.6] — 2026-11-09
-
-修复工单详情「工单动作」菜单显示成一块空白灰块：菜单按 `align="end"` 向左展开，越过 `.sa-scroll` 的横向
-裁剪边界后，整列文字被裁掉，只剩背景色。
-
-- `Menu` 打开时按触发点两侧的可用宽度实测选边：能容纳时沿用调用方指定的方向，左侧空间不足则向右展开
-  （`data-align` 改为实测方向），键盘操作与 `aria-*` 不变
-- 只在客户端，刷新面板页面即生效；`getComputedStyle` 通过 `ownerDocument.defaultView` 走，jsdom 下也不崩
-- 回归：render-check 135/135；`node --test` 396/396
-## [0.4.5] — 2026-11-09
-
-修复「执行超时」在设置里只能看不能改：worker 超时后无法调大超时再重试。
-
-- `live.json` 白名单新增 `executor.timeoutMs`（整数毫秒，60000–86400000 校验）；设置→运行 改成分钟输入框
-  （1–1440），保存即生效
-- 保存前做范围校验，提示明确；说明文案写明「超时以 timeout 结束本次运行，工作树保留，可调大后重试」
-- 回归：live-json 增加 timeout 边界用例；render-check 增加「运行超时可编辑」断言
-
-### 验证
-- `node --test` 396/396
-- render-check 135/135
-- `npm run verify`：client 产物最新；752 literal keys / 513 shared / 1121 page-local 通过
-## [0.4.4] — 2026-11-09
-
-修正 0.4.3 对 `tkt_969114d7aca74a45` 的结论：根因不是"worker 用了 subagent"，而是 **worker 在自己发起的
-异步 run 还没完成时就结束了本轮**；0.4.3 禁用 subagent 工具只是绕过问题，违背"worker 对自己发起的 run 负责"
-的约定。0.4.4 改为在 harness 的 turn 边界上强制等待。
-
-- worker 在 setup 里监听 `agent/turn-stopping`（harness 在 `turn/end` 提交前 await 的边界钩子），用
-  `subagents.listDescendants` + `subagents.waitForChildren` join 仍在运行的子代理；子代理结果回到 worker
-  inbox 后 loop 再跑一步，直到没有 live child 才允许结束本轮（tkt_969114d7aca74a45，2026-11-09）
-- 恢复 `subagent` / `subagent_fork` / `list_agents` / `send_message` 工具（不再禁用）；workerBrief 改为
-  "可以起 subagent 做独立复核；run 会等它们完成，不要在结果回来前给最终总结"
-- 兜底：最多 join 20 轮；abort 立即退出；`waitForChildren` 返回 false（idle resident child）不阻塞完成
-- 测试：`joinChildrenBeforeTurnEnd` 单测 ×3 + worker 注册/清理/join 测试 ×1
-- 验证：`node --test` 395/395；render-check 134/134；build-client --check、check-keys 通过
-## [0.4.3] — 2026-11-09
-
-两件事：修复 worker 把"等待独立复核"当成最终执行总结（tkt_969114d7aca74a45），以及评估确认的配置进入设置页。
-
-### worker 总结停在"等待独立复核"
-
-工单 `tkt_969114d7aca74a45` 已走到 `mr-open`，但执行总结是"初版改动已完成，独立复核仍在进行中…"。
-trace 显示 worker 在会话里调用了 `subagent` 起异步复核、`list_agents` 发现还没结果，随后用了
-`superagent_report_progress` 并结束本轮（`turn/end completed`）；executor 以"turn 结束"作为 worker 完成，
-继续跑闸门、提交并发布 MR，最后一条 assistant 文本就成了 handoff summary。异步 subagent 的结果不会回到
-这个 headless run，所以那句话不是最终交付说明。
-
-- 修复：worker 的 `DENY_TOOLS` 增加 `subagent` / `subagent_fork` / `list_agents` / `send_message` /
-  `interrupt_agent`，headless run 不允许再起异步 agent
-- workerBrief 明确：headless run 在 turn 结束时收尾，独立复核必须在本轮内 inline 做第二遍；不要起后台 agent
-- 回归：worker guard 测试覆盖新增的 denied 工具
-
-### 评估确认设置页可配置
-
-- 新增「设置 → 评估确认」可写分组：启用开关、确认范围（all/uncertain）、允许回复的操作人
-  （Octo uid 逗号/换行分隔，留空 = 没人能回复）、回复有效期（1–168 小时），带保存栏与校验
-- `live-json.js` allow-list 新增 `review.enabled` / `review.scope` / `review.allowSenderIds` /
-  `review.expireHours`（枚举/小时数校验），设置页保存走同一原子写与配置回滚
-- render-check 增加「评估确认」分组与 rail 顺序检查
-- 验证：`node --test` 391/391；render-check 134/134；build-client --check、check-keys 通过
-## [0.4.2] — 2026-11-09
-
-评估确认（群消息复核）：每条评估回发来源群，操作人回复「接单/忽略 + 短码」决定是否开单，并把判断写成信号
-标签用于校准。
-
-- 新增 `lib/live/reviews.js` + 引擎 review 流程：每条被评估的消息（规则接单/规则忽略/模型否决）生成一条
-  `#ABCD` 短码确认消息发回来源群；回复支持 `接单 ABCD` / `忽略 ABCD`（也支持码在前）
-- 回复在 intake 之前拦截，不会变成新需求；机器人通知以 `Superagent:` 开头，被自回复过滤，不会循环
-- 动作：模型否决/规则忽略 + 接单 → 规则重放建单（规则硬拦的高风险仍拒绝）；已排队工单 + 接单 → 立即执行；
-  已排队工单 + 忽略 → dismiss；忽略 + 忽略 → 记录一致
-- 每次回答写 `decision.humanReview` 并把 `correct / false_wake / missed_wake` 写入信号标签
-- 严格 gate 用 `executor.autoRun=false` 控制（新工单排队等确认）；未回复的评估按 `review.expireHours`
-  （默认 24h）过期
-- 配置 `review.enabled / scope(all|uncertain) / allowSenderIds / expireHours`；面板设置→评估显示确认范围与
-  待回复/已回复计数，评估页显示人工结论标签
-- 新增 8 条 reviews 单测 + 10 条引擎 review 流程测试 + 1 条配置测试
-- 验证：`node --test` 390/390；render-check 133/133；build-client --check、check-keys 通过
-## [0.4.1] — 2026-11-09
-
-修复 hybrid 线上漏单：2026-11-09 05:41 的一条真实需求
-
-> 需求：库存出入库流水表（Cux_Mtl_Transactions_Pkg.Main）数据传BI …… 1、新增procedure：Main_Bi，参数 p_Ledger_Id…
-
-被 `ticket-v1` 判成 `context`（P(repo_task)=0.30）→ `modelSkip` 忽略。消息里大量表名/procedure/参数名触发了
-`context` 描述，但它是明确的开发需求（要求新增 procedure、并发请求、定时刷新、写入 cux schema）。
-
-- 问题集 `ticket-v1` → **`ticket-v2`**：`repo_task` 描述扩展到"或提出具体的开发/数据交付需求（含需求说明、
-  procedure/报表/接口、参数与定时规则）"；同一条消息重判为 `repo_task` 0.97
-- 回归：人工回归集 25 条保持 24/25；真实标注（加入这条漏单，24 条）22/24，开单精确率保持 100%；
-  golden/real 上没有新增误开
-- 漏单的原始信号已用重放补建工单（replay 走规则判定，人工覆盖通道）
-- 验证：`node --test` 374/374；render-check 116/116；build-client --check、check-keys 通过
-## [0.4.0] — 2026-11-09
-
-多 Worker 后端路由：原来 `executor.workerBackend` 只能选一个后端，现在可同时启用 DSH / Codex CLI / Claude Code CLI，并由路由按任务类型选择执行者与档位。
-
-- 配置：`executor.workers`（每个后端 enabled/model/command）+ `executor.routing`（`mode: single|suggest|auto`、`defaultBackend`、`fallback`、`preferences`）；未写 workers 时完全沿用旧的单后端行为
-- 分类与路由（`lib/live/routing.js`）：关键词分类 analysis/review/test/dev/docs/research/interactive；能力硬约束优先（联网调研与需提问只能 DSH、测试验证不能 Claude），其次用户偏好、默认、降级链；多后端默认 `suggest`（只记录建议，仍用默认后端），`auto` 才真正分发
-- 执行：`run.route` / `ticket.route` 记录 workType、backend、profile、reason；CLI 按档位收紧（Codex `-s read-only`、Claude `--permission-mode plan`），DSH 只读用工具 guard 禁写；analysis/review/research/interactive 无改动时交付报告并结束为 `closed`，不跑闸门、不提交推送
-- 手动改派：`POST engine/ticket/:id/run` 支持 `backend` 覆盖路由（记录为 manual）
-- 面板：设置→Worker 改为路由模式、三后端启用与模型/CLI 路径、默认/降级后端、任务类型偏好表；运行记录新增「后端 · 类型（建议）」标签
-- 回归：`lib/live/routing.test.js` 8 条 + executor/config/live-json 新增用例；`node --test` 374/374；render-check 133/133
-- **发布失败自动修复闭环**（同版本树内补记）：`publishTicket` 闸门失败后把失败闸门的 exit code/输出/repairHint 交回
-  worker，在同一 worktree 修复后重算 changedPaths、重跑全部闸门；最多 `executor.maxRepairRounds` 轮，成功继续
-  commit/push/MR，耗尽才 `failed`。修复轮 brief 允许改 `scripts/local/` 的部署/授权工具（`oracle_connect.py` 与
-  凭据仍禁止，`protectedPaths` 兜底）；发布接口改为异步 202；`run.repair`/`run.repairs`/`repair:worker:N` 可追溯。
-  实测：`tkt_640380ab550b4e54` 发布时两轮自动修复（deploy 幂等 + access 属主连接）后开 MR !11 并合并
-- **手动仓库巡检不再被上限停掉**（同版本树内补记）：`verifyMode=manual` 的仓库只观察 MR 是否合并，不再套用
-  “同一 head 3 次”上限，合并/关闭后才停；CI 仓库用尽 3 次时工单详情验收区显示「点 ⋯ → 核对合并/UAT」提示。
-  修复前该工单在 MR 合并 26 分钟后仍停在 `mr-open`
-
-### 验证
-- `node --test` 374/374
-- render-check 133/133
-- `npm run verify`：client 产物最新；737 literal keys / 513 shared / 1102 page-local 通过
-## [0.3.8] — 2026-11-09
-
-设置新增「Worker」页签：把 worker 后端与「运行后端能力」矩阵从「运行」组迁出，单独成组。
-
-- 左侧导航在「运行」之后新增「Worker」（robot 图标）：Worker 后端选择、模型/CLI 路径与该后端的提示、只读
-  「运行后端能力」矩阵都在这里；「运行」组只保留执行器总开关、自动执行、暂停、MR 方式、闸门/超时与手工建单
-- 新组可写，沿用同一 `executor.*` allow-list：`settingsPatchOf` 的 run/worker/write 三组共用补丁逻辑，各自独立
-  草稿与保存条；选中 DSH 时仍不渲染模型/CLI 输入（与迁移前一致）
-- 文案同步：运行组提示不再提 worker 配置；工单详情的 CLI 失败提示改指「设置 → Worker → CLI 路径」；README 的
-  设置分组说明同步
-- 回归：render-check 131/131（新增 Worker 组、运行组不再含后端/能力矩阵、导航顺序、能力矩阵高亮 4 条断言）
-
-### 验证
-- `node --test` 355/355
-- render-check 131/131
-- `npm run verify`：client 产物最新；724 literal keys / 513 shared / 1064 page-local 通过
-## [0.3.7] — 2026-11-09
-
-修复「发布 MR」时带 `passChangedFiles` 的闸门拿不到改动文件：发布路径直接跑 gate 的原始命令，没有像干跑那样把
-`changedPaths` 拼进去，EBS 部署闸门在参数解析阶段就退出（`未指定任何文件`，exit 2），根本没有连 UAT。
-
-- 抽出 `gateCommandFor(spec, { paths, dryRun })`，干跑与发布两条闸门路径共用：`passChangedFiles` 的闸门一律附带
-  执行器算出的改动路径（发布时用 `changedPaths(cwd, baseSha)` 重新计算）
-- 发布路径补上 `requireOutput` 证据校验：闸门 exit 0 但输出缺少必需关键字同样判失败（与干跑一致）
-- 回归：publish 把改动路径传给 `deploy_object.py`、缺证据时 `gate_failed` 且不推送；`node --test` 355/355
-- 说明：干跑路径一直正常，所以之前 dry-run 闸门都是 exit 0；该 bug 只在「发布 MR → 真跑闸门」时暴露
-
-### 验证
-- `node --test` 355/355
-- `npm run verify`：client 产物最新；723 literal keys / 513 shared / 1062 page-local 通过
-## [0.3.6] — 2026-11-09
-
-修复追加要求后「执行总结」显示上一轮的问题：`changesOf` 原来取 runs 列表里最后一条 worker 文本，而 runs 按最新在前，
-于是第二轮之后仍显示第一轮的总结，看不出这次追加要求做了什么。
-
-- 「改动内容 → 执行总结」改为取**最新一次写过总结的 run**，并标注来源 run（`执行总结（来自运行 run_xxx）`）；
-  追加要求（revision）重跑后显示的就是这一轮的总结
-- 改动文件列表仍是跨轮并集（"当前工作树里有哪些改动"），与总结的口径分开
-- 回归：render-check 用"旧一轮 + 新一轮"的 fixture 验证总结不回退到旧轮（125/125）
-
-### 验证
-- `node --test` 353/353
-- `render-check` 125/125
-- `npm run verify`：client 产物最新；723 literal keys / 513 shared / 1062 page-local 通过
-## [0.3.5] — 2026-11-08
-
-工单详情支持「追加要求并自动重跑」：干跑结果不对时，操作员不必重新开单，也不用手工改 `live-state.json`。
-
-- 新增 `POST /superagent/api/engine/ticket/:id/revision`（body `{text}`）：把要求追加到工单 `revisions[]` 并记一条
-  `revision` 活动，随后**自动以干跑方式重跑**（`trigger=revise`，复用同一 worktree，不提交/推送）
-- `Engine.addRevision` 校验：空内容 / 超 4000 字、执行中、等待回答、已结束或已忽略、已验收的工单拒绝；未知工单 404
-- worker task 按顺序携带最近 10 条追加要求，并提示"上一轮改动在 worktree 中，保留并在此基础上修改"
-- 面板：工单详情「改动内容 → 追加要求」输入框 + 「追加并重跑」，并展示修订历史（时间 + 原文）；运行记录新增
-  `runTrigger.revise`（追加要求）标签
-- 概览：新增第 6 类待办 `publish` —— 干跑已完成、还没发布的工单现在会出现在「需要你处理」里
-  （标题「工单「…」干跑完成，等待你确认发布」，`blocking:true`、`priority:normal`，点「去工单」进入详情）；
-  发布或开始下一轮后条件消失，条目自动 resolve。之前 `ready` 状态在概览上完全不可见，只有执行页能看到
-- 工单详情：`ready`（干跑完成）的主行动从「干跑执行」改为「发布 MR」（仍走确认弹窗），「干跑执行」与其余动作
-  留在 ⋯ 菜单——发布才是这一状态的下一步，而不是再跑一遍
-- 回归：`Engine.addRevision` 状态矩阵、workerTask 修订注入、路由校验、`publish` 待办推导/自动 resolve、
-  render-check 表单/历史/提交与 ready 主行动
-
-### 验证
-- `node --test` 353/353
-- `render-check` 123/123
-- `npm run verify`：client 产物最新；722 literal keys / 513 shared / 1061 page-local 通过
-## [0.3.4] — 2026-11-08
-
-hybrid 接单试点：规则仍是第一道门，模型 `ticket-v1` 参与 R1 的"要不要开单"。
-
-- 新增 `eval.mode='hybrid'`：候选先走规则（R2/R3 硬闸不变，规则忽略的不会调用模型）；规则接单后按模型类别决定：
-  `repo_task` 且 `p ≥ acceptAt`（默认 0.5，按 pilot 标注校准）→ 自动开单；`risky` 或 `riskP ≥ riskAt`（默认 0.5）→ 忽略
-  `modelRisk`；其他类别 → `modelSkip`；中间区 → `modelUncertain`
-- 人工兜底：三种模型否决都落为可重放的原始信号（来源页），重放会用规则重新判定并建单（人工覆盖通道）
-- 失败与预算：模型报错或单轮 `maxPerPoll` 用完 → 回退规则 accept，不静默丢工作；hybrid dry run 会调用模型
-- 决策记录新增 `decision.model`（category/p/riskP/verdict/latencyMs）与 `evalMode:'hybrid'`、`actorKind:'hybrid'`；
-  面板评估页模型标签同时支持 shadow/hybrid 决策；设置→评估新增 hybrid 模式与调用/回退计数
-- 状态面 `eval.hybrid`（calls/fallbacks）、`eval.decision.riskAt`；poll 结果带 `hybrid.judged/ignored/fallbacks`
-- 验证：`node --test` 350/350；render-check 116/116；build-client --check、check-keys 通过
-## [0.3.3] — 2026-11-08
-
-决策模型 shadow 的问题集从 `request-v2`（isRequest noul）换成 **`ticket-v1`**（一个 `choice` 五选一：
-repo_task / octo_platform / chat / context / risky）。原因：旧问题把"改 Thread.md、改 system prompt、建 thread、
-查评论、排查 webhook"这类 **Octo 平台内事务**也当成工作请求，在人工回归集上会误开 12 单；五类 choice 显式
-把"仓库/工作区/数据库任务"和"Octo 平台内事务"分开后，误开单归零。
-
-- `JUDGE_QUESTIONS_VERSION` → `ticket-v1`；`p = P(repo_task)`、`riskP = P(risky)`，映射
-  repo_task→开单候选、risky→拦、其余→不开；judge 客户端解析 `choice.probabilities`（缺 probabilities 时
-  退回选中项）
-- 选项描述文字视为契约的一部分：第一次接入时把描述改成同义表述，真实标注召回从 80% 掉到 60%，恢复原文后
-  回到 80%；因此选项文字变化必须升问题集版本
-- 人工回归集（25 条，`spec/shadow-golden-set.md`）：规则 12/25、旧问题集 18/25、`ticket-v1` **24/25**；
-  真实 23 条标注：规则 11/23、旧问题集 13/23、`ticket-v1` **21/23（开单精确率 100%、召回 80%）**
-- `shadow-collect.mjs` 重判时保留人工 `label`/`labeledAt`（此前换问题集会把 23 条标注清空，已修）
-- 面板评估页 shadow 标签的 tooltip 增加五类类别
-- 验证：`node --test` 342/342；render-check 116/116；build-client --check、check-keys 通过
-## [0.3.2] — 2026-11-08
-
-决策模型 shadow（落地第一步）：接单判断仍由规则（R1–R3）决定，但引擎可以把每条候选消息交给一个 System One
-决策模型（阿里云百炼 `decision-model-preview`、TypeSafe Jev、Kev/Von 等同协议实现）再判一次，把模型答案记录在
-`decision.shadow` 上，用于后续标注、温度拟合与 hybrid 决策。模型永远不改变接单结果。
-
-- 新增 `lib/live/judge.js`：System One 协议客户端（`POST /v1/systemone`，`state` + `questions`），固定问题集
-  `request-v1`：`isRequest`（这条消息是不是要做的活）与 `isHighRisk`（第二意见，仅记录）；带超时、HTTP 错误归一化、
-  `noul` 概率解析与 `verdictOf` / `shadowOf` / `shadowErrorOf`
-- 新增 `eval.mode='shadow'`：规则照常 accept/ignore 并建单；模型答案只写 `decision.shadow`
-  （`status`、`p`、`riskP`、`verdict`、`ruleKind`、`latencyMs`、`questions`；失败为 `status:'error'`+`error`）
-- `eval.decision` 配置：`endpoint` / `model` / `tokenFile` / `timeoutMs` / `acceptAt` / `rejectAt` / `maxPerPoll` /
-  `concurrency`；越界值 clamp；token 走独立文件 `decision.token`（600），也可用 `DECISION_TOKEN` 环境变量
-- 新增 `POST /superagent/api/engine/eval/token`（写/清 token，永不回显）；redacted 配置只回 `tokenConfigured`
-- 引擎状态新增 `eval.decision`（配置是否就绪、问题集版本）与 `eval.judge`（calls / ok / errors / skipped / lastError）
-- 每轮轮询有调用预算与并发上限；dry run（「检查新消息」）不调用模型；重放信号也会记录一次 shadow
-- 面板：评估页每行显示「模型 93% · 倾向接单」标签（hover 含模型名与风险概率）；设置 → 评估只读显示模型配置
-  与调用计数，`shadow` 模式有独立文案
-- 新增 `scripts/judge-smoke.mjs`：不进引擎、不写状态，直接按 live.json 打通一次模型调用并打印 shadow 行
-- 新增 `lib/live/shadow.js` + `scripts/shadow-collect.mjs`：批量取样（每个监听群最新 N 条消息，用同一套过滤/R2/R3
-  与规则评估，再逐条问模型），样本写 `<stateDir>/shadow-samples.json`，**不写 live-state、不建工单**；默认复用上次
-  答案，`--refresh` 全部重问；同时给出规则×模型交叉表、p 分布、风险分布、延迟分位与最值得人工标注的分歧列表
-- 问题集 `request-v1` → `request-v2`：judge 的 state 固定为纯文本。pilot 实测把消息包成
-  `{text, channel, threadTitle}` 会让「依据这个SQL，写一个视图」的 isRequest 从 0.97 掉到 0.09（同文本纯字符串
-  0.97），所以 channel/threadTitle 不再进 state；需要上下文时只以文本前缀拼接
-
-### 验证
-- `node --test` 341/341（本特性 29 条：judge 10、config +2、engine shadow +8、shadow collector +8、API token +1；
-  其余为 0.3.1 diff 回归；渲染回归 116/116）
-- `npm run verify`：client 产物最新；702 literal keys / 513 shared / 1034 page-local 通过
-## [0.3.1] — 2026-11-08
-
-工单详情补上「查看 diff」：此前只列改动文件和 worker 总结，patch 本身不可见，操作员无法在面板里核对 worker
-到底改了什么（面板「运行后端能力」矩阵里早已写着 diff 可用）。
-
-- 新增 `lib/live/diff.js`：只读渲染一次 run 的工作树改动 —— 已跟踪修改走 `git diff <baseSha>`（工作树 vs 基线
-  提交，含执行器已提交到分支的部分），未跟踪文件用 `git diff --no-index` 补成新文件段；`execFile` 传 argv，
-  不经 shell
-- 新增 `GET /superagent/api/engine/ticket/:id/diff?runId=&path=`（`Engine.ticketDiff`）：选最近一次带工作树的
-  run；`path` 把结果收窄到单个文件（只匹配 git 自己报出的路径）。工作树/基线提交不存在时返回 `available:false` +
-  `reason`，不把"读不到"伪装成"没有改动"（基线失效时退回 HEAD 并标 `baseMissing`）
-- 上限与脱敏：总计 200 KB / 单文件 60 KB / 60 个文件，未跟踪文件超过 512 KB 不读；`.env`、`secrets/`、
-  `node_modules/` 等 `FORBIDDEN_PATH_PATTERNS` 命中的路径不渲染
-- 面板：工单详情「改动内容」里**每个改动文件名都是入口** → 点文件名只弹该文件的 patch（不是全部文件的合并
-  diff）；弹窗按行着色（新增绿 / 删除红 / hunk 蓝 / 文件头加粗），带路径、±行数、run、基线 SHA、复制 diff
-  与截断提示；工作树已清理时说明原因
-- 回归：`diff.test.js` 覆盖按文件过滤（已跟踪/未跟踪/未知路径）、API 路由 1 条（含 `?path=` 与工作树已清理）、
-  render-check 7 条（文件行入口/单文件弹窗/请求带 path/着色/摘要/关闭）
-
-### 验证
-- `node --test` 333/333
-- `render-check` 115/115
-- `npm run verify`：client 产物最新；715 literal keys / 513 shared / 1047 page-local 通过
-## [0.2.6] — 2026-11-08
-
-修复 R3 高风险主题的误判：`/生产|prod(uction)?/i` 做的是子串匹配，EBS 对象名 `Cux_Mtl_Sale_Products_Rpt`
-里的 `Products` 被当成"生产"拦下（2026-11-08 的 `sig_502a33836cb540b6` 因此没有成为工单）。
-
-- 风险词改成按词匹配：`/生产|(?<![A-Za-z])prod(?:uction)?(?![\w])/i` —— `生产`、`prod 环境`、`PRODUCTION 库`、
-  `eBS_prod` 仍然拦；`Products`/`PRODUCT_ID`/`PROD_ID`/`procedure` 不再命中
-- `pipelineVersion()` 前缀 `rules-v1` → `rules-v2`：重放是按 pipelineVersion 幂等的，只改规则内容不升版本时，
-  重放会直接返回旧的 ignore 而不是按新规则重判；因此规则内容变化必须同时升前缀
-- 回归测试：对象名含 `Products`/`PRODUCT_ID` 的请求 accept；`prod`/`PRODUCTION`/`生产`/`eBS_prod` 仍 highRisk；
-  版本断言改为 `rules-v2`
-
-### 验证
-- `node --test` 306/306（新增 1 条边界回归）
-- `npm run verify`：client 产物最新；687 literal keys / 513 shared / 1018 page-local 通过
-## [0.2.5] — 2026-11-08
-
-工单详情页三批修正（评审 21 条：8 条 P0 / 8 条 P1 / 5 条 P2），见 `spec/critique-ticket-detail-2026-11-08.md`。
-
-### 批次一：会让页面"说了不算"的
-- 锚点导航补上「自动化」，导航与滚动监听改为同一份 `DETAIL_JUMPS`（原两份清单都漏）
-- 闸门阻塞时不再渲染「去处理闸门」空操作主行动——banner 自带三个决策；无主行动时菜单显示为「工单动作」
-- 运行中的工单不再把「干跑执行」放主行动（挪进菜单），primary 只留给可启动的状态
-- 闸门结果与 banner 同源：`pendingGate` 也渲染成"未通过 · 待处理"，不再出现"闸门未通过 + 还没有闸门结果"
-- 验收时间只出现一次（页头「已验收 · 时间」），页头文案去掉重复的"验收"字样
-- worker 报告里 `## 改动内容（3 个文件）` 之类的小节标题被清掉（正则原来只匹配精确标题，且匹配对象是标题文本）
-- 时间统一：历史行（验收/运行/UAT 检查/时间线/活动）一律 `MM-DD HH:mm`；相对时间只用于"更新于"和调度
-- 时间轴/活动行图标、时间、文案之间补间距（`.sa-event-actor` 加 flex gap）
-
-### 批次二：噪音与重复
-- 空的「闸门结果」「活动」section 不再渲染；活动流折进「时间线」的一条 disclosure
-- 无 MR/UAT 时验收压成一句提示，不再两张空卡 + 禁用链接 + 解释句
-- 自动化卡折成一行 disclosure（默认收起）；「保存自动化」只在表单与已存配置不同时出现
-- 闸门失败策略（人工/自动修复）在 section 级说一次，不再每个闸门挂一个标签
-- 阶段链路去掉截断 id；运行记录的短 run id 改成可复制的复制按钮
-
-### 批次三：排版
-- 「改动内容」在宽屏拆两栏：左 = 执行总结（72ch 阅读列），右 = 改动文件 + 需求折叠；空出来的右半边不再白着，窄屏回落单列（`@container (min-width: 1000px)`）
-- 改动文件超过 5 个时先显示 5 个 + 「显示更多（共 N 个）」，展开后可「收起」；切到另一张工单时自动回到收起态
-- 详情页头部重排：验收状态 + 时间 + 「查看验收」移到工单标题右侧；「打开 MR」/「工单动作」收进标题行右上角，原先标题下的整行验收说明与独立行动行删除（页面少了两行）。无主行动时右上角仍是带文字的「工单动作」
-- 验收卡片 `auto-fit`，宽屏不再留第三列空洞
-- 元数据 KV 与验收卡的两列布局保持到 640px（768 不再被过早压成单列）
-- 详情阶段链路改为单行 breadcrumb（触发 › 评估 › 工单 › 执行 › 闸门 3/3 › #28 · 已合并 › UAT 可访问），窄屏去分隔符；顺带修掉 `<ol>` 的 40px 默认缩进
-- 自动化卡的次数/时间字段限宽 200px，不再拉满整卡
-
-### 验证
-- `node --test` 305/305；`render-check` 107/107（新增：锚点含自动化、自动化折叠与脏保存、活动折叠进时间线、空闸门区不渲染、阶段链路无截断 id、改动内容两栏、头部标题行含验收说明与动作、文件列表收起/展开）；`build-client --check`、`check-keys` 通过
-- 视觉验收：1440/1024/768/390 + 深色 + 闸门阻塞/运行中/已验收三状态；页面高度（1440）从 ~4200px 降到 ~3050px
-## [0.2.4] — 2026-11-08
-
-执行页视图控件的重做：分组方式 / 排序 / 显示已结束从「两个 260px 胶囊轨道 + 小灰标签 + 黑开关」的两行表单，收成一行真正的列表工具条。
-
-### 设计/操作面
-- 阶段筛选改为同行计数 chip（`sa-segmented-chips`）：每个阶段一枚 chip，计数在 chip 内，只有选中项着色——不再是一条横贯全宽、像第二个 tab 栏的胶囊轨道
-- 分组与排序改为带标签的取值按钮（`Menu` 新增 `text` 形态）：按钮上直接写明「分组 按阶段」「排序 最近更新」，点开是带勾选的二选一菜单；不再需要「分组方式 / 排序」两个小灰标签各配一条胶囊
-- 三个控件并进一行（阶段 chip 左、视图选项右、中间细分隔线），一行放不下时视图选项自然换行且左对齐；≤560 两列网格 + 独占一行的开关
-- 「显示已结束」改用紧凑开关（30×18），与 28px 控件同高，不再是在白色页面上最抢眼的黑色胶囊
-- 空列表时不渲染这行控件（与旧阶段胶囊一致）
-- 同一套 chip 顺手用到评估页（决定类型 + 时间窗口，替换原 `Pill` 胶囊）与触发页（线程筛选），三页筛选行现在同一外观；删掉已无调用的 `Pill` 控件与 `.sa-pill` 样式
-
-### 验证
-- `node --test` 305/305；`render-check` 95/95（新增：chip 内计数、两个取值按钮的当前值、开关仍在、评估/触发筛选同为 chip）；`build-client --check`、`check-keys` 通过
-- 真实浏览器（headless Chrome + 宿主主题 token + 真实 live 夹具）1440/1024/960/820/768/390 六档截图、深色主题、英文、菜单展开、按仓库分组、空列表八种状态逐一看过
-- 本轮宿主侧无改动；面板刷新页面即生效
-## [0.2.3] — 2026-11-07
-
-第三轮收口：清掉 0.2.2 剩下的 P3，只做一致性、可读性和验证，不扩展功能。
-
-- 来源页去掉独有的 PageHead，恢复为与其它页一致的 tab + section 结构；摘要行保留
-- 设置页在 ≥960px 把 140px 导航 + 760px 表单作为一组居中，不再在右侧留下约 400px 空白；表单 max-width 680→760
-- 删除 `SegmentedTabs` 中未被 CSS/标记消费的 `data-more` 测量状态，减少死代码
-- 390 设置分组行高 36→40，移动头部菜单触发目标 36→40；tabs/菜单保持更大命中区
-- 验证：1440 表单居中（body x≈560 / 760 宽）；720px 宽度无横向溢出；`prefers-reduced-motion: reduce` 匹配；深色主题切换后页面背景 `rgb(21,21,23)`、无横向溢出
-## [0.2.2] — 2026-11-07
-
-第二轮设计复评后的修正：把 0.2.1 过度收缩的执行控件改成真正的紧凑工具栏，补齐窄屏导航的可见性，并统一关闭态。
-
-### 操作面
-- 执行页在 1024/390 恢复紧凑工具栏：1024 首条工单从 y≈708 提升到 y≈507；390 从 y≈868 提升到 y≈794；阶段 pill 在 1024 为 6 列、390 为 3×2，均无裁切
-- 执行页自动化条改为 compact（隐藏说明行），automation bar 出现时隐藏重复的“已暂停”badge 和执行器 hint
-- Octo token「清除令牌」改为带后果说明的确认弹窗，与仓库 token 清除一致
-- 390 设置子标签由单行横向滚动改为两行换行，7 个分组全部可见
-- 工单详情窄屏恢复 sticky context（截断标题+状态），并加 IntersectionObserver 滚动联动；分区跳转高度提升到 32px
-- 来源页增加页面级自动化条；关闭态卡片不再逐张重复“已禁用”，有 token 时 dry-run 可继续使用
-- 来源 GitLab 卡片在 1024 改为 1-up 容器查询；概览“运行质量”回到左列，不再形成三列等宽
-- ≤600px 头部四个图标收进“更多操作”菜单，图标目标 36px；移动端 tabs 最小 40px
-- 自动化条显示“配置 3/4”进度；完成案摘要改为“共 8 张：5 已验收、3 已忽略；其中 3 张在失败重试后完成”
-
-### 验证
-- `node --test` 305/305；`render-check` 90/90；`build-client --check`、`check-keys` 通过
-- 隔离 CDP：1024 执行首条 y≈507、390 首条 y≈794；390 设置 nav 两行；来源 1024 一列卡片；源/执行自动化条无溢出
-- 面板检测器仍为 0 条 `.sa-*`；仅 DSH 宿主 2 条既有项
-## [0.2.1] — 2026-11-07
-
-设计评审后的操作面打磨：把"三个开关、四个说法"收敛成一个自动化状态，并修掉 1024/390 下的三处响应式断裂。
-
-### 设计/操作面
-- 概览与执行页共用「自动化未启动」状态条：一次确认即可恢复处理、启用引擎、启用执行器；引擎只差开关时不再同时出现暂停条、首次配置卡和系统问题三条重复提示
-- 首次配置卡只在配置前置项未完成时占主位；有历史数据时退化为一行，避免教程压住值班信息
-- 执行页控件改为标签+控件成组：≥960px 一行，窄屏每组一行；六个阶段筛选在 390 下改为多行网格，不再裁掉「已结束」
-- 设置页在 ≤960px 从 260px 竖排导航改为可横向滚动的子标签，表单不再被导航推到首屏之外；表单正文宽度收窄
-- 触发页窄屏：线程行出现「›」打开提示；未进入详情前不再显示虚假的选中底色；1280/1440 保持双栏
-- 执行台账：已验收行用成功勾、失败后忽略用警告标识，不再全部显示空心 idle；MR 编号统一为 `MR #n`
-- 来源页增加页面标题与统一的「已启用 x/y」摘要；去掉 `live.json 未启用` 这类实现细节
-- 工单详情窄屏分区导航改为单行横向滚动；正文 measure 限制 72ch
-- 概览漏斗去掉与步骤重复的总结行，只保留出站失败这个新增信息
-- 头部术语表按钮与其他图标按钮统一为 outlined；自动化条内直接给出「检查新消息」文字入口
-
-### 验证
-- `node --test` 305/305；`render-check` 90/90；`build-client --check` 与 `check-keys` 通过
-- 隔离 CDP：1440/1024/390 三档实测；检查了设置导航、执行工具栏、阶段筛选、触发紧凑布局、自动化条与确认启动、工单详情分区导航
-- 确定性检测器：复核面板 `.sa-*` findings（工具栏/导航/选中行），并保留 host chrome 两条既有项
-## [0.2.0] — 2026-11-07
-
-首个产品化版本：把面板从"只读仪表盘"升级为可运营的主动型 agent 控制台。
-
-### P0 — 可信与止血
-- `run.stopReason/errorCode` 结构化失败；worker 事件 → `run.trace`
-- 闸门失败不再直接判死：park 为 `waiting_for_human` + `pendingGate`，面板可「放行 / 重试该闸门 / 终止」
-- 插件重载后的中断运行标记为 `interrupted`（可继续执行），不再一律 `failed`
-- `inbox.json` 持久待办（gate/accept/failure/source/engine），支持已读/已解决；概览按阻塞程度排序
-- 工单行 3-tag 预算、分组按注意力成本、验收与工单状态解耦、详情 404/500 分离
-
-### P1 — 分层与可复盘
-- `signal-log.json`：每个候选（含被过滤/跳过）落库，decision 带 `pipelineVersion/verdicts/actorKind`；可按当前规则重放
-- `operations.json` 运行台账：trigger/handoff/usage/report/checkpoint/trace 外置，`live-state.json` 只留索引行
-- `acceptance.json` 验收轮次：program checks、证据、`delivered/failed/errored`、人审决定与 intents
-- worker 报告工具（`superagent_report_progress/artifact/set_verify/ask_human`）；`ask_human` 暂停为 `awaiting-answer`，回答后带 Q/A 重跑
-- 检查点续跑、工单活动流、执行页视图选项（按阶段/仓库、排序、显示已结束、sessionStorage）
-
-### P2 — 主动与观察
-- 工单级自动执行：固定间隔 / 每天 HH:mm / 次数上限 / nextAt / lastSkipReason；触发原因 `heartbeat|schedule`
-- GitLab 观察升级：MR `headSha`、只采用匹配 head 的 pipeline、`pipeline.stale` 不覆盖结论、draft/WIP 跳过、自动巡检 3 次/headSha
-- signal 人工标注（correct/false_wake/missed_wake/cleared）与来源页计数
-- gate `onFail: manual|auto_repair` + `executor.maxRepairRounds`（0..3）：失败门全为 auto_repair 且非 errored 时，同一 worktree 自动 repair worker 并重跑 gates
-- 设置页只读 worker 能力矩阵（DSH/Codex/Claude × 流式事件/审批/会话恢复/diff/报告工具）
-- `GET engine/metrics`：24h/7d/all 运行质量（成功/失败/停止/中断/等待、时长 p50/p95、触发方式、Top 失败原因、按仓库、验收轮次/通过率、信号标注）；概览「运行质量」卡片。token/成本数据待宿主提供。
-
-### 验证
-- `node --test` 305/305；`render-check` 90/90；`build-client --check` 与 `check-keys` 通过
-- 隔离 CDP 实例真实渲染冒烟：概览运行质量、执行页视图选项、工单详情自动化卡片、设置页能力矩阵、验收/MR 状态
-
-### 已知边界
-- 仍未实现：agent/llm 验收验证器与评分 rubric、Goal、多通道（GitHub/飞书/企微）、多 agent 编排、token/成本聚合
-- `@deepseek-ai/dsh-tools` 为 peerDependency；宿主缺失时 worker 报告工具静默跳过
-- 状态目录 `~/.dsh/superagent`；`spec/` 与 `verification/` 为本地文档/截图，不入库
+- [0.2.0–0.9.13](docs/changelog/0.x.md)
+- [1.0（1.0.0–1.0.24）](docs/changelog/1.0.md)
+- [1.1（1.1.0–1.1.19）](docs/changelog/1.1.md)
+- [1.2（1.2.0–1.2.6）](docs/changelog/1.2.md)
+- [1.3（1.3.0–1.3.0）](docs/changelog/1.3.md)
+- [1.4（1.4.0–1.4.0）](docs/changelog/1.4.md)
+- [1.5（1.5.0–1.5.339）](docs/changelog/1.5.md)

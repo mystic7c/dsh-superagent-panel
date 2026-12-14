@@ -8,8 +8,14 @@ import { when } from "./i18n.js"
 import { Panel, same } from "./api.js"
 import { App, Header } from "./shell.js"
 import { React, h } from "./react.js"
-export const TABS = ['overview', 'source', 'trigger', 'eval', 'bots', 'execution', 'sessions', 'settings']
-export const HOME = { page: 'overview' }
+export const TABS = ['cockpit', 'flow', 'members', 'settings']
+export const HOME = { page: 'cockpit' }
+/* §13.4 folded eight tabs into four. The old pages still exist behind two aggregating tabs and their names stay valid
+   route values, so a link, a notification or a `navigate({page:'execution',…})` inside an unchanged page keeps landing
+   on the screen it named. */
+const LEGACY_FLOW = new Set(['source', 'trigger', 'eval'])
+const LEGACY_MEMBERS = new Set(['bots', 'sessions'])
+const LEGACY_COCKPIT = new Set(['overview', 'execution', 'pilot'])
 export const ROUTE_ID_MAX = 200
 export const ROUTE_KEY = 'superagent-panel/route'
 /** This panel's fragment prefix. Any other fragment belongs to the host SPA and is neither read nor overwritten. */
@@ -35,10 +41,19 @@ export function routeFields(value) {
   return fields
 }
 
-/** Keep a stored/linked route only when the page is one of ours; a record id is kept as a bounded string. */
+/**
+ * Keep a stored/linked route only when the page is one of ours; a record id is kept as a bounded string.
+ *
+ * Legacy pages are translated here (the one place every route passes: hash, session memory, and App.navigate):
+ * - overview | execution → cockpit. `execution` without a id was the queue screen, so it opens the queue drawer; its
+ *   `stage` chip survives. `overview`/`execution` with a id is a Ticket detail, and the detail drawer replaces the queue.
+ * - source | trigger | eval → flow, with `flow` naming the sub-page.
+ * - bots | sessions → members, with `member` naming the sub-page.
+ */
 export function parseRoute(value) {
   const page = value?.page
-  if (!TABS.includes(page)) return undefined
+  if (typeof page !== 'string') return undefined
+  if (!TABS.includes(page) && !LEGACY_FLOW.has(page) && !LEGACY_MEMBERS.has(page) && !LEGACY_COCKPIT.has(page)) return undefined
   const raw = value?.id
   const id = typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, ROUTE_ID_MAX) : undefined
   // An optional run pins the run an Eval/source record points at; the detail scrolls to it without changing the page.
@@ -46,7 +61,18 @@ export function parseRoute(value) {
   const run = typeof rawRun === 'string' && rawRun.trim() ? rawRun.trim().slice(0, ROUTE_ID_MAX) : undefined
   const fields = routeFields(value)
   // A pinned run only makes sense with the record it belongs to (unchanged pre-deep-link behaviour).
-  return { page, ...(id ? { id } : {}), ...(id && run ? { run } : {}), ...fields }
+  const base = { ...(id ? { id } : {}), ...(id && run ? { run } : {}) }
+  if (LEGACY_FLOW.has(page)) return { page: 'flow', flow: page, ...base, ...fields }
+  if (LEGACY_MEMBERS.has(page)) return { page: 'members', member: page, ...base, ...fields }
+  if (page === 'execution') {
+    delete fields.queue
+    // No Ticket means the queue itself: the drawer is open, and the stage chip the old page carried still selects a row.
+    return { page: 'cockpit', ...base, ...(id ? {} : { queue: '1' }), ...fields }
+  }
+  if (page === 'overview' || page === 'pilot') return { page: 'cockpit', ...base, ...fields }
+  // A record in the cockpit is a Ticket: its detail drawer replaces the queue drawer instead of stacking over it.
+  if (id) delete fields.queue
+  return { page, ...base, ...fields }
 }
 
 /** Same screen: page, record id and pinned run all match (decides whether a stored back stack belongs to a link). */
@@ -90,20 +116,35 @@ export function remember(location) {
   writeHashState(ROUTE_HASH, location.route)
 }
 /** Header back-button label: a record id reads as its noun, otherwise the destination tab. */
-export const routeLabel = (t, route) => route.id
-  ? t(route.page === 'trigger' ? 'term.thread' : route.page === 'source' ? 'term.signal' : 'term.ticket')
-  : t(`tab.${route.page}`)
+export const routeLabel = (t, route) => {
+  if (route.id) {
+    if (route.page === 'flow') return t(route.flow === 'trigger' ? 'term.thread' : route.flow === 'source' ? 'term.signal' : 'term.ticket')
+    if (route.page === 'members') return t('tab.members')
+    return t('term.ticket')
+  }
+  return t(`tab.${route.page}`)
+}
 export const detailOf = (route, page) => route.page === page && route.id ? route.id : undefined
 
 /* U-08: filters are view state of ONE page, not of the panel. Each page declares the query parameters it owns, and a
    tab switch deletes the parameters of the other pages (their prefixes are ours, so a host parameter is never touched). */
+/* The flow tab embeds three pages that each own their filters, so it owns the union: switching sub-tabs must not prune
+   the other sub-page's copied link. */
+const FLOW_SOURCE_KEYS = ['srcQ', 'srcStatus', 'srcRepo', 'srcReason', 'srcFrom', 'srcTo', 'srcOffset']
+const FLOW_TRIGGER_KEYS = ['trgFilter', 'trgQ', 'trgRepo', 'trgReason', 'trgFrom', 'trgTo', 'trgOffset']
+const FLOW_EVAL_KEYS = ['evalKind', 'evalWindow', 'evalQ', 'evalRepo', 'evalReason', 'evalFrom', 'evalTo', 'evalView', 'evalOffset']
 export const PAGE_QUERY_KEYS = {
-  overview: [],
-  source: ['srcQ', 'srcStatus', 'srcRepo', 'srcReason', 'srcFrom', 'srcTo', 'srcOffset'],
-  trigger: ['trgFilter', 'trgQ', 'trgRepo', 'trgReason', 'trgFrom', 'trgTo', 'trgOffset'],
-  eval: ['evalKind', 'evalWindow', 'evalQ', 'evalRepo', 'evalReason', 'evalFrom', 'evalTo', 'evalView', 'evalOffset'],
-  execution: [],
+  cockpit: ['queue', 'stage', 'goal'],
+  flow: ['flow', 'stage', ...FLOW_SOURCE_KEYS, ...FLOW_TRIGGER_KEYS, ...FLOW_EVAL_KEYS],
+  members: ['member'],
   settings: [],
+  /* Legacy page names still declare what they own: the embedded pages ask `initialPageQuery('source', …)` by their own
+     name, and a copied link must restore the filters. */
+  overview: [],
+  source: FLOW_SOURCE_KEYS,
+  trigger: FLOW_TRIGGER_KEYS,
+  eval: FLOW_EVAL_KEYS,
+  execution: [],
 }
 const OWNED_QUERY_KEYS = new Set(Object.values(PAGE_QUERY_KEYS).flat())
 

@@ -34,6 +34,7 @@ import { React, h, useCallback, useMemo } from "./react.js"
  *   resolveInbox: (id: string, options?: any) => Promise<any>,
  *   loadInbox: () => Promise<any>,
  *   gateAction: (id: string, action: string, note?: string) => Promise<any>,
+ *   restoreCandidate: (id: string) => Promise<any>,
  *   dismissTicket: (id: string, note?: string) => Promise<any>,
  *   patchSettings: (patch: any) => Promise<any>,
  *   saveRepoToken: (repoId: string, token: string) => Promise<any>,
@@ -82,6 +83,9 @@ export function useEngineActions(call) {
     botCatalog: () => call('GET engine/bots/catalog'),
     config: () => call('GET engine/config'),
     saveBots: bots => call('POST engine/bots', { body: { bots } }),
+    // Standing notes for one Bot (§12): the members page edits them, the next round's brief starts from them.
+    botNotes: (botId) => call('GET engine/notes/:botId', { botId }),
+    saveBotNotes: (botId, text) => call('POST engine/notes', { body: { botId, text } }),
     verifyBotBackend: backend => call('POST engine/bots/verify', { body: { backend } }),
     publishTicket: (id, commitMessage) => call('POST engine/ticket/:id/publish', { id, body: commitMessage ? { commitMessage } : {} }),
     refreshCi: (id) => call('POST engine/ticket/:id/ci', { id }),
@@ -98,12 +102,12 @@ export function useEngineActions(call) {
     // 接单: file a Ticket from one raw signal, skipping the rules — the operator override for a misclassified message.
     acceptSignal: (id) => call('POST engine/signal/:id/accept', { id }),
     // P1 §3.2: the on-demand worktree diff behind the Ticket detail's "view diff".
-    ticketDiff: (id, { runId, path } = /** @type {any} */ ({})) => call('GET engine/ticket/:id/diff',
-      { id, query: { ...(runId ? { runId } : {}), ...(path ? { path } : {}) } }),
+    ticketDiff: (id, { runId, candidateId, path } = /** @type {any} */ ({})) => call('GET engine/ticket/:id/diff',
+      { id, query: { ...(runId ? { runId } : {}), ...(candidateId ? { candidateId } : {}), ...(path ? { path } : {}) } }),
     // Append one human requirement revision; the host starts a dry-run rerun on the same worktree.
     addRevision: (id, text) => call('POST engine/ticket/:id/revision', { id, body: { text } }),
     // P1 (§7): resume an interrupted run from its checkpoint (the host falls back to re-running the whole Ticket).
-    resumeTicket: (id) => call('POST engine/ticket/:id/resume', { id }),
+    resumeTicket: (id, runId) => call('POST engine/ticket/:id/resume', { id, body: runId ? { runId } : {} }),
     // AC-02/03: cooperative stop. The host records the request and the executor stops at the next step boundary.
     stopTicket: (id, { note } = /** @type {any} */ ({})) => call('POST engine/ticket/:id/stop', { id, body: { ...(note ? { note } : {}) } }),
     // P1 (§6.2): answer a parked question; the host re-runs the Ticket with every previous answer in context.
@@ -125,6 +129,8 @@ export function useEngineActions(call) {
     // Release runs the gates, the commit, the push and the MR in one request — minutes, not seconds.
     gateAction: (id, action, note) => call('POST engine/ticket/:id/gate',
       { id, body: { action, ...(note === undefined ? {} : { note }) }, timeoutMs: 0 }),
+    // T03/N04 AC-SDLC-015: put the worktree back on the frozen candidate the run verified (discards later edits).
+    restoreCandidate: (id) => call('POST engine/ticket/:id/candidate/restore', { id }),
     // Hide a failed/unused Ticket and clean its local worktree + branch (host does the cleanup before dismissing).
     dismissTicket: (id, note) => call('POST engine/ticket/:id/dismiss', { id, body: note ? { note } : {} }),
     patchSettings: (patch) => call('POST engine/settings', { body: patch }),
@@ -132,6 +138,8 @@ export function useEngineActions(call) {
     saveRepoToken: (repoId, token) => call('POST engine/repo/:id/token', { id: repoId, body: { token } }),
     // AC-11: read-only probe; the server runs no configured gate and writes nothing.
     testConfig: repoId => call('POST engine/config/test', { body: { repoId } }),
+    // §5.4/§13.5: the panel's repo.probe — read-only detection of the AC table, answered by lib/live/specs.js.
+    probeRepo: repoId => call('POST engine/repo/:repoId/probe', { repoId }),
     // Store the decision-model token in eval.decision.tokenFile; same no-echo contract as the repo token.
     saveDecisionToken: (token) => call('POST engine/eval/token', { body: { token } }),
     // One real request through the decision model; overrides let the settings page test a value before saving it.

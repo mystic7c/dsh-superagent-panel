@@ -48,15 +48,21 @@ export function StatusText({ state = 'idle', children }) {
 
 /** @param {{ variant?: string, size?: string, icon?: any, className?: string, children?: any, type?: string, [attribute: string]: any }} props */
 export function Button({ variant = 'ghost', size = 'md', icon, className, children, type = 'button', ...rest }) {
-  return <button type={type} className={cx('sa-btn', `sa-btn-${variant}`, `sa-btn-${size}`, className)} {...rest}>
+  // The prototype's button is `.btn` + a variant (`btn-primary`/`btn-outline`/`btn-ghost`) + `btn-sm`; the panel's own
+  // classes stay beside them so its denser rows keep their overrides. `danger` has no prototype twin and stays ours.
+  return <button type={type}
+    className={cx('sa-btn', `sa-btn-${variant}`, `sa-btn-${size}`, 'btn',
+      variant === 'primary' ? 'btn-primary' : variant === 'outline' ? 'btn-outline' : variant === 'ghost' ? 'btn-ghost' : undefined,
+      size === 'sm' ? 'btn-sm' : undefined, className)}
+    {...rest}>
     {icon !== undefined && icon !== null ? <span className="sa-btn-icon">{controlIcon(icon, size === 'sm' ? 14 : 16)}</span> : null}
     {children !== undefined && children !== null ? children : null}
   </button>
 }
 
 /** @param {{ icon?: any, label?: any, onClick?: any, disabled?: any, title?: any, variant?: string, [attribute: string]: any }} props */
-export function IconButton({ icon, label, onClick, disabled, title, variant = 'ghost', ...rest }) {
-  return <button type="button" className="sa-icon-btn" data-variant={variant}
+export function IconButton({ icon, label, onClick, disabled, title, variant = 'ghost', className, ...rest }) {
+  return <button type="button" className={cx('sa-icon-btn', className)} data-variant={variant}
     aria-label={label ?? title} title={title ?? label} disabled={disabled} onClick={onClick} {...rest}>{controlIcon(icon, 16)}</button>
 }
 
@@ -126,15 +132,18 @@ export function SegmentedControl({ options = [], value, onChange, label, disable
     identifier fields (repo, branch, ref, path) default to spellCheck=false so the browser stops underlining them. */
 /** @param {{ icon?: any, className?: string, inputRef?: any, label?: any, spellCheck?: boolean, [attribute: string]: any }} props */
 export function Input({ icon, className, inputRef, label, spellCheck, ...rest }) {
+  // The prototype's `.text-input` is the input element itself (height/border/focus), not the wrapper, so it rides on
+  // the <input>; the wrapper keeps the panel's own icon layout.
   return <span className={cx('sa-input', className)}>
     {icon !== undefined ? <span className="sa-input-icon">{controlIcon(icon, 14)}</span> : null}
-    <input ref={inputRef} spellCheck={spellCheck ?? false} {...rest} aria-label={rest['aria-label'] ?? label} />
+    <input ref={inputRef} className="sa-input-field text-input" spellCheck={spellCheck ?? false} {...rest}
+      aria-label={rest['aria-label'] ?? label} />
   </span>
 }
 
 /** @param {{ options?: any[], value?: string, onChange?: (value: string) => void, label?: any, className?: string, disabled?: any }} props */
 export function Select({ options = [], value, onChange, label, className, disabled }) {
-  return <select className={cx('sa-select', className)} value={value ?? ''} aria-label={label} disabled={disabled}
+  return <select className={cx('sa-select', 'select-input', className)} value={value ?? ''} aria-label={label} disabled={disabled}
     onChange={event => onChange(event.target.value)}>
     {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
   </select>
@@ -208,11 +217,13 @@ export function ModelPicker({ groups = [], value, valueLabel, label, searchLabel
 export function Switch({ checked, onChange, label, className, disabled, inputRef }) {
   // The track itself is the label: it is a real toggle target for pointer and keyboard, while the row text beside it
   // stays plain text — a click on a long explanation must not change a setting.
-  return <label className={cx('sa-switch', className)}>
+  // The prototype's switch is `label.switch` = a full-size invisible input + one span whose ::after is the thumb, so
+  // the DOM is two layers here too (our old third span made the prototype's `.switch span` rule restyle the thumb).
+  return <label className={cx('sa-switch', 'switch', className)}>
     <input ref={inputRef} type="checkbox" role="switch" className="sa-switch-input"
       checked={Boolean(checked)} disabled={disabled} aria-label={typeof label === 'string' ? label : undefined}
       onChange={event => onChange(event.target.checked)} />
-    <span className="sa-switch-track" aria-hidden="true"><span className="sa-switch-thumb" /></span>
+    <span className="sa-switch-track" aria-hidden="true" />
   </label>
 }
 
@@ -220,10 +231,12 @@ export function Switch({ checked, onChange, label, className, disabled, inputRef
 let MODAL_SEQ = 0
 /** Open dialogs, bottom to top. Each one listens on document, so without this stack one Escape closed all of them. */
 const OPEN_MODALS = []
+const SCROLL_LOCKS = new WeakMap()
 
 /** Accessible dialog with focus trapping, Escape/backdrop dismissal, and focus restoration. */
 /** @param {{ open?: any, onClose?: () => void, title?: any, closeLabel?: any, description?: any, footer?: any, className?: any, restoreTo?: any, children?: any }} props */
 export function Modal({ open, onClose, title, closeLabel, description, footer, className, restoreTo, children }) {
+  const { surface } = usePanel()
   const dialog = useRef(null)
   const close = useRef(onClose)
   // A dialog's consequence sentence must be announced with the dialog: `role=dialog` only carries the title, so the
@@ -243,9 +256,14 @@ export function Modal({ open, onClose, title, closeLabel, description, footer, c
     // fallback for a dialog with no autofocused control (ui audit B-06).
     const inside = document.activeElement instanceof HTMLElement && Boolean(dialog.current?.contains(document.activeElement))
     if (!inside) dialog.current?.focus()
-    // The mask covers the page but the wheel still scrolls it underneath: lock the body for as long as a dialog is up.
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    // Lock only our scroll region. Reference counts keep nested dialogs safe even when they close out of order.
+    const scrollers = [...(surface?.current?.querySelectorAll('.sa-scroll') ?? [])]
+    for (const element of scrollers) {
+      const lock = SCROLL_LOCKS.get(element) ?? { count: 0, overflow: element.style.overflow }
+      lock.count += 1
+      SCROLL_LOCKS.set(element, lock)
+      element.style.overflow = 'hidden'
+    }
     const token = { dialog }
     OPEN_MODALS.push(token)
     const onKeyDown = (event) => {
@@ -267,29 +285,39 @@ export function Modal({ open, onClose, title, closeLabel, description, footer, c
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      const wasTop = OPEN_MODALS[OPEN_MODALS.length - 1] === token
       const at = OPEN_MODALS.indexOf(token)
       if (at >= 0) OPEN_MODALS.splice(at, 1)
       document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
+      for (const element of scrollers) {
+        const lock = SCROLL_LOCKS.get(element)
+        if (!lock || --lock.count > 0) continue
+        element.style.overflow = lock.overflow
+        SCROLL_LOCKS.delete(element)
+      }
       // Focus goes back to whatever opened the dialog. A keyboard-opened dialog has no usable opener (the active
       // element was <body>), so it falls back to the explicit target the caller names — the search trigger for Ctrl+K.
       const fallback = typeof restore.current === 'function' ? restore.current() : restore.current
-      const target = opener && opener !== document.body ? opener : fallback
-      ;(target instanceof HTMLElement ? target : opener)?.focus()
+      const target = opener && surface?.current?.contains(opener) ? opener : fallback
+      if (wasTop && target instanceof HTMLElement && surface?.current?.contains(target)) target.focus()
     }
   }, [open])
   if (!open) return null
-  return <div className="sa-modal-root" role="presentation">
+  // The overlay and the card carry the prototype's own class names as well as ours: `modal-backdrop is-open` is the
+  // state the prototype's CSS keys on (opacity/pointer-events), and the panel only renders a dialog while it is open.
+  // The dialog can render outside the page's `sa-proto` subtree, so the scope is repeated here —
+  // without it the prototype markup inside would be styled by nothing but our own fallback rules.
+  return <div className="sa-modal-root sa-proto modal-backdrop is-open" role="presentation">
     <div className="sa-modal-mask" aria-hidden="true" onClick={onClose} />
-    <div ref={dialog} className={cx('sa-modal', className)} role="dialog" aria-modal="true" aria-label={title}
+    <div ref={dialog} className={cx('sa-modal', 'modal', className)} role="dialog" aria-modal="true" aria-label={title}
       aria-describedby={description ? descId : undefined} tabIndex={-1}>
-      <div className="sa-modal-header">
+      <div className="sa-modal-header modal-head">
         <h2>{title}</h2>
         <button type="button" className="sa-modal-close" aria-label={closeLabel} onClick={onClose}><Icon name="close" size={14} /></button>
       </div>
-      {description ? <p id={descId} className="sa-modal-description">{description}</p> : null}
+      {description ? <p id={descId} className="sa-modal-description modal-sub">{description}</p> : null}
       {children !== undefined ? <div className="sa-modal-body">{children}</div> : null}
-      {footer !== undefined ? <div className="sa-modal-footer">{footer}</div> : null}
+      {footer !== undefined ? <div className="sa-modal-footer modal-actions">{footer}</div> : null}
     </div>
   </div>
 }
@@ -472,7 +500,7 @@ export function Menu({ label, items = [], iconName = 'more', align = 'end', text
 /** Copy a value, then confirm with a short live "copied" state (no modal, no toast). */
 /** @param {{ value: any, label?: any }} props */
 export function CopyButton({ value, label }) {
-  const { t } = usePanel()
+  const { t, surface } = usePanel()
   const [copied, setCopied] = useState(false)
   const timer = useRef()
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -486,12 +514,17 @@ export function CopyButton({ value, label }) {
         area.setAttribute('readonly', '')
         area.style.position = 'fixed'
         area.style.opacity = '0'
-        document.body.appendChild(area)
-        area.select()
+        if (!surface?.current) return
+        surface.current.appendChild(area)
         // The legacy command returns false when the browser refuses it (no user gesture, or a sandbox); reporting
         // "copied" anyway made the button lie (review P2).
-        const copied = document.execCommand('copy')
-        area.remove()
+        let copied = false
+        const focused = document.activeElement
+        try { area.select(); copied = document.execCommand('copy') }
+        finally {
+          area.remove()
+          if (focused instanceof HTMLElement && surface.current.contains(focused)) focused.focus()
+        }
         if (!copied) return
       }
       setCopied(true)

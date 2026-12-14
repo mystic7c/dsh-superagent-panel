@@ -1,0 +1,2525 @@
+/* 驾驶舱 (§13.4/§13.7): one goal at a time. The rail is the queue of goals, the main column is the selected goal's
+   projection, and the two drawers (execution queue, Ticket detail) are the Execution tab's old screens folded here.
+
+   The projection is read-only by contract: `GET engine/goals` returns `{goals:[{id, projection}], queue}`, and every
+   change is an action id from §13.5 sent to `POST engine/goals`. Nothing on this page computes progress, `needsHuman`
+   or `nextAction` itself. */
+
+import { useBoardMotion } from "./board-motion.js"
+import { recallPageState, rememberPageState } from "./router.js"
+import { goalTickets, goalMembers, memberTickets, matchesAcReceipt } from "./cockpit-model.js"
+import { Icon, hhmm, safeHttpUrl } from "./util.js"
+import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
+import { useAction, usePanel, usePanelData } from "./api.js"
+import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./widgets.js"
+import { PAGE_TEXT, pt } from "./localtext.js"
+import { codedText } from "./i18n.js"
+import { useLiveResource } from "./live-model.js"
+import { panelDefaultRepo, panelRepos } from "./live-ui.js"
+import { TicketDetail } from "./ticket-detail.js"
+import { ExecutionQueuePage } from "./execution.js"
+import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
+
+/** Escape closes a modal drawer and hands focus back to whatever opened it. The mask alone only serves the pointer. */
+function useDialogKeys(open, onClose, panelRef) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (!open) return undefined
+    const previous = typeof document === 'undefined' ? null : /** @type {HTMLElement | null} */ (document.activeElement)
+    if (panelRef?.current && typeof panelRef.current.focus === 'function') panelRef.current.focus()
+    const onKey = event => {
+      const panel = panelRef?.current
+      if (!panel?.contains(document.activeElement) || document.activeElement?.closest?.('.sa-modal')) return
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current?.() }
+      if (event.key === 'Tab') {
+        const items = [...panel.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')]
+          .filter(item => item.getClientRects().length)
+        const first = items[0], last = items.at(-1)
+        if (!items.length || document.activeElement === panel || document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault(); (event.shiftKey ? last : first)?.focus()
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (previous && typeof previous.focus === 'function') previous.focus()
+    }
+  }, [open, panelRef])
+}
+
+Object.assign(PAGE_TEXT, {
+  'ck.recovery.title': ['目标历史待恢复', 'Goal history needs recovery'],
+  'ck.recovery.corrupt': ['目标索引损坏后已重建，当前列表可能不完整。请恢复经核对的目标索引，再重新加载插件；损坏原件已备份供核对。', 'The goal index was rebuilt after corruption, so this list may be incomplete. Restore a verified goal index and reload the plugin. The damaged original was backed up for inspection.'],
+  'ck.recovery.missing': ['目标索引丢失，但仍有工作流台账目录，当前列表可能不完整。请核对备份并恢复目标索引，再重新加载插件。', 'The goal index was missing while workflow ledger directories remain, so this list may be incomplete. Check your backups, restore the goal index, and reload the plugin.'],
+  'ck.recovery.emptyTitle': ['当前索引没有目标', 'No goals in the current index'],
+  'ck.recovery.emptyHint': ['历史目标可能仍在备份中。新建目标不会恢复原有历史。', 'Historical goals may remain in backups. Creating a new goal will not restore that history.'],
+  // Rail
+  'ck.railTitle': ['目标', 'Goals'],
+  'ck.newGoal': ['新建目标', 'New goal'],
+  'ck.railNote': ['主入口在群里：发送「目标：…」。', 'Goals start in the group: send "目标：…".'],
+  'ck.filter.all': ['全部', 'All'],
+  'ck.filter.active': ['进行中', 'Active'],
+  'ck.filter.stopped': ['已停止', 'Stopped'],
+  'ck.filter.needs': ['需要你', 'Needs you'],
+  'ck.filter.needsTitle': ['目标待你操作：等你确认、改范围或收口的目标数（顶栏的「收件箱待签」数的是工单，不是这个）。',
+    'Goals that need you: confirm, re-scope or close (the top bar counts inbox Tickets instead).'],
+  'ck.needsBadge': ['需要你', 'Needs you'],
+  'ck.queuedBadge': ['排队', 'Queued'],
+  'ck.issues': ['{count} 现象', '{count} issues'],
+  'ck.issuesTitle': ['现象', 'Issues'],
+  'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
+  'ck2.col.goal': ['目标', 'Goal'],
+  'ck2.col.ticket': ['工单', 'Ticket'],
+  'ck2.col.state': ['状态 · 阶段', 'State · phase'],
+  'ck2.col.owner': ['负责人', 'Owner'],
+  'ck2.col.activity': ['最近活动', 'Last activity'],
+  'ck2.col.todo': ['待办', 'To do'],
+  'ck2.count': ['共 {count} 个目标', '{count} goals'],
+  'ck2.openGoal': ['打开目标 {id} 的详情抽屉', 'Open the detail drawer for goal {id}'],
+  'ck.workspace.back': ['全部目标', 'All goals'],
+  'ck.workspace.title': ['目标工作区', 'Goal workspace'],
+  'ck2.you': ['你', 'You'],
+  'ck2.railNote': ['主入口在群里：发送「目标：…」或「验收 #工单号」，引擎在同一会话里跑。面板只做查看与干预。',
+    'Main entry is the group: send "Goal: …" or "Accept #ticket" and the engine runs it in the same conversation. The panel is for viewing and intervening.'],
+  'ck.railLoading': ['读取中…', 'Loading…'],
+  // States
+  'ck.state.queued': ['排队', 'Queued'],
+  'ck.state.bootstrap': ['自举中', 'Bootstrapping'],
+  'ck.state.active': ['进行中', 'Active'],
+  'ck.state.needs': ['需要你', 'Needs you'],
+  'ck.state.stopped': ['已停止', 'Stopped'],
+  'ck.state.done': ['已完成', 'Done'],
+  'ck.state.blocked': ['卡住', 'Blocked'],
+  'ck.mode.loop': ['收敛型', 'Convergent'],
+  'ck.mode.delivery': ['交付型', 'Delivery'],
+  'ck.lastActive': ['最后活动', 'Last activity'],
+  // UI-03: 读取时间是「这屏数据是什么时候读到的」，最近有效推进是「工作最后真的动过是什么时候」。
+  'ck.readAt': ['读取于 {at}', 'Read {at}'],
+  'ck.stateUpdated': ['状态已更新', 'Updated'],
+  // UI-03 停滞：`active` 与 `since` 都由 Host 只读投影给出；客户端只用 `since` 算展示时长，不自己判 24h。
+  'ck.stall.row': ['停滞 {hours} 小时 · {stage}', 'Stalled {hours}h · {stage}'],
+  'ck.stall.rowNoHours': ['停滞 · {stage}', 'Stalled · {stage}'],
+  'ck.stall.sheetStage': ['已停滞 {hours} 小时 · 仍停在「{stage}」阶段', 'Stalled for {hours}h · still in "{stage}"'],
+  'ck.stall.sheetRound': ['已停滞 {hours} 小时 · 仍停在第 {round} 轮', 'Stalled for {hours}h · still in round {round}'],
+  'ck.stall.sheetNone': ['已停滞 {hours} 小时 · 尚未开始', 'Stalled for {hours}h · not started yet'],
+  'ck.stall.sheetNoHours': ['已停滞 · {stage}', 'Stalled · {stage}'],
+  'ck.stall.notStarted': ['尚未开始', 'Not started yet'],
+  'ck.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
+  // Lowering `maxRounds` below the round the goal already reached made「第 4 / 2 轮」read like a typo: the cap is
+  // reported beside the round instead of pretending the round was rewound.
+  'ck.roundCapped': ['第 {round} 轮 · 上限 {max}', 'Round {round} · cap {max}'],
+  'ck.roundOnly': ['第 {round} 轮', 'Round {round}'],
+  'ck.roundQueued': ['还没开始', 'Not started yet'],
+  'ck.ticketsThisRound': ['本轮 {count} 单', '{count} this round'],
+  'ck.next': ['下一步', 'Next'],
+  // Phases
+  'ck.phase.bootstrap': ['自举', 'Bootstrap'],
+  'ck.phase.testing': ['测试', 'Testing'],
+  'ck.phase.triage': ['拆单', 'Triage'],
+  'ck.phase.fixing': ['修复', 'Fixing'],
+  'ck.phase.waiting-deploy': ['部署', 'Deploy'],
+  'ck.phase.verifying': ['复验', 'Verify'],
+  'ck.phase.verdict': ['判定', 'Verdict'],
+  'ck.phases': ['阶段', 'Phases'],
+  'ck.currentPhase': ['当前阶段：{phase}', 'Current phase: {phase}'],
+  'ck.lane.empty': ['空闲', 'Idle'],
+  'ck.board.unknownStage': ['阶段待核对', 'Stage unverified'],
+  'ck.phase.requirements': ['需求', 'Requirements'],
+  'ck.phase.design': ['设计', 'Design'],
+  'ck.phase.development': ['开发', 'Development'],
+  'ck.phase.delivery': ['交付', 'Delivery'],
+  'ck.phase.verification': ['验证', 'Verification'],
+  'ck.phase.acceptance': ['验收', 'Acceptance'],
+  'ck.phase.review': ['复核', 'Review'],
+  'ck.board.unassigned': ['未分配', 'Unassigned'],
+  'ck.board.title': ['状态泳道', 'Board'],
+  'ck.board.byPhase': ['按阶段 · {count} 条', 'By phase · {count}'],
+  'ck.board.group': ['分组方式', 'Group by'],
+  'ck.board.phase': ['按阶段', 'By phase'],
+  'ck.board.member': ['按成员', 'By member'],
+  'ck.board.memberItems': ['{count} 项', '{count} items'],
+  'ck.board.byMember': ['按成员 · {count} 人', 'By member · {count} people'],
+  'ck.board.activity': ['动态 {count}', '{count} events'],
+  // Actions
+  'ck.action.augment': ['补充意见', 'Add a note'],
+  'ck.action.negate': ['否定，因为…', 'No, because…'],
+  'ck.action.stop': ['叫停', 'Stop'],
+  'ck.action.range': ['改范围', 'Change scope'],
+  'ck.action.open': ['开', 'Start'],
+  'ck.action.opened': ['已开始排队中的目标 {id}。', 'Started queued goal {id}.'],
+  'ck.action.cancel': ['取消目标', 'Cancel goal'],
+  'ck.action.close': ['收口归档', 'Close and archive'],
+  'ck.action.reuse': ['沿用范围建新目标', 'Reuse scope in a new goal'],
+  'ck.action.stopTitle': ['叫停这个目标', 'Stop this goal'],
+  'ck.action.stopHint': ['叫停后不再派单，在跑的子工单会被请求停止；工单、worktree、证据和 PR 都保留。',
+    'Stopping stops new dispatches and asks running sub-Tickets to stop; Tickets, worktrees, evidence and MRs are kept.'],
+  'ck.action.stopReason': ['叫停理由', 'Reason'],
+  'ck.action.stopPlaceholder': ['例如：范围选错了，先停一下', 'e.g. wrong scope, pause for now'],
+  'ck.action.stopped': ['已叫停目标 {id}。', 'Stopped goal {id}.'],
+  'ck.action.cancelled': ['已取消目标 {id}。', 'Cancelled goal {id}.'],
+  'ck.action.closed': ['已收口归档目标 {id}。', 'Closed goal {id}.'],
+  'ck.action.rangeSaved': ['已按新范围生效。', 'Saved the new scope.'],
+  // Stopped goals resume through a range change (the stop notice points here), and saying so is the whole point of it.
+  'ck.action.rangeResumed': ['已按新范围生效，目标继续跑。', 'Saved the new scope; the goal is running again.'],
+  'ck.action.confirmed': ['已记录 {ac}：{result}。', 'Recorded {ac}: {result}.'],
+  "ck.review.unavailable": ['当前契约或候选尚未核实，人工决定暂不可用。请先恢复台账并确认当前候选。', 'The contract or candidate is not verified. Restore the ledger and confirm the current candidate before recording a decision.'],
+  "ck.review.version": ["适用候选与契约", "Candidate and contract"],
+  "ck.review.legacy": ["历史口径 · 无候选版本回执", "Legacy record · no candidate receipt"],
+  "ck.review.identity": ["决定由服务端记录为 local-operator（本机共享操作者）。此处不表示独立账号授权。", "The server records local-operator, the shared local operator. This does not represent per-account authorization."],
+  "ck.review.effect": ["决定影响", "Decision effect"],
+  "ck.review.effectHint": ["本次只记录这一条 AC 的人工结论；目标终点、执行许可与预算仍由 Host 判定。", "Records a human verdict for this AC. The Host still determines the endpoint, execution permission and budget."],
+  "ck.review.checked": ["我已核对这里显示的候选、契约与证据", "I checked the candidate, contract and evidence shown here"],
+  "ck.review.changed": ["候选或契约已变：当前 {target} · r{revision}。理由保留，请打开当前版本后重新核对。", "Candidate or contract changed: current {target} · r{revision}. Your reason is kept. Open the current version and check again."],
+  "ck.review.current": ["打开当前版本", "Open current version"],
+  "ck.review.receipt": ["人工决定回执", "Human decision receipt"],
+  "ck.review.record": ["服务端记录", "Server record"],
+  "ck.review.actor": ["实际操作者", "Recorded operator"],
+  "ck.review.at": ["处理时间", "Recorded at"],
+  "ck.review.sending": ["正在提交…", "Submitting…"],
+  "ck.review.unknown": ["提交结果待核对。保留本次请求和理由，先读取台账；不要建立新的决定。", "Submission result is unknown. Keep this request and reason, and read the ledger before making another decision."],
+  "ck.review.notFound": ["本次读取未找到回执。可使用同一请求、同一内容重试，服务端按请求去重。", "No receipt found in this read. Retry the same request with the same content; the server deduplicates it."],
+  "ck.review.recheck": ["核对服务端回执", "Check server receipt"],
+  "ck.review.legacySaved": ["已记录历史口径结论；该目标没有可回查的候选版本回执。", "Legacy verdict recorded. This goal has no candidate-bound receipt."],
+  'ck.confirm.title': ['人工 AC 确认', 'Confirm a human AC'],
+  'ck.confirm.hint': ['{ac} 判为{result}。写下你查了什么，下一轮会读它。', '{ac} reads as {result}. Say what you checked — the next round reads it.'],
+  // The button is an action ("Pass"), the sentence needs the verdict ("passed"); one key cannot serve both.
+  'ck.confirm.result.passed': ['通过', 'passed'],
+  'ck.confirm.result.failed': ['未达成', 'failed'],
+  'ck.confirm.label': ['查了什么', 'What you checked'],
+  'ck.confirm.placeholder': ['例：UAT 导出文件里合计行金额与页面一致', 'e.g. the exported total matches the page'],
+  'ck.confirm.submit': ['记下并确认', 'Record and confirm'],
+  'ck.confirm.cancel': ['取消', 'Cancel'],
+  'ck.action.passed': ['通过', 'Pass'],
+  'ck.action.failed': ['未达成', 'Fail'],
+  'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
+  'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
+  'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
+  'ck.action.specDrafted': ['已建起草工单，等它合入', 'Drafting ticket opened; waiting for the merge'],
+  'ck.action.specDraftedReused': ['起草工单已经在队列里了', 'The drafting ticket is already in the queue'],
+  'ck.action.specDraftedRevised': ['起草工单已在队列里：范围变更已追加给它', 'Drafting ticket already queued; the new range went to it as a revision'],
+  'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
+  // The same dialog carries the bootstrap note and the spec-MR nudge, so its title cannot name one of them.
+  'ck.ask.title': ['复制到群里', 'Copy into the group'],
+  'ck.ask.hint': ['需要的话，把这段复制到群里。', 'Copy this into the group if you need to.'],
+  'ck.ask.copy': ['复制这句', 'Copy this'],
+  'ck.roundBootstrap': ['第 0 轮 · 规格自举', 'Round 0 · bootstrapping'],
+  'ck.banner.needs': ['需要你处理', 'Needs you'],
+  'ck.action.specNudged': ['已催规格 MR。', 'Nudged the spec MR.'],
+  'ck.action.specNudgeDraft': ['已记下催办。面板没有群客户端，请把这句发到群里。', 'Nudge recorded. The panel has no chat client here — post this line in the group.'],
+  'ck.action.specNudgeThrottled': ['刚催过，规格也没变：等它合入或改动后再催。', 'Already chased today and the table has not changed; wait for the merge or an edit.'],
+  'ck.action.specAskThrottled': ['刚在群里发过：规格没变，等群里确认或改动后再说。', 'Already posted today and the table has not changed; wait for the group to confirm or edit it.'],
+  'ck.action.probeDone': ['仓库体检完成：{level}。', 'Repository probe done: {level}.'],
+  'ck.action.error': ['操作没有完成：{error}', 'The action did not complete: {error}'],
+  // Range form
+  'ck.range.title': ['改范围', 'Change scope'],
+  'ck.range.scope': ['范围（UC id；收窄时在 UC 后写 AC id）', 'Scope (UC ids; AC ids after a UC narrow it)'],
+  'ck.range.env': ['环境', 'Environment'],
+  'ck.range.mode': ['模式', 'Mode'],
+  'ck.range.maxRounds': ['轮次上限', 'Round cap'],
+  'ck.range.maxTickets': ['工单上限', 'Ticket cap'],
+  // §13.8: the budget-limit copy sends people to「改预算」, and the host's goal.range already takes `budgetTokens` — this
+  // field is the entrance that makes that sentence true.
+  'ck.range.budget': ['预算（tokens，留空表示不设）', 'Budget (tokens; empty = none)'],
+  'ck.range.submit': ['保存新范围', 'Save scope'],
+  'ck.range.emptyScope': ['范围留空＝整仓：保存后这个目标会覆盖仓库里的全部 AC，不只是当前范围。',
+    'An empty scope means the whole repository: saving widens this goal to every AC in the table, not just the current range.'],
+  'ck.range.wholeRepoConfirm': ['我确认按整仓范围保存', 'Save with the whole repository in scope'],
+  // Progress
+  'ck.progress.title': ['验收证据', 'Acceptance evidence'],
+  'ck.progress.total': ['{passed} / {total} AC', '{passed} / {total} AC'],
+  'ck.progress.type.unit': ['单测', 'Unit'],
+  'ck.progress.type.contract': ['契约', 'Contract'],
+  'ck.progress.type.uat': ['UAT', 'UAT'],
+  'ck.progress.type.manual': ['人工', 'Manual'],
+  'ck.progress.manualPending': ['待人工确认', 'Awaiting a human'],
+  'ck.progress.acEvidence': ['人工确认时写下的依据', 'What the person wrote when confirming'],
+  'ck.progress.manualEmpty': ['没有待确认的人工 AC。', 'No manual AC is waiting.'],
+  'ck.progress.acUnknown': ['证据不足，等待验收', 'No evidence yet; waiting for acceptance'],
+  'ck.spec.kind': ['规格', 'Spec'],
+  'ck.spec.gaps': ['{count} 条告警', '{count} warnings'],
+  'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
+  'ck.spec.version': ['v{version}', 'v{version}'],
+  'ck.spec.frozen': ['范围锁定 {count} 条', 'range locked to {count}'],
+  'ck.collab.title': ['协作链', 'Collaboration'],
+  'ck.collab.working': ['在跑 {id}', 'running {id}'],
+  'ck.collab.held': ['持 {count} 单', 'holding {count}'],
+  'ck.collab.idle': ['待命', 'idle'],
+  'ck.collab.open': ['看看这个成员在干什么', 'See what this member is doing'],
+  'ck.members.title': ['协作成员', 'Collaborators'],
+  'ck.members.hint': ['这些成员参与了这个目标；点开是为了看它手里有什么，不是切换身份。', 'These members take part in this goal; opening this is about what they hold, not switching identity.'],
+  'ck.members.close': ['关闭成员列表', 'Close the member list'],
+  'ck.collab.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
+  // Conditions
+  'ck.conditions.title': ['完成条件', 'Done when'],
+  'ck.conditions.empty': ['后端还没有给出完成条件。', 'The backend has not proposed done-when conditions yet.'],
+  'ck.condition.met': ['已达成', 'Met'],
+  'ck.condition.waiting': ['进行中', 'In progress'],
+  'ck.condition.unmet': ['未达成', 'Not met'],
+  'ck.condition.unknown': ['证据不足', 'No evidence'],
+  // Tickets
+  'ck.tickets.title': ['工单', 'Tickets'],
+  'ck.tickets.empty': ['这个目标还没有工单。', 'This goal has no Tickets yet.'],
+  'ck.tickets.open': ['打开工单 {id}', 'Open Ticket {id}'],
+  // Composer / activity
+  'ck.composer.human': ['人', 'You'],
+  'ck.composer.history': ['看全部修改意见', 'All corrections'],
+  'ck.composer.corrections': ['已记 {count} 条 correction', '{count} corrections logged'],
+  'ck.composer.empty': ['群里还没有新消息，有问题直接写在下面', 'Nothing new in the group yet — write below if something is off'],
+  'ck.composer.hint': ['默认继续 · 有异议再说', 'Continue by default; speak up if it is wrong'],
+  'ck.composer.channel': ['群内通道', 'Group channel'],
+  'ck.package.open': ['成果包', 'Deliverable package'],
+  'ck.package.hint': ['要求、达成、证据三列，复制给人验收。', 'Requirements, what is met, and the evidence — for a person to accept.'],
+  'ck.package.title': ['成果包', 'Deliverable package'],
+  'ck.package.want': ['要求', 'Requirements'],
+  'ck.package.done': ['达成', 'Met'],
+  'ck.package.evidence': ['证据', 'Evidence'],
+  'ck.package.scope': ['范围：{scope}', 'Scope: {scope}'],
+  'ck.package.acs': ['AC {passed} / {total}', 'AC {passed} / {total}'],
+  'ck.package.usedTokens': ['本轮已用 {tokens} tokens（{runs} 次执行上报）', 'Used {tokens} tokens this goal ({runs} runs reported)'],
+  'ck.package.budgetUsed': ['预算：本轮已用 {tokens} tokens（{runs} 次执行上报，上限 {limit}）', 'Budget: {tokens} tokens used ({runs} runs reported; cap {limit})'],
+  'ck.package.budgetUnreported': ['预算 {limit} tokens：尚无执行上报用量；实际消耗未知', 'Budget {limit} tokens: no run has reported usage yet; actual usage unknown'],
+  'ck.package.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
+  'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
+  'ck.package.other': ['其他', 'Other'],
+  'ck.package.noEvidence': ['还没有证据链接。', 'No evidence links yet.'],
+  'ck.package.sources': ['逐条 AC 的出处', 'Where each AC was proven'],
+  'ck.package.sourceTicket': ['{ac} · 工单 {ticket}', '{ac} · Ticket {ticket}'],
+  'ck.package.sourceTicketFailed': ['{ac} · 工单 {ticket}（未通过）', '{ac} · Ticket {ticket} (failed)'],
+  'ck.package.sourceManual': ['{ac} · 人工确认', '{ac} · Confirmed by a person'],
+  'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
+  'ck.composer.augment': ['补充', 'Add'],
+  'ck.composer.negate': ['否定', 'Negate'],
+  'ck.composer.presetContinue': ['默认继续，有异议再说', 'Keep going unless you object'],
+  'ck.composer.presetNegate': ['不对，因为…', 'No — because…'],
+  'ck.composer.placeholder': ['不对，因为…（写清理由，下一轮生效）', 'No, because… (say why; it applies next round)'],
+  'ck.composer.placeholderStopped': ['不对，因为…（目标已叫停，改范围恢复后下一轮生效）', 'No, because… (the goal is stopped; it applies after 改范围 resumes it)'],
+  'ck.composer.send': ['记一条', 'Record'],
+  'ck.composer.disabled': ['目标已收口，不能再补充：要改就沿用范围开新目标。', 'The goal is closed; to change it, reuse the scope as a new goal.'],
+  // §13.3: stopped is resumable, and the host still records corrections on a stopped goal (its projection advertises
+  // `correction.create`) — closing the composer here hid an action the group entrance kept accepting.
+  'ck.composer.stopped': ['目标已叫停：意见照记，改范围（会恢复目标）后下一轮生效。', 'The goal is stopped: notes are still recorded and apply to the next round once a range change resumes it.'],
+  'ck.composer.saved': ['已记下，下一轮生效。', 'Recorded; it applies next round.'],
+  'ck.composer.savedStopped': ['已记下；目标已叫停，改范围恢复后下一轮才生效。', 'Saved; the goal is stopped, so it applies to the next round after a range change resumes it.'],
+  'ck.composer.duplicate': ['这条刚才已经记下了，下一轮同样生效。', 'That one is already recorded and applies next round too.'],
+  'ck.activity.title': ['群内动态', 'Group activity'],
+  'ck.activity.empty': ['还没有动态。', 'No activity yet.'],
+  'ck.activity.augment': ['补充', 'Note'],
+  'ck.activity.negate': ['否定', 'Rejected'],
+  // Banners
+  'ck.banner.queued': ['等待当前收敛目标', 'Waiting for the current converging goal'],
+  'ck.banner.queuedBlockedBy': ['同仓已有 {id} 在收敛：等它收尾或叫停后，这张目标会自动开始；那之前页头不给「开」，免得点了被拒。',
+    'Another goal in this repository ({id}) is converging: this one starts automatically once it closes; until then there is no 开 here, because the host would reject it.'],
+  'ck.banner.queuedHint': ['全局一次只派发一张目标工单。轮到这个目标时才进入自举或第 1 轮。',
+    'One goal Ticket is dispatched at a time; this goal starts bootstrapping or round 1 when its turn comes.'],
+  'ck.banner.bootstrap': ['缺规格说明：先在群里确认 AC，再进入收敛', 'Missing spec: confirm the AC list in the group before converging'],
+  'ck.banner.bootstrapHint': ['仓库里没有这份 UC 的 AC 表时，系统不会跳过，也不会凭空验收。',
+    'When the repository has no AC table for this UC, nothing is skipped and nothing is accepted on faith.'],
+  'ck.banner.blocked': ['需要你处理', 'You are needed'],
+  'ck.stop.badge': ['已叫停', 'Stopped'],
+  'ck.stop.title': ['目标已停，资产保留', 'Stopped; the assets stay'],
+  'ck.stop.lede': ['停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。想继续就改范围：目标原地恢复、接着往下跑，不新建。', 'No new tickets are dispatched; a running Ticket is asked to stop; open MRs and CI keep being watched. To continue, change the range: the same goal resumes in place instead of starting over.'],
+  'ck.stop.tickets': ['工单', 'Tickets'],
+  'ck.stop.ticketsValue': ['{count} 张，进程与 worktree 不动', '{count} kept, processes and worktrees untouched'],
+  'ck.stop.worktree': ['worktree', 'worktree'],
+  'ck.stop.worktreeValue': ['保留，可直接接手', 'Kept, ready to pick up'],
+  'ck.stop.ci': ['MR 与 CI', 'MR and CI'],
+  'ck.stop.ciValue': ['继续观察，不主动关闭', 'Still watched, never closed for you'],
+  'ck.stop.kept': ['保留', 'Kept'],
+  'ck.stop.note': ['叫停时范围内 {total} 条 AC 有 {passed} 条通过证据；{uncovered} 条未覆盖，不判失败，留到下一个目标。', 'When it stopped, {passed} of {total} ACs had passing evidence; {uncovered} uncovered, not judged failed — left for the next goal.'],
+  'ck.banner.stopped': ['已叫停：{reason}', 'Stopped: {reason}'],
+  'ck.banner.stoppedAt': ['叫停于 {at}', 'Stopped {at}'],
+  'ck.banner.stoppedNoReason': ['已停止，未记录理由。', 'Stopped without a recorded reason.'],
+  'ck.boot.title': ['规格自举', 'Bootstrapping specs'],
+  'ck.boot.headline': ['先起草用例规格，再进入收敛', 'Draft the use-case spec, then converge'],
+  'ck.boot.lede': ['本范围在仓库里没有 {scope} 的 AC 表。系统不会跳过，也不会凭空验收：先起草规格、群里确认内容、按仓库规则合入，再开始第 1 轮。',
+    'This scope has no AC table in {scope}. Nothing is skipped or invented: draft the spec, confirm it in the group, merge it the way the repo allows, then round 1 starts.'],
+  'ck.boot.step.draft': ['建起草工单', 'Draft ticket'],
+  'ck.boot.step.group': ['群里确认 AC', 'Confirm in the group'],
+  'ck.boot.step.merge': ['规格 MR 合入', 'Spec MR merged'],
+  'ck.boot.step.loop': ['转收敛 · 第 1 轮', 'Converging · round 1'],
+  'ck.boot.stepDraftHint': ['还没建，点下面的「建起草工单」', 'Not created yet'],
+  'ck.boot.stepGroupHint': ['把拟定的 AC 发到群里，等人回「收到」或提修改', 'Send the drafted AC to the group'],
+  'ck.boot.stepGroupDone': ['群里已回「收到」，内容按发出去的那版执行', 'The group acknowledged it'],
+  'ck.boot.stepMergeHint': ['按仓库规则合入后记录路径、版本与 digest', 'Merge per the repo rules'],
+  'ck.boot.stepMergeDone': ['已合入 {path}（版本 {digest}）', 'Merged: {path} ({digest})'],
+  'ck.boot.stepLoopHint': ['规格合入后同一目标转收敛，范围锁定并开始测试与拆单', 'Same goal turns into convergence'],
+  'ck.boot.psTitle': ['群里要确认的 {count} 条 AC', 'AC the group must confirm: {count}'],
+  'ck.boot.psHint': ['只列范围里的编号；内容以起草工单为准', 'Ids from the scope only'],
+  'ck.boot.psMore': ['另有 {count} 条不在卡上', '{count} more not on this card'],
+  'ck.boot.psItem': ['待起草工单写出标题', 'title comes with the draft'],
+  'ck.boot.foot': ['标「人工」的 AC 由人在群里确认；其余按证据类型自动验。确认的是内容，不是文件。',
+    'Human ACs are confirmed in the group; the rest verify by evidence type.'],
+  'ck.boot.worker': ['Bot', 'Bot'],
+  'ck.boot.pathUnknown': ['规格路径待定', 'spec path pending'],
+  'ck.boot.scopeUnknown': ['这个范围', 'this scope'],
+  'ck.banner.specMissing': ['规格文件不存在：{path}', 'Spec file is missing: {path}'],
+  'ck.banner.specParse': ['规格解析失败：{where}', 'Spec could not be parsed: {where}'],
+  'ck.banner.retryDetect': ['重新检测', 'Detect again'],
+  'ck.banner.offline': ['宿主断开，目标数据停在最后一次读取。动作在恢复前会失败。',
+    'The host is unreachable; goal data is the last good read. Actions fail until it is back.'],
+  'ck.unsupported.title': ['目标接口未就绪', 'Goal API not available yet'],
+  'ck.unsupported.hint': ['当前宿主还没有 `GET engine/goals`。升级或重新启用插件后再试；其余页面不受影响。',
+    'This host has no `GET engine/goals` yet. Upgrade or re-enable the plugin; the other pages still work.'],
+  'ck.empty.title': ['还没有目标', 'No goals yet'],
+  'ck.empty.hint': ['目标从群里开始：发一条以「目标：」开头的消息，面板回一张确认卡，回「开」才真正执行。也可以先在这里起草。',
+    'Goals start in the group: a message beginning with 目标： gets a confirmation card, and only 开 really starts it. You can draft one here too.'],
+  'ck.empty.step.scope.title': ['说清范围', 'State the scope'],
+  'ck.empty.step.scope.hint': ['用例编号或交付范围，加上仓库与环境。', 'Use-case ids or the delivery scope, plus repository and environment.'],
+  'ck.empty.step.done.title': ['确认完成条件', 'Agree on done'],
+  'ck.empty.step.done.hint': ['修复已部署且 AC 都有证据，或 PR 检查全绿。', 'The fix is deployed with every AC evidenced, or the PR checks are green.'],
+  'ck.empty.step.intervene.title': ['只在需要时介入', 'Step in only when needed'],
+  'ck.empty.step.intervene.hint': ['叫停、否决定向、补人工 AC 才需要你。', 'Stopping, redirecting and confirming manual ACs are the only times it needs you.'],
+  // Repo probe
+  'ck.probe.title': ['展开仓库体检', 'Repository probe'],
+  'ck.probe.run': ['体检仓库', 'Probe repository'],
+  'ck.probe.level': ['规格级别：{level}', 'Spec level: {level}'],
+  'ck.probe.gaps': ['缺口', 'Gaps'],
+  'ck.probe.next': ['下一步：{next}', 'Next: {next}'],
+  // Queue drawer
+  'ck.queue.title': ['执行队列', 'Execution queue'],
+  'ck.queue.close': ['关闭队列', 'Close queue'],
+  // Ticket drawer
+  'ck.ticket.close': ['关闭工单详情', 'Close Ticket detail'],
+  // New goal
+  'ck.new.title': ['新建目标', 'New goal'],
+  'ck.new.kicker': ['群内确认卡', 'Group confirmation card'],
+  'ck.new.objective': ['目标', 'Objective'],
+  'ck.new.objectivePlaceholder': ['一句话说清要达成的结果', 'One sentence on the outcome'],
+  'ck.new.repo': ['仓库', 'Repository'],
+  'ck.new.env': ['环境', 'Environment'],
+  'ck.new.scope': ['范围（UC id；收窄时在 UC 后写 AC id）', 'Scope (UC ids; AC ids after a UC narrow it)'],
+  'ck.new.mode': ['模式', 'Mode'],
+  'ck.new.maxRounds': ['轮次上限', 'Round cap'],
+  'ck.new.maxTickets': ['工单上限', 'Ticket cap'],
+  'ck.new.draft': ['查看确认卡', 'Review card'],
+  'ck.new.drafting': ['正在起草规格…', 'Drafting the spec…'],
+  'ck.new.drafted': ['规格草稿', 'Drafted spec'],
+  'ck.new.level': ['级别：{level}', 'Level: {level}'],
+  'ck.new.notSent': ['面板预览 · 未发到群', 'Panel preview · not sent to the group'],
+  'ck.new.from': ['沿用 {id} 的范围：证据可参考原目标', 'Reuses the scope of {id}: its evidence is the reference'],
+  // §13.3: 新增范围走新目标并链接原目标证据 — after the card closes, the new goal itself has to say where it came from.
+  'ck.fromGoal': ['沿用自 {id}', 'Reused from {id}'],
+  'ck.new.spec': ['用例规格', 'Use-case spec'],
+  'ck.new.conditions': ['完成条件', 'Done when'],
+  'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
+  'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
+  'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
+  // §13.6「会自动触发的合并/部署有哪项列哪项」: state the automation the group is agreeing to, not just the caps.
+  'ck.new.auto': ['合入：{merge} · 验收：{acceptance}', 'Merge: {merge} · Acceptance: {acceptance}'],
+  'ck.new.autoMergeOn': ['执行器绿灯自动合并', 'merged on green by the executor'],
+  'ck.new.autoMergeOff': ['人工合并', 'merged by a person'],
+  'ck.new.autoDeployed': ['部署 UAT 后算过', 'deployed to UAT'],
+  'ck.new.autoMerged': ['合入即算过', 'merged'],
+  'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
+  'ck.new.conflicts': ['冲突', 'Conflicts'],
+  'ck.new.reportTitle': ['合格线材料（够不够由你判断）', 'Material to judge (the call is yours)'],
+  'ck.new.reportUcs': ['覆盖 UC：{count} 个', 'Use cases covered: {count}'],
+  'ck.new.reportTypes': ['按证据类型：{types}', 'By evidence type: {types}'],
+  'ck.new.reportManual': ['其中人工 AC {count} 条，要人在群里确认', '{count} of them are 人工: a person confirms them in the group'],
+  'ck.new.acsTotal': ['共 {count} 条 AC（草稿可改）', '{count} ACs in total (the draft can change)'],
+  'ck.new.acsCount': ['{count} 条', '{count} items'],
+  'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
+  // §13.6: the card shows the whole table as material to judge, but only the scope's rows are frozen by this goal.
+  'ck.new.acScopeHint': ['上表是整份规格；标「范围内」的才是本目标冻结判定的 AC，其余列出来供你判断规格是否够用。', 'The table is the whole spec; only rows marked 范围内 are frozen by this goal — the rest are here so you can judge whether the spec is sufficient.'],
+  'ck.new.acInScope': ['范围内', 'In scope'],
+  'ck.new.acOutScope': ['范围外', 'Not in scope'],
+  'ck.new.gaps': ['缺口', 'Gaps'],
+  // §13.6: a bootstrap card says what happens next, not just what is missing — the group confirms that path too.
+  'ck.new.bootstrap': ['自举：缺的 AC 表由起草工单补；写出后群里先确认前 12 条 AC，规格合入集成分支后同一目标转收敛（第 1 轮开始，不新建目标）。', 'Bootstrap: a drafting ticket fills the missing table; the group confirms the first 12 ACs, and once the spec merges the same goal starts converging (round 1) — no new goal.'],
+  'ck.new.none': ['无', 'none'],
+  'ck.new.start': ['确认启动', 'Start'],
+  'ck.new.back': ['返回修改', 'Edit again'],
+  'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
+  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；也可以留空，先交给规格自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it; leave empty to bootstrap the spec.'],
+  'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
+  'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
+  // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
+  'ck.wf.title': ['验证台账', 'Verification ledger'],
+  'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
+  'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
+  'ck.wf.unavailable': ['验证台账暂不可用。恢复台账原件后刷新核对；当前不能确认候选或签收报告。', 'The verification ledger is unavailable. Restore the original ledger and refresh to review it before confirming a candidate or signing the report.'],
+  'ck.progress.unavailable': ['台账待恢复，验收进度暂不可核对。', 'Restore the ledger before reviewing acceptance progress.'],
+  'ck.wf.legacy': ['这是旧口径目标：只按工单验收记录，不生成逐 AC 实测记录。', 'This goal predates per-AC verification: only the Ticket acceptance is recorded; no per-AC evidence is invented.'],
+  'ck.wf.noTarget': ['未确认候选版本', 'No candidate confirmed'],
+  'ck.wf.target': ['{target} · 修订 {revision}', '{target} · r{revision}'],
+  'ck.wf.confirmed': ['已确认 {target}（{env}）· {at}', 'Confirmed {target} ({env}) · {at}'],
+  'ck.wf.never': ['未确认', 'Not confirmed'],
+  'ck.wf.drift': ['规格已变，待确认', 'Spec changed — confirm again'],
+  'ck.wf.confirm': ['确认候选版本', 'Confirm candidate'],
+  'ck.wf.exception': ['接受例外', 'Accept risk'],
+  'ck.wf.accept': ['签收验证报告', 'Accept verification report'],
+  'ck.wf.acceptHint': ['核对当前候选与逐项证据后签收。签收完成本次验证报告，不代表已合并或已部署。', 'Review the candidate and per-AC evidence. This accepts the verification report; it does not declare a merge or deployment.'],
+  'ck.wf.acceptNote': ['实际核对与签收说明', 'Review and acceptance notes'],
+  'ck.wf.acceptedToast': ['已签收当前验证报告', 'Verification report accepted'],
+  'ck.wf.endpoint.reportdelivered': ['验证报告已签收', 'Verification report accepted'],
+  'ck.wf.signature.unavailable': ['签收原件待核对', 'Acceptance receipt needs review'],
+  'ck.wf.signature.recover': ['恢复签收原件后重新核对。', 'Restore the original acceptance receipt and review it again.'],
+  'ck.wf.finding.reobserve': ['先在当前候选重新观察，再记录处理结论。', 'Observe this finding on the current candidate before recording a resolution.'],
+  'ck.wf.finding.receiptMissing': ['原处理依据待核对；可恢复原件，或重新审阅后记录新的处理结论。', 'Restore the original decision, or review this observation again and record a new resolution.'],
+  'ck.wf.exceptedTag': ['例外', 'Excepted'],
+  'ck.wf.confirmTitle': ['确认候选版本', 'Confirm candidate'],
+  'ck.wf.confirmHint': ['填这次要验的提交或部署。确认后，绑定别的版本的记录会被标为过期，需要重验。', 'Name the commit or deploy under test. Records bound to another version become stale and must be re-verified.'],
+  'ck.wf.exceptionTitle': ['接受例外', 'Accept an exception'],
+  'ck.wf.exceptionHint': ['这个 AC 仍然算失败；例外只记下谁在什么理由下接受了风险。不可豁免的硬规则不能在这里放行。', 'The AC stays failed; the exception only records who accepted the risk and why. Non-waivable hard rules cannot be waived here.'],
+  'ck.wf.targetLabel': ['候选版本（提交或部署）', 'Candidate (commit or deploy)'],
+  'ck.wf.reasonLabel': ['接受风险的理由', 'Why the risk is accepted'],
+  'ck.wf.submit': ['确认', 'Confirm'],
+  'ck.wf.cancel': ['取消', 'Cancel'],
+  'ck.wf.confirmedToast': ['已确认候选版本 {target}', 'Candidate {target} confirmed'],
+  'ck.wf.exceptedToast': ['已记录 {ac} 的例外', 'Exception recorded for {ac}'],
+  'ck.wf.outcome.passed': ['全部通过', 'All passed'],
+  'ck.wf.outcome.failed': ['未通过', 'Failed'],
+  'ck.wf.outcome.acceptedwithexceptions': ['带例外验收', 'Accepted with exceptions'],
+  'ck.wf.outcome.incomplete': ['未完成', 'Incomplete'],
+  'ck.wf.outcome.conflict': ['结果冲突', 'Conflicting results'],
+  'ck.wf.outcome.blocked': ['被阻塞', 'Blocked'],
+  // P1-3：工作流实际到达的终点，不能与 AC 判定混为一谈（PR 可审阅 ≠ 已合并 ≠ 已部署）。
+  'ck.wf.endpoint.label': ['终点：{endpoint}', 'Endpoint: {endpoint}'],
+  'ck.wf.endpoint.prready': ['PR 可审阅', 'PR ready'],
+  'ck.wf.endpoint.merged': ['已合并', 'Merged'],
+  'ck.wf.endpoint.deployed': ['已部署', 'Deployed'],
+  'ck.wf.endpoint.completed': ['验收完成', 'Accepted'],
+  'ck.wf.state.passed': ['通过', 'Passed'],
+  'ck.wf.state.failed': ['失败', 'Failed'],
+  'ck.wf.state.blocked': ['阻塞', 'Blocked'],
+  'ck.wf.state.notrun': ['未运行', 'Not run'],
+  'ck.wf.state.conflict': ['冲突', 'Conflict'],
+  'ck.wf.state.unverified': ['未验证', 'Unverified'],
+  'ck.wf.state.pending': ['待派', 'Pending'],
+  'ck.wf.state.ready': ['待派', 'Ready'],
+  'ck.wf.state.dispatching': ['派单中', 'Dispatching'],
+  'ck.wf.state.running': ['进行中', 'Running'],
+  'ck.wf.state.evaluating': ['评估中', 'Evaluating'],
+  'ck.wf.state.succeeded': ['已完成', 'Succeeded'],
+  'ck.wf.state.waitinghuman': ['等人工决定', 'Waiting for a person'],
+  'ck.wf.state.waitingexternal': ['等外部状态', 'Waiting on an external state'],
+  'ck.wf.state.stale': ['过期', 'Stale'],
+  'ck.wf.state.stopped': ['已停止', 'Stopped'],
+  'ck.wf.validity.stale': ['记录已过期', 'Record is stale'],
+  'ck.wf.validity.unbound': ['未绑定版本', 'Not bound to a version'],
+  'ck.wf.validity.missingevidence': ['缺证据引用', 'Missing evidence'],
+  // T04：节点台账与预算——驾驶舱要看到每个节点做到哪、为什么等、谁在做、还剩多少额度。
+  'ck.wf.nodes': ['节点', 'Nodes'],
+  'ck.wf.tokenHold': [' · 用量待核对，剩余 token 额度冻结（可用 0）', ' · Usage unresolved; remaining token allowance frozen (0 available)'],
+  'ck.wf.budget': ['预算：派单 {tickets}{ticketsLimit} · 智能体运行 {runs}{runsLimit}', 'Budget: dispatches {tickets}{ticketsLimit} · agent runs {runs}{runsLimit}'],
+  'ck.wf.noBudget': ['未设上限', 'No cap'],
+  'ck.wf.node.bot': ['{bot}{source}', '{bot}{source}'],
+  'ck.wf.node.source.node': ['（节点指定）', ' (node)'],
+  'ck.wf.node.source.stage': ['（阶段分配）', ' (stage)'],
+  'ck.wf.node.source.default': ['（默认）', ' (default)'],
+  'ck.wf.node.retry': ['重试节点', 'Retry node'],
+  'ck.wf.node.retriedToast': ['已把 {id} 放回待派', 'Node {id} is pending again'],
+  // T07：收敛发现——稳定 id、类别与状态；非代码故障由人处理并留结论，代码缺陷只走修复与复验。
+  'ck.wf.findings': ['收敛发现', 'Findings'],
+  'ck.wf.findings.counts': ['未修复 {open} · 已验证 {verified}/{total}', 'Open {open} · Verified {verified}/{total}'],
+  'ck.wf.finding.category.codedefect': ['代码缺陷', 'Code defect'],
+  'ck.wf.finding.category.businessambiguity': ['业务歧义', 'Business ambiguity'],
+  'ck.wf.finding.category.environment': ['环境故障', 'Environment'],
+  'ck.wf.finding.state.open': ['未修复', 'Open'],
+  'ck.wf.finding.state.fixed': ['已修复待复验', 'Fixed, awaiting re-verification'],
+  'ck.wf.finding.state.verified': ['已验证', 'Verified'],
+  'ck.wf.finding.resolve': ['已处理', 'Resolved'],
+  'ck.wf.finding.title': ['记录 finding 处理结论', 'Resolve finding'],
+  'ck.wf.finding.hint': ['写明处理结论、依据与已验证范围；代码缺陷不能在这里关闭。',
+    'Record what was done, on what evidence and what was re-checked. Code defects cannot be closed here.'],
+  'ck.wf.finding.resolvedToast': ['已记录 {id} 的处理结论', 'Recorded the resolution of {id}'],
+})
+
+const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
+// The prototype's board is the six convergence lanes; bootstrapping has its own sheet (steps + the AC to confirm) and no
+// lane of its own, so the board starts at 测试.
+const BOARD_PHASES = PHASES.filter(phase => phase !== 'bootstrap')
+const PHASE_ALIASES = { deploy: 'waiting-deploy', deploying: 'waiting-deploy', deployment: 'waiting-deploy', fix: 'fixing', verify: 'verifying', triageing: 'triage' }
+const DONE_STATES = new Set(['done', 'completed', 'archived'])
+const OPEN_STATES = new Set(['active', 'bootstrap', 'blocked', 'queued'])
+
+// §13.2: `needsHuman` is the boolean, `needsHumanKind` the stable reason code (`none` when there is nothing to do).
+// An older host sent the code in `needsHuman` itself, so both shapes are read and the code wins.
+const needKindOf = item => {
+  const kind = item?.projection?.needsHumanKind ?? item?.needsHumanKind
+  if (typeof kind === 'string') return kind.toLowerCase()
+  const legacy = item?.projection?.needsHuman ?? item?.needsHuman
+  return typeof legacy === 'string' ? legacy.toLowerCase() : ''
+}
+// §13.2: the panel reads the projection; it does not keep its own copy of the host's needs vocabulary. The host says
+// `needsHuman` and `state === 'blocked'`; a kind the client has never heard of still shows as 需要你 instead of 进行中.
+const stateOf = goal => {
+  if (goal?.stopped === true || goal?.projection?.stopped === true) return 'stopped'
+  const state = String(goal?.projection?.state ?? goal?.state ?? '').toLowerCase()
+  const phase = String(goal?.phase ?? goal?.projection?.phase ?? '').toLowerCase()
+  const need = needKindOf(goal)
+  if (DONE_STATES.has(state)) return 'done'
+  if (state === 'queued' || phase === 'queued') return 'queued'
+  // Bootstrap is the phase, not a need (§13.3): a self-bootstrapping delivery goal reads 自举中 with a 需要你 badge —
+  // the missing spec is why someone is needed, it does not replace where the goal stands.
+  if (phase === 'bootstrap' && state !== 'blocked') return 'bootstrap'
+  if (state === 'blocked') return 'blocked'
+  const needsHuman = goal?.projection?.needsHuman ?? goal?.needsHuman
+  if (needsHuman !== undefined ? Boolean(needsHuman) : need !== 'none' && need !== '') return 'needs'
+  return 'active'
+}
+/** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
+const viewOf = item => item?.projection
+  ? { id: item.id, ...item.projection, ...(item.workflow ? { workflow: item.workflow } : {}) }
+  : item
+/**
+ * UI-03「实时与演示」: what counts as real progress — the goal's own state, its phase, its last effective activity and
+ * the tickets' lifecycle. Anything else (a re-read of the same rows) must not read as "updated".
+ */
+const goalSignature = goal => goal ? JSON.stringify([
+  goal.state, goal.phase, goal.lastActivityAt ?? '',
+  goal.progress
+    ? [goal.progress.passed, goal.progress.total,
+      (goal.progress.manualPending ?? []).map(ac => ac?.id),
+      (goal.progress.conditions ?? []).map(row => [row?.id, row?.state])]
+    : null,
+  (Array.isArray(goal.tickets) ? goal.tickets : []).map(ticket => [ticket?.id, ticket?.state, ticket?.workflowNodeId]),
+]) : ''
+/**
+ * Says "状态已更新" once a poll really moved the goal, instead of replaying every intermediate frame the spec's
+ * 「断连或快照跨越多个阶段」case cannot reconstruct. A changed signature only re-renders when it changes, so a quiet
+ * 30s poll keeps the workspace still.
+ */
+function useGoalUpdateNotice(goal) {
+  const [noticeAt, setNoticeAt] = useState(null)
+  const previous = useRef({ id: '', signature: '' })
+  const signature = goalSignature(goal)
+  const id = goal?.id ?? ''
+  useEffect(() => {
+    const last = previous.current
+    // Another goal is not an update: moving between two goals is a navigation, not progress inside one.
+    if (signature && last.signature && last.id === id && last.signature !== signature) setNoticeAt(new Date())
+    previous.current = { id, signature }
+  }, [id, signature])
+  // A notice reports the change it announced; it is not a permanent badge, so it clears on its own.
+  useEffect(() => {
+    if (!noticeAt) return undefined
+    const timer = setTimeout(() => setNoticeAt(null), 8000)
+    return () => clearTimeout(timer)
+  }, [noticeAt])
+  return noticeAt
+}
+/** §13.3: the goal this one was cut from. `viewOf` flattens the projection, so accept either shape. */
+const originOf = goal => (typeof goal?.from === 'string' && goal.from) || (typeof goal?.projection?.from === 'string' && goal.projection.from) || ''
+/** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
+    with a 需要你 badge instead of printing 需要你 twice. */
+const pillOf = goal => (stateOf(goal) === 'needs' ? 'active' : stateOf(goal))
+/** One round sentence: bootstrap has no round yet (§13.3) and a queued goal has not started one (§12), so neither prints
+    "第 0 轮" as if a round had begun. */
+const roundTextOf = (t, goal) => {
+  const state = stateOf(goal)
+  if (state === 'bootstrap') return pt(t, 'ck.roundBootstrap')
+  if (state === 'queued') return pt(t, 'ck.roundQueued')
+  const round = roundOf(goal)
+  const max = maxRoundsOf(goal)
+  if (!(max > 0)) return pt(t, 'ck.roundOnly', { round })
+  // The ledger round is the truth; a cap lowered under it is stated beside the round, never by rewinding the number.
+  return round > max ? pt(t, 'ck.roundCapped', { round, max }) : pt(t, 'ck.round', { round, max })
+}
+// A bootstrap goal still needs a person (the spec is missing); its lifecycle stays 自举中, so the badge is separate.
+const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
+  || (!['done', 'stopped', 'queued'].includes(stateOf(goal)) && Boolean(needKindOf(goal)) && needKindOf(goal) !== 'none')
+// A queued goal is still in flight: filtering it out of「进行中」would hide the only place it appears (§12 multi-goal queue).
+const isOpen = goal => !['stopped', 'done'].includes(stateOf(goal))
+const needsReason = goal => goal?.projection?.needsHumanReason ?? goal?.needsHumanReason ?? needKindOf(goal)
+const titleOf = goal => goal?.projection?.title ?? goal?.title ?? goal?.objective ?? goal?.id
+const phaseOf = goal => {
+  const raw = String(goal?.phase ?? goal?.projection?.phase ?? '').toLowerCase()
+  return PHASES.includes(raw) ? raw : (PHASE_ALIASES[raw] ?? (stateOf(goal) === 'bootstrap' ? 'bootstrap' : ''))
+}
+const roundOf = goal => Number(goal?.round ?? goal?.projection?.round ?? 0)
+/** UI-03: the Host's read-only stall flag. An older Host that never sent `stall` reads as「not stalled」, never as an
+ *  inferred one — the client does not compute the 24h threshold itself. */
+const stallOf = goal => {
+  const stall = goal?.projection?.stall ?? goal?.stall
+  return stall && stall.active === true ? stall : null
+}
+/** Whole hours since the Host's stall clock, display only. A missing clock drops the number; it never decides `active`. */
+const stallHoursOf = stall => {
+  const since = Number(stall?.since)
+  if (!Number.isFinite(since) || since <= 0) return null
+  return Math.max(24, Math.floor((Date.now() / 1000 - since) / 3600))
+}
+/** The stage a stalled goal is stuck in, as words; an unknown stage id is shown as-is, never as its dictionary key. */
+const stallStageTextOf = (t, goal, stall) => {
+  const stage = String(stall?.stage ?? '')
+  if (stage) {
+    const key = `ck.phase.${stage}`, label = pt(t, key)
+    return { kind: 'stage', text: label === key ? stage : label }
+  }
+  const round = roundOf(goal)
+  return round > 0 ? { kind: 'round', text: pt(t, 'ck.roundOnly', { round }), round }
+    : { kind: 'none', text: pt(t, 'ck.stall.notStarted') }
+}
+/** One stalled goal in the row's compact form or the sheet's full sentence; both read the same Host projection. */
+const stallTextOf = (t, goal, place) => {
+  const stall = stallOf(goal)
+  if (!stall) return ''
+  const hours = stallHoursOf(stall)
+  const stage = stallStageTextOf(t, goal, stall)
+  if (place === 'row') return hours === null
+    ? pt(t, 'ck.stall.rowNoHours', { stage: stage.text })
+    : pt(t, 'ck.stall.row', { hours, stage: stage.text })
+  if (hours === null) return pt(t, 'ck.stall.sheetNoHours', { stage: stage.text })
+  if (stage.kind === 'stage') return pt(t, 'ck.stall.sheetStage', { hours, stage: stage.text })
+  if (stage.kind === 'round') return pt(t, 'ck.stall.sheetRound', { hours, round: stage.round })
+  return pt(t, 'ck.stall.sheetNone', { hours })
+}
+const maxRoundsOf = goal => Number(goal?.policy?.maxRounds ?? goal?.maxRounds ?? goal?.projection?.maxRounds ?? 0)
+const maxTicketsOf = goal => Number(goal?.policy?.maxTickets ?? goal?.maxTickets ?? goal?.projection?.maxTickets ?? 0)
+const progressOf = goal => goal?.projection?.progress ?? goal?.progress ?? {}
+const scopeIdsOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
+  .map(entry => (typeof entry === 'string' ? entry : entry?.uc))
+  .filter(Boolean)
+/** The same range as the modal edits it: a narrowed UC carries its AC ids after it (`UC-100 AC-100-1`). */
+const scopeTextOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
+  .map(entry => (typeof entry === 'string'
+    ? entry
+    : [entry?.uc, ...(Array.isArray(entry?.acIds) ? entry.acIds : [])].filter(Boolean).join(' ')))
+  .filter(Boolean)
+  .join(', ')
+/** Parse that text back into `[{uc, acIds}]`: rebuilding it as `{uc, acIds: []}` would widen an AC-narrowed range. */
+const scopeOfText = text => String(text ?? '').split(/[,，\n]/)
+  .map(raw => raw.trim().split(/\s+/).filter(Boolean))
+  .filter(tokens => tokens.length)
+  .map(tokens => (/^AC-/i.test(tokens[0])
+    ? { uc: '', acIds: tokens.map(token => token.toUpperCase()) }
+    : { uc: tokens[0], acIds: tokens.slice(1).map(token => token.toUpperCase()) }))
+
+const stateMeta = {
+  queued: { tone: 'outline', icon: 'clock' },
+  bootstrap: { tone: 'info', icon: 'shield' },
+  active: { tone: 'success', icon: 'play' },
+  needs: { tone: 'warning', icon: 'user' },
+  stopped: { tone: 'danger', icon: 'stop' },
+  done: { tone: 'success', icon: 'check' },
+  blocked: { tone: 'warning', icon: 'blocked' },
+}
+
+function StatePill({ goal }) {
+  const { t } = usePanel()
+  const state = pillOf(goal)
+  const meta = stateMeta[state] ?? stateMeta.active
+  return <Tag tone={meta.tone} title={pt(t, `ck.state.${state}`)}><StatusIcon state={state === 'done' ? 'done' : state === 'blocked' || state === 'needs' ? 'warning' : state === 'stopped' ? 'error' : state === 'queued' ? 'queued' : 'ongoing'} size={10} />{pt(t, `ck.state.${state}`)}</Tag>
+}
+
+/** 目标表：契约 FIRST VIEWPORT 的七列（目标 / 工单 / 状态·阶段 / 负责人 / 最近活动 / 待办），
+   行可点，选中行 2px 蓝线，详情进右侧抽屉。 */
+const ownerOf = (t, goal) => {
+  const bot = Array.isArray(goal?.participants) ? goal.participants[0]?.bot : ''
+  if (bot) return String(bot)
+  return isNeeds(goal) ? pt(t, 'ck2.you') : ''
+}
+
+/** 待办：人工 AC 待确认 + 未收口的现象。两者都真的在等人，不是装饰计数。 */
+const todoCountOf = (goal) => {
+  const manual = Array.isArray(goal?.progress?.manualPending) ? goal.progress.manualPending.length : 0
+  const issues = Array.isArray(goal?.issues)
+    ? goal.issues.filter(issue => issue && !['fixed', 'verified', 'resolved', 'done'].includes(String(issue.state))).length
+    : 0
+  return manual + issues
+}
+
+function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew, compact = false }) {
+  const { t } = usePanel()
+  // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
+  const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
+    stopped: goals.filter(goal => stateOf(goal) === 'stopped').length }
+  const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
+    : filter === 'stopped' ? goals.filter(goal => stateOf(goal) === 'stopped') : goals
+  const filters = [
+    { value: 'all', label: pt(t, 'ck.filter.all'), count: counts.all },
+    { value: 'active', label: pt(t, 'ck.filter.active'), count: counts.active },
+    { value: 'needs', label: pt(t, 'ck.filter.needs'), count: counts.needs },
+    { value: 'stopped', label: pt(t, 'ck.filter.stopped'), count: counts.stopped },
+  ]
+  return <section className="sa-ck2" aria-label={pt(t, 'ck.railTitle')}>
+    <div className="sa-ck2-bar">
+      <span className="sa-ck2-bar-title">{pt(t, 'ck.railTitle')}</span>
+      <div className="sa-ck2-chips" role="tablist" aria-label={pt(t, 'ck.railTitle')}>
+        {filters.map(item => <button key={item.value} type="button" role="tab" aria-selected={filter === item.value ? 'true' : 'false'}
+          data-filter={item.value} className="sa-ck2-chip" onClick={() => onFilter(item.value)}>
+          {item.label}<span className="sa-mono sa-ck2-chip-count">{item.count}</span>
+        </button>)}
+      </div>
+      <span className="sa-ck2-meta sa-mono">{pt(t, 'ck2.count', { count: visible.length })}</span>
+      {onNew ? <Button variant="primary" size="sm" onClick={onNew}>{pt(t, 'ck.newGoal')}</Button> : null}
+    </div>
+    <div className="sa-ck2-grid">
+      <div className="sa-ck2-head" aria-hidden="true">
+        <span>{pt(t, 'ck2.col.goal')}</span>
+        <span>{pt(t, 'ck2.col.ticket')}</span>
+        <span>{pt(t, 'ck2.col.state')}</span>
+        <span>{pt(t, 'ck2.col.owner')}</span>
+        <span>{pt(t, 'ck2.col.activity')}</span>
+        <span className="sa-ck2-head-num">{pt(t, 'ck2.col.todo')}</span>
+      </div>
+      {visible.length ? visible.map(goal => {
+        const ticket = phaseLaneTickets(goal, queue)[0] ?? null
+        const phase = phaseOf(goal)
+        const progress = progressOf(goal)
+        const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
+        const pct = total > 0 ? Math.min(100, Math.round(passed / total * 100)) : 0
+        const todo = todoCountOf(goal)
+        const owner = ownerOf(t, goal)
+        const selected = goal.id === selectedId
+        // UI-03: the row's `aria-label` hides its own text from a screen reader, so the stall sentence gets a stable id
+        // and the button points at it. The text sits in the state cell: the narrow layout hides `when`/owner, not this.
+        const stall = stallTextOf(t, goal, 'row')
+        // The id is an HTML/ARIA reference, so keep it legal even for an imported goal id that is not `G-000001`.
+        const stallId = stall ? `sa-ck2-stall-${String(goal.id).replace(/[^A-Za-z0-9_-]+/g, '-')}` : undefined
+        return <button key={goal.id} type="button" className="sa-ck2-row"
+          aria-current={selected ? 'true' : undefined}
+          aria-label={pt(t, 'ck2.openGoal', { id: goal.id })}
+          aria-describedby={stallId}
+          onClick={() => onSelect(goal.id)}>
+          <span className="sa-ck2-main">
+            <b className="sa-ck2-title">{titleOf(goal)}</b>
+            <span className="sa-ck2-sub">
+              <span className="sa-mono">{goal.id}</span>
+              <span aria-hidden="true"> · </span>{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}
+              <span aria-hidden="true"> · </span>{roundTextOf(t, goal)}
+              {[goal?.repo, goal?.env].filter(Boolean).length ? <>
+                <span aria-hidden="true"> · </span>{[goal?.repo, goal?.env].filter(Boolean).join(' · ')}
+              </> : null}
+            </span>
+            {compact ? <span className="sa-goal-rail-state"><StatePill goal={goal} /><span>{goal?.projection?.nextAction ?? goal.nextAction}</span></span> : null}
+            {total > 0 ? <span className="sa-ck2-ac">
+              <span className="sa-ck2-ac-track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+              <span className="sa-mono" title={progress.readProblem ? pt(t, 'ck.progress.unavailable') : undefined}>{progress.readProblem ? '—' : passed}/{total} AC</span>
+            </span> : null}
+          </span>
+          <span className="sa-mono sa-ck2-ticket">{ticket?.id ?? '—'}</span>
+          <span className="sa-ck2-state">
+            <StatePill goal={goal} />
+            {phase ? <small className="sa-ck2-phase">{pt(t, `ck.phase.${phase}`)}</small> : null}
+            {stall ? <span className="sa-ck2-stall" id={stallId}>{stall}</span> : null}
+          </span>
+          <span className="sa-ck2-owner">{owner || '—'}</span>
+          <span className="sa-ck2-when">{goal?.lastActivityAt ? <When at={goal.lastActivityAt} /> : '—'}</span>
+          <span className="sa-mono sa-ck2-todo" aria-label={pt(t, 'ck2.col.todo')}>{todo || '—'}</span>
+        </button>
+      }) : <p className="sa-hint sa-ck2-empty">{pt(t, 'ck.railEmpty')}</p>}
+    </div>
+    <p className="rail-note sa-ck2-note sa-hint">{pt(t, 'ck2.railNote')}</p>
+  </section>
+}
+
+const phaseLaneTickets = goalTickets
+
+/**
+ * Prototype card: id + (member view) phase chip + bot in the top row, the first AC as a `tag`, then the state dot and
+ * age. The id stays in one place — the top row — with the full value in the open button's title (§13.4).
+ */
+function TicketCard({ ticket, onOpen, showPhase = false, goalId }) {
+  const { t } = usePanel()
+  const acIds = Array.isArray(ticket.acIds) ? ticket.acIds.filter(Boolean).map(String) : []
+  const acLabel = acIds.length > 1 ? `${acIds[0]} +${acIds.length - 1}` : acIds[0]
+  const state = String(ticket.state ?? '')
+  // The shared vocabulary names every Ticket status in both languages (`live-ui.js ticketState`); printing the raw code
+  // put `merged` / `awaiting-answer` on a Chinese card.
+  const shared = state ? pt(t, `ticketState.${state}`) : ''
+  const stateLabel = shared && shared !== `ticketState.${state}` ? shared : state
+  const tone = ['failed', 'ci-failed', 'deploy-failed', 'stopped', 'blocked'].includes(state) ? 'error'
+    : ['waiting', 'awaiting-answer', 'gate-blocked'].includes(state) ? 'warn'
+    : ['working', 'running', 'ci-pending', 'pushed', 'ready'].includes(state) ? 'info'
+    : ['done', 'deployed', 'merged', 'accepted'].includes(state) ? 'success' : ''
+  return <button type="button" data-ticket-id={ticket.id} className="sa-ck-ticket card" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
+    <span className="sa-ck-ticket-top card-top">
+      <span className="sa-mono card-id">{ticket.id}</span>
+      {showPhase && state ? <span className={`phase-chip ${tone}`}>{stateLabel}</span> : null}
+      {ticket.bot
+        ? <span className="card-bot" title={String(ticket.bot)}><span className="bot-mini" aria-hidden="true">{String(ticket.bot).slice(0, 1).toUpperCase()}</span></span>
+        : null}
+    </span>
+    <span className="sa-ck-ticket-title card-title">{ticket.title}</span>
+    <span className="sa-ck-ticket-meta card-meta">
+      {acLabel ? <span className="tag">{acLabel}</span> : null}
+      {goalId ? <span className="sa-mono">{goalId}</span> : null}
+      {ticket.candidate ? <span className="sa-mono" title={ticket.candidate}>{String(ticket.candidate).slice(0, 12)}</span> : null}
+    </span>
+    <span className="sa-ck-ticket-foot card-foot">
+      {state ? <span className={`state ${tone}`}><i aria-hidden="true" />{stateLabel}</span> : null}
+      {ticket.updatedAt ? <span className="card-age"><When at={ticket.updatedAt} /></span> : null}
+    </span>
+  </button>
+}
+
+function PhaseLanes({ goal, queue, onOpen }) {
+  const { t } = usePanel()
+  // §13.4: the prototype's board can be read by phase or by member. Phase answers "where is it stuck"; member answers
+  // "who is holding what" — the same ticket set, grouped once, no second request.
+  const [group, setGroup] = useState(() => recallPageState('cockpit-board')?.group === 'member' ? 'member' : 'phase')
+  const motion = useBoardMotion(goal.id)
+  const current = phaseOf(goal)
+  const tickets = phaseLaneTickets(goal, queue)
+  const activity = Array.isArray(goal?.activity) ? goal.activity.length : Array.isArray(goal?.corrections) ? goal.corrections.length : 0
+  const bots = goalMembers(goal, tickets).map(item => item.bot)
+  if (tickets.some(ticket => !ticket.bot)) bots.push('')
+  // Each Ticket sits in the lane its own status points at, not the lane the goal happens to be in: one goal can hold a
+  // merged Ticket waiting on a deploy next to one still being fixed, and putting both in "修复" hides the wait.
+  const explicitStages = tickets.some(ticket => ticket.lifecycleStage)
+  const stages = explicitStages ? [...new Set([...(goal.workflow?.nodes ?? []).map(node => node.lifecycleStage),
+    ...tickets.map(ticket => ticket.lifecycleStage)].filter(Boolean))] : BOARD_PHASES
+  if (explicitStages && tickets.some(ticket => !ticket.lifecycleStage)) stages.push('unknown-stage')
+  const stageLabel = stage => {
+    if (stage === 'unknown-stage') return pt(t, 'ck.board.unknownStage')
+    const key = `ck.phase.${stage}`, label = pt(t, key)
+    return label === key ? stage : label
+  }
+  const laneOf = ticket => {
+    if (explicitStages) return ticket.lifecycleStage || 'unknown-stage'
+    const status = String(ticket?.state ?? ticket?.status ?? '')
+    if (goal.phase === 'bootstrap' && /起草用例规格/.test(String(ticket?.title ?? ''))) return 'bootstrap'
+    if (['merged', 'ci-pending', 'ci-failed', 'deploy-pending', 'pushed'].includes(status)) return 'waiting-deploy'
+    if (status === 'deployed') return 'verifying'
+    if (status === 'accepted') return 'verdict'
+    if (['queued', 'pending'].includes(status)) return 'testing'
+    if (['failed', 'deploy-failed', 'stopped'].includes(status)) return 'fixing'
+    return current || 'fixing'
+  }
+  const lanes = group === 'phase'
+    ? stages.map((phase, index) => ({ key: phase, no: String(index + 1).padStart(2, '0'),
+      label: stageLabel(phase), tickets: tickets.filter(ticket => laneOf(ticket) === phase),
+      current: explicitStages ? (goal.workflow?.nodes ?? []).some(node => node.lifecycleStage === phase
+        && ['running', 'dispatching', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)) : phase === current }))
+    : bots.map((bot, index) => ({ key: bot, no: String(index + 1).padStart(2, '0'), label: bot || pt(t, 'ck.board.unassigned'),
+      tickets: tickets.filter(ticket => (ticket.bot || '') === bot), current: false }))
+  const headNote = group === 'phase'
+    ? pt(t, 'ck.board.byPhase', { count: tickets.length }) : pt(t, 'ck.board.byMember', { count: lanes.length })
+  return <section {...motion} className="sa-ck-board board" aria-label={pt(t, 'ck.board.title')}>
+    <div className="sa-ck-board-head board-head">
+      <span className="sa-ck-board-title board-title">{pt(t, 'ck.board.title')}
+        <span className="sa-hint board-hint">{headNote}</span></span>
+      <div className="board-tools">
+        <span className="seg" role="group" aria-label={pt(t, 'ck.board.group')}>
+          {[{ value: 'phase', label: pt(t, 'ck.board.phase') }, { value: 'member', label: pt(t, 'ck.board.member') }]
+            .map(option => <button key={option.value} type="button" aria-pressed={group === option.value}
+              className={group === option.value ? 'is-active' : undefined}
+              onClick={() => { setGroup(option.value); rememberPageState('cockpit-board', { group: option.value }) }}>{option.label}</button>)}
+        </span>
+        <span className="sa-hint sa-ck-board-activity">{pt(t, 'ck.board.activity', { count: activity })}</span>
+      </div>
+    </div>
+    {group === 'member'
+      ? <div className="bot-lanes">
+          {lanes.map(lane => <div key={lane.key} className="bot-lane">
+            <div className="bot-lane-label">
+              <span className="node-avatar" aria-hidden="true">{String(lane.label).slice(0, 2)}</span>
+              <span className="bot-label-body">
+                <span className="bot-name">{lane.label}</span>
+                <span className="bot-role">{pt(t, 'ck.board.memberItems', { count: lane.tickets.length })}</span>
+              </span>
+            </div>
+            <div className="bot-lane-track">
+              {lane.tickets.length
+                ? lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} goalId={goal.id} onOpen={onOpen} />)
+                : <span className="bot-empty">{pt(t, 'ck.collab.idle')}</span>}
+            </div>
+          </div>)}
+        </div>
+      : <div className="sa-ck-lanes lanes" data-group={group} style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(224px, 1fr))` }}>
+          {lanes.map(lane => <div key={lane.key} className={`sa-ck-lane lane${lane.current ? ' is-hot' : ''}`}
+            data-current={lane.current ? 'true' : undefined}
+            aria-current={lane.current ? 'step' : undefined}>
+            <div className="sa-ck-lane-head lane-head">
+              <span className="sa-ck-lane-no lane-no">{lane.no}</span>
+              <span className="sa-ck-lane-label lane-name">{lane.label}</span>
+              {lane.tickets.length ? <span className="sa-count sa-ck-lane-count lane-count">{lane.tickets.length}</span> : null}
+            </div>
+            <div className="sa-ck-lane-tickets lane-body">
+              {lane.tickets.length
+                ? lane.tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} goalId={goal.id} onOpen={onOpen} />)
+                : <div className="lane-empty">{pt(t, 'ck.lane.empty')}</div>}
+            </div>
+          </div>)}
+        </div>}
+    {group === 'phase' && current && !explicitStages
+      ? <span className="sa-hint sa-ck-lane-hint lane-hint">{pt(t, 'ck.currentPhase', { phase: pt(t, `ck.phase.${current}`) })}</span>
+      : null}
+  </section>
+}
+
+const TYPE_ROWS = [
+  { key: 'unit', aliases: ['单测', '单元', 'unit', 'unit-test', 'unitTest'] },
+  { key: 'contract', aliases: ['契约', 'contract'] },
+  { key: 'uat', aliases: ['UAT', 'uat', 'e2e'] },
+  { key: 'manual', aliases: ['人工', 'manual', 'human'] },
+]
+
+function pairOf(byType, aliases) {
+  if (Array.isArray(byType)) {
+    const hit = byType.find(row => row && aliases.includes(String(row.type ?? row.key ?? row.label)))
+    return hit ? [Number(hit.passed ?? 0), Number(hit.total ?? 0)] : undefined
+  }
+  if (!byType || typeof byType !== 'object') return undefined
+  for (const alias of aliases) {
+    const value = byType[alias]
+    if (Array.isArray(value)) return [Number(value[0] ?? 0), Number(value[1] ?? 0)]
+    if (value && typeof value === 'object') return [Number(value.passed ?? 0), Number(value.total ?? 0)]
+  }
+  return undefined
+}
+
+function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
+  const { t, call } = usePanel()
+  const progress = progressOf(goal)
+  const [pending, setPending] = useState(undefined)
+  const [text, setText] = useState('')
+  const [checked, setChecked] = useState(false)
+  const [status, setStatus] = useState('idle')
+  const [problem, setProblem] = useState('')
+  const [receipt, setReceipt] = useState(undefined)
+  const inFlight = useRef(false)
+  const generation = useRef(0)
+  useEffect(() => {
+    generation.current += 1
+    setPending(undefined); setText(''); setChecked(false); setStatus('idle'); setProblem(''); setReceipt(undefined)
+    return () => { generation.current += 1 }
+  }, [goal.id])
+  const versioned = goal.workflow?.legacy === false
+  const contract = versioned ? goal.workflow?.contract : undefined
+  const reviewUnavailable = versioned && (!contract || goal.workflow?.pending || goal.workflow?.readProblem
+    || contract.specDrift || !contract.target || !contract.confirmedAt)
+  const manual = (Array.isArray(goal?.manualAcs) ? goal.manualAcs : Array.isArray(progress.manualPending) ? progress.manualPending : [])
+    .filter(ac => ac && typeof ac === 'object' && (ac.id ?? ac.acId))
+  const evidence = (Array.isArray(goal?.acEvidence) ? goal.acEvidence : []).filter(item => item && item.text)
+  const changed = Boolean(pending && (pending.goalId !== goal.id || pending.expectedRevision !== contract?.revision
+    || pending.expectedTarget !== contract?.target))
+  const locked = status === 'sending' || status === 'checking' || status === 'unknown'
+  useEffect(() => { if (changed) setChecked(false) }, [changed])
+  const open = (acId, result) => {
+    setText(''); setChecked(false); setProblem(''); setReceipt(undefined); setStatus('idle')
+    setPending({ acId, result, goalId: goal.id, expectedRevision: contract?.revision, expectedTarget: contract?.target,
+      requestId: `ac-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const submit = async () => {
+    if (!pending || inFlight.current || changed || reviewUnavailable || disabled || busy || !checked || !text.trim() || locked) return
+    const token = generation.current
+    inFlight.current = true; setStatus('sending'); setProblem('')
+    try {
+      const data = await confirm(pending, text.trim())
+      if (generation.current !== token) return
+      if (contract && !matchesAcReceipt(data?.receipt, pending, text)) {
+        setStatus('unknown'); setProblem(pt(t, 'ck.review.unknown')); return
+      }
+      setReceipt(data?.receipt); setStatus('saved')
+    } catch (error) {
+      if (generation.current !== token) return
+      // A definite HTTP rejection is retryable after correction. A lost response may already have committed.
+      const code = Number(error?.status ?? error?.details?.status ?? 0)
+      setStatus(code >= 400 && code < 500 ? 'rejected' : 'unknown')
+      setProblem(errorTextOf(error))
+    } finally { inFlight.current = false }
+  }
+  const reconcile = async () => {
+    if (!pending || inFlight.current || !contract) return
+    const token = generation.current
+    inFlight.current = true; setStatus('checking')
+    try {
+      const data = await call('GET engine/goal/:id/validations', { id: pending.goalId })
+      if (generation.current !== token) return
+      const found = (data.records ?? []).find(row => matchesAcReceipt(row, pending, text))
+      if (found) { setReceipt({ ...found, goalId: pending.goalId }); setStatus('saved'); setProblem(''); void refresh?.() }
+      else if (data.unreadable || data.legacy) { setStatus('unknown'); setProblem(pt(t, 'ck.review.unknown')) }
+      else { setStatus('retry'); setProblem(pt(t, 'ck.review.notFound')) }
+    } catch (error) {
+      if (generation.current === token) { setStatus('unknown'); setProblem(errorTextOf(error)) }
+    } finally { inFlight.current = false }
+  }
+  const close = () => { if (!inFlight.current && (status !== 'unknown' || !contract)) setPending(undefined) }
+  return <div className="sa-ck-manual">
+    <div className="sa-ck-manual-head">{pt(t, 'ck.progress.manualPending')}
+      <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
+    </div>
+    {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row">
+      <span className="sa-mono">{ac.id ?? ac.acId}</span>
+      <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
+      <Button size="sm" variant="outline" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
+      <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
+    </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
+    {reviewUnavailable ? <p role="alert" className="sa-hint">{pt(t, 'ck.review.unavailable')}</p> : null}
+    {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
+    {evidence.length ? <div className="sa-ck-ac-evidence conf-ac-evidence">
+      <div className="sa-ck-manual-head sa-ck-ac-evidence-head">{pt(t, 'ck.progress.acEvidence')}</div>
+      {evidence.slice(0, 6).map(item => <div key={`${item.acId}-${item.at ?? ''}`} className="sa-ck-ac-evidence-row report-ev">
+        <span className="sa-mono">{item.acId}</span><span>{item.text}</span>{item.at ? <When at={item.at} /> : null}
+      </div>)}
+    </div> : null}
+    <Modal open={Boolean(pending)} onClose={close} title={pt(t, status === 'saved' ? 'ck.review.receipt' : 'ck.confirm.title')}
+      className="sa-ac-review" closeLabel={t('cancel')}
+      footer={<>
+        <Button variant="ghost" size="sm" disabled={inFlight.current || (status === 'unknown' && Boolean(contract))} onClick={close}>{pt(t, 'ck.confirm.cancel')}</Button>
+        {status === 'unknown' ? <Button variant="outline" size="sm" onClick={reconcile}>{pt(t, 'ck.review.recheck')}</Button> : null}
+        {status !== 'saved' ? <Button variant="primary" size="sm" disabled={locked || busy || disabled || changed || !checked || !text.trim()
+          || Boolean(reviewUnavailable)} onClick={submit}>{pt(t, status === 'sending' ? 'ck.review.sending' : 'ck.confirm.submit')}</Button> : null}
+      </>}>
+      <div className="sa-ac-review-grid">
+        <section className="sa-ac-review-context">
+          <h3>{pending?.acId}</h3>
+          <p>{manual.find(ac => (ac.id ?? ac.acId) === pending?.acId)?.title ?? ''}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck2.col.goal')}</dt><dd>{goal.id} · {titleOf(goal)}</dd>
+            <dt>{pt(t, 'ck.review.version')}</dt><dd className="sa-mono">{pending?.expectedTarget || pt(t, 'ck.review.legacy')}
+              {pending?.expectedRevision != null ? ` · r${pending.expectedRevision}` : ''}</dd>
+            <dt>{pt(t, 'ck.review.effect')}</dt><dd>{pt(t, 'ck.review.effectHint')}</dd>
+          </dl>
+          {(goal.workflow?.acs ?? []).filter(ac => ac.id === pending?.acId).map(ac => <p key={ac.id}>
+            {codedText(t, ac.reason, ac.reasonI18n) || ac.state}</p>)}
+          {changed ? <div role="alert" className="sa-ac-review-warning">
+            <p>{pt(t, 'ck.review.changed', { target: contract?.target || '—', revision: contract?.revision ?? '—' })}</p>
+            <Button variant="outline" size="sm" disabled={locked} onClick={() => {
+              setPending({ ...pending, expectedTarget: contract?.target, expectedRevision: contract?.revision,
+                requestId: `ac-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+              setChecked(false); setStatus('idle'); setProblem('')
+            }}>{pt(t, 'ck.review.current')}</Button>
+          </div> : null}
+          <p className="sa-hint">{pt(t, 'ck.review.identity')}</p>
+        </section>
+        <section className="sa-ac-review-decision">
+          {status === 'saved' ? <div role="status" className="sa-ac-receipt">
+            <h3>{pt(t, 'ck.action.confirmed', { ac: pending?.acId, result: pt(t, `ck.action.${pending?.result}`) })}</h3>
+            {receipt ? <dl className="sa-ac-review-facts">
+              <dt>{pt(t, 'ck.review.record')}</dt><dd className="sa-mono">{receipt.id}</dd>
+              <dt>{pt(t, 'ck.review.actor')}</dt><dd>{receipt.by?.id ?? receipt.verifier?.id}</dd>
+              <dt>{pt(t, 'ck.review.version')}</dt><dd className="sa-mono">{receipt.target} · r{receipt.contractRevision}</dd>
+              <dt>{pt(t, 'ck.confirm.label')}</dt><dd>{receipt.observed}</dd>
+              <dt>{pt(t, 'ck.review.at')}</dt><dd><When at={receipt.at} /></dd>
+            </dl> : <p>{pt(t, 'ck.review.legacySaved')}</p>}
+          </div> : <>
+            <p>{pt(t, 'ck.confirm.hint', { ac: pending?.acId ?? '', result: pending ? pt(t, `ck.confirm.result.${pending.result}`) : '' })}</p>
+            <textarea className="sa-textarea" rows={5} name="ac-evidence" autoComplete="off" maxLength={1000} value={text} disabled={locked || status === 'retry'} aria-label={pt(t, 'ck.confirm.label')}
+              placeholder={pt(t, 'ck.confirm.placeholder')} onChange={event => setText(event.target.value)} />
+            <label className="sa-ac-review-check"><input type="checkbox" checked={checked} disabled={locked || changed || status === 'retry'} onChange={event => setChecked(event.target.checked)} />{pt(t, 'ck.review.checked')}</label>
+            <p className="sa-hint sa-mono">{pending?.requestId}</p>
+          </>}
+          {problem ? <p role="alert" className="sa-ac-review-warning">{problem}</p> : null}
+          {status === 'unknown' ? <p className="sa-hint">{pt(t, 'ck.review.unknown')}</p> : null}
+        </section>
+      </div>
+    </Modal>
+  </div>
+}
+
+/**
+ * M1 目标级验证台账（T02）：逐 AC 的结论来自主机台账，界面只显示、不推导。
+ * 旧目标（`legacy`）如实标历史口径；没有 `workflow` 字段时不渲染，面板对旧版 Host 保持原样。
+ */
+/** T04 预算一行：只显示这台台账计数与上限；`null` 上限读成「未设上限」，不显示 0。 */
+function budgetText(budget) {
+  const { t } = usePanel()
+  if (!budget) return ''
+  const limit = key => budget.limits?.[key] === undefined || budget.limits[key] === null
+    ? pt(t, 'ck.wf.noBudget') : `/${budget.limits[key]}`
+  return pt(t, 'ck.wf.budget', { tickets: budget.tickets ?? 0, ticketsLimit: limit('tickets'),
+    runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
+    + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
+}
+
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
+  const { t } = usePanel()
+  const wf = goal?.workflow
+  const [dialog, setDialog] = useState(undefined)
+  const [target, setTarget] = useState('')
+  const [reason, setReason] = useState('')
+  if (!wf) return null
+  if (wf.legacy) {
+    return wf.enabled
+      ? <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.legacy')}</p></section>
+      : null
+  }
+  if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
+  if (wf.readProblem) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+    <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.unavailable')} {codedText(t, wf.readProblem, wf.readProblemI18n)}</p>
+  </section>
+  const contract = wf.contract ?? {}
+  const acs = Array.isArray(wf.acs) ? wf.acs : []
+  const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
+  // 达到的终点（pr-ready / merged / deployed / completed）单独展示：链上收口不等于已合并或已部署。
+  const endpoint = String(wf.endpoint ?? '')
+  const endpointKey = `ck.wf.endpoint.${endpoint.replace(/-/g, '')}`
+  const translatedEndpoint = endpoint ? pt(t, endpointKey) : ''
+  const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
+    : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
+  const open = (kind, acId, findingId) => {
+    setTarget(''); setReason('')
+    setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
+      expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
+      expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
+      expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const submit = async () => {
+    if (!dialog) return
+    let saved = false
+    if (dialog.kind === 'accept') {
+      saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
+        expectedTarget: dialog.expectedTarget, expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
+    }
+    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
+      { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget })
+    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim(), {
+      expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget,
+      expectedFindingDigest: dialog.expectedFindingDigest, requestId: dialog.requestId })
+    else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
+      expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
+    if (saved) setDialog(undefined)
+  }
+  const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
+  const acceptNode = (wf.nodes ?? []).find(node => node.taskRole === 'accept' && node.kind === 'human')
+  const canAccept = wf.template?.id === 'validation-only' && wf.status !== 'completed' && acceptNode
+    && (wf.nodes ?? []).every(node => node.id === acceptNode.id || node.status === 'succeeded')
+    && (acceptNode.dependsOn ?? []).every(id => (wf.nodes ?? []).find(node => node.id === id)?.status === 'succeeded')
+    && ['passed', 'accepted-with-exceptions'].includes(wf.outcome) && !contract.specDrift && wf.acceptanceDigest
+  return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+    <div className="sa-ck-manual-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
+      <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
+      {endpointLabel
+        ? <Tag tone={wf.signatureProblem ? 'warning' : endpoint === 'deployed' || endpoint === 'merged' ? 'success' : 'info'}>
+            {pt(t, 'ck.wf.endpoint.label', { endpoint: endpointLabel })}
+          </Tag>
+        : null}
+      <span className="sa-hint sa-mono">
+        {contract.target
+          ? pt(t, 'ck.wf.target', { target: contract.target, revision: contract.revision ?? 1 })
+          : pt(t, 'ck.wf.noTarget')}
+      </span>
+      {contract.specDrift ? <Tag tone="warning">{pt(t, 'ck.wf.drift')}</Tag> : null}
+      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open('confirm')}>{pt(t, 'ck.wf.confirm')}</Button>
+    </div>
+    <p className="sa-hint">
+      {contract.confirmedAt
+        ? pt(t, 'ck.wf.confirmed', { target: contract.target, env: contract.environment ?? '—', at: contract.confirmedAt })
+        : pt(t, 'ck.wf.never')}
+    </p>
+    {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
+      {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
+    </p> : null}
+    {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
+      <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
+        <span className="sa-hint">{budgetText(wf.budget)}</span></div>
+      {wf.nodes.map(node => <div key={node.id} className="sa-ck-manual-row" data-state={node.status}>
+        <span className="sa-mono">{node.lifecycleStage || node.id}</span>
+        <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
+        {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
+        <span className="sa-hint">{node.summary
+          ? codedText(t, node.summary, node.summaryI18n)
+          : typeof node.lastError === 'string'
+            ? node.lastError
+            : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)}</span>
+        <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
+          {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
+        </Tag>
+        {node.botId ? <span className="sa-hint sa-mono">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
+          source: node.selection?.source ? pt(t, `ck.wf.node.source.${node.selection.source}`) : '' })}</span> : null}
+        {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
+          {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
+        {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
+          : null}
+      </div>)}
+    </div> : null}
+    {findings.length ? <div className="sa-ck-wf-rows">
+      <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.findings')}</span>
+        <span className="sa-hint">{pt(t, 'ck.wf.findings.counts', { open: Number(wf.findings?.counts?.open ?? 0),
+          verified: Number(wf.findings?.counts?.verified ?? 0), total: Number(wf.findings?.counts?.total ?? findings.length) })}</span></div>
+      {findings.map(finding => <div key={finding.id} className="sa-ck-manual-row" data-state={finding.state}>
+        <span className="sa-mono">{finding.id}</span>
+        <span className="sa-ck-manual-title">{pt(t, `ck.wf.finding.category.${String(finding.category ?? 'codedefect').replace(/-/g, '')}`)}</span>
+        <span className="sa-hint">{finding.summary}</span>
+        {finding.resolutionProblem ? <span className="sa-hint sa-info-warn">
+          {pt(t, 'ck.wf.finding.receiptMissing')} {finding.resolutionProblem}
+        </span> : null}
+        {(finding.acIds ?? []).length ? <span className="sa-hint sa-mono">{(finding.acIds ?? []).join(' ')}</span> : null}
+        <Tag tone={finding.state === 'verified' ? 'success' : finding.state === 'fixed' ? 'info' : 'warning'}>
+          {pt(t, `ck.wf.finding.state.${String(finding.state ?? 'open')}`)}
+        </Tag>
+        {finding.state === 'open' && finding.category !== 'code-defect'
+          ? finding.digest && finding.target && finding.target === contract.target
+            ? <Button size="sm" variant="ghost" disabled={busy || disabled}
+              onClick={() => open('finding', undefined, finding.id)}>{pt(t, 'ck.wf.finding.resolve')}</Button>
+            : <span className="sa-hint">{pt(t, 'ck.wf.finding.reobserve')}</span>
+          : null}
+      </div>)}
+    </div> : null}
+    <div className="sa-ck-wf-rows">
+      {acs.map(ac => <div key={ac.id} className="sa-ck-manual-row" data-state={ac.state}>
+        <span className="sa-mono">{ac.id}</span>
+        <span className="sa-ck-manual-title">{ac.title || ''}</span>
+        <span className="sa-hint">{ac.evidence}</span>
+        <Tag tone={ac.excepted ? 'warning' : ac.state === 'passed' ? 'success' : ac.state === 'failed' ? 'danger' : 'quiet'}>
+          {ac.excepted
+            ? pt(t, 'ck.wf.exceptedTag')
+            : pt(t, `ck.wf.state.${String(ac.state ?? 'unverified').replace(/-/g, '')}`)}
+        </Tag>
+        {ac.validity && ac.validity !== 'current'
+          ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
+          : null}
+        {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{codedText(t, ac.reason, ac.reasonI18n)}</span> : null}
+        {ac.reviewRun?.ticketId && ac.reviewRun?.runId
+          ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
+            {pt(t, 'ck.wf.reviewRun')}</Button> : null}
+        {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
+          ? <Button size="sm" variant="ghost" disabled={busy || disabled || !ac.failureDigest} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
+          : null}
+      </div>)}
+    </div>
+    {canAccept ? <Button size="sm" variant="outline" disabled={busy || disabled}
+      onClick={() => open('accept')}>{pt(t, 'ck.wf.accept')}</Button> : null}
+    <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
+      title={pt(t, dialog?.kind === 'exception' ? 'ck.wf.exceptionTitle'
+        : dialog?.kind === 'accept' ? 'ck.wf.accept' : dialog?.kind === 'finding' ? 'ck.wf.finding.title' : 'ck.wf.confirmTitle')}
+      closeLabel={t('cancel')}
+      footer={<>
+        <Button variant="ghost" size="sm" onClick={() => { setDialog(undefined) }}>{pt(t, 'ck.wf.cancel')}</Button>
+        <Button variant="primary" size="sm" disabled={busy || (dialog?.kind === 'confirm' ? !target.trim() : !reason.trim())}
+          onClick={submit}>{pt(t, 'ck.wf.submit')}</Button>
+      </>}>
+      {dialog?.kind === 'confirm'
+        ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.confirmHint')}</p>
+          <Input value={target} aria-label={pt(t, 'ck.wf.targetLabel')} placeholder="abc1234"
+            onChange={event => setTarget(event.target.value)} />
+        </>
+        : <>
+          <p className="sa-hint">{pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptHint' : dialog?.kind === 'finding' ? 'ck.wf.finding.hint' : 'ck.wf.exceptionHint')}</p>
+          {dialog?.kind === 'accept' ? <p className="sa-hint sa-mono">{pt(t, 'ck.wf.target', {
+            target: dialog.expectedTarget, revision: dialog.expectedRevision })}</p> : null}
+          <textarea className="sa-textarea" rows={4} value={reason} aria-label={pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptNote' : 'ck.wf.reasonLabel')}
+            onChange={event => setReason(event.target.value)} />
+        </>}
+    </Modal>
+  </section>
+}
+
+/** Prototype's evidence bar: one segment per evidence type, a legend on the same line, the human queue underneath. */
+function EvidenceBlock({ goal, confirm, refresh, busy, disabled }) {
+  const { t } = usePanel()
+  const progress = progressOf(goal)
+  if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+    <p className="sa-hint sa-info-warn">{pt(t, 'ck.progress.unavailable')}</p>
+  </section>
+  const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
+  const rows = TYPE_ROWS.map(row => ({ row, pair: pairOf(progress.byType, row.aliases) })).filter(item => item.pair)
+  return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+    <div className="sa-ck-evidence-head evidence-head">
+      <span className="sa-ck-evidence-title evidence-title">{pt(t, 'ck.progress.title')}</span>
+      <span className="sa-ck-evidence-legend ev-legend">
+        {rows.map(({ row, pair }) => {
+          const [p, all] = pair
+          return <span key={row.key} className="sa-ck-type" data-done={all > 0 && p >= all ? 'true' : undefined}>
+            <i className={row.key} aria-hidden="true" />
+            <span className="sa-ck-type-label">{pt(t, `ck.progress.type.${row.key}`)}</span>
+            <span className="sa-ck-type-count">{p}/{all}</span>
+          </span>
+        })}
+      </span>
+    </div>
+    <div className="sa-ck-evidence-bar ev-bar" aria-hidden="true">
+      {rows.map(({ row, pair }) => {
+        const [p, all] = pair
+        const pct = all > 0 ? Math.min(100, Math.round(p / all * 100)) : 0
+        return <span key={row.key} className="sa-ck-seg ev-seg" data-type={row.key} style={{ flexGrow: Math.max(all, 1) }}>
+          <span className="sa-ck-seg-fill" data-done={all > 0 && p >= all ? 'true' : undefined} data-empty={all === 0 ? 'true' : undefined}
+            style={{ width: `${pct}%` }} />
+        </span>
+      })}
+    </div>
+    <ManualBlock goal={goal} confirm={confirm} refresh={refresh} busy={busy} disabled={disabled} />
+  </section>
+}
+
+const CONDITION_STATES = { met: 'done', waiting: 'ongoing', unmet: 'warning', unknown: 'idle' }
+
+function ConditionsBlock({ goal }) {
+  const { t } = usePanel()
+  // §13.2: `progress.conditions` is the backend's verdict (labels included); `doneWhen` is the goal's own contract.
+  // The projection is authoritative when it speaks, otherwise the sheet still shows the contract it will be judged by.
+  const projected = Array.isArray(goal?.progress?.conditions) ? goal.progress.conditions.filter(Boolean) : []
+  const raw = Array.isArray(goal?.doneWhen) ? goal.doneWhen : Array.isArray(goal?.conditions) ? goal.conditions : []
+  const byId = new Map(raw.map(condition => [String(condition?.id ?? condition?.label ?? ''), condition]))
+  const rows = projected.length ? projected : raw
+  const toneOf = state => ({ met: 'success', waiting: 'info', unmet: 'warn', unknown: 'muted' }[state] ?? 'muted')
+  return <section className="sa-ck-conditions cond-wrap" aria-label={pt(t, 'ck.conditions.title')}>
+    <div className="conditions">
+    {rows.length ? rows.map(condition => {
+      const id = String(condition?.id ?? condition?.label ?? '')
+      const contract = byId.get(id) ?? {}
+      // The projection decides the verdict; the goal's own contract only fills a label or detail it did not repeat.
+      const state = String(condition?.state ?? contract.state ?? 'waiting')
+      const detail = condition?.detail ?? contract.detail
+      const label = condition?.label ?? contract.label ?? id
+      const evidence = Array.isArray(condition?.evidence) ? condition.evidence : Array.isArray(contract.evidence) ? contract.evidence : []
+      const tone = toneOf(state)
+      return <div key={id} className={`sa-ck-condition cond cond-${tone} ${tone}`} data-state={state}>
+        <span className={`cond-icon ${tone}`}><StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} /></span>
+        <div className="sa-ck-condition-main cond-body">
+          <div className="cond-top">
+            <span className="sa-ck-condition-label cond-label">{label}</span>
+            <span className="cond-value">{state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`)}</span>
+          </div>
+          <span className="cond-detail">{detail ?? ''}</span>
+        </div>
+        <div className="sa-ck-condition-evidence cond-link">
+          {evidence.map((item, index) => safeHttpUrl(item?.href)
+            ? <ExternalLink key={`${item.href}-${index}`} href={item.href}>{item.type ?? item.label ?? item.href}</ExternalLink>
+            : <span key={`${item?.type ?? index}`} className="sa-hint">{item?.type ?? item?.label ?? ''}</span>)}
+        </div>
+      </div>
+    }) : <p className="sa-hint">{pt(t, 'ck.conditions.empty')}</p>}
+    </div>
+  </section>
+}
+
+function ticketsOf(goal) {
+  const raw = Array.isArray(goal?.issues) ? goal.issues
+    : Array.isArray(goal?.tickets) ? goal.tickets
+      : Array.isArray(goal?.roundTickets) ? goal.roundTickets : []
+  return raw.flatMap(item => {
+    if (!item) return []
+    const ticket = item.ticket && typeof item.ticket === 'object' ? item.ticket : item
+    const id = typeof item.ticket === 'string' ? item.ticket : ticket.id ?? item.id ?? item.fingerprint
+    if (!id) return []
+    return [{ id, state: ticket.state ?? item.state ?? '', title: ticket.title ?? item.title ?? item.fingerprint ?? id,
+      bot: ticket.bot ?? item.bot, updatedAt: ticket.updatedAt ?? item.updatedAt ?? item.at, acIds: item.acIds ?? ticket.acIds }]
+  })
+}
+
+/** §13.1: the goal carries `issues` (现象) — each one a fingerprint the round found, the ACs it touches, and the ticket
+ *  that carries it. The rail counts them; this is where a person can finally read them and jump to the ticket. */
+function IssuesBlock({ goal, onOpen }) {
+  const { t } = usePanel()
+  const issues = Array.isArray(goal?.issues) ? goal.issues.filter(Boolean) : []
+  if (!issues.length) return null
+  return <Section title={pt(t, 'ck.issuesTitle')} count={issues.length}>
+    <div className="sa-ck-issues">
+      {issues.map((issue, index) => {
+        const ticket = typeof issue.ticket === 'string' ? issue.ticket : issue.ticket?.id
+        const acIds = Array.isArray(issue.acIds) ? issue.acIds : []
+        return <div key={issue.fingerprint ?? index} className="sa-ck-issue">
+          <span className="sa-mono">{issue.fingerprint ?? ticket ?? '—'}</span>
+          {acIds.length ? <span className="sa-ck-issue-acs">{acIds.map(id => <span key={id} className="chip outline sa-mono">{id}</span>)}</span> : null}
+          {issue.state ? <span className="chip muted">{String(issue.state)}</span> : null}
+          {ticket
+            ? <button type="button" className="sa-ck-issue-link issue-link" onClick={() => onOpen(ticket)}>{ticket}</button>
+            : null}
+        </div>
+      })}
+    </div>
+  </Section>
+}
+
+function TicketsBlock({ goal, queue, onOpen }) {
+  const { t } = usePanel()
+  const tickets = phaseLaneTickets(goal, queue)
+  return <Section title={pt(t, 'ck.tickets.title')} count={tickets.length || undefined}>
+    {tickets.length ? <div className="sa-ck-tickets">{tickets.map(ticket => <TicketCard key={ticket.id} ticket={ticket} goalId={goal.id} onOpen={onOpen} />)}</div>
+      : <p className="sa-hint">{pt(t, 'ck.tickets.empty')}</p>}
+  </Section>
+}
+
+/** Prototype's scope bar: which spec the goal is judged by, and how many ACs it holds. */
+function SpecBar({ goal }) {
+  const { t } = usePanel()
+  const spec = goal?.specs ?? {}
+  if (spec.state !== 'ok' || !spec.path) return null
+  const gaps = Array.isArray(spec.gaps) ? spec.gaps.filter(Boolean) : []
+  return <React.Fragment>
+    <div className="sa-ck-spec scope-bar">
+      <span className="scope-item">
+      <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
+      <span className="sa-mono">{spec.path}</span>
+      {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+      {/* §13.2: the projection carries the table's digest, so the bar can say which revision this goal is judged by. */}
+      {spec.digest ? <span className="chip muted sa-mono" title={spec.digest}>
+        {pt(t, 'ck.spec.version', { version: String(spec.digest).slice(0, 7) })}</span> : null}
+      {/* §12「范围确认后不自动扩张」: the spec table may be wider than the range this goal was opened against. */}
+      {spec.scopeAcCount && spec.scopeAcCount !== spec.acCount
+        ? <span className="chip muted">{pt(t, 'ck.spec.frozen', { count: spec.scopeAcCount })}</span> : null}
+      {gaps.length ? <span className="chip warn">{pt(t, 'ck.spec.gaps', { count: gaps.length })}</span> : null}
+      </span>
+    </div>
+    {/* §5.2: a range that resolved to nothing has to say so — otherwise the sheet shows 0/0 as if there were no work. */}
+    {gaps.length ? <div className="warn-box sa-ck-spec-gaps">{gaps.map((item, index) => <div key={index} className="warn-item">
+      <Icon name="alert" size={14} /><span>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</span>
+    </div>)}</div> : null}
+  </React.Fragment>
+}
+
+/** Prototype's collaboration strip: the Bots this goal hands work to. */
+function CollabStrip({ goal, queue, onOpenMembers }) {
+  const { t } = usePanel()
+  const tickets = phaseLaneTickets(goal, queue)
+  const participants = goalMembers(goal, tickets)
+  if (!participants.length) return null
+  const round = roundOf(goal), max = maxRoundsOf(goal)
+  // §13.9: the prototype's chain says what each node is holding right now, not just its name. Counts come from the
+  // tickets this goal already shows (queue + goal), so the strip and the lanes can never disagree.
+  return <div className="sa-ck-collab collab">
+    <div className="collab-head">
+      <span className="sa-ck-collab-title collab-title">{pt(t, 'ck.collab.title')}</span>
+      {max ? <span className="collab-sub">{roundTextOf(t, goal)}</span> : null}
+    </div>
+    <div className="sa-ck-collab-nodes collab-flow">
+      {participants.map((item, index) => {
+        const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
+        if (!bot) return null
+        const held = memberTickets(tickets, bot)
+        const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
+        return <React.Fragment key={`${bot}-${index}`}>
+
+        <button type="button" className="sa-ck-collab-node node" aria-haspopup="dialog"
+          title={pt(t, 'ck.collab.open')} onClick={() => onOpenMembers?.(bot)}>
+          <span className="sa-ck-collab-avatar node-avatar" aria-hidden="true">{String(bot).slice(0, 2)}</span>
+          <span className="sa-ck-collab-body node-body">
+            <span className="node-top"><span className="sa-ck-collab-name node-name">{bot}</span></span>
+            <span className="sa-ck-collab-work node-work">{working
+              ? pt(t, 'ck.collab.working', { id: working.id })
+              : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
+          </span>
+        </button>
+        </React.Fragment>
+      })}
+    </div>
+  </div>
+}
+
+/** §13.9/prototype: the collab chain opens a drawer that lists each participant as a `member-row` — who it is, what it
+ *  is holding right now, and its role — instead of leaving the chain as a non-interactive strip. */
+function MembersDrawer({ goal, queue, open, onClose }) {
+  const { t } = usePanel()
+  const panelRef = useRef(undefined)
+  useDialogKeys(open, onClose, panelRef)
+  if (!goal || !open) return null
+  const tickets = phaseLaneTickets(goal, queue)
+  const participants = goalMembers(goal, tickets)
+  const rows = participants.map(item => {
+    const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
+    const role = typeof item === 'string' ? '' : item?.role ?? ''
+    const held = bot ? memberTickets(tickets, bot) : []
+    const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
+    return { bot, role, work: working
+      ? pt(t, 'ck.collab.working', { id: working.id })
+      : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle') }
+  }).filter(row => row.bot)
+  return <div className="sa-ck-drawer sa-proto" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div ref={panelRef} tabIndex={-1} className="sa-ck-drawer-panel sa-members-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.members.title')}>
+      <div className="sa-ck-drawer-head drawer-head">
+        <span className="drawer-title">{pt(t, 'ck.members.title')}</span>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.members.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body drawer-body">
+        <p className="sa-hint drawer-lede">{pt(t, 'ck.members.hint')}</p>
+        <div className="sa-members-rows member-list">{rows.map(row => <div key={row.bot} className="member-row">
+          <span className="node-avatar" aria-hidden="true">{String(row.bot).slice(0, 2)}</span>
+          <span className="member-row-body">
+            <span className="member-row-name">{row.bot}</span>
+            <span className="member-row-desc">{row.work}</span>
+          </span>
+          {row.role ? <span className="chip outline">{row.role}</span> : null}
+        </div>)}</div>
+      </div>
+    </div>
+  </div>
+}
+
+/** §8/§13.6: 成果包 is the three-column package a person reads when deciding whether to accept the round — 要求 (what the
+ * scope promises), 达成 (what the projection says is met, never recomputed here), 证据 (the links the conditions carry).
+ * No endpoint of its own: everything is already on the projection.
+ */
+function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
+  const { t } = usePanel()
+  if (!goal) return null
+  const progress = progressOf(goal)
+  const rows = (Array.isArray(goal.progress?.conditions) ? goal.progress.conditions : Array.isArray(goal.doneWhen) ? goal.doneWhen : [])
+  const met = rows.filter(row => row?.state === 'met')
+  // §13.1: each AC's verdict carries the evidence that produced it (a Ticket, or a human confirming with what they checked).
+  const sources = Array.isArray(goal.acSources) ? goal.acSources : []
+  // Evidence groups by type — the prototype's `evidence-group` + `evidence-group-head` (type on the left, count right).
+  const evidence = (() => {
+    const byType = new Map()
+    for (const row of rows) {
+      for (const item of (Array.isArray(row?.evidence) ? row.evidence : [])) {
+        const type = item?.type ?? pt(t, 'ck.package.other')
+        if (!byType.has(type)) byType.set(type, [])
+        byType.get(type).push({ href: safeHttpUrl(item?.href), label: item?.type ?? (typeof item === 'string' ? item : String(item?.href ?? '')) })
+      }
+    }
+    return [...byType].map(([type, items]) => ({ type, items }))
+  })()
+  const scope = (Array.isArray(goal.scope) ? goal.scope : []).map(item => typeof item === 'string' ? item
+    : [item?.uc, ...(Array.isArray(item?.acIds) ? item.acIds : [])].filter(Boolean).join(' · ')).filter(Boolean)
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.package.title')} closeLabel={t('cancel')}>
+    <div className="sa-ck-package">
+      <div className="detail-section">
+        <h3>{pt(t, 'ck.package.want')}</h3>
+        {/* The prototype's 成果包 lists each requirement as a `report-row` (requirement left, verdict chip right, detail
+            under it) — the same three columns as the package, in the shape the prototype draws them. */}
+        <div className="report">
+          {rows.map(row => <div key={row?.id ?? row?.label} className="report-row">
+            <div className="report-top">
+              <div className="report-req">{row?.label ?? row?.id}</div>
+              <span className={`chip ${row?.state === 'met' ? 'success' : row?.state === 'unmet' ? 'warn' : 'muted'}`}>
+                {pt(t, `ck.state.${row?.state === 'met' ? 'done' : row?.state === 'unmet' ? 'needs' : 'active'}`)}
+              </span>
+            </div>
+            {row?.detail ? <div className="report-ev">{row.detail}</div> : null}
+          </div>)}
+          {scope.length ? <div className="report-row">
+            <div className="report-top"><div className="report-req">{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</div></div>
+          </div> : null}
+        </div>
+      </div>
+      <div className="detail-section">
+        <h3>{pt(t, 'ck.package.done')}</h3>
+        <ul><li>{progress.readProblem ? pt(t, 'ck.progress.unavailable') : pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
+          <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
+      {/* §13.1 budgetTokens had no reader; the worker's own usage is the only measurement, so report what it saw. A
+          budget that is set but that no run has reported against must say so: showing nothing reads as "no budget". */}
+      {Number(goal.budget?.budgetTokens ?? 0) > 0
+        ? <li>{Number(goal.budget?.usedTokens ?? 0) > 0
+          ? pt(t, 'ck.package.budgetUsed', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'),
+            runs: Number(goal.budget.reportedRuns ?? 0), limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })
+          : pt(t, 'ck.package.budgetUnreported', { limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })}</li>
+        : Number(goal.budget?.usedTokens ?? 0) > 0
+          ? <li>{pt(t, 'ck.package.usedTokens', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'), runs: Number(goal.budget.reportedRuns ?? 0) })}</li>
+          : null}
+          {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}</ul>
+      </div>
+      <div className="detail-section">
+        <h3>{pt(t, 'ck.package.evidence')}</h3>
+        {sources.length ? <div className="evidence-group">
+          <div className="evidence-group-head"><b>{pt(t, 'ck.package.sources')}</b><span>{sources.length}</span></div>
+          <ul>{sources.map(item => <li key={item.acId} className="report-ev">
+            {item.kind === 'ticket'
+              ? <button type="button" className="link-btn sa-ck-ac-source" onClick={() => onOpenTicket?.(item.ticket)}>
+                {pt(t, item.result === 'failed' ? 'ck.package.sourceTicketFailed' : 'ck.package.sourceTicket', { ac: item.acId, ticket: item.ticket })}</button>
+              : <span>{pt(t, 'ck.package.sourceManual', { ac: item.acId })}{item.text ? ` · ${item.text}` : ''}</span>}
+          </li>)}</ul>
+        </div> : null}
+        {evidence.length
+          ? evidence.map(group => <div key={group.type} className="evidence-group">
+            <div className="evidence-group-head"><b>{group.type}</b><span>{group.items.length}</span></div>
+            <ul>{group.items.map((item, index) => <li key={index} className="report-ev">{item.href
+              ? <ExternalLink href={item.href}>{item.label}</ExternalLink>
+              : <span>{item.label}</span>}</li>)}</ul>
+          </div>)
+          : <p className="sa-hint">{pt(t, 'ck.package.noEvidence')}</p>}
+      </div>
+    </div>
+  </Modal>
+}
+
+function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, setKind, onOpenTicket }) {
+  const { t } = usePanel()
+  const [text, setText] = useState('')
+  const [pkgOpen, setPkgOpen] = useState(false)
+  const send = async () => {
+    const value = text.trim()
+    if (!value) return
+    const ok = await onSubmit(kind, value)
+    if (ok) setText('')
+  }
+  // §13.9/prototype `renderGroup`: the bar names the group channel, quotes the latest thing that came back, and keeps
+  // the correction field and its one button on the right. The 「成果包」 link sits in the title, not on its own row.
+  const corrections = Array.isArray(goal.corrections) ? goal.corrections : []
+  const latest = corrections[0]
+  const historyOpenState = useState(false)
+  const historyOpen = historyOpenState[0]
+  const setHistoryOpen = historyOpenState[1]
+  const message = latest?.text ?? (Array.isArray(goal.activity) ? goal.activity[0]?.text : '') ?? ''
+  return <div className="sa-ck-composer groupbar">
+    <div className="group-left">
+      <span className="group-avatar" aria-hidden="true">{pt(t, 'ck.composer.human')}</span>
+      <span className="group-body">
+        <span className="group-title">{pt(t, 'ck.composer.channel')}
+          <button type="button" className="link-btn" onClick={() => setPkgOpen(true)}>{pt(t, 'ck.package.open')}</button>
+        </span>
+        {message ? <span className="group-msg">「{message}」
+          {latest?.at ? <When at={latest.at} /> : null}
+          {corrections.length ? <span className="chip correction">{pt(t, 'ck.composer.corrections', { count: corrections.length })}</span> : null}
+        </span> : <span className="group-msg sa-hint">{pt(t, 'ck.composer.empty')}</span>}
+        {/* §13.12: corrections are the record of how the range got where it is. The line above quotes the latest one; the
+            rest has to stay reachable, otherwise the group's earlier 「不对，因为…」 is gone from the page. */}
+        {corrections.length > 1 ? <DisclosureRow icon="list" title={pt(t, 'ck.composer.history')}
+          open={historyOpen} onToggle={() => setHistoryOpen(!historyOpen)}>
+          <ul className="sa-ck-correction-list">{corrections.map((row, index) => <li key={`${row.at ?? index}`} className="sa-ck-correction-row">
+            <span className="sa-mono">{row.kind === 'negate' ? pt(t, 'ck.action.negate') : pt(t, 'ck.action.augment')}</span>
+            <span className="sa-ck-correction-text">{row.text}</span>
+            {row.at ? <When at={row.at} /> : null}
+          </li>)}</ul>
+        </DisclosureRow> : null}
+      </span>
+    </div>
+    <div className="group-right">
+      <span className="group-hint">{pt(t, 'ck.composer.hint')}</span>
+      {/* §13.9: the two sentences people actually send set the kind; the hint above is the prototype's default text. */}
+      <span className="sa-ck-presets">
+        <Button size="sm" variant={kind === 'augment' ? 'outline' : 'ghost'} disabled={disabled}
+          onClick={() => { setKind('augment'); setText(prev => prev.trim() ? prev : pt(t, 'ck.composer.presetContinue')) }}>
+          {pt(t, 'ck.composer.presetContinue')}
+        </Button>
+        <Button size="sm" variant={kind === 'negate' ? 'outline' : 'ghost'} disabled={disabled}
+          onClick={() => { setKind('negate'); setText('') }}>
+          {pt(t, 'ck.composer.presetNegate')}
+        </Button>
+      </span>
+      <label className={`correction-field${kind === 'negate' ? ' is-negative' : ''}`}>
+        <span className="sa-sr-only">{pt(t, 'ck.composer.title')}</span>
+        <textarea ref={inputRef} className="sa-textarea" rows={2} maxLength={2000} value={text} disabled={disabled}
+          placeholder={pt(t, stopped ? 'ck.composer.placeholderStopped' : 'ck.composer.placeholder')}
+          aria-label={pt(t, 'ck.composer.title')}
+          onChange={event => setText(event.target.value)} onKeyDown={event => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
+          }} />
+      </label>
+      <Button variant="outline" size="sm" disabled={disabled || busy || !text.trim()}
+        onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
+    </div>
+    <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)}
+      onOpenTicket={onOpenTicket} />
+    {/* The bar is a flex row; a hint appended as a sibling was squeezed into whatever width was left (42px at 1440,
+        CJK one character per line). Give the hints their own full-width row instead. */}
+    {disabled || stopped
+      ? <div className="sa-ck-composer-hints">
+        {disabled ? <Hint>{pt(t, 'ck.composer.disabled')}</Hint> : null}
+        {!disabled && stopped ? <Hint>{pt(t, 'ck.composer.stopped')}</Hint> : null}
+      </div> : null}
+  </div>
+}
+
+function ActivityBlock({ goal }) {
+  const { t } = usePanel()
+  const rows = (Array.isArray(goal?.activity) ? goal.activity : Array.isArray(goal?.events) ? goal.events
+    : Array.isArray(goal?.corrections) ? goal.corrections.filter(row => row && row.text).map(row => ({ at: row.at,
+      text: `${row.kind === 'negate' ? pt(t, 'ck.activity.negate') : pt(t, 'ck.activity.augment')}：${row.text}` })) : []).slice(-8)
+  return <Section title={pt(t, 'ck.activity.title')}>
+    {rows.length ? <div className="sa-ck-activity">{rows.map((row, index) => {
+      const at = row?.at ?? row?.updatedAt ?? row?.time
+      return <div key={row?.id ?? `${index}-${at ?? ''}`} className="sa-ck-activity-row">
+        <When at={at} />
+        <span className="sa-ck-activity-text">{row?.text ?? row?.message ?? row?.label ?? String(row)}</span>
+      </div>
+    })}</div> : <p className="sa-hint">{pt(t, 'ck.activity.empty')}</p>}
+  </Section>
+}
+
+function RepoProbe({ goal, onDone }) {
+  const { t, call, notify } = usePanel()
+  const [probe, setProbe] = useState(undefined)
+  const run = useAction(async () => {
+    const result = await call('POST engine/repo/:id/probe', { id: goal.repo })
+    setProbe(result)
+    notify(pt(t, 'ck.action.probeDone', { level: result?.level ?? '—' }))
+    onDone?.()
+  })
+  return <details className="sa-ck-probe">
+    <summary>{pt(t, 'ck.probe.title')}</summary>
+    <div className="sa-ck-probe-body">
+      <Button size="sm" variant="outline" disabled={run.busy || !goal.repo} onClick={() => { void run.run() }}>{pt(t, 'ck.probe.run')}</Button>
+      {probe ? <>
+        <div className="sa-hint">{pt(t, 'ck.probe.level', { level: probe.level ?? '—' })}</div>
+        {Array.isArray(probe.gaps) && probe.gaps.length
+          ? <div className="warn-box">{probe.gaps.map(gap => <div key={gap} className="warn-item">
+            <Icon name="alert" size={14} /><span>{gap}</span>
+          </div>)}</div> : null}
+        {probe.specsPath ? <div className="sa-hint sa-mono">{probe.specsPath}{probe.acCount !== undefined ? ` · ${probe.acCount} AC` : ''}</div> : null}
+        {probe.error ? <div className="sa-hint">{probe.error.file}:{probe.error.line} {probe.error.message}</div> : null}
+        {probe.nextAction ? <div className="sa-hint">{pt(t, 'ck.probe.next', { next: probe.nextAction })}</div> : null}
+      </> : null}
+    </div>
+  </details>
+}
+
+function StopModal({ goal, open, onClose, onStopped }) {
+  const { t, call, notify } = usePanel()
+  const [reason, setReason] = useState('')
+  useEffect(() => { if (open) setReason('') }, [open])
+  const stop = useAction(async () => {
+    await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.stop', payload: { note: reason.trim() } } })
+    notify(pt(t, 'ck.action.stopped', { id: goal.id }))
+    onStopped?.()
+    onClose()
+  })
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.action.stopTitle')}
+    description={pt(t, 'ck.action.stopHint')}
+    footer={<>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="danger" disabled={stop.busy} onClick={() => { void stop.run() }}>{pt(t, 'ck.action.stop')}</Button>
+    </>}>
+    <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.action.stopReason')}</span>
+      <textarea className="sa-textarea" rows={3} maxLength={500} value={reason}
+        placeholder={pt(t, 'ck.action.stopPlaceholder')} onChange={event => setReason(event.target.value)} /></label>
+  </Modal>
+}
+
+function RangeModal({ goal, open, onClose, onSaved }) {
+  const { t, call, notify } = usePanel()
+  const [form, setForm] = useState({ scope: '', env: '', mode: 'loop', maxRounds: '', maxTickets: '', budget: '' })
+  // §13.1: an empty scope is not "no scope", it is the repository's whole AC table. Reviewed users kept widening a
+  // goal by accident here, so the dialog states that and asks for an explicit confirmation before it saves.
+  const [wholeRepo, setWholeRepo] = useState(false)
+  useEffect(() => {
+    if (!open || !goal) return
+    setWholeRepo(false)
+    setForm({
+      scope: scopeTextOf(goal),
+      env: goal.env ?? '',
+      mode: goal.mode === 'delivery' ? 'delivery' : 'loop',
+      maxRounds: maxRoundsOf(goal) || '',
+      maxTickets: maxTicketsOf(goal) || '',
+      budget: Number(goal.budget?.budgetTokens ?? 0) > 0 ? String(goal.budget.budgetTokens) : '',
+    })
+  }, [open, goal])
+  const save = useAction(async () => {
+    const scope = scopeOfText(form.scope)
+    // Only send the budget when it changed: an untouched empty field on a goal that never had one must not read as
+    //「clear the budget」, and a goal's existing cap must survive a range edit that had nothing to do with it.
+    const wasBudget = Number(goal?.budget?.budgetTokens ?? 0)
+    const nextBudget = form.budget.trim() === '' ? 0 : Math.max(0, Number(form.budget) || 0)
+    await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.range', payload: {
+      scope, env: form.env.trim(), mode: form.mode,
+      maxRounds: Number(form.maxRounds) || undefined, maxTickets: Number(form.maxTickets) || undefined,
+      ...(nextBudget === wasBudget ? {} : { budgetTokens: nextBudget }),
+    } } })
+    // §13.5 v0: this edits the goal in place (a stopped goal resumes); nothing reopens, so the toast says that. The
+    // 「打开确认卡草稿」form of `goal.range` is not implemented in v0 and the doc says so.
+    notify(pt(t, goal?.stopped ? 'ck.action.rangeResumed' : 'ck.action.rangeSaved'))
+    onSaved?.()
+    onClose()
+  })
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.range.title')}
+    footer={<>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="primary" disabled={save.busy || (scopeOfText(form.scope).length === 0 && !wholeRepo)}
+        onClick={() => { void save.run() }}>{pt(t, 'ck.range.submit')}</Button>
+    </>}>
+    <div className="sa-field-grid">
+      {/* Not a <label>: the whole-repo confirmation is itself a label, and one label inside another is invalid HTML —
+          clicking the text could focus the textarea instead of toggling the checkbox. */}
+      <div className="sa-field sa-field-wide">
+        <label className="sa-field-head" htmlFor="sa-ck-range-scope">{pt(t, 'ck.range.scope')}</label>
+        <textarea id="sa-ck-range-scope" className="sa-textarea" rows={2} value={form.scope}
+          onChange={event => setForm({ ...form, scope: event.target.value })} />
+        {scopeOfText(form.scope).length === 0 ? <span className="sa-ck-scope-warn" role="alert">
+          <span className="warn-item"><Icon name="alert" size={14} /><span>{pt(t, 'ck.range.emptyScope')}</span></span>
+          <label className="sa-check"><input type="checkbox" checked={wholeRepo}
+            onChange={event => setWholeRepo(event.target.checked)} />{pt(t, 'ck.range.wholeRepoConfirm')}</label>
+        </span> : null}</div>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.env')}</span>
+        <Input value={form.env} onChange={event => setForm({ ...form, env: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.mode')}</span>
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value })}
+          options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.maxRounds')}</span>
+        <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.maxTickets')}</span>
+        <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.budget')}</span>
+        <Input type="number" min="0" value={form.budget} onChange={event => setForm({ ...form, budget: event.target.value })} /></label>
+    </div>
+  </Modal>
+}
+
+function NewGoalModal({ open, onClose, onStarted, goal }) {
+  const { t, call, notify } = usePanel()
+  const panel = usePanelData()
+  const repos = panelRepos(panel.data)
+  const defaultRepo = panelDefaultRepo(panel.data) ?? repos[0]?.id ?? ''
+  const envs = [...new Set([...repos.map(repo => repo.env).filter(Boolean), 'UAT', 'PRE', 'PROD'])]
+  const blank = useCallback(() => ({
+    title: goal ? titleOf(goal) ?? '' : '',
+    repo: goal?.repo ?? defaultRepo,
+    env: goal?.env ?? 'UAT',
+    scope: goal ? scopeTextOf(goal) : '',
+    mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
+    maxRounds: maxRoundsOf(goal) || 5,
+    maxTickets: maxTicketsOf(goal) || 8,
+  }), [goal, defaultRepo])
+  const [form, setForm] = useState(blank)
+  const [draft, setDraft] = useState(undefined)
+  const [failure, setFailure] = useState(undefined)
+  useEffect(() => { if (open) { setForm(blank()); setDraft(undefined); setFailure(undefined) } }, [open, blank])
+  const payload = () => ({
+    objective: form.title.trim(),
+    repo: form.repo,
+    env: form.env.trim(),
+    scope: scopeOfText(form.scope),
+    mode: form.mode,
+    maxRounds: Number(form.maxRounds) || undefined,
+    maxTickets: Number(form.maxTickets) || undefined,
+    // §13.3: 「沿用范围建新目标」 — the card must say whose scope this is, or «证据可参考原目标» points nowhere.
+    ...(goal?.id ? { from: goal.id } : {}),
+  })
+  const makeDraft = useAction(async () => {
+    const body = payload()
+    if (body.objective.length < 2 || !body.repo) { setFailure(new Error(pt(t, 'ck.new.required'))); return false }
+    try {
+      const result = await call('POST engine/goals/draft', { body })
+      setDraft(result?.draft ?? result)
+      setFailure(undefined)
+    } catch (error) { setFailure(error); return false }
+    return true
+  })
+  const start = useAction(async () => {
+    try {
+      const result = await call('POST engine/goals', { body: { draft } })
+      const id = result?.goal?.id ?? result?.id ?? ''
+      notify(pt(t, 'ck.new.started', { id: id || '—' }))
+      onStarted?.(id)
+      onClose()
+    } catch (error) { setFailure(error); return false }
+    return true
+  })
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.new.title')}
+    description={pt(t, 'ck.new.kicker')}
+    footer={draft ? <>
+      <Button variant="ghost" onClick={() => setDraft(undefined)}>{pt(t, 'ck.new.back')}</Button>
+      <Button variant="primary" disabled={start.busy} onClick={() => { void start.run() }}>{pt(t, 'ck.new.start')}</Button>
+    </> : <>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="primary" disabled={makeDraft.busy} onClick={() => { void makeDraft.run() }}>
+        {makeDraft.busy ? pt(t, 'ck.new.drafting') : pt(t, 'ck.new.draft')}</Button>
+    </>}>
+    {draft ? <div className="sa-ck-draft confirm-card">
+      <div className="confirm-head">
+        <span className="chip info">{pt(t, 'ck.new.drafted')}</span>
+        {/* The prototype's confirm head says where the card went and when. Ours has not been sent to a group, so it says
+            exactly that instead of inventing a channel. */}
+        <span className="confirm-time">{pt(t, 'ck.new.notSent')}</span>
+      </div>
+      <h2>{draft.objective}</h2>
+      <div className="confirm-grid">
+        <div><span>{pt(t, 'ck.new.repo')}</span><b>{repos.find(item => item.id === draft.repo)?.name ?? draft.repo ?? '—'}</b><small>{draft.env}</small></div>
+        <div><span>{pt(t, 'ck.new.mode')}</span><b>{pt(t, draft.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</b>
+          <small>{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
+        {/* §13.6 必含「UC 名称与 AC 摘要」: an id alone does not tell the group what it is agreeing to. */}
+        <div className="wide"><span>{pt(t, 'ck.new.scope')}</span>
+          {Array.isArray(draft.scope) && draft.scope.length
+            ? <ul className="sa-ck-list">{draft.scope.map((entry, index) => {
+              const uc = String(typeof entry === 'string' ? entry : entry?.uc ?? '')
+              const titled = (draft.report?.ucs ?? []).find(item => String(item?.uc ?? '').toLowerCase() === uc.toLowerCase())
+              return <li key={`${uc}-${index}`}>{uc}{titled?.title ? ` · ${titled.title}` : ''}
+                {Number(titled?.acCount ?? 0) > 0 ? ` · ${pt(t, 'ck.new.acsCount', { count: titled.acCount })}` : ''}</li>
+            })}</ul>
+            : <b>{pt(t, 'ck.scopeNone')}</b>}
+        </div>
+        <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
+          {draft.spec?.specsPath
+            ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
+            : <small>{pt(t, 'ck.new.specNone')}</small>}
+        </div>
+        {/* §13.6: the card must carry the completion conditions — the group confirms what "done" means before work starts,
+            not just the caps. The draft already froze them (`doneWhen`), so the card reads them instead of re-deriving. */}
+        {Array.isArray(draft.doneWhen) && draft.doneWhen.length
+          ? <div className="wide"><span>{pt(t, 'ck.new.conditions')}</span>
+            <ul className="sa-ck-list">{draft.doneWhen.map(item => <li key={item?.id ?? item?.label}>
+              {item?.label ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}</ul>
+          </div> : null}
+        {draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
+          <small>{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</small></div> : null}
+        {Array.isArray(draft.conflicts) && draft.conflicts.length
+          ? <div className="wide"><span>{pt(t, 'ck.new.conflicts')}</span>
+            <ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul>
+          </div> : null}
+        {draft.spec?.error || (draft.spec && draft.spec.level !== 'complete')
+          ? <div className="wide"><div className="sa-hint sa-ck-bootstrap">{pt(t, 'ck.new.bootstrap')}</div></div>
+          : null}
+        {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
+          ? <div className="wide"><span>{pt(t, 'ck.new.gaps')}</span>
+            {/* §13.6: gaps are the prototype's warning list, not a neutral bullet list. */}
+            <div className="warn-box">{draft.spec.gaps.map((item, index) => <div key={index} className="warn-item">
+              <Icon name="alert" size={14} /><span>{typeof item === 'string' ? item : item?.message ?? JSON.stringify(item)}</span>
+            </div>)}</div>
+          </div> : null}
+      </div>
+      {draft.from ? <p className="sa-hint sa-ck-reuse">{pt(t, 'ck.new.from', { id: String(draft.from) })}</p> : null}
+      {Array.isArray(draft.acs) && draft.acs.length
+        ? <div className="sa-ck-draft-acs">
+          {/* The prototype heads its spec table with an `ac-summary` (source chip + counts) over a `sac-table`. */}
+          <div className="ac-summary">
+            {draft.spec?.specsPath ? <span className="chip outline"><span className="sa-mono">{draft.spec.specsPath}</span></span> : null}
+            <span className="acs-label">{pt(t, 'ck.new.acsTotal', { count: draft.acs.length })}</span>
+          </div>
+          {/* The table is the whole spec; the scope freezes a subset. Without this line「范围 3 条 AC」above eight
+              unmarked rows read as if all eight were in the goal (§13.6 counts stay the table's counts). */}
+          <div className="sa-hint">{pt(t, 'ck.new.acScopeHint')}</div>
+        <div className="ac-table sac-table">
+            {['单测', '契约', 'UAT', '人工'].map(type => {
+              const rows = draft.acs.filter(ac => ac.type === type)
+              if (!rows.length) return null
+              return <React.Fragment key={type}>
+                <div className="ac-group-head">{type}<span>{pt(t, 'ck.new.acsCount', { count: rows.length })}</span></div>
+                {rows.map(ac => <div key={ac.id} className="ac-row">
+                  <span className="ac-id">{ac.id}</span>
+                  <span className="ac-main"><span className="ac-title">{ac.title}</span></span>
+                  <span className="ac-status"><span className="chip muted">{type}</span>
+                    <span className={`chip ${ac.inScope ? 'outline' : 'muted'}`}
+                      title={pt(t, ac.inScope ? 'ck.new.acInScope' : 'ck.new.acOutScope')}>{pt(t, ac.inScope ? 'ck.new.acInScope' : 'ck.new.acOutScope')}</span></span>
+                </div>)}
+              </React.Fragment>
+            })}
+          </div></div>
+        : null}
+      {draft.acs && draft.spec?.acCount > draft.acs.length
+        ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}
+      {/* §5.3: a person judges whether the drafted table is enough. Give them the material (coverage, type mix, how much
+          a human must confirm) instead of asking them to count rows; no verdict is invented here. */}
+      {draft.report
+        ? <div className="draft-report confirm-report">
+          <span className="report-line"><b>{pt(t, 'ck.new.reportTitle')}</b></span>
+          <span className="report-line">{pt(t, 'ck.new.reportUcs', { count: draft.report.ucs?.length ?? 0 })}</span>
+          <span className="report-line">{pt(t, 'ck.new.reportTypes', { types: Object.entries(draft.report.byType ?? {}).map(([type, count]) => `${type} ${count}`).join(' · ') || '—' })}</span>
+          <span className="report-line">{pt(t, 'ck.new.reportManual', { count: draft.report.manualCount ?? 0 })}</span>
+        </div>
+        : null}
+      <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
+      {draft.auto
+        ? <div className="confirm-auto sa-hint">{pt(t, 'ck.new.auto', {
+          merge: pt(t, draft.auto.merge ? 'ck.new.autoMergeOn' : 'ck.new.autoMergeOff'),
+          acceptance: pt(t, draft.auto.acceptance === 'merged' ? 'ck.new.autoMerged' : 'ck.new.autoDeployed') })}</div>
+        : null}
+    </div> : <div className="sa-field-grid">
+      <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.objective')}</span>
+        <textarea className="sa-textarea" rows={2} maxLength={500} value={form.title}
+          placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
+        <Select value={form.repo} onChange={value => setForm({ ...form, repo: value })}
+          options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.env')}</span>
+        <Select value={form.env} onChange={value => setForm({ ...form, env: value })}
+          options={envs.map(env => ({ value: env, label: env }))} /></label>
+      <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
+        <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
+        <small>{pt(t, 'ck.new.scopeHint')}</small></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value })}
+          options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxRounds')}</span>
+        <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
+        <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
+    </div>}
+  </Modal>
+}
+
+/** ApiError already carries a translated message; a locally built validation Error does not. */
+const errorTextOf = error => String(error?.message ?? error ?? '')
+
+function QueueDrawer({ route, onClose }) {
+  const { t } = usePanel()
+  // fixed overlay, but rendered inside `.sa-main`: the execution queue keeps its contract markup where it has always been.
+  return <div className="sa-ck-drawer sa-proto" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div className="sa-ck-drawer-panel sa-queue-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.queue.title')}>
+      <div className="sa-ck-drawer-head drawer-head">
+        <h2 className="sa-section-title drawer-title">{pt(t, 'ck.queue.title')}</h2>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.queue.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body drawer-body"><ExecutionQueuePage route={route} /></div>
+    </div>
+  </div>
+}
+
+function TicketDrawer({ id, goal, run, onClose }) {
+  const { t } = usePanel()
+  return <div className="sa-ck-drawer sa-proto" role="presentation">
+    <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
+    <div className="sa-ck-drawer-panel sa-ticket-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.tickets.title')}>
+      <div className="sa-ck-drawer-head drawer-head">
+        <span className="sa-mono drawer-title">{id}</span>
+        <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
+      </div>
+      <div className="sa-ck-drawer-body drawer-body"><TicketDetail id={id} page="cockpit" focusRun={run} /></div>
+    </div>
+  </div>
+}
+
+/** §5.3 bootstrapping has its own page in the prototype (`renderSpecBootBody`): the four steps, what the group is
+ *  confirming, and the two things a person can do — not a one-line warning. The step states are derived from what the
+ *  goal actually has: a draft ticket in the queue is step 1 done, everything after it is still ahead. */
+function SpecBootSheet({ goal, queue, busy, actions }) {
+  const { t } = usePanel()
+  const spec = goal.specs ?? {}
+  const tickets = phaseLaneTickets(goal, queue)
+  const drafted = tickets.find(ticket => /起草用例规格/.test(ticket.title ?? ''))
+  // The scope usually names a UC and lets the table supply the AC; only a hand-written AC range fills the ids directly.
+  const scopeIds = Array.isArray(goal.scope) ? goal.scope.flatMap(item => item?.acIds ?? []) : []
+  const tableAcs = Array.isArray(goal.specs?.acs) ? goal.specs.acs : []
+  const acs = tableAcs.length ? tableAcs : scopeIds.map(id => ({ id, title: '', type: '' }))
+  const ucs = Array.isArray(goal.scope) ? goal.scope.map(item => item?.uc).filter(Boolean) : []
+  // §13.6「收到」is the acknowledgment the second step waits for; without it the step sat at 进行中 forever.
+  const acked = Boolean(goal.ackedAt)
+  // §13.3: the step that waits for the merge is decided by the projection's `specs.state` (`ok` = the table parsed and is
+  // being judged), not by a hardcoded「还没合入」. The window between the merge landing and the next tick is real: the
+  // sheet kept saying「待合入」over a table the goal already counted.
+  const merged = spec.state === 'ok'
+  const steps = [
+    { key: 'draft', state: drafted ? 'done' : 'doing',
+      detail: drafted ? `${drafted.id} · ${drafted.bot ?? pt(t, 'ck.boot.worker')}` : pt(t, 'ck.boot.stepDraftHint') },
+    { key: 'group', state: acked ? 'done' : drafted ? 'doing' : 'todo',
+      detail: acked ? pt(t, 'ck.boot.stepGroupDone') : pt(t, 'ck.boot.stepGroupHint') },
+    { key: 'merge', state: merged ? 'done' : 'todo',
+      detail: merged ? pt(t, 'ck.boot.stepMergeDone', { path: spec.path || pt(t, 'ck.boot.pathUnknown'),
+        digest: String(spec.digest ?? '').slice(0, 7) || '—' }) : pt(t, 'ck.boot.stepMergeHint') },
+    { key: 'loop', state: 'todo', detail: pt(t, 'ck.boot.stepLoopHint') },
+  ]
+  return <div className="sa-ck-spec-sheet spec-sheet">
+    <div className="spec-head">
+      <span className="sa-tag sa-tag-info chip info">{pt(t, 'ck.boot.title')}</span>
+      <span className="spec-head-right">{spec.path || pt(t, 'ck.boot.pathUnknown')}</span>
+    </div>
+    <h2 className="spec-title">{pt(t, 'ck.boot.headline')}</h2>
+    <p className="spec-lede">{pt(t, 'ck.boot.lede', { scope: ucs.length ? ucs.join('、') : pt(t, 'ck.boot.scopeUnknown') })}</p>
+    <div className="spec-steps">
+      {steps.map((step, index) => <div key={step.key} className={`spec-step is-${step.state}`}>
+        <span className="spec-step-no">{index + 1}</span>
+        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>{step.detail}</small></span>
+      </div>)}
+    </div>
+    {acs.length ? <div className="spec-ac">
+      <div className="spec-ac-head"><b>{pt(t, 'ck.boot.psTitle', { count: acs.length })}</b>
+        {/* §13.6 asks the card for the AC the group is about to confirm; the prototype caps the table at twelve. Saying
+            how many are left off keeps the count honest instead of letting the list look complete. */}
+        <span>{pt(t, 'ck.boot.psHint')}{acs.length > 12 ? ` · ${pt(t, 'ck.boot.psMore', { count: acs.length - 12 })}` : ''}</span></div>
+      <div className="spec-ac-list">{acs.slice(0, 12).map(ac => <div key={ac.id} className="spec-ac-row">
+        <span className="sa-mono mono">{ac.id}</span>
+        <span className="spec-ac-title">{ac.title || pt(t, 'ck.boot.psItem')}</span>
+        {ac.type ? <span className="chip outline">{ac.type}</span> : null}</div>)}</div>
+    </div> : null}
+    <div className="spec-foot">
+      <span className="spec-foot-note">{pt(t, 'ck.boot.foot')}</span>
+      <div className="spec-actions sa-ck-boot-actions">
+        <Button variant="primary" disabled={busy} onClick={() => { void actions.specDraft() }}>{pt(t, 'ck.action.specDraft')}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
+      </div>
+    </div>
+  </div>
+}
+
+/**
+ * @param {{ tone?: string, title: any, hint?: any, action?: any }} props
+ */
+/** The prototype's stopped body (`renderStoppedBody`): what the stop did, what it kept, and what it left for next time. */
+function StoppedSheet({ goal, reason, nextAction, actions, show }) {
+  const { t } = usePanel()
+  const progress = progressOf(goal)
+  const passed = Number(progress.passed) || 0
+  const total = Number(progress.total) || 0
+  const uncovered = Math.max(0, total - passed)
+  const scope = goal.scope ?? []
+  const kept = scope.map(entry => (entry?.uc || '')).filter(Boolean)
+  const rows = [
+    { key: 'tickets', label: pt(t, 'ck.stop.tickets'), value: pt(t, 'ck.stop.ticketsValue', { count: (goal.issues ?? []).length }) },
+    { key: 'worktree', label: pt(t, 'ck.stop.worktree'), value: pt(t, 'ck.stop.worktreeValue') },
+    { key: 'ci', label: pt(t, 'ck.stop.ci'), value: pt(t, 'ck.stop.ciValue') },
+  ]
+  return <section className="sa-ck-stopped stop-sheet" aria-label={pt(t, 'ck.stop.title')}>
+    <div className="stop-head">
+      <span className="chip muted">{pt(t, 'ck.stop.badge')}</span>
+      <span className="stop-meta">{goal.lastActivityAt ? <When at={goal.lastActivityAt} /> : null}</span>
+    </div>
+    <h2>{pt(t, 'ck.stop.title')}</h2>
+    <p>{pt(t, 'ck.stop.lede')}</p>
+    <div className="stop-list">
+      {rows.map(row => <div key={row.key} className="stop-row">
+        <b>{row.label}</b><span className="stop-value">{row.value}</span>
+        <span className="chip muted">{pt(t, 'ck.stop.kept')}</span>
+      </div>)}
+    </div>
+    {kept.length ? <div className="stop-assets">{kept.map(id => <span key={id} className="chip outline">{id}</span>)}</div> : null}
+    {progress.readProblem ? <div className="stop-note">{pt(t, 'ck.progress.unavailable')}</div> : total
+      ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
+      : null}
+    {reason ? <div className="stop-note">{reason}</div> : null}
+  </section>
+}
+
+/** A one-line state notice; most notices explain themselves without a button.
+ * @param {{ tone?: string, title: any, hint?: any, action?: any }} props */
+function Banner({ tone = 'info', title, hint, action }) {
+  return <div className="sa-ck-banner" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
+    <div className="sa-ck-banner-main">
+      <strong>{title}</strong>
+      {hint ? <span className="sa-hint">{hint}</span> : null}
+    </div>
+    {action ? <div className="sa-ck-banner-actions">{action}</div> : null}
+  </div>
+}
+
+/** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
+function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
+  const { t, navigate } = usePanel()
+  const updatedAt = useGoalUpdateNotice(goal)
+  const state = stateOf(goal)
+  const phase = phaseOf(goal)
+  // UI-03: stalled is a clock state, not an update announcement — it sits beside「最后活动」, not in the `role=status`
+  // live region below, so a screen reader hears it when the sheet opens instead of being interrupted by every poll.
+  const stall = stallTextOf(t, goal, 'sheet')
+  const round = roundOf(goal), max = maxRoundsOf(goal)
+  const nextAction = goal?.projection?.nextAction ?? goal?.nextAction
+  const reason = needsReason(goal)
+  const allowed = Array.isArray(goal?.actions)
+    ? new Set(goal.actions.flatMap(item => {
+      const name = String(typeof item === 'string' ? item : item?.id ?? item?.action ?? item?.key ?? '')
+      const bare = name.replace(/^(goal|correction|ac)\./, '')
+      return bare === 'create' ? ['augment', 'negate'] : [bare]
+    }))
+    : undefined
+  // A finished goal is closed for good, but the scope is reusable: the only recovery from a premature「收口」is the
+  // same「沿用范围建新目标」 the stopped goals offer (§12: a range change starts a new goal, it never reopens one).
+  const show = key => key === 'reuse' ? state === 'stopped' || state === 'done' : allowed ? allowed.has(key) : actions.defaults.includes(key)
+  const openTicket = (id, run) => navigate({ page: 'cockpit', id, goal: goal.id, ...(run ? { run } : {}) })
+  const spec = goal?.specs ?? {}
+  const specMissing = spec.state === 'missing'
+  const specParse = spec.state === 'parse-error'
+  const specError = spec
+  return <div className="sa-ck-main main">
+    <div className="sa-ck-head page-head">
+      <div className="sa-ck-idline crumb">
+        <span className="sa-mono">{goal.id}</span>
+        <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
+        <span className="sa-hint">{[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}</span>
+        {/* §13.3: a goal cut from another one keeps that link visible — the origin's evidence is what justifies the range. */}
+        {originOf(goal)
+          ? <button type="button" className="sa-ck-from" onClick={() => onSelect?.(originOf(goal))}>
+            {pt(t, 'ck.fromGoal', { id: originOf(goal) })}</button>
+          : null}
+        {goal?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.lastActivityAt} /></span> : null}
+        {stall ? <span className="sa-ck-stall">{stall}</span> : null}
+        {/* UI-03: 读取时间和最近有效推进分别是两件事——数据是几点读的，工作最后一次真的动是什么时候。
+            一个重新读到同样行的轮询不该让"推进"看起来更新。 */}
+        {readAt ? <span className="sa-hint sa-ck-readat">{pt(t, 'ck.readAt', { at: hhmm(readAt, t.lang) || '—' })}</span> : null}
+        {/* 常驻空 live region：内容晚于容器出现的提示，屏幕阅读器才会念（role=status 隐式 polite）。 */}
+        <span className="sa-ck-updated" role="status">
+          {updatedAt ? <Tag tone="info">{pt(t, 'ck.stateUpdated')} · <When at={updatedAt} /></Tag> : null}
+        </span>
+      </div>
+      {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
+          pushed the meta row and the next step a full row further down the page than the prototype. */}
+      <div className="sa-ck-title-row title-row">
+        <h2 className="sa-ck-title page-title">{titleOf(goal)}</h2>
+        <div className="sa-ck-head-actions actions">
+        {onClose ? <IconButton icon={<Icon name="close" size={14} />} label={t('close')} title={t('close')} onClick={onClose} /> : null}
+        {show('augment') ? <Button variant="ghost" icon={<Icon name="message" size={14} />} onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
+        {show('negate') ? <Button variant="ghost" icon={<Icon name="x" size={14} />} onClick={() => actions.focusComposer('negate')}>{pt(t, 'ck.action.negate')}</Button> : null}
+        {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
+        {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
+        {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
+        {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
+        {/* §13.10「面板队列要能看见它、开它、取消它」: `goal.open` was advertised by the projection and had no button, so a
+            queued goal whose blocker had already finished could only be started from the group. */}
+        {show('open') ? <Button variant="primary" disabled={actions.busy} onClick={actions.open}>{pt(t, 'ck.action.open')}</Button> : null}
+        {show('stop') ? <Button variant="ghost" className="btn-danger-ghost" icon={<Icon name="stop" size={14} />} onClick={actions.openStop}>{pt(t, 'ck.action.stop')}</Button> : null}
+        </div>
+      </div>
+      <div className="sa-ck-meta meta-row">
+        {/* §13.1: an empty scope means the whole table the spec has, not "no scope" — saying nothing reads as the latter. */}
+        {scopeIdsOf(goal).length
+          ? scopeIdsOf(goal).map(id => <span key={id} className="meta-scope"><Tag tone="outline">{id}</Tag></span>)
+          : <span className="sa-hint meta-item sa-ck-scope-none">{pt(t, 'ck.scopeNone')}</span>}
+        {state !== 'done' ? <span className="sa-hint meta-item">{roundTextOf(t, goal)}</span> : null}
+        {(Number.isFinite(goal.roundTickets) ? goal.roundTickets : ticketsOf(goal).length)
+          ? <span className="sa-hint meta-item">{pt(t, 'ck.ticketsThisRound', { count: Number.isFinite(goal.roundTickets) ? goal.roundTickets : ticketsOf(goal).length })}</span> : null}
+        {goal.workflow?.contract?.target ? <span className="sa-mono sa-goal-version" title={goal.workflow.contract.target}>{String(goal.workflow.contract.target).slice(0, 12)} · r{goal.workflow.contract.revision}</span> : null}
+        <StatePill goal={goal} />
+        {isNeeds(goal) ? <Tag tone="warning">{pt(t, 'ck.needsBadge')}</Tag> : null}
+      </div>
+    </div>
+    {nextAction ? <div className="sa-ck-next next-action"><b>{pt(t, 'ck.next')}</b><span>{nextAction}</span></div> : null}
+    {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')}
+      hint={goal.blockedBy ? pt(t, 'ck.banner.queuedBlockedBy', { id: goal.blockedBy }) : pt(t, 'ck.banner.queuedHint')}
+      action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
+    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions} /> : null}
+    {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
+    {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
+      title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
+    {state === 'stopped' ? <StoppedSheet goal={goal} reason={reason} nextAction={nextAction} actions={actions} show={show} /> : null}
+    {specMissing || specParse ? <Banner tone="danger"
+      title={specMissing
+        ? pt(t, 'ck.banner.specMissing', { path: specError?.path ?? spec.path ?? '—' })
+        : pt(t, 'ck.banner.specParse', { where: `${spec?.error?.file ?? spec.path ?? '—'}${spec?.error?.line ? `:${spec.error.line}` : ''}` })}
+      hint={spec?.error?.message ?? undefined}
+      action={<Button size="sm" variant="outline" disabled={actions.busy} onClick={() => { void actions.reload() }}>{pt(t, 'ck.banner.retryDetect')}</Button>} /> : null}
+    {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
+
+    <ConditionsBlock goal={goal} />
+    <IssuesBlock goal={goal} onOpen={openTicket} />
+    <EvidenceBlock goal={goal} confirm={actions.confirmAc} refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+    <SpecBar goal={goal} />
+    <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
+    {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
+    {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
+    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
+      acceptWorkflow={actions.acceptWorkflow}
+      busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
+      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket} />
+    <Composer goal={goal} disabled={state === 'done'} stopped={state === 'stopped'} onSubmit={actions.correction}
+      busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind}
+      onOpenTicket={openTicket} />
+    <ActivityBlock goal={goal} />
+  </div>
+}
+
+export function CockpitPage({ route }) {
+  const { t, navigate, call, notify, surface } = usePanel()
+  const panel = usePanelData()
+  const list = useLiveResource('engine/goals', {}, 30000)
+  const [filter, setFilter] = useState(() => {
+    const saved = recallPageState('cockpit')?.filter
+    return ['all', 'active', 'needs', 'stopped'].includes(saved) ? saved : undefined
+  })
+  const changeFilter = value => { setFilter(value); rememberPageState('cockpit', { filter: value }) }
+  const [newOpen, setNewOpen] = useState(false)
+  const [reuseGoal, setReuseGoal] = useState(undefined)
+  const [stopOpen, setStopOpen] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
+  const [rangeOpen, setRangeOpen] = useState(false)
+  const [kind, setKind] = useState('augment')
+  const [askReply, setAskReply] = useState('')
+  const composerRef = useRef(null)
+
+  const goals = Array.isArray(list.data?.goals) ? list.data.goals.filter(goal => goal && goal.id).map(viewOf) : []
+  // UI-03: the sheet says when the rows on screen were read. `usePoll` answers with the previous document object while
+  // a poll returns the same rows, so this only advances when the data really changed — a heartbeat is not progress.
+  const [readAt, setReadAt] = useState(null)
+  useEffect(() => { if (list.data) setReadAt(new Date()) }, [list.data])
+  const recovery = ['corrupt-index', 'missing-index'].includes(list.data?.recovery?.kind) ? list.data.recovery : null
+  const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
+  const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
+  const selected = goals.find(goal => goal.id === route.goal) ?? preferred
+  const select = useCallback(id => navigate({ page: 'cockpit', goal: id, ...(route.queue === '1' ? { queue: '1' } : {}) }), [navigate, route.queue])
+  const reload = list.reload
+  // The top bar's「需要你处理 N 件」comes from its own `engine/status` poll (30s). A goal action just changed that
+  // number, so refresh both or the panel argues with itself for half a minute.
+  const panelReload = panel.reload
+  const reloadAll = useCallback(async () => { await reload(); await panelReload?.() }, [reload, panelReload])
+
+  const busy = useRef(false)
+  const act = useCallback(async (action, body = {}) => {
+    if (!selected) return undefined
+    busy.current = true
+    try { return await call('POST engine/goal/:id/action', { id: selected.id, body: { action, payload: body } }) }
+    finally { busy.current = false }
+  }, [call, selected])
+
+  const notifyError = useCallback(error => notify(pt(t, 'ck.action.error', { error: errorTextOf(error) })), [notify, t])
+  const run = useAction(async (action, body, successKey, values) => {
+    try {
+      await act(action, body)
+      if (successKey) notify(pt(t, successKey, values))
+      await reloadAll()
+      return true
+    } catch (error) { notifyError(error); return false }
+  })
+  const correction = useCallback(async (correctionKind, text) => {
+    try {
+      const saved = await act('correction.create', { kind: correctionKind, text })
+      // A stopped goal has no next round; telling the reader it applies next round would be false until it resumes.
+      notify(pt(t, saved?.duplicate ? 'ck.composer.duplicate'
+        : stateOf(selected ?? {}) === 'stopped' ? 'ck.composer.savedStopped' : 'ck.composer.saved'))
+      await reloadAll()
+      return true
+    } catch (error) { notifyError(error); return false }
+  }, [act, notify, reload, notifyError, t, selected])
+  const confirmAc = useCallback(async (request, evidence) => {
+    const data = await call('POST engine/goal/:id/action', { id: request.goalId,
+      body: { action: 'ac.confirm', payload: { acId: request.acId, result: request.result, evidence,
+        expectedRevision: request.expectedRevision, expectedTarget: request.expectedTarget, requestId: request.requestId } } })
+    // Refresh failure cannot turn a durable receipt into a failed submission.
+    void reloadAll().catch(notifyError)
+    return data
+  }, [call, reloadAll, notifyError])
+  const focusComposer = useCallback(nextKind => {
+    setKind(nextKind)
+    if (composerRef.current) {
+      composerRef.current.scrollIntoView?.({ block: 'center' })
+      composerRef.current.focus?.()
+    }
+  }, [])
+  const openReuse = useCallback(() => { setReuseGoal(selected); setNewOpen(true) }, [selected])
+
+  const actions = {
+    defaults: stateOf(selected ?? {}) === 'stopped'
+      ? ['reuse', 'close']
+      : stateOf(selected ?? {}) === 'queued'
+        ? ['open', 'range', 'cancel']
+        : stateOf(selected ?? {}) === 'done'
+          ? ['reuse']
+          : stateOf(selected ?? {}) === 'bootstrap'
+            ? ['stop']
+            : isNeeds(selected ?? {})
+              ? ['augment', 'negate', 'range', 'stop']
+              : ['augment', 'negate', 'stop'],
+    busy: run.busy,
+    kind, setKind, composerRef,
+    focusComposer,
+    openRange: () => setRangeOpen(true),
+    openStop: () => setStopOpen(true),
+    openMembers: () => setMembersOpen(true),
+    openReuse,
+    open: () => { void run.run('goal.open', {}, 'ck.action.opened', { id: selected?.id }) },
+    cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
+    close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
+    confirmAc,
+    refresh: () => { void reloadAll().catch(notifyError) },
+    // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
+    confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
+    acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
+    acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
+    retryNode: nodeId => {
+      // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
+      const contract = selected?.workflow?.contract ?? {}
+      const requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
+        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
+    },
+    resolveFinding: (findingId, note, expected) => run.run('workflow.resolve-finding', { findingId, note, ...expected }, 'ck.wf.finding.resolvedToast', { id: findingId }),
+    correction,
+    // §13.5 spec.ask: the host posts the message when the goal knows its group; otherwise it hands back the text to paste.
+    specAsk: async () => {
+      try {
+        const data = await act('spec.ask')
+        if (data?.throttled) { notify(pt(t, 'ck.action.specAskThrottled')); await reloadAll(); return }
+        // §13.6: the host posts it when the goal knows its group; the copy dialog is the fallback, not the default.
+        if (data?.sent === true) { notify(pt(t, 'ck.action.specAsked')); await reloadAll(); return }
+        if (data?.reply) setAskReply(String(data.reply))
+        else notify(pt(t, 'ck.action.specAsked'))
+        await reloadAll()
+      } catch (error) { notifyError(error) }
+    },
+    // When the goal knows its group and a client is at hand the host posts the nudge; show what went out. Otherwise the
+    // host records the nudge only, so the toast must not claim a send it did not make.
+    specNudge: async () => {
+      try {
+        const data = await act('spec.nudge')
+        // The host refuses to repeat a nudge for the same spec table within a day; say that instead of showing the text
+        // it did not post.
+        if (data?.throttled) { notify(pt(t, 'ck.action.specNudgeThrottled')); await reloadAll(); return }
+        // A posted nudge is done: showing the copy dialog for a line the group already read is the confusing half.
+        if (data?.sent === true) { notify(pt(t, 'ck.action.specNudged')); await reloadAll(); return }
+        // No client: say it was only recorded, then hand over the sentence the toast just referred to.
+        if (data?.reply) { notify(pt(t, 'ck.action.specNudgeDraft')); setAskReply(String(data.reply)); return }
+        notify(pt(t, 'ck.action.specNudgeDraft'))
+      } catch (error) { notify(pt(t, 'ck.action.error', { error: error?.message ?? String(error) })) }
+    },
+    // §5.3: bootstrapping is a delivery ticket, not a human writing the AC table by hand. The Ticket lands in the
+    // executor queue, so refresh the status model as well as the goal list (the header 队列 number comes from it).
+    specDraft: async () => {
+      try {
+        const data = await act('spec.draft')
+        // The server hands back the drafting ticket already in the queue instead of opening a second one.
+        notify(pt(t, data?.revised ? 'ck.action.specDraftedRevised'
+          : data?.reused ? 'ck.action.specDraftedReused' : 'ck.action.specDrafted'))
+        await reloadAll()
+        await panel.reload?.()
+      } catch (error) { notifyError(error) }
+    },
+    reload,
+  }
+
+  // Ticket detail replaces the goal sheet's focus but keeps the rail; it is a drawer, not a page.
+  const openTicket = route.id
+  const closeTicket = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}), ...(route.queue === '1' ? { queue: '1' } : {}) })
+  const closeQueue = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}) })
+
+  useEffect(() => {
+    if (!(openTicket || route.queue === '1' || route.goal)) return undefined
+    const onKeyDown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.target !== window && event.target !== document && !surface.current?.contains(event.target)) return
+      event.stopPropagation()
+      if (openTicket) closeTicket()
+      else if (route.queue === '1') closeQueue()
+      else navigate({ page: 'cockpit' })
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  // 404 without an unreachable marker: the host has no goal API yet. Say so calmly; every other page still works.
+  const unsupported = list.error?.missing === true
+  const offline = list.error && list.error.details?.unreachable === true
+
+  let body
+  if (!list.data && list.error) {
+    body = unsupported
+      ? <EmptyState icon="decision" title={pt(t, 'ck.unsupported.title')} hint={pt(t, 'ck.unsupported.hint')} />
+      : <ErrorState error={list.error} onRetry={() => { void reloadAll() }} />
+  } else if (!list.data) body = <div className="sa-ck-skeleton" role="status" aria-busy="true" aria-label={t('loading')}>
+    <span className="sa-sr-only">{t('loading')}</span>
+    {/* §13.9: the prototype's loading state is a pair of short bars over one tall block, not a stack of lines. */}
+    <div className="skeleton-pair"><div className="skeleton" /><div className="skeleton" /></div>
+    <div className="skeleton skeleton-board" />
+  </div>
+  // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
+  else if (!goals.length && recovery) body = <EmptyState icon="scope" title={pt(t, 'ck.recovery.emptyTitle')}
+    hint={pt(t, 'ck.recovery.emptyHint')}
+    action={<Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>} />
+  else if (!goals.length) body = <div className="sa-ck-empty empty-wrap">
+    <span className="sa-ck-empty-mark empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
+    <h2 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h2>
+    <p className="sa-hint">{pt(t, 'ck.empty.hint')}</p>
+    <ol className="sa-ck-empty-steps empty-steps">
+      {['scope', 'done', 'intervene'].map((key, index) => <li key={key} className="sa-ck-empty-step empty-step">
+        <b>{index + 1} · {pt(t, `ck.empty.step.${key}.title`)}</b>
+        <small>{pt(t, `ck.empty.step.${key}.hint`)}</small>
+      </li>)}
+    </ol>
+    <div className="sa-ck-empty-actions empty-actions">
+      <Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>
+    </div>
+  </div>
+  // 没有数据/未支持时保留整页状态；正常时表是主视图，详情进右侧抽屉（route.goal 决定抽屉是否打开）。
+  const drawerGoal = route.goal ? selected : undefined
+  const closeDrawer = () => navigate({ page: 'cockpit', ...(route.queue === '1' ? { queue: '1' } : {}) })
+
+  return <div className="sa-cockpit-page">
+    {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
+      action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
+    {recovery ? <Banner tone="warning" title={pt(t, 'ck.recovery.title')}
+      hint={pt(t, recovery.kind === 'corrupt-index' ? 'ck.recovery.corrupt' : 'ck.recovery.missing')} /> : null}
+    <div className="sa-ck2-shell sa-proto" data-workspace={drawerGoal ? 'true' : undefined}>
+      {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
+        filter={filter ?? (goals.some(isNeeds) ? 'needs' : 'active')} compact={Boolean(drawerGoal)} onFilter={changeFilter} selectedId={drawerGoal?.id} onSelect={select}
+        onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
+      {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
+      {list.data && goals.length
+        ? <aside className="sa-ck2-drawer" aria-label={pt(t, 'ck.railTitle')} hidden={!drawerGoal}>
+          <div className="sa-ck2-drawer-body">
+            {drawerGoal ? <div className="sa-goal-workspace-nav">
+              <Button size="sm" variant="ghost" icon={<Icon name="chevron-left" size={14} />} onClick={closeDrawer}>{pt(t, 'ck.workspace.back')}</Button>
+              <span className="sa-hint">{pt(t, 'ck.workspace.title')}</span>
+            </div> : null}
+            <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select}
+              onClose={drawerGoal ? closeDrawer : undefined} readAt={readAt} />
+          </div>
+        </aside>
+        : null}
+    </div>
+    {route.queue === '1' && !openTicket ? <QueueDrawer route={route} onClose={closeQueue} /> : null}
+    {openTicket ? <TicketDrawer id={route.id} goal={route.goal} run={route.run} onClose={closeTicket} /> : null}
+    <NewGoalModal open={newOpen} goal={reuseGoal} onClose={() => { setNewOpen(false); setReuseGoal(undefined) }}
+      onStarted={id => { void reload(); if (id) navigate({ page: 'cockpit', goal: id }) }} />
+    <Modal open={Boolean(askReply)} onClose={() => setAskReply('')} title={pt(t, 'ck.ask.title')}
+      description={pt(t, 'ck.ask.hint')}
+      footer={<div className="sa-actions">
+        <Button variant="ghost" onClick={() => setAskReply('')}>{t('close')}</Button>
+        <CopyButton value={askReply} label={pt(t, 'ck.ask.copy')} />
+      </div>}>
+      <pre className="sa-ck-ask-text">{askReply}</pre>
+    </Modal>
+    {/* Portalled: the members drawer is opened from the collab chain inside the scrolling page, and its close button
+        at 1440 sat outside `.sa-scroll`'s clip for hit-testing even though a real mouse could reach it. */}
+    {membersOpen && surface.current
+      ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, surface.current)
+      : null}
+    <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
+    <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />
+  </div>
+}

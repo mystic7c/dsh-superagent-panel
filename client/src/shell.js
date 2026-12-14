@@ -9,7 +9,7 @@ import { Button, IconButton, Input, Menu, Modal, SegmentedTabs, StatusIcon, Tag 
 import { Panel, PanelProvider, PanelState, same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { GlossaryModal, Hint, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
-import { HOME, TABS, initialLocation, prunePageQuery, releaseLinkedRoute, remember, routeEquivalent, routeFromHash, routeLabel } from "./router.js"
+import { HOME, TABS, initialLocation, parseRoute, prunePageQuery, releaseLinkedRoute, remember, routeEquivalent, routeFromHash, routeLabel } from "./router.js"
 import { usePanelModel } from "./live-model.js"
 import { setupStateOf } from "./setup.js"
 import { needsYouCount, ticketStatus } from "./live-ui.js"
@@ -20,6 +20,9 @@ import { LiveEvalPage } from "./eval.js"
 import { LiveExecutionPage } from "./execution.js"
 import { LiveSessionsPage } from "./sessions.js"
 import { BotsCard, LiveSettingsPage } from "./settings.js"
+import { CockpitPage } from "./cockpit.js"
+import { FlowPage } from "./flow.js"
+import { MembersPage } from "./members.js"
 import { React, h, useCallback, useEffect, useLayoutEffect, useRef, useState } from "./react.js"
 Object.assign(PAGE_TEXT, {
   'search.title': ['搜索', 'Search'],
@@ -39,6 +42,13 @@ Object.assign(PAGE_TEXT, {
   'shell.pausedIntake': ['接单暂停', 'Intake paused'],
   'shell.pausedDispatch': ['派发暂停', 'Dispatch paused'],
   'shell.pausedBoth': ['接单与派发暂停', 'Intake and dispatch paused'],
+  // §13.4: the queue lives in the header now that the Execution tab is gone. The count is executor load, not goals.
+  'shell.deliveredToday': ['今日已交付 {count}', 'Delivered today: {count}'],
+  'shell.queueCount': ['队列 {count}', 'Queue {count}'],
+  // The engine can be "running" while its poll loop stopped; lastPollAt is the only honest clock for that.
+  'shell.pollStale': ['引擎 {minutes} 分钟没有轮询', 'The engine has not polled for {minutes} min'],
+  // UI-04: a failed read may not pass as a healthy one — the last trusted read is the only honest timestamp left.
+  'shell.readFailed': ['读取失败 · 最后可信 {at}', 'Read failed · last trusted {at}'],
 })
 
 /** The shared language for non-hook code (class components, pure helpers): pages set it from `t.lang` on render. */
@@ -90,6 +100,15 @@ export function GlobalStatus() {
   const pending = data.inbox ? (Array.isArray(data.inbox.items) ? blockingRows : Number(data.inbox.blocking ?? 0))
     : needsYouCount(data)
   const active = Number(data.load?.running ?? 0)
+  // The header is the only line a person always sees, so the one signal it was missing belongs here: the engine can be
+  // "running" while its poll loop stopped, and the status document's own clock (lastPollAt) is the only honest way to
+  // say so. Overview shows the same fact as a row, but only for people who open that page.
+  const pollPaused = data.paused === true || data.config?.paused === true || data.engine?.paused === true
+  const pollSeconds = Number(data.config?.pollSeconds) || 10
+  const lastPoll = Date.parse(data.engine?.lastPollAt ?? '')
+  const stallMinutes = !pollPaused && data.config?.enabled !== false && Number.isFinite(lastPoll)
+    ? Math.floor((Date.now() - lastPoll) / 60_000) : 0
+  const pollStale = stallMinutes >= Math.max(2, Math.ceil(pollSeconds * 3 / 60))
   const setup = setupStateOf(data)
   // When only the last switch (engine) is left, Overview owns the single "start automation" action; a second
   // "配置 3/4" chip would compete with it. Keep the chip while prerequisites or the repository step are missing.
@@ -107,17 +126,23 @@ export function GlobalStatus() {
     style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--sa-sp-8)' }}>
     <span>{pt(t, health.labelKey)}</span>
     <span aria-hidden="true">·</span>
-    <span className={pending > 0 ? 'sa-status-pending' : undefined}>{pt(t, 'shell.pending', { count: pending })}</span>
+    <span className={pending > 0 ? 'sa-status-pending' : undefined}
+      title={pt(t, 'shell.pendingTitle')}>{pt(t, 'shell.pending', { count: pending })}</span>
     {active > 0 ? <span aria-hidden="true">·</span> : null}
     {active > 0 ? <span>{pt(t, 'shell.active', { count: active })}</span> : null}
+    {pollStale ? <span aria-hidden="true">·</span> : null}
+    {pollStale ? <span className="sa-status-pending">{pt(t, 'shell.pollStale', { minutes: stallMinutes })}</span> : null}
   </span>
+  const readFailed = Boolean(error) && Boolean(data)
   return <div className="sa-global-status" title={error ? errorText(error) : undefined}
     style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap',
       fontSize: 'var(--sa-fs-meta)', color: 'var(--sa-label-tertiary)', minWidth: 0 }}>
     <StatusIcon state={health.state} size={14} spin={health.state === 'ongoing'} />
     {sentence}
     <span aria-hidden="true">·</span>
-    {updated}
+    {/* UI-04「来源读取失败或 Host 离线」: the header names the failure, the last trusted read and the retry next to it.
+        A title attribute alone left the failure invisible, so a stale page read like a healthy one. */}
+    {readFailed ? <span className="sa-status-error">{pt(t, 'shell.readFailed', { at: clock })}</span> : updated}
     {setup.done < setup.total && !onlyEnginePending && route?.page !== 'overview'
       ? <>
         <span aria-hidden="true">·</span>
@@ -299,13 +324,20 @@ export function GlobalSearch({ open, onClose }) {
 
 /** Page header: title, the one global status line, the two fixed status actions (check / refresh), then the glossary. */
 export function Header({ onOpenSearch }) {
-  const { t, notify } = usePanel()
+  const { t, notify, navigate, route, refreshPanel } = usePanel()
   const model = usePanelData()
+  const refresh = () => { void (refreshPanel ? refreshPanel() : model.reload()) }
   const [glossaryOpen, setGlossaryOpen] = useState(false)
   const poll = useAction(async () => {
     const result = await model.actions.poll({ dryRun: true })
     notify(pt(t, 'toast.pollDone', { accepted: result?.accepted?.length ?? 0, ignored: result?.ignored?.length ?? 0 }))
   }, { reload: model.reload })
+  // `data.load` is the executor band (queued + running Tickets); an older host without it reads 0 rather than NaN.
+  const queueCount = Math.max(0, Number(model.data?.load?.queued ?? 0)) + Math.max(0, Number(model.data?.load?.running ?? 0))
+  // 原型顶栏的「今日已交付」：窗口内走到 deployed 的工单数，Host 算好给（面板不重算，§13.2）。
+  const deliveredCount = Math.max(0, Number(model.data?.flow24h?.delivered ?? 0))
+  const queueOpen = route?.page === 'cockpit' && route.queue === '1'
+  const toggleQueue = () => navigate(queueOpen ? { page: 'cockpit' } : { page: 'cockpit', queue: '1' })
   return <>
     <header className="sa-head">
       <div className="sa-head-title">
@@ -315,20 +347,27 @@ export function Header({ onOpenSearch }) {
           <Menu label={pt(t, 'actions.more')} iconName="more" items={[
             { key: 'search', label: pt(t, 'actions.search'), onSelect: onOpenSearch },
             { key: 'check', label: pt(t, 'actions.checkNow'), disabled: poll.busy, onSelect: () => { void poll.run() } },
-            { key: 'refresh', label: pt(t, 'actions.refreshStatus'), onSelect: () => { void model.reload() } },
+            { key: 'refresh', label: pt(t, 'actions.refreshStatus'), onSelect: refresh },
             { key: 'glossary', label: t('glossary'), onSelect: () => setGlossaryOpen(true) },
           ]} />
         </div>
       </div>
       <div className="sa-head-tools" style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap' }}>
         <GlobalStatus />
+        <span className="sa-head-count" title={pt(t, 'shell.deliveredToday', { count: deliveredCount })}>
+          {pt(t, 'shell.deliveredToday', { count: deliveredCount })}
+        </span>
+        <Button variant={queueOpen ? 'primary' : 'outline'} size="sm" aria-pressed={queueOpen ? 'true' : 'false'}
+          onClick={toggleQueue} title={pt(t, 'shell.queueCount', { count: queueCount })}>
+          <Icon name="queue" size={14} />{pt(t, 'shell.queueCount', { count: queueCount })}
+        </Button>
         <IconButton id="sa-search-trigger" icon={<Icon name="search" size={16} />} label={pt(t, 'actions.search')}
           title={`${pt(t, 'actions.search')} · Ctrl+K`} variant="outline" onClick={onOpenSearch} />
         <IconButton icon={<Icon name="message" size={16} />} label={pt(t, 'actions.checkNow')}
           title={pt(t, 'actions.checkNow')} variant="outline" disabled={poll.busy} aria-busy={poll.busy ? 'true' : undefined}
           onClick={() => { void poll.run() }} />
         <IconButton icon={<Icon name="refresh" size={16} />} label={pt(t, 'actions.refreshStatus')}
-          title={pt(t, 'actions.refreshStatus')} variant="outline" onClick={() => { void model.reload() }} />
+          title={pt(t, 'actions.refreshStatus')} variant="outline" onClick={refresh} />
         <IconButton icon={<Icon name="question" size={16} />} label={t('glossary')} title={t('glossary')}
           variant="outline" onClick={() => setGlossaryOpen(true)} />
       </div>
@@ -340,13 +379,17 @@ export function Header({ onOpenSearch }) {
 /** Route → the page component for that tab. Pages receive the route as a prop (detail id included). */
 export function pageView(page) {
   switch (page) {
+    case 'cockpit': return CockpitPage
+    case 'flow': return FlowPage
+    case 'members': return MembersPage
+    case 'settings': return LiveSettingsPage
+    // Legacy names are still routed (a page outside the router may pick a component directly); App.navigate canonicalises.
     case 'source': return LiveSourcePage
     case 'trigger': return LiveTriggerPage
     case 'eval': return LiveEvalPage
     case 'bots': return BotsCard
     case 'execution': return LiveExecutionPage
     case 'sessions': return LiveSessionsPage
-    case 'settings': return LiveSettingsPage
     case 'overview': default: return LiveOverviewPage
   }
 }
@@ -400,7 +443,7 @@ export function PanelShell({ location, openTab }) {
     // Focus is stranded when it sits on <body> or on a control the navigation just unmounted (the row that opened the
     // page). A control that survived the change — a tab, a menu item — keeps focus and needs nothing.
     const active = document.activeElement
-    const stranded = !active || active === document.body || !document.body.contains(active)
+    const stranded = !active || active.tagName === 'BODY' || !active.isConnected
     if (!stranded) return
     // Only a page that renders its own title announces a destination. A page without one (Overview, the desks) keeps
     // focus where it already is: falling back to the panel heading rang a UA focus ring around 超级智能体 on every tab
@@ -411,7 +454,7 @@ export function PanelShell({ location, openTab }) {
     let frame = 0
     let tries = 0
     const focusHead = () => {
-      const head = document.querySelector('.sa-page-head-title')
+      const head = scroller.current?.querySelector('.sa-page-head-title')
       if (head instanceof HTMLElement) {
         if (!head.hasAttribute('tabindex')) head.setAttribute('tabindex', '-1')
         head.focus()
@@ -454,7 +497,7 @@ export function PanelShell({ location, openTab }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openTab])
   return <PanelState.Provider value={model}>
-    <div className="sa-page">
+    <div className={`sa-page sa-page-${location.route.page}`}>
       <div className="sa-column">
         {/* The header and the six tabs are the panel's permanent chrome: they live in a fixed topbar and only the page
             body scrolls, so the tab bar never disappears under the window edge. */}
@@ -501,8 +544,14 @@ export function App({ openSession, t, currentSessionId, terminalView }) {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
   const move = useCallback(next => setLocation(current => next(current)), [])
-  const navigate = useCallback((route, replace = false) => move(current => ({ route,
-    stack: replace ? current.stack : [...current.stack, current.route].slice(-20) })), [move])
+  // Every in-panel navigation goes through `parseRoute`, so a page still calling `navigate({page:'execution',…})` lands on
+  // the folded four-tab route instead of a page the shell no longer renders. parseRoute is also the value bound (trimming,
+  // unknown pages dropped), so a canonical route is a fixed point.
+  const navigate = useCallback((route, replace = false) => {
+    const next = parseRoute(route) ?? route
+    return move(current => ({ route: next,
+      stack: replace ? current.stack : [...current.stack, current.route].slice(-20) }))
+  }, [move])
   // A deep-linked detail can arrive with an empty history (sessionStorage route memory or a cold open). Its back
   // control must return to its own tab list, not to the home tab — and the label must say so (critique O12).
   const back = useCallback(() => move(current => current.stack.length

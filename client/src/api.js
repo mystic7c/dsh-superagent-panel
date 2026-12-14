@@ -4,6 +4,7 @@
 
 import { API } from "./util.js"
 import { PANEL_CSS } from "./style.js"
+import { PROTOTYPE_CSS } from "./prototype-css.js"
 import { errorText } from "./i18n.js"
 import { React, createContext, h, useCallback, useContext, useEffect, useMemo, useRef, useState } from "./react.js"
 export class ApiError extends Error {
@@ -77,6 +78,7 @@ export const HIDDEN_FACTOR = 6
 export const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** Poll one endpoint while mounted, backing off while the document is hidden and keeping the last good value. */
 export function usePoll(load, deps, intervalMs = 5000) {
+  const registerReload = useContext(Panel)?.registerReload
   const [state, setState] = useState({})
   const loader = useRef(load)
   loader.current = load
@@ -102,10 +104,11 @@ export function usePoll(load, deps, intervalMs = 5000) {
     const run = () => (queue = queue.then(once))
     const shown = () => { if (!document.hidden) void run() }
     refresh.current = run
+    const unregister = registerReload?.(run)
     void run()
     document.addEventListener('visibilitychange', shown)
-    return () => { active = false; clearTimeout(timer); document.removeEventListener('visibilitychange', shown) }
-  }, [...deps, intervalMs])
+    return () => { active = false; clearTimeout(timer); document.removeEventListener('visibilitychange', shown); unregister?.() }
+  }, [...deps, intervalMs, registerReload])
   const reload = useCallback(() => refresh.current(), [])
   return { data: state.data, error: state.error, reload }
 }
@@ -152,7 +155,14 @@ export function Toast({ text, tone, toastKey, onDone, holdMs = 4000 }) {
   done.current = onDone
   useEffect(() => { const timer = setTimeout(() => done.current(), holdMs + 1000); return () => clearTimeout(timer) }, [toastKey, holdMs])
   const failed = tone === 'error'
-  return h('div', { className: failed ? 'sa-toast sa-toast-error' : 'sa-toast', role: failed ? 'alert' : 'status' }, text)
+  // The prototype's toast is the same element with its own class + `is-open` (it animates opacity/translate); the panel
+  // only renders a toast while it is up, so `is-open` is constant. The tone rides as a modifier class. The toast lives
+  // beside the pages rather than inside one, so it carries the prototype scope itself (same as the dialog).
+  const toneClass = tone === 'success' || tone === 'warn' || tone === 'error' ? ` ${tone}` : ''
+  return h('div', {
+    className: `sa-toast sa-proto toast is-open${toneClass}${failed ? ' sa-toast-error' : ''}`,
+    role: failed ? 'alert' : 'status',
+  }, text)
 }
 
 export const stay = () => {}
@@ -171,6 +181,13 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   copy.current = t
   const call = useMemo(() => caller(key => copy.current(key)), [])
   const [toast, setToast] = useState()
+  const surface = useRef(null)
+  const reloaders = useRef(/** @type {Set<() => Promise<void>>} */ (new Set()))
+  const registerReload = useCallback(load => {
+    reloaders.current.add(load)
+    return () => { reloaders.current.delete(load) }
+  }, [])
+  const refreshPanel = useCallback(() => Promise.allSettled([...reloaders.current].map(load => load())), [])
   // `tone` was accepted and dropped by callers (`notify(errorText(failure), 'error')`), so a failed save and a saved
   // save looked the same. A failure now keeps the message on screen as an alert with the danger colour.
   // Monotonic, not Date.now(): two notifies in the same millisecond shared a React key, so the second toast inherited
@@ -178,11 +195,12 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   const toastSeq = useRef(0)
   const notify = useCallback((text, tone) => setToast({ text, tone, id: (toastSeq.current += 1) }), [])
   const context = useMemo(() => ({ t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId,
-    terminalView }),
-  [t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId, terminalView])
+    terminalView, surface, registerReload, refreshPanel }),
+  [t, call, navigate, back, backLabel, openSession, notify, route, currentSessionId, terminalView, registerReload, refreshPanel])
   return h(Panel.Provider, { value: context },
     h('style', null, PANEL_CSS),
-    children,
-    toast && h(Toast, { key: toast.id, toastKey: toast.id, text: toast.text, tone: toast.tone,
-      onDone: () => setToast(undefined) }))
+    h('style', null, PROTOTYPE_CSS),
+    h('div', { ref: surface, className: 'sa-surface' }, children,
+      toast && h(Toast, { key: toast.id, toastKey: toast.id, text: toast.text, tone: toast.tone,
+        onDone: () => setToast(undefined) })))
 }

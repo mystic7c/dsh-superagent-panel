@@ -58,6 +58,8 @@ export const ICON_PATHS = {
   'alert-triangle': 'M12 4l9 16H3zM12 10v4.5M12 17.3h.01',
   circle: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   more: 'M5.2 12h1.2M11.4 12h1.2M17.6 12h1.2',
+  // 原型空态的准星（scope）：『还没有目标』那一格用的是它。
+  scope: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
 }
 
 export function Icon({ name, size = 16 }) {

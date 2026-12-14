@@ -14,7 +14,8 @@
 node --check index.js
 node scripts/build-client.mjs --check
 node scripts/check-keys.mjs
-node --test lib/store.test.js lib/live/*.test.js
+node --test lib/live/*.test.js
+node --test scripts/release.test.mjs
 node scripts/render-check.mjs
 ```
 
@@ -22,7 +23,7 @@ node scripts/render-check.mjs
 - [ ] 改了 `client/src` 时已运行 `node scripts/build-client.mjs`，产物与源码同一次提交
 - [ ] 改了可见行为时补了测试（`lib/live/*.test.js` 或 `scripts/render-check.mjs` 断言）
 - [ ] 新增文案同时给了 `zh-CN` 与 `en`
-- [ ] `CHANGELOG.md` 顶部加了本节，`package.json` 升了 patch
+- [ ] 在 `changelog.d/` 新增了变更碎片（不升版本、不改 `CHANGELOG.md`）
 
 ## 界面改动（如有）
 

@@ -70,7 +70,11 @@ Object.assign(PAGE_TEXT, {
     // `starting` is its own state: an engine that is still coming up (or whose start threw) is not running yet.
     starting: ['启动中', 'Starting'],
     error: ['异常', 'Error'], blocked: ['被阻塞', 'Blocked'], unknown: ['状态未知', 'Status unknown'],
-    loading: ['读取中…', 'Loading…'], pending: ['需要你处理 {count} 件', '{count} need you'],
+    loading: ['读取中…', 'Loading…'], pending: ['收件箱待签 {count} 件', 'Inbox: {count} waiting'],
+    // The rail's「需要你」 counts goals that need an action; this line counts Tickets in the inbox. Same words, two
+    // ledgers — the tooltip is what keeps a reader from reading 0 here and 3 there as a contradiction.
+    pendingTitle: ['收件箱里等你签收的工单数；目标栏的「需要你」是目标级提醒，两者不是同一个数。',
+      'Tickets in the inbox waiting for your sign-off; the rail’s “Needs you” counts goals, so the two numbers differ by design.'],
     active: ['执行中 {count}', '{count} running'],
     // R2-11: setup progress is a countdown ("N left"), not a fraction a reader has to invert. Shared by the header
     // chip and AutomationBar so the two surfaces cannot drift apart.
@@ -108,6 +112,11 @@ Object.assign(PAGE_TEXT, {
     other: ['其他原因（{reason}）', 'Other ({reason})'] },
   // A settled run keeps the Ticket phase it handed off at as history, never as a live state (see runView).
   runState: { handoff: ['交付时：{phase}', 'Handed off: {phase}'] },
+  // An operation row is the member page's 会话记录: a Chinese page must not print `done`/`running` as the result.
+  runStatus: {
+    running: ['进行中', 'Running'], queued: ['排队中', 'Queued'], done: ['完成', 'Done'],
+    success: ['成功', 'Passed'], failed: ['失败', 'Failed'], error: ['出错', 'Error'], cancelled: ['已取消', 'Cancelled'],
+  },
   problem: { engineError: ['引擎报告异常', 'The engine reported an error'], paused: ['处理已暂停', 'Processing is paused'],
     engineOff: ['自动触发未开启', 'Automatic intake is off'], sourceError: ['{name} 异常', '{name} is failing'],
     octoToken: ['Octo 令牌未配置', 'Octo token is missing'], gitlabToken: ['远端令牌未配置', 'Remote token is missing'],
@@ -321,7 +330,7 @@ Object.assign(PAGE_TEXT, {
 export const TEXT_GROUPS = ['pilotPhase', 'pilotRunStatus', 'pilotTicketStatus', 'pilotGate',
   'ticketState', 'group', 'primary', 'disposition', 'gate', 'result', 'shell', 'menu', 'row', 'flow', 'load',
   'problem', 'problemAction', 'repo', 'thread', 'ticket', 'ticket.event', 'ticket.step', 'actions', 'toast',
-  'runTrigger', 'runStop', 'runState', 'automation']
+  'runTrigger', 'runStop', 'runState', 'runStatus', 'automation']
 for (const group of TEXT_GROUPS) {
   const nested = PAGE_TEXT[group]
   if (!nested || Array.isArray(nested)) continue

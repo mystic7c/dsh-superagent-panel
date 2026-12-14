@@ -21,7 +21,7 @@ export function loadClient(exportsMap, { react }) {
     format: 'cjs',
     platform: 'browser',
     target: 'es2022',
-    external: ['react'],
+    external: ['react', 'react-dom'],
     // Same loader map as build-client.mjs: a stylesheet a dependency ships arrives as text.
     loader: { '.js': 'jsx', '.css': 'text' },
     jsx: 'transform',
@@ -36,6 +36,9 @@ export function loadClient(exportsMap, { react }) {
   const load = new Function('require', 'module', 'exports', file.text)
   load(name => {
     if (name === 'react') return react ?? require('react')
+    // Same externals as build-client.mjs. react-dom is only reached for createPortal; checkers that pass a stub
+    // React still load it (it resolves its own react), they just never render a portal.
+    if (name === 'react-dom') return require('react-dom')
     throw new Error(`unexpected require(${name})`)
   }, module, module.exports)
   return module.exports

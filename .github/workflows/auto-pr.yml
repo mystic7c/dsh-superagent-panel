@@ -41,6 +41,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check delivery bridge behavior
+        run: node --test scripts/auto-pr.test.mjs
       - name: Open a pull request for this delivery branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -52,6 +57,11 @@ jobs:
             */*) BASE=develop ;;
             *) echo "unexpected delivery branch: $BRANCH" >&2; exit 1 ;;
           esac
+          AHEAD=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$BRANCH" --jq '.ahead_by')
+          if [ "$AHEAD" = "0" ]; then
+            echo "$BRANCH has no new commits relative to $BASE; skipping pull request creation"
+            exit 0
+          fi
           if gh pr view "$BRANCH" --json number --jq '.number' >/dev/null 2>&1; then
             echo "a pull request for $BRANCH is already open"
             exit 0

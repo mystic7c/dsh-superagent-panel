@@ -147,7 +147,7 @@ function cdp(webSocketUrl) {
   return { ws, ready, send, evaluate, errors }
 }
 
-const PROFILE_TABS = ['概览', '来源', '触发', '评估', '执行', '设置']
+const PROFILE_TABS = ['驾驶舱', '流水', '成员', '设置']
 
 async function waitForPanel(client) {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -272,7 +272,8 @@ async function main() {
     const { opened, panel, tabs } = await waitForPanel(client)
 
     if (!panel.text.includes('超级智能体')) fail('panel heading missing from the rendered body')
-    if (!/开始使用|配置 Octo token|待办/.test(panel.text)) fail('empty-state onboarding block missing from the panel')
+    const emptyGoalAction = await client.evaluate('Boolean(document.querySelector(".sa-ck-empty .sa-ck-empty-actions button"))')
+    if (!emptyGoalAction) fail('the empty cockpit is missing its goal creation action')
     const relevantErrors = client.errors.filter(error =>
       !/favicon\.ico|Failed to load resource: the server responded with a status of 404/i.test(error))
     if (relevantErrors.length > 0) fail(`console errors in the rendered panel (${relevantErrors.length}):\n${relevantErrors.slice(0, 5).join('\n')}`)
