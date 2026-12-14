@@ -3,6 +3,32 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.6.1] — 2026-12-14
+
+### 顶栏「收件箱待签」可点击进入对应工单
+
+背景：四页签改版后收件箱 desk 不再可达，顶栏「收件箱待签 N 件」只是不可点击的文字，用户找不到待签工单入口。
+
+修改点：`client/src/shell.js` 把有待签项的计数渲染为按钮，点击时 `GET engine/inbox` 并打开首个 blocking 项对应的工单详情（无 ticketId 时去来源或执行队列）；`client/src/live-ui.js` 补 tooltip 文案；`client/src/style.js` 补按钮样式；`scripts/render-check.mjs` 新增两条断言覆盖点击与跳转。
+
+验证：`node --check index.js` 通过；`node scripts/check-keys.mjs`（1457/581/2081）；`npm run check:js`、`npm run types` 通过；`node scripts/render-check.mjs` 通过（含新增 2 条断言）。
+
+### GitLab 合并冲突自动进入 merge-repair 自动修复
+
+背景：`lib/live/engine.js` 的 `repairTick()` 只挑 `autoMerge.state === 'failed' && reason === 'conflict'` 的工单，这是
+GitHub 合并 API 冲突路径写入的状态；GitLab 自动合并（`verifyMode: 'web-uat'`）走 `mergeBlockerOf` / `autoMergeRecord`，
+冲突记录为 `state: 'blocked', reason: 'conflict'`，导致 GitLab 仓库（如 ml-ebs）合并冲突时不进自动修复，只能人工点「修复」。
+
+修改点：`lib/live/engine.js` 的 `repairTick()` 过滤条件接受 `autoMerge.state` 为 `failed` 或 `blocked` 且
+`autoMerge.reason === 'conflict'` 的 `merge-blocked` 工单，其余守卫（`AUTO_REPAIR_LIMIT=2`、`repairPending`、`stop`、
+`paused`/`allowMerge`、非冲突原因不触发）保持不变；`lib/live/engine.test.js` 补充 GitLab `blocked/conflict` 派发与
+`blocked` 非冲突不派发、预算/停止/暂停守护用例。
+
+验证：`node --test lib/live/engine.test.js`、`node --test lib/live/*.test.js` 全绿（见执行器闸门）。
+
+同时修复：`scripts/isolated-verify.mjs` 在调用 Host `/superagent/api/engine/config` 前，用启动 URL 的 token 换取
+Host 下发的 `dsh-auth-*` 会话 cookie 并随请求带上，避免隔离闸门在新版 DSH Web 鉴权下被 401 拦下。
+
 ## [1.6.0] — 2026-12-14
 
 ### 驾驶舱改为目标表 + 详情抽屉
