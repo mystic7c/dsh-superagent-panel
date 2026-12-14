@@ -1085,6 +1085,33 @@ check('UC-I18N-GOALS-ERRORS-02 Chinese goals errors keep the original Host sente
     === '签收决定原件待核对：回执不一致')
 check('UC-I18N-GOALS-ERRORS-02 unknown goals code falls back to the Host sentence',
   codedText(tEn, '未知目标：G-000001', { code: 'goals.future-code' }) === '未知目标：G-000001')
+// UC-I18N-ROUTE-ERRORS-02: route inline program errors render in English across preflight, request validation and
+// unknown-entity classes with values filled, Chinese keeps the Host sentence, and unknown codes fall back verbatim.
+check('UC-I18N-ROUTE-ERRORS-02 executor and request validation errors render in English',
+  codedText(tEn, '执行器未启用：请在「设置 → 执行器」里打开后再试；只做检查可以用干跑。', { code: 'routes.executor-disabled' })
+    === 'Executor is disabled: enable it in Settings → Executor and try again; dry runs are still available for checks.'
+  && codedText(tEn, '请求体不是 JSON', { code: 'routes.body-not-json' }) === 'Request body is not JSON'
+  && codedText(tEn, '请求体过大', { code: 'routes.body-too-large' }) === 'Request body is too large',
+  codedText(tEn, '执行器未启用：请在「设置 → 执行器」里打开后再试；只做检查可以用干跑。', { code: 'routes.executor-disabled' }))
+check('UC-I18N-ROUTE-ERRORS-02 unknown-entity errors render in English with values',
+  codedText(tEn, '未知待办：inb_1', { code: 'routes.inbox-unknown', values: { id: 'inb_1' } })
+    === 'Unknown inbox item: inb_1'
+  && codedText(tEn, '未知通知：ntf_1', { code: 'routes.notification-unknown', values: { id: 'ntf_1' } })
+    === 'Unknown notification: ntf_1'
+  && codedText(tEn, '未知运行：run_1', { code: 'routes.operation-unknown', values: { id: 'run_1' } })
+    === 'Unknown operation: run_1')
+check('UC-I18N-ROUTE-ERRORS-02 wrapper errors keep external detail verbatim',
+  codedText(tEn, '无法读取 Octo 群列表：octo down',
+    { code: 'routes.octo-groups-read-failed', values: { detail: 'octo down' } })
+    === 'Failed to read the Octo group list: octo down'
+  && codedText(tEn, '保存 decision token 失败：eval.decision.tokenFile 未配置',
+    { code: 'routes.eval-token-save-failed-missing-file' })
+    === 'Failed to save the decision token: eval.decision.tokenFile is not configured')
+check('UC-I18N-ROUTE-ERRORS-02 Chinese route errors keep the original Host sentence',
+  codedText(t, '未知待办：inb_1', { code: 'routes.inbox-unknown', values: { id: 'inb_1' } }) === '未知待办：inb_1'
+  && codedText(t, '请求体不是 JSON', { code: 'routes.body-not-json' }) === '请求体不是 JSON')
+check('UC-I18N-ROUTE-ERRORS-02 unknown route code falls back to the Host sentence',
+  codedText(tEn, '未来的路由错误原文', { code: 'routes.future-code' }) === '未来的路由错误原文')
 {
   // UC-UI-REASON: Host reason/summary twins render through the shared codedText vocabulary in the active UI
   // language, an unknown code falls back to the Host sentence, legacy records keep failureLabel, and an empty
