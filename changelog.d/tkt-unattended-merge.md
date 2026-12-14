@@ -14,6 +14,9 @@ title: 无人值守到合并：worker 瞬态失败自动续跑，检查全绿后
 `lib/live/config.js` 与 `lib/live/live-json.js` 增加 `executor.autoRetry`（默认 false）与 `executor.autoRetryMax`
 （默认 2，0–6）。另外 GitHub 仓库此前用 GitLab 客户端开 MR：`PRIVATE-TOKEN` 打到 api.github.com 未鉴权，
 真实实测里 push 成功后卡在 GitHub 限流。`lib/live/github.js` 新增 `createPullRequest`（POST，422「已存在」可被
-既有 adopt 逻辑接住），`lib/live/executor.js` 新增 `mergeRequestClientOf` 按宿主选择客户端，两处开 MR 的站点都走它。
+既有 adopt 逻辑接住），`lib/live/executor.js` 新增 `mergeRequestClientOf` 按宿主选择客户端，两处开 MR 的站点都走它。原先没有工作流节点的普通工单
+（面板自开发就是这种）在 `mr-open` 只能等人点合并，自动验证循环永远收不了尾：`verifyTicket` 的 GitHub 分支现在在
+`executor.allowMerge` 打开时，用 `mergePullRequest` 合并它核对过的那一个 commit（head 动了记 `autoMerge.state=stale`
+不再动它；分支保护未过则记 `autoMerge.state=failed` 下一个 tick 重试），合并成功直接落 `merged`。
 
-验证：`node --test lib/live/*.test.js` 1837/1837 pass（+9 例：executor 204→207、engine 158→160、github 6→9、workflow-run 73→76；新增覆盖：超时→可重试且工单回 `ready`、预算用尽→`failed`、retryTick 续跑与派发重入、合并成功/合并失败/PR 已合并三种收口、GitHub 仓库发布时经 GitHub API 开 PR、createPullRequest 的请求形态）；`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules 最新）、`node scripts/check-keys.mjs`（1456/581/2080）、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（exit 0，唯一 SKIPPED 为改动前基线即有的 UAT 跳过）均通过。真实无人值守到合并的实测等授权后在本机独立实例执行。
+验证：`node --test lib/live/*.test.js` 1837/1837 pass（+9 例：executor 204→209、engine 158→160、github 6→9、workflow-run 73→76；新增覆盖：超时→可重试且工单回 `ready`、预算用尽→`failed`、retryTick 续跑与派发重入、合并成功/合并失败/PR 已合并三种收口、GitHub 仓库发布时经 GitHub API 开 PR、createPullRequest 的请求形态、allowMerge 下普通 GitHub 工单在验证时合并、分支保护拒绝时留 mr-open）；`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules 最新）、`node scripts/check-keys.mjs`（1456/581/2080）、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（exit 0，唯一 SKIPPED 为改动前基线即有的 UAT 跳过）均通过。真实无人值守到合并的实测等授权后在本机独立实例执行。
