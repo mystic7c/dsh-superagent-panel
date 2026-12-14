@@ -950,7 +950,8 @@ export function apply(ctx, config = {}) {
         return
       }
       ctx.logger?.warn?.('superagent api failed: %s', error instanceof Error ? error.stack ?? error.message : String(error))
-      sendResponse(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      sendResponse(res, 500, { error: error instanceof Error ? error.message : String(error),
+        ...(error?.i18n?.code ? { errorI18n: error.i18n } : {}) })
     }
   }
 
