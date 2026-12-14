@@ -13,7 +13,7 @@ import { createEngine } from './lib/live/engine.js'
 import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-json.js'
 import { DELIVERABLES, enabledBackends } from './lib/live/routing.js'
 import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, verifyTicket, resumeTicket,
-  resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage,
+  resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage, ticketBusyI18n,
   restoreTicketCandidate, PUBLISHABLE_STATUSES } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
@@ -45,7 +45,7 @@ class ActionError extends Error {
  *  starts, instead of letting the claim reject inside an already-answered 202 (where only the host log saw it). */
 function assertTicketFree(ticketId) {
   const running = ticketBusyAction(ticketId)
-  if (running) throw new ActionError(409, ticketBusyMessage(ticketId, running))
+  if (running) throw new ActionError(409, ticketBusyMessage(ticketId, running), { errorI18n: ticketBusyI18n(ticketId) })
 }
 
 /**
@@ -313,7 +313,8 @@ export function apply(ctx, config = {}) {
           const result = await engine.replaySignal?.(third)
           if (!result) throw new ActionError(503, '信号重放不可用')
           if (result.missing) throw new ActionError(404, `未知信号：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, result)
           return
         }
@@ -322,7 +323,8 @@ export function apply(ctx, config = {}) {
           const result = await engine.acceptSignal?.(third)
           if (!result) throw new ActionError(503, '信号接单不可用')
           if (result.missing) throw new ActionError(404, `未知信号：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, result)
           return
         }
@@ -334,7 +336,8 @@ export function apply(ctx, config = {}) {
           })
           if (!result) throw new ActionError(503, '信号标注不可用')
           if (result.missing) throw new ActionError(404, `未知信号：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { signal: result.signal })
           return
         }
@@ -745,7 +748,8 @@ export function apply(ctx, config = {}) {
             expectedRunId: typeof body?.runId === 'string' ? body.runId : undefined,
             log: line => ctx.logger?.info?.('superagent resume: %s', line) })
           if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result?.invalid) throw new ActionError(409, result.invalid)
+          if (result?.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { run: result.run, ticket: result.ticket })
           return
         }
@@ -755,7 +759,8 @@ export function apply(ctx, config = {}) {
           const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 500) : undefined
           const result = await engine.requestStop(third, { note, by: body?.by })
           if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result?.invalid) throw new ActionError(409, result.invalid)
+          if (result?.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { ticket: engine.ticketView?.(third)?.ticket ?? result.ticket, stopping: result.stopping })
           return
         }
@@ -768,7 +773,8 @@ export function apply(ctx, config = {}) {
           const result = /** @type {any} */ (await answerTicket({ engine, ticketId: third, answer,
             log: line => ctx.logger?.info?.('superagent answer: %s', line) }))
           if (result?.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result?.invalid) throw new ActionError(409, result.invalid)
+          if (result?.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { run: result.run, ticket: result.ticket })
           return
         }
@@ -777,7 +783,8 @@ export function apply(ctx, config = {}) {
           const result = await engine.setTicketAutomation?.(third, body ?? {})
           if (!result) throw new ActionError(503, 'Ticket 自动化不可用')
           if (result.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { ticket: result.ticket, automation: result.automation })
           return
         }
@@ -816,11 +823,14 @@ export function apply(ctx, config = {}) {
             : undefined
           const result = await engine.acceptTicket({ ticketId: third, ok: body?.ok !== false, note: body?.note, intents })
           if (result.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           // acceptTicket reports a failed worktree/branch cleanup as `cleanup.failed`; dismissTicket uses the older
           // `cleanupFailed` key. Reading only the latter made this branch unreachable and hid a half-cleaned Ticket.
           const cleanupFailure = result.cleanupFailed ?? result.cleanup?.failed
-          if (cleanupFailure) throw new ActionError(409, cleanupFailure)
+          const cleanupI18n = result.cleanupFailedI18n ?? result.cleanup?.failedI18n
+          if (cleanupFailure) throw new ActionError(409, cleanupFailure,
+            cleanupI18n?.code ? { cleanupFailedI18n: cleanupI18n } : {})
           send(res, 200, { ticket: result.ticket, cleanup: result.cleanup })
           return
         }
@@ -828,8 +838,10 @@ export function apply(ctx, config = {}) {
         if (method === 'POST' && second === 'ticket' && third && segments[3] === 'dismiss') {
           const result = await engine.dismissTicket({ ticketId: third, note: body?.note })
           if (result.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
-          if (result.cleanupFailed) throw new ActionError(409, result.cleanupFailed)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
+          if (result.cleanupFailed) throw new ActionError(409, result.cleanupFailed,
+            result.cleanupFailedI18n?.code ? { cleanupFailedI18n: result.cleanupFailedI18n } : {})
           send(res, 200, { ticket: result.ticket, cleanup: result.cleanup })
           return
         }
@@ -841,7 +853,8 @@ export function apply(ctx, config = {}) {
           assertTicketFree(third)
           const result = await engine.addRevision(third, body?.text)
           if (result.missing) throw new ActionError(404, `未知工单：${third}`)
-          if (result.invalid) throw new ActionError(409, result.invalid)
+          if (result.invalid) throw new ActionError(409, result.invalid,
+            result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           void executeTicket({ ctx, engine, ticketId: third, dryRun: true, trigger: 'revise',
             log: line => ctx.logger?.info?.('superagent revision: %s', line) })
             .catch(error => ctx.logger?.warn?.('superagent revision failed: %s',
@@ -932,7 +945,8 @@ export function apply(ctx, config = {}) {
       if (error instanceof ActionError) { sendResponse(res, error.status, { error: error.message, ...error.extra }); return }
       // Engine-level conflicts (one action per Ticket at a time) carry their own client status instead of a 500.
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
-        sendResponse(res, error.httpStatus, { error: error.message })
+        sendResponse(res, error.httpStatus, { error: error.message,
+          ...(error?.i18n?.code ? { errorI18n: error.i18n } : {}) })
         return
       }
       ctx.logger?.warn?.('superagent api failed: %s', error instanceof Error ? error.stack ?? error.message : String(error))
