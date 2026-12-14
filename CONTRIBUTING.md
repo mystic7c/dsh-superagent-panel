@@ -40,7 +40,7 @@ esbuild 版本在 `devDependencies` 里**精确锁定**——换版本会改变�
 node --check index.js                              # Host 语法
 node scripts/build-client.mjs                      # 改了 client/src 就先重建产物
 node scripts/build-client.mjs --check              # 产物是否最新（CI 强制）
-node scripts/check-keys.mjs                        # 中英文 key 覆盖
+node scripts/check-keys.mjs                        # 中英文 key 与 Host twin code 覆盖
 npm run types                                      # types/dsh.d.ts 自身能否通过 tsc
 npm run check:js                                   # checkJs 已清零的那一档（清单在 tsconfig.check.json）
 node --test lib/live/*.test.js   # Host 测试（全量）
@@ -61,7 +61,7 @@ DSH + Chrome（CDP），只在发布前由维护者人工执行。
   一个属性改动就会让整个槽位白屏（`slot entry crashed`）。需要复用的样式与交互请在我们的前缀下自己实现。
 - 只渲染到槽位里：不加 iframe、不自建 app root、不向 `document.body` 追加节点、不在组件之外写 DOM。
 - 颜色只允许 `--dsw-alias-*` token；不要写死十六进制色值。
-- 所有文案走 locale：`locale/` 与客户端 translator 必须**同时**提供 `zh-CN` 与 `en`，`check-keys.mjs` 会拦下遗漏。
+- 所有文案走 locale：`locale/` 与客户端 translator 必须**同时**提供 `zh-CN` 与 `en`，`check-keys.mjs` 会拦下遗漏；Host 程序说明 twin 的稳定 `code`（`lib/live/*.js` 与 `index.js` 中的点分家族）必须在 `client/src/i18n.js` 同时具备 `reason.<code>` 中英词条且占位符/静态 `values` 键一致。
 - 面板状态目录是 `~/.dsh/superagent`（可用 `DSH_SUPERAGENT_STATE_DIR` 覆盖）；测试不得写入操作者的真实状态目录。
 - `spec/`、`verification/` 是本地的设计与验收材料（已 gitignore），不要提交它们的产物。
 
