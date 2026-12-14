@@ -408,13 +408,19 @@ const goalsState = {
       outcome: 'accepted-with-exceptions',
       counts: { passed: 1, failed: 1, excepted: 1, pending: 1 },
       acs: [
-        { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '' },
+        { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '',
+          evidenceRequest: null },
         { id: 'AC-2', title: 'UAT 走查导出', evidence: 'UAT', state: 'failed', validity: 'current', excepted: true,
           reason: '导出按钮偶发无响应，下一版修' },
         { id: 'AC-3', title: '财务核对合计行', evidence: '人工', state: 'unverified', validity: 'stale',
           reason: '验证绑定的版本已变' },
         { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页',
           failureDigest: 'failure-ac4-snapshot' },
+        // UC-UI-AC-EVIDENCE：投影 AC 带 evidenceRequest 字段时，可人工确认区域才有「请求补证」入口。
+        { id: 'ac_manual_1', title: '财务同事核对合计行', evidence: '人工', state: 'unverified', validity: 'current',
+          reason: '',
+          evidenceRequest: { id: 'evr_fixture', note: '先补 UAT 导出口径', at: nowIso,
+            actor: { kind: 'local-operator', id: 'local-operator' }, contractRevision: 2, target: 'abc1234' } },
       ],
       // T04：节点行也要覆盖 lastError 的形状——投影给的是 {class, reason}，不是字符串（React #31 回归）。
       nodes: [
@@ -558,6 +564,7 @@ let lastGoalStartRequest = null
 let lastGoalAction = null
 let rejectNextGoalAction = null
 let lastAcReceipt = null
+const lastEvidenceReceipts = new Map()
 let restoreWorkflowAfterAcceptance = null
 const seenWaiveRequests = new Set()
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
@@ -643,6 +650,28 @@ window.fetch = global.fetch = async (input, init = {}) => {
       restoreWorkflowAfterAcceptance = null
     }
     if (lastGoalAction.action === 'ac.confirm') return json({ ok: true, receipt: lastAcReceipt })
+    if (lastGoalAction.action === 'ac.request-evidence') {
+      const payload = lastGoalAction.payload ?? {}
+      const existing = lastEvidenceReceipts.get(payload.requestId)
+      if (existing) {
+        existing.replayed = true
+        return json({ ok: true, receipt: existing })
+      }
+      const receipt = {
+        id: `evr_${String(payload.requestId ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 24)}`,
+        kind: 'evidence-request', goalId: lastGoalAction.id, acId: payload.acId, note: payload.note, at: nowIso,
+        actor: { kind: 'local-operator', id: 'local-operator', source: 'panel' },
+        contractRevision: payload.expectedRevision, specDigest: '4f2a1c9be77d', target: payload.expectedTarget,
+        requestId: payload.requestId, replayed: false,
+      }
+      lastEvidenceReceipts.set(payload.requestId, receipt)
+      const workflow = goalsState.items[0].workflow
+      const row = workflow?.acs?.find(ac => String(ac.id).toLowerCase() === String(payload.acId).toLowerCase())
+      if (row) row.evidenceRequest = { id: receipt.id, note: receipt.note, at: receipt.at,
+        actor: { kind: receipt.actor.kind, id: receipt.actor.id },
+        contractRevision: receipt.contractRevision, target: receipt.target }
+      return json({ ok: true, receipt })
+    }
     if (lastGoalAction?.action === 'spec.nudge') {
       return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     }
@@ -1507,7 +1536,7 @@ check('cockpit opens on the goal that needs you',
     /待人工确认/.test(manual?.textContent ?? '') && manual?.querySelector('.sa-count')?.textContent === '1'
       && Boolean(manualRow) && /ac_manual_1/.test(manualRow.textContent ?? '')
       && /财务同事核对合计行/.test(manualRow.textContent ?? '')
-      && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成',
+      && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成|请求补证',
     manual?.textContent?.slice(0, 160) ?? 'no manual block')
   const manualPass = [...(manualRow?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '通过')
   // The top bar's「需要你处理 N 件」reads engine/status, which has its own 30s poll: a goal action must refresh it too,
@@ -1566,12 +1595,71 @@ check('cockpit opens on the goal that needs you',
     `${statusCallsBefore} status reads before the verdict`)
   rootElement.querySelector('.sa-ac-review .sa-modal-close')?.click()
   await sleep(100)
+  // UC-UI-AC-EVIDENCE-03: the human-confirmable AC row offers a confirm-style evidence request, not a verdict.
+  const evidenceButtonNow = () => [...(main?.querySelectorAll('.sa-ck-manual button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '请求补证')
+  check('UC-UI-AC-EVIDENCE-03 人工 AC 行提供请求补证入口', Boolean(evidenceButtonNow()))
+  evidenceButtonNow()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const evidenceCard = rootElement.querySelector('.sa-ac-review')
+  const evidenceSubmit = () => [...(rootElement.querySelectorAll('.sa-ac-review button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '提交补证请求')
+  check('请求补证弹窗要求必填说明且空说明时不可提交',
+    Boolean(evidenceCard) && /请求补证/.test(evidenceCard.textContent ?? '')
+      && /只记录补证请求/.test(evidenceCard.textContent ?? '')
+      && /财务同事核对合计行/.test(evidenceCard.textContent ?? '')
+      && Boolean(evidenceCard.querySelector('textarea[name="ac-evidence-request"]'))
+      && evidenceSubmit()?.disabled === true,
+    (evidenceCard?.textContent ?? '').slice(0, 180))
+  ;[...(rootElement.querySelectorAll('.sa-ac-review button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '取消')?.click()
+  await sleep(100)
+  check('取消请求补证不发动作', !rootElement.querySelector('.sa-ac-review'))
+  evidenceButtonNow()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const evNote = rootElement.querySelector('.sa-ac-review textarea[name="ac-evidence-request"]')
+  const evNoteKey = evNote ? Object.keys(evNote).find(name => name.startsWith('__reactProps')) : undefined
+  evNoteKey ? evNote[evNoteKey].onChange({ target: { value: '请补 UAT 导出的合计行截图和日期' } }) : undefined
+  await sleep(120)
+  check('填写补证说明后提交按钮可用', evidenceSubmit()?.disabled === false)
+  rejectNextGoalAction = { action: 'ac.request-evidence', status: 409 }
+  evidenceSubmit()?.click()
+  await sleep(250)
+  const evidenceRequestId = lastGoalAction?.action === 'ac.request-evidence' ? lastGoalAction?.payload?.requestId : undefined
+  check('补证请求被拒保留说明与 requestId 并显示错误',
+    lastGoalAction?.action === 'ac.request-evidence'
+      && rootElement.querySelector('textarea[name="ac-evidence-request"]')?.value === '请补 UAT 导出的合计行截图和日期'
+      && /回归：当前版本已变/.test(rootElement.querySelector('.sa-ac-review')?.textContent ?? '')
+      && typeof evidenceRequestId === 'string' && evidenceRequestId.length > 0)
+  evidenceSubmit()?.click()
+  await sleep(400)
+  check('补证请求携带 AC/修订/被测版本/说明且不提交 actor',
+    lastGoalAction?.action === 'ac.request-evidence'
+      && lastGoalAction?.payload?.acId === 'ac_manual_1'
+      && lastGoalAction?.payload?.note === '请补 UAT 导出的合计行截图和日期'
+      && lastGoalAction?.payload?.expectedRevision === 2
+      && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && lastGoalAction?.payload?.requestId === evidenceRequestId
+      && !('actor' in (lastGoalAction?.payload ?? {})), JSON.stringify(lastGoalAction))
+  const receiptText = rootElement.querySelector('.sa-ac-review')?.textContent ?? ''
+  check('补证成功显示回执（记录/AC/说明/操作者/版本/时间）',
+    /补证请求已记录/.test(receiptText) && /evr_/.test(receiptText)
+      && /请补 UAT 导出的合计行截图和日期/.test(receiptText)
+      && /local-operator/.test(receiptText) && /abc1234 · r2/.test(receiptText),
+    receiptText.slice(0, 220))
+  rootElement.querySelector('.sa-ac-review .sa-modal-close')?.click()
+  await sleep(350)
   const wf = main?.querySelector('.sa-ck-wf')
   check('M1 验证台账 shows per-AC state, the stale record and the accepted exception without claiming all passed',
     /验证台账/.test(wf?.textContent ?? '') && /带例外验收/.test(wf?.textContent ?? '')
       && /abc1234 · 修订 2/.test(wf?.textContent ?? '') && /记录已过期/.test(wf?.textContent ?? '')
       && /例外/.test(wf?.textContent ?? '') && !/全部通过/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? 'no workflow block').slice(0, 220))
+  check('UC-UI-AC-EVIDENCE-02 工作流 AC 行展示最近一次补证请求',
+    /最近补证请求/.test(wf?.textContent ?? '')
+      && /请补 UAT 导出的合计行截图和日期/.test(wf?.textContent ?? '')
+      && /操作者：local-operator/.test(wf?.textContent ?? ''),
+    (wf?.textContent ?? 'no workflow block').slice(0, 420))
   check('a node waiting on the environment renders its reason text, not the lastError object',
     /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? '').slice(0, 260))
