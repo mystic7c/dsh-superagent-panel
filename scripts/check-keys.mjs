@@ -109,6 +109,23 @@ if (phaseProblems.length) {
   console.error(`Phase list drift (${phaseProblems.length}):`)
   for (const line of phaseProblems) console.error(`  ${line}`)
 }
+// Host-side coded twins (`reasonI18n`/`summaryI18n`/`textI18n`/`errorI18n`) are rendered through `reason.<code>`:
+// every literal code emitted by the live host modules must exist in both shared dictionaries.
+const hostCodes = new Map()
+for (const name of ['workflow-run.js', 'executor.js', 'engine.js', 'ci.js']) {
+  const text = readFileSync(join(root, 'lib', 'live', name), 'utf8')
+  for (const match of text.matchAll(/(?:code:\s*'((?:workflow|executor|engine|ci)\.[a-z0-9-]+)'|\bcode:\s*[^\n?]*\?\s*'((?:workflow|executor|engine|ci)\.[a-z0-9-]+)'\s*:\s*'((?:workflow|executor|engine|ci)\.[a-z0-9-]+)')/g)) {
+    for (const code of [match[1], match[2], match[3]].filter(Boolean)) {
+      if (!hostCodes.has(code)) hostCodes.set(code, new Set())
+      hostCodes.get(code).add(name)
+    }
+  }
+}
+const missingHostCodes = []
+for (const [code, files] of hostCodes) {
+  const key = `reason.${code}`
+  if (!(key in DICTS.zh) || !(key in DICTS.en)) missingHostCodes.push([key, [...files].join(', ')])
+}
 // PAGE_TEXT pairs must be bilingual arrays.
 const malformed = Object.entries(PAGE_TEXT).filter(([, pair]) => !Array.isArray(pair) || pair.length !== 2).map(([key]) => key)
 // Both dictionaries must have the same keys.
@@ -126,7 +143,11 @@ if (duplicateKeys.length) {
 if (malformed.length) console.error('Malformed PAGE_TEXT pairs:', malformed.join(', '))
 if (onlyZh.length) console.error('Keys only in zh:', onlyZh.join(', '))
 if (onlyEn.length) console.error('Keys only in en:', onlyEn.join(', '))
+if (missingHostCodes.length) {
+  console.error(`Missing Host reason codes (${missingHostCodes.length}):`)
+  for (const [key, files] of missingHostCodes.sort()) console.error(`  ${key}  ← ${files}`)
+}
 const failures = missing.length + duplicateKeys.length + malformed.length + onlyZh.length + onlyEn.length
-  + unknownFamilies.length + phaseProblems.length
-console.log(`${failures ? 'FAIL' : 'OK'}: ${used.size} literal keys used, ${Object.keys(DICTS.zh).length} shared keys, ${localKeys.size} page-local keys`)
+  + unknownFamilies.length + phaseProblems.length + missingHostCodes.length
+console.log(`${failures ? 'FAIL' : 'OK'}: ${used.size} literal keys used, ${Object.keys(DICTS.zh).length} shared keys, ${localKeys.size} page-local keys, ${hostCodes.size} Host reason codes`)
 process.exit(failures ? 1 : 0)

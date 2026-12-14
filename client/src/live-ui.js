@@ -4,7 +4,7 @@
    and render the returned label key through `pt`. */
 
 import { Icon, cx, executorSessionId, hhmmss, plainTitle, safeHttpUrl, shortId } from "./util.js"
-import { errorText, fullTime, translate, when } from "./i18n.js"
+import { codedText, errorText, fullTime, translate, when } from "./i18n.js"
 import { Button, InfoTip, Input, Menu, Modal, Select, StatusIcon, StatusText, Tag } from "./controls.js"
 import { caller, same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { ClampText, ConfirmButton, ExternalLink, Folded, Hint, KeyValues, Section, When } from "./widgets.js"
@@ -881,6 +881,12 @@ export function failureLabel(t, error) {
   const clipped = text.length > FAILURE_RAW_LIMIT ? `${text.slice(0, FAILURE_RAW_LIMIT)}…` : text
   return pt(t, 'detail.errorOther', { cause: clipped })
 }
+/** Host failure text with an optional coded twin: coded records follow the UI language, legacy records keep the
+    existing heuristic labels; an empty text without a known code renders nothing. */
+export function codedFailure(t, text, i18n) {
+  if (i18n?.code) return codedText(t, text, i18n)
+  return failureLabel(t, text)
+}
 
 /**
  * The one piece of physical evidence the execution ledger shows on the right: the gate that parked the run, the MR that
@@ -897,9 +903,11 @@ export function ticketEvidence(t, ticket, view, now = Date.now()) {
   }
   const failed = [...assignments].reverse().find(assignment => assignment?.report?.state === 'failed')
   const recovered = view?.group === 'done' || ['merged', 'deployed'].includes(ticket?.status)
-  if (failed && !recovered) {
-    const raw = String(failed.report?.text ?? '')
-    const cause = failureLabel(t, raw)
+  const failedRaw = failed && !recovered ? String(failed.report?.text ?? '') : ''
+  const failedCause = failed && !recovered ? codedFailure(t, failedRaw, failed.report?.textI18n) : ''
+  if (failed && !recovered && (failedRaw.trim() || failedCause)) {
+    const raw = failedRaw
+    const cause = failedCause
     // The full error was tooltip-only (no touch, no keyboard): the short cause stays visible and the raw text sits
     // behind a focusable info control when it says more than the sentence. The wrapper lifts it above the row's
     // stretched link overlay so it stays operable.
@@ -1539,7 +1547,7 @@ export function LiveRunRows({ runs, limit = Infinity }) {
   if (!list.length) return <Hint>{t('empty')}</Hint>
   return <ul className="sa-list">{list.map(run => {
     const view = runView(t, run)
-    const cause = run.error ? failureLabel(t, run.error) : ''
+    const cause = codedFailure(t, run.error, run.errorI18n)
     const raw = run.error ? String(run.error) : ''
     return <li key={run.id} className="sa-row">
       <div className="sa-row-main">
@@ -1549,8 +1557,8 @@ export function LiveRunRows({ runs, limit = Infinity }) {
           {executorSessionId(run) ? <RunSessionLink run={run} /> : <span className="sa-mono sa-hint">{liveShortId(run.id)}</span>}
         </div>
         {/* A raw worker error can be a whole stack: the short cause stays inline and the untruncated text folds. */}
-        {run.error ? <p className="sa-error">{cause}</p> : null}
-        {run.error && raw.trim() !== cause
+        {cause ? <p className="sa-error">{cause}</p> : null}
+        {raw && raw.trim() !== cause
           ? <Folded summary={pt(t, 'run.rawError')}><ClampText text={raw} /></Folded>
           : null}
       </div>

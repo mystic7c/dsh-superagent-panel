@@ -6,7 +6,7 @@ import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyV
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { routeLabel } from "./router.js"
 import { useLiveResource } from "./live-model.js"
-import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, repoAcceptanceText, repoVerifyModeText, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
+import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, codedFailure, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, repoAcceptanceText, repoVerifyModeText, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
 import { ThreadRuleRows } from "./thread-detail.js"
 import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
@@ -481,8 +481,9 @@ export function ticketEvents(t, ticket, runs) {
       add({ at: step.at, stepName: step.name, state: STEP_STATE[step.state] ?? 'idle', detail,
         detailTitle: mapped ? rawDetail : undefined, sha, dry: Boolean(run.dryRun) })
     }
-    if (run.error) add({ at: run.endedAt ?? run.startedAt, labelKey: 'ticket.event.runFailed', state: 'error',
-      detail: failureLabel(t, run.error), detailTitle: String(run.error) })
+    const runFailure = codedFailure(t, run.error, run.errorI18n)
+    if (runFailure) add({ at: run.endedAt ?? run.startedAt, labelKey: 'ticket.event.runFailed', state: 'error',
+      detail: runFailure, detailTitle: run.error ? String(run.error) : undefined })
   }
   const verification = ticket.links?.verification
   if (verification?.at) {
@@ -1174,6 +1175,7 @@ export function TicketRunRows({ runs, choices = [], onRerun, onReviewCandidate, 
     const repair = run?.repair && typeof run.repair === 'object' ? run.repair : undefined
     const repairStatus = String(repair?.status ?? '')
     const commit = typeof run.commit === 'string' ? run.commit : run.commit?.sha
+    const failureCause = codedFailure(t, run.error, run.errorI18n)
     return <li key={run.id} id={`sa-run-${run.id}`} className="sa-row">
       <div className="sa-row-main">
         <div className="sa-row-title">
@@ -1213,10 +1215,10 @@ export function TicketRunRows({ runs, choices = [], onRerun, onReviewCandidate, 
             : null}
           {Array.isArray(run.steps) ? <span className="sa-hint">{pt(t, 'ticket.stepsCount', { count: run.steps.length })}</span> : null}
         </div>
-        {run.error
+        {failureCause
           ? <Folded summary={pt(t, 'detail.rawError')}>
-            <p className="sa-error">{failureLabel(t, run.error)}</p>
-            <p className="sa-hint sa-mono" translate="no">{String(run.error)}</p>
+            <p className="sa-error">{failureCause}</p>
+            {run.error ? <p className="sa-hint sa-mono" translate="no">{String(run.error)}</p> : null}
           </Folded>
           : null}
         <RunHandoff run={run} />
@@ -2172,8 +2174,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // The banner names the cause in one short sentence; the original text of a recognised failure sits one fold below it,
   // so mapping the wording never hides the raw error (C9).
   const failureRaw = String(failedRun?.error ?? '').trim()
-  const failureCause = failureRaw ? failureLabel(t, failedRun.error) : ''
-  const failureBanner = failedRun
+  const failureCause = failedRun ? codedFailure(t, failedRun.error, failedRun.errorI18n) : ''
+  const failureBanner = failedRun && failureCause
     ? <div className="sa-banner sa-danger" role="alert"
       style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--sa-sp-8)' }}>
       <StatusIcon state="error" size={16} spin={false} />
