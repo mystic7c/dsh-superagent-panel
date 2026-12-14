@@ -32,7 +32,7 @@
 - 验证方式（人工验收 / Web UAT）、验收方式（部署后验收 / 合并后验收）；
 - 可选：UAT 地址、健康检查地址、设为默认仓库。
 
-保存后在新卡片上保存该仓库的 GitLab token。闸门命令、worktree 等更细的字段仍在 `live.json` 中补，
+保存后在新卡片上保存该仓库的令牌（GitLab / GitHub 用同一个入口和同一份 token 文件；字段名沿用 `gitlab.tokenFile`）。闸门命令、worktree 等更细的字段仍在 `live.json` 中补，
 设置页提供「复制路径」与示例配置。
 
 ## 4. 打开引擎

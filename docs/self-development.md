@@ -111,6 +111,9 @@ CDP。因此本机需要 Chrome/Chromium，可用 `CHROME_PATH` 指定可执行�
   人工「重跑工单」会清空重试预算。
 - `allowMerge`：`pr-ready` 的必需检查全绿时，用 GitHub merge API 合并刚核对过 sha 的 head；目标节点终点从
   `pr-ready` 变成 `merged`。PR 在此之前被人先合掉的，也按 `merged` 收口。
+- 冲突自动修复（`allowMerge` 打开时）：自动合并被拒且原因是冲突（GitHub 405 / GitLab `cannot_be_merged`）时，工单落
+  `merge-blocked`；调度器每 15s 的修复轮次把分支 rebase 到最新基线，rebase 冲突则在新基线上重建，然后 force-push。
+  每条工单最多自动修 2 次，之后仍停在 `merge-blocked` 等人（面板合并项写明原因）。
 - `timeoutMs`：单轮 worker 预算，默认 25 分钟；大工单不调大，每轮都会超时，自动重试只是重复超时。
 - 仍然会停：闸门失败（`gate-blocked`，等人重试/放行）、检查红（退回实施）、业务歧义（等人决定）。
 
