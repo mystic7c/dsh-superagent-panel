@@ -53,7 +53,7 @@ DSH_SUPERAGENT_STATE_DIR="$(mktemp -d /tmp/superagent-dev.XXXXXX)" npm run dev
 
 1. 设置 → 来源：保存 Octo token。
 2. 设置 → 来源：添加监听群，并选好它接单的仓库。
-3. 设置 → 仓库：添加仓库（本地 clone 路径、GitLab project、验证与验收方式），再保存 GitLab token。
+3. 设置 → 仓库：添加仓库（本地 clone 路径、GitLab project 或 GitHub 仓库、验证与验收方式），再保存仓库令牌（GitLab/GitHub 通用）。
 4. 设置 → 来源 / 运行：打开引擎与执行器。
 5. 点顶部「检查新消息」试跑一次，然后到群里发一条明确请求。
 
