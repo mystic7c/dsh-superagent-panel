@@ -75,6 +75,8 @@ Object.assign(PAGE_TEXT, {
     // ledgers — the tooltip is what keeps a reader from reading 0 here and 3 there as a contradiction.
     pendingTitle: ['收件箱里等你签收的工单数；目标栏的「需要你」是目标级提醒，两者不是同一个数。',
       'Tickets in the inbox waiting for your sign-off; the rail’s “Needs you” counts goals, so the two numbers differ by design.'],
+    pendingOpenTitle: ['收件箱里等你签收的工单数；点击打开下一张待签工单。目标栏的「需要你」是目标级提醒，两者不是同一个数。',
+      'Tickets in the inbox waiting for your sign-off; click to open the next one. The rail’s “Needs you” counts goals, so the two numbers differ by design.'],
     active: ['执行中 {count}', '{count} running'],
     // R2-11: setup progress is a countdown ("N left"), not a fraction a reader has to invert. Shared by the header
     // chip and AutomationBar so the two surfaces cannot drift apart.

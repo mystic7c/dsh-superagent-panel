@@ -82,8 +82,24 @@ export function globalHealth(data) {
 
 /** `运行中 · 需要你处理 2 件 · 数据更新于 12:31`; the only "data updated" line in the panel (title = full time). */
 export function GlobalStatus() {
-  const { t, navigate, route } = usePanel()
+  const { t, navigate, route, call, notify } = usePanel()
   const { data, error, reload, updatedAt } = usePanelData()
+  const [opening, setOpening] = useState(false)
+  const openPending = async () => {
+    if (opening) return
+    setOpening(true)
+    try {
+      const inbox = await call('GET engine/inbox')
+      const items = Array.isArray(inbox?.items) ? inbox.items.filter(item => item.blocking === true) : []
+      const item = items.find(entry => entry.refs?.ticketId) ?? items[0]
+      if (!item) { await reload(); return }
+      const refs = item.refs ?? {}
+      if (refs.ticketId) navigate({ page: 'cockpit', id: refs.ticketId })
+      else if (refs.sourceId) navigate({ page: 'flow', flow: 'source' })
+      else navigate({ page: 'cockpit', queue: '1' })
+    } catch (failure) { notify(errorText(failure)) }
+    finally { setOpening(false) }
+  }
   if (!data) {
     return <div className="sa-global-status" style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)',
       fontSize: 'var(--sa-fs-meta)', color: 'var(--sa-label-tertiary)', minWidth: 0 }}>
@@ -126,8 +142,12 @@ export function GlobalStatus() {
     style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--sa-sp-8)' }}>
     <span>{pt(t, health.labelKey)}</span>
     <span aria-hidden="true">·</span>
-    <span className={pending > 0 ? 'sa-status-pending' : undefined}
-      title={pt(t, 'shell.pendingTitle')}>{pt(t, 'shell.pending', { count: pending })}</span>
+    {pending > 0
+      ? <button type="button" className="sa-status-pending sa-status-link" disabled={opening}
+          title={pt(t, 'shell.pendingOpenTitle')} onClick={() => { void openPending() }}>
+          {pt(t, 'shell.pending', { count: pending })}
+        </button>
+      : <span title={pt(t, 'shell.pendingTitle')}>{pt(t, 'shell.pending', { count: pending })}</span>}
     {active > 0 ? <span aria-hidden="true">·</span> : null}
     {active > 0 ? <span>{pt(t, 'shell.active', { count: active })}</span> : null}
     {pollStale ? <span aria-hidden="true">·</span> : null}
