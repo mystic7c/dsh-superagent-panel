@@ -1062,6 +1062,32 @@ check('cockpit opens on the goal that needs you',
     check('a failed read says so in the header with the last trusted time and a retry (UI-04)',
       /读取失败/.test(failed) && /最后可信 \d{1,2}:\d{2}/.test(failed) && /刷新状态/.test(failed), failed.slice(0, 220))
     probe.unmount(); probeRoot.remove()
+    {
+      // 收件箱待签 is the only inbox surface left (the desk page is not in the four tabs), so its count must lead to
+      // the item instead of being a dead label.
+      const inboxRoot = document.createElement('div')
+      document.body.appendChild(inboxRoot)
+      const inboxProbe = ReactDOM.createRoot(inboxRoot)
+      let navigatedTo
+      let calledRoute
+      inboxProbe.render(React.createElement(Panel.Provider, { value: { t, navigate(route) { navigatedTo = route }, notify() {}, back() {},
+        openSession() {}, backLabel: '', route: { page: 'cockpit' },
+        call: async route => { calledRoute = route; return { items: [{ id: 'ibx_test', kind: 'accept', blocking: true,
+          refs: { ticketId: 'tkt_inbox_test' } }], counts: { blocking: 1 } } } } },
+      React.createElement(PanelState.Provider, { value: { data: { ...fixtures.status, inbox: { blocking: 1, system: 0, unread: 1 } },
+        error: null, reload: async () => {}, updatedAt: new Date().toISOString(), actions: {} } },
+      React.createElement(GlobalStatus))))
+      await sleep(120)
+      const button = inboxRoot.querySelector('button.sa-status-link')
+      check('the pending inbox count is a button that opens its Ticket',
+        Boolean(button) && /收件箱待签 1 件/.test(button?.textContent ?? ''), inboxRoot.textContent ?? '')
+      button?.click()
+      await sleep(120)
+      check('clicking the pending inbox count loads engine/inbox and opens the blocking Ticket',
+        calledRoute === 'GET engine/inbox' && navigatedTo?.page === 'cockpit' && navigatedTo?.id === 'tkt_inbox_test',
+        JSON.stringify({ calledRoute, navigatedTo }))
+      inboxProbe.unmount(); inboxRoot.remove()
+    }
   }
   check('cockpit no longer duplicates the executor load block',
     ![...rootElement.querySelectorAll('.sa-main .sa-section-title')].some(node => (node.textContent ?? '').trim() === '执行器'),
