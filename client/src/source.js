@@ -5,7 +5,7 @@
    its own for it. */
 
 import { API, Icon, clampPageOffset, hostName, hostOfUrl, hhmm, scrollPanelTo } from "./util.js"
-import { errorText, localized, translate, when } from "./i18n.js"
+import { codedText, errorText, localized, translate, when } from "./i18n.js"
 import { Button, InfoTip, Input, Menu, SegmentedControl, StatusIcon, StatusText, Tag } from "./controls.js"
 import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, ErrorState, ExternalLink, Hint, Section, Skeleton, When } from "./widgets.js"
@@ -190,11 +190,22 @@ export const SIGNAL_REASON_KEYS = {
 /** True when the host code is one this build knows how to phrase; used by the row to decide whether to add a code hint. */
 export const signalReasonKnown = code => Object.hasOwn(SIGNAL_REASON_KEYS, String(code ?? ''))
 export function signalReasonText(t, item) {
+  if (item?.reasonI18n?.code) return codedText(t, item.reason, item.reasonI18n)
   const code = item?.skipReason
   if (!code) return ''
   const key = SIGNAL_REASON_KEYS[String(code)]
   if (!key) return pt(t, 'src.reasonUnknown', { code: String(code) })
   const topic = String(item?.skipTopic ?? '')
+  return code === 'highRisk' && topic ? pt(t, 'src.reason.highRiskTopic', { topic }) : pt(t, key)
+}
+/** Host filtered-trigger row: its `reasonI18n` twin wins; rows without one fall back to the skip-code vocabulary. */
+export function filteredReasonText(t, row) {
+  if (!row) return ''
+  if (row.reasonI18n?.code) return codedText(t, row.reason, row.reasonI18n)
+  const code = row.reasonCode
+  const key = SIGNAL_REASON_KEYS[String(code ?? '')]
+  if (!key) return String(row.reason ?? '')
+  const topic = String(row.topic ?? '')
   return code === 'highRisk' && topic ? pt(t, 'src.reason.highRiskTopic', { topic }) : pt(t, key)
 }
 /** A replayable signal is one the rules did not deliver (P1 §2.2): skipped, ignored or failed. */
@@ -649,7 +660,7 @@ export function LiveSourcePage({ route }) {
     // U-10: `ready` only means the local path is readable. Say what is missing (the token) instead of a green "正常".
     const localOnly = isExecutionSource(source) && source.state === 'ready' && source.config?.tokenConfigured === false
     if (localOnly) notes.push(pt(t, 'src.localOnlyNote'))
-    if (source.detail && (!showAutomationBar || source.enabled)) notes.push(String(source.detail))
+    if (source.detail && (!showAutomationBar || source.enabled)) notes.push(codedText(t, source.detail, source.detailI18n))
     const stats = sourceStatRows(source)
     return h('div', { key: source.id, className: 'sa-card' },
       h('div', { className: 'sa-card-head' },

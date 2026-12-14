@@ -8,7 +8,7 @@
    status model for the executor load and the paused flag. */
 
 import { Icon } from "./util.js"
-import { when } from "./i18n.js"
+import { codedText, when } from "./i18n.js"
 import { Button, IconButton, InfoTip, Menu, Modal, SegmentedControl, Switch, Tag } from "./controls.js"
 import { same, useAction, usePanel, usePanelData } from "./api.js"
 import { ConfirmButton, EmptyState, ErrorState, Hint, Section, Skeleton, When } from "./widgets.js"
@@ -389,7 +389,7 @@ export function ExecutionQueuePage({ route }) {
             pt(t, 'ex.runs24hFailed', { count: Number(status.runs24hFailed) }) + ' →')
             : h('span', { className: 'sa-hint' }, pt(t, 'ex.runs24hNone')))),
       !executorOn(status.config) && !barShown ? h(Hint, null, pt(t, 'ex.executorDisabled')) : null,
-      status.engine?.lastError ? h(ErrorState, { error: status.engine.lastError, onRetry: () => { void poll.run() } }) : null),
+      status.engine?.lastError ? h(ErrorState, { error: codedText(t, status.engine.lastError, status.engine.lastErrorI18n), onRetry: () => { void poll.run() } }) : null),
     list.error ? h(ErrorState, { error: list.error, onRetry: list.reload }) : null,
     listBar,
     loadingList ? h(Skeleton, { rows: 5 })

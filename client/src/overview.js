@@ -7,7 +7,7 @@
    spec/…/.impeccable/critique/2026-11-05T10-56-46Z__superagent-panel.md (O1–O7). */
 
 import { Icon, hhmm, plainTitle } from "./util.js"
-import { errorText, when } from "./i18n.js"
+import { codedText, errorText, when } from "./i18n.js"
 import { Button, DisclosureRow, StatusIcon, StatusText, Tag } from "./controls.js"
 import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { ClampText, ConfirmButton, ErrorState, Folded, Hint, KeyValues, Section, Skeleton, When } from "./widgets.js"
@@ -695,7 +695,7 @@ export function LiveOverviewPage({ route }) {
 
   return h(Fragment, null,
     error ? h(ErrorState, { error, onRetry: () => { void reload() } }) : null,
-    engine.lastError ? h(ErrorState, { error: String(engine.lastError), onRetry: () => { void poll.run() } }) : null,
+    engine.lastError ? h(ErrorState, { error: codedText(t, String(engine.lastError), engine.lastErrorI18n), onRetry: () => { void poll.run() } }) : null,
     // P0-8: a failed inbox fetch is not allowed to silently empty the desk; say so and offer a retry.
     inbox.error && !inbox.data ? h('div', { className: 'sa-banner', role: 'alert',
       style: { display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap' } },
