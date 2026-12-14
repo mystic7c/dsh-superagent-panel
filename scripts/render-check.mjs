@@ -1045,6 +1045,25 @@ check('an unknown code keeps the Host sentence',
   codedText(tEn, '台账读不出来', { code: 'workflow.never-shipped' }) === '台账读不出来')
 check('a text without a twin passes through unchanged',
   codedText(tEn, '没有验证记录', undefined) === '没有验证记录', codedText(tEn, '没有验证记录', undefined))
+// UC-I18N-DELIVERY-REASONS-02: executor/engine program reasons render in English through codedText for the three
+// covered classes (delivery hold, gate, delivery/merge failure), while an unknown code still falls back to the Host
+// sentence verbatim.
+check('UC-I18N-DELIVERY-REASONS-02 delivery hold reason renders in English',
+  codedText(tEn, '没有可用 Bot：全部后端不可用', { code: 'executor.no-usable-bot', values: { reason: '全部后端不可用' } })
+    === 'No bot is usable: 全部后端不可用',
+  codedText(tEn, '没有可用 Bot：全部后端不可用', { code: 'executor.no-usable-bot', values: { reason: '全部后端不可用' } }))
+check('UC-I18N-DELIVERY-REASONS-02 gate failure reason renders in English',
+  codedText(tEn, '原闸门运行没有可重试的工作树', { code: 'executor.gate-retry-no-worktree' })
+    === 'The original gate run has no worktree to retry')
+check('UC-I18N-DELIVERY-REASONS-02 merge and execution failure reasons render in English',
+  codedText(tEn, '工单 tkt_1 当前没有可自动修复的合并冲突（状态 working）',
+    { code: 'executor.merge-repair-no-conflict', values: { ticket: 'tkt_1', status: 'working' } })
+    === 'Ticket tkt_1 has no auto-repairable merge conflict right now (status working)'
+  && codedText(tEn, '工单 tkt_1 当前状态是 working，只有已部署 UAT 的工单可以验收',
+    { code: 'engine.accept-needs-deployed', values: { ticket: 'tkt_1', status: 'working' } })
+    === 'Ticket tkt_1 is currently working; only tickets deployed to UAT can be accepted')
+check('UC-I18N-DELIVERY-REASONS-02 unknown executable reason code falls back to the Host sentence',
+  codedText(tEn, '未知程序原因原文', { code: 'executor.future-code' }) === '未知程序原因原文')
 {
   // UC-UI-REASON: Host reason/summary twins render through the shared codedText vocabulary in the active UI
   // language, an unknown code falls back to the Host sentence, legacy records keep failureLabel, and an empty

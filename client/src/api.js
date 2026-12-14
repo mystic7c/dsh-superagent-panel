@@ -5,7 +5,7 @@
 import { API } from "./util.js"
 import { PANEL_CSS } from "./style.js"
 import { PROTOTYPE_CSS } from "./prototype-css.js"
-import { errorText } from "./i18n.js"
+import { errorText, codedText } from "./i18n.js"
 import { React, createContext, h, useCallback, useContext, useEffect, useMemo, useRef, useState } from "./react.js"
 export class ApiError extends Error {
   constructor(message, status, details = {}) { super(message); this.status = status; this.details = details }
@@ -51,7 +51,8 @@ export async function apiCall(t, path, method, body, options = {}) {
   if (!response.ok) {
     const failure = value ?? {}
     const issues = Array.isArray(failure.issues) ? failure.issues : []
-    const message = typeof failure.error === 'string' ? failure.error
+    const twin = failure.errorI18n ?? failure.invalidI18n ?? failure.cleanupFailedI18n ?? failure.i18n
+    const message = typeof failure.error === 'string' ? codedText(t, failure.error, twin)
       : !text && response.status === 404 ? t('hostNotRunning')
       : response.status >= 500 ? t('serverError', { status: response.status })
       : t('requestFailed', { status: response.status })
