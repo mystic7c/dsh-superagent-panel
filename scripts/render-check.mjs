@@ -888,7 +888,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
@@ -921,6 +921,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   usePanel: 'api.js',
   PanelProvider: 'api.js',
   signalReasonText: 'source.js',
+  filteredReasonText: 'source.js',
   failureLabel: 'live-ui.js',
   runTriggerLabel: 'live-ui.js',
   repoFactRows: 'settings.js',
@@ -1112,6 +1113,45 @@ check('UC-I18N-ROUTE-ERRORS-02 Chinese route errors keep the original Host sente
   && codedText(t, '请求体不是 JSON', { code: 'routes.body-not-json' }) === '请求体不是 JSON')
 check('UC-I18N-ROUTE-ERRORS-02 unknown route code falls back to the Host sentence',
   codedText(tEn, '未来的路由错误原文', { code: 'routes.future-code' }) === '未来的路由错误原文')
+// UC-I18N-ENGINE-STATUS-01/02: status.* program explanations (source/engine status details, self-check/readiness
+// reasons, filtered-trigger reasons, backend reasons) render in English with values filled, keep the Host sentence
+// in Chinese, and fall back verbatim on unknown codes.
+check('UC-I18N-ENGINE-STATUS-02 source and engine status details render in English',
+  codedText(tEn, 'engine start failed: spawn ENOENT', { code: 'status.engine.start-failed', values: { detail: 'spawn ENOENT' } })
+    === 'engine start failed: spawn ENOENT'
+  && codedText(tEn, 'tkt_1 的 GitLab token 未配置', { code: 'status.source.repo.gitlab-token-missing', values: { repo: 'tkt_1' } })
+    === 'GitLab token for tkt_1 is not configured'
+  && codedText(tEn, '自动触发未启用', { code: 'status.source.octo.trigger-disabled' }) === 'Auto-trigger disabled',
+  codedText(tEn, 'engine start failed: spawn ENOENT', { code: 'status.engine.start-failed', values: { detail: 'spawn ENOENT' } }))
+check('UC-I18N-ENGINE-STATUS-02 self-check and readiness reasons render in English',
+  codedText(tEn, 'HTTP 200 · 35ms', { code: 'status.selfcheck.http', values: { status: 200, ms: 35 } }) === 'HTTP 200 · 35ms'
+  && codedText(tEn, 'eval.mode=rules', { code: 'status.readiness.mode', values: { mode: 'rules' } }) === 'eval.mode=rules'
+  && codedText(tEn, 'decision token 未配置（eval.decision.tokenFile）', { code: 'status.readiness.token-missing' })
+    === 'decision token is not configured (eval.decision.tokenFile)',
+  codedText(tEn, 'eval.decision.endpoint / model 未配置', { code: 'status.readiness.endpoint-missing' }))
+check('UC-I18N-ENGINE-STATUS-02 filtered-trigger reasons render in English and fall back to legacy codes',
+  filteredReasonText(tEn, { reasonCode: 'contextOnly', reason: '代码/SQL 片段（保存为后续请求的上下文）',
+    reasonI18n: { code: 'status.filter.context-only' } })
+    === 'Code/SQL snippet (stored as context for later requests)'
+  && filteredReasonText(tEn, { reasonCode: 'highRisk', reason: '命中高风险主题：合并主干',
+    reasonI18n: { code: 'status.filter.high-risk', values: { topic: '合并主干' } } })
+    === 'High-risk topic: 合并主干'
+  && filteredReasonText(tEn, { reasonCode: 'notText', reason: '非文本消息' }) === 'Not a text message'
+  && filteredReasonText(tEn, { reasonCode: 'unknown', reason: '未知原因' }) === '未知原因',
+  filteredReasonText(tEn, { reasonCode: 'highRisk', reason: '命中高风险主题：合并主干',
+    reasonI18n: { code: 'status.filter.high-risk', values: { topic: '合并主干' } } }))
+check('UC-I18N-ENGINE-STATUS-02 backend reasons render in English with dynamic details',
+  codedText(tEn, '预设 dev 不存在', { code: 'status.backend.dsh-preset-missing', values: { preset: 'dev' } })
+    === 'Preset dev does not exist'
+  && codedText(tEn, 'CLI 退出码 2：boom', { code: 'status.backend.smoke-exit-output', values: { code: 2, detail: 'boom' } })
+    === 'CLI exited with code 2: boom',
+  codedText(tEn, '后端 claude 没有冒烟命令', { code: 'status.backend.smoke-no-command', values: { backend: 'claude' } }))
+check('UC-I18N-ENGINE-STATUS-02 Chinese status twins keep the Host sentence and unknown codes fall back',
+  codedText(t, '未配置项目地址', { code: 'status.selfcheck.project-missing' }) === '未配置项目地址'
+  && codedText(tEn, '未来的状态原文', { code: 'status.future-code' }) === '未来的状态原文'
+  && filteredReasonText(t, { reasonCode: 'notText', reason: '不是文本消息',
+    reasonI18n: { code: 'status.not-in-dictionary' } }) === '不是文本消息',
+  codedText(t, '未配置项目地址', { code: 'status.selfcheck.project-missing' }))
 {
   // UC-UI-REASON: Host reason/summary twins render through the shared codedText vocabulary in the active UI
   // language, an unknown code falls back to the Host sentence, legacy records keep failureLabel, and an empty

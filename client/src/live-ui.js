@@ -776,9 +776,10 @@ export function problemsOf(data) {
   if (!data) return out
   const engine = data.engine ?? {}
   const config = data.config ?? {}
+  const t = (key, values) => translate(PANEL_LANG === 'en' ? 'en' : 'zh', key, values)
   if (engine.phase === 'error' || engine.lastError) {
     out.push({ key: 'engine-error', severity: 'error', title: liveText('引擎报告异常', 'The engine reported an error'),
-      detail: String(engine.lastError ?? engine.error ?? liveText('未知错误', 'Unknown error')),
+      detail: codedText(t, engine.lastError ?? engine.error ?? liveText('未知错误', 'Unknown error'), engine.lastErrorI18n),
       action: { labelKey: 'problemAction.retry', kind: 'poll', payload: { dryRun: true } } })
   }
   if (data.paused === true || config.paused === true || engine.paused === true) {
@@ -816,7 +817,7 @@ export function problemsOf(data) {
     if (source.state !== 'error') continue
     const name = localizedText(source.title) || source.id
     out.push({ key: `source-${source.id}`, severity: 'error', title: ptValues('problem.sourceError', { name }),
-      detail: String(source.detail ?? liveText('来源正在报错。', 'The source is failing.')),
+      detail: codedText(t, source.detail ?? liveText('来源正在报错。', 'The source is failing.'), source.detailI18n),
       action: { labelKey: 'problemAction.reload', kind: 'reloadConfig', payload: {} } })
   }
   return out

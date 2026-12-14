@@ -112,9 +112,10 @@ if (phaseProblems.length) {
 // Host-side coded twins (`reasonI18n`/`summaryI18n`/`textI18n`/`errorI18n`) are rendered through `reason.<code>`:
 // every literal code emitted by the live host modules must exist in both shared dictionaries.
 const hostCodes = new Map()
-for (const name of ['workflow-run.js', 'executor.js', 'engine.js', 'ci.js', 'goals.js']) {
+for (const name of ['workflow-run.js', 'executor.js', 'engine.js', 'ci.js', 'goals.js',
+  'backend-capability.js', 'backend-smoke.js']) {
   const text = readFileSync(join(root, 'lib', 'live', name), 'utf8')
-  for (const match of text.matchAll(/(?:code:\s*'((?:workflow|executor|engine|ci|goals)\.[a-z0-9-]+)'|\bcode:\s*[^\n?]*\?\s*'((?:workflow|executor|engine|ci|goals)\.[a-z0-9-]+)'\s*:\s*'((?:workflow|executor|engine|ci|goals)\.[a-z0-9-]+)')/g)) {
+  for (const match of text.matchAll(/(?:code:\s*'((?:workflow|executor|engine|ci|goals|status)\.[a-z0-9-]+)'|\bcode:\s*[^\n?]*\?\s*'((?:workflow|executor|engine|ci|goals|status)\.[a-z0-9-]+)'\s*:\s*'((?:workflow|executor|engine|ci|goals|status)\.[a-z0-9-]+)')/g)) {
     for (const code of [match[1], match[2], match[3]].filter(Boolean)) {
       if (!hostCodes.has(code)) hostCodes.set(code, new Set())
       hostCodes.get(code).add(name)
@@ -132,6 +133,16 @@ const missingHostCodes = []
 for (const [code, files] of hostCodes) {
   const key = `reason.${code}`
   if (!(key in DICTS.zh) || !(key in DICTS.en)) missingHostCodes.push([key, [...files].join(', ')])
+}
+// A status.* pair whose two languages use different placeholders would leave `{name}` unfilled in one language.
+const placeholderDrift = []
+const placeholders = text => [...String(text).matchAll(/\{([a-zA-Z][\w]*)\}/g)].map(match => match[1]).sort().join(',')
+for (const code of hostCodes.keys()) {
+  if (!code.startsWith('status.')) continue
+  const key = `reason.${code}`
+  if (key in DICTS.zh && key in DICTS.en && placeholders(DICTS.zh[key]) !== placeholders(DICTS.en[key])) {
+    placeholderDrift.push(`${key}: zh {${placeholders(DICTS.zh[key])}} vs en {${placeholders(DICTS.en[key])}}`)
+  }
 }
 // PAGE_TEXT pairs must be bilingual arrays.
 const malformed = Object.entries(PAGE_TEXT).filter(([, pair]) => !Array.isArray(pair) || pair.length !== 2).map(([key]) => key)
@@ -154,7 +165,11 @@ if (missingHostCodes.length) {
   console.error(`Missing Host reason codes (${missingHostCodes.length}):`)
   for (const [key, files] of missingHostCodes.sort()) console.error(`  ${key}  ← ${files}`)
 }
+if (placeholderDrift.length) {
+  console.error(`Status placeholder mismatch (${placeholderDrift.length}):`)
+  for (const line of placeholderDrift.sort()) console.error(`  ${line}`)
+}
 const failures = missing.length + duplicateKeys.length + malformed.length + onlyZh.length + onlyEn.length
-  + unknownFamilies.length + phaseProblems.length + missingHostCodes.length
+  + unknownFamilies.length + phaseProblems.length + missingHostCodes.length + placeholderDrift.length
 console.log(`${failures ? 'FAIL' : 'OK'}: ${used.size} literal keys used, ${Object.keys(DICTS.zh).length} shared keys, ${localKeys.size} page-local keys, ${hostCodes.size} Host reason codes`)
 process.exit(failures ? 1 : 0)
