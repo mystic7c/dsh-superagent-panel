@@ -24,6 +24,12 @@
 
 UI-05 的「更新 `DESIGN.md` 与生成 sidecar」补上此前落下的两项：动效一节改成实际实现（单卡 650ms FLIP、多卡同时换组 160ms 原地淡入、0 飞行副本，替换点在 `useBoardMotion` 多卡分支），并新增「状态与读取健康」与「验证台账保守显示」两段；`.impeccable/design.json` 同步新增 `Status tag (updated)`、`Read failed status` 两个组件与页头元信息规则，`generatedAt` 更新。成员页「现在在干什么 / 参与目标」与「从成员到任务」已由 `render-check.mjs` 的成员夹具覆盖，本轮只做了归档核对，没有改行为。
 
+### 2026-12-14 人工决定写路径落盘实测
+
+经用户授权后，在隔离实例上把「确认候选版本」真正提交了一次（载体：复制自真实 C1 归档物料的 `/tmp/dsh-c1-write`，DP 为 `DSH_HOME=/tmp/dsh-en-home`）。落盘回执 `dec_e8019ca4759e437b.json`：`decision=confirm`、`target=e8ce7f5`、`contractRevision=3`、`actor=local-operator/panel`、`at=2026-12-14T05:31:27.191Z`；`workflow/G-000002/state.json` 的 `contract.confirmedAt/confirmationRef/target` 同步更新，`goals.json` 哈希变化。UI 回读 `已确认 e8ce7f5（local）· 2026-12-14T05:31:27.191Z`，与落盘记录逐字一致。
+
+为什么没在真实状态上落决定：当前真实 `/Users/mlamp/.dsh/superagent` 没有 goals（`live.json` 无 goals 键、`live-state.json` 也无 goals），原真实目标已被后续真实工单取代，可决定的对象只存在于归档物料的复刻载体。载体仓库缺 `docs/specs/use-cases`，写入后契约重新解析出的 AC 列表为空、验收显示 0/0，这是载体缺规格文件而不是写路径失败。未验：AC 级人工决定（ui-review 载体当前无挂起人工 AC）、决定回滚入口。证据在 `verification/c1-write-2026-12-14/`（gitignore）。
+
 ### 2026-12-14 UI-03 读取时间与「状态已更新」
 
 按产品设计 §11.4「UI-03 来源与活动」的下一片：把「面板读到了」与「真的推进了」分开，并把读取失败摆到明处。
