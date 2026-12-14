@@ -47,6 +47,8 @@ Object.assign(PAGE_TEXT, {
   'shell.queueCount': ['队列 {count}', 'Queue {count}'],
   // The engine can be "running" while its poll loop stopped; lastPollAt is the only honest clock for that.
   'shell.pollStale': ['引擎 {minutes} 分钟没有轮询', 'The engine has not polled for {minutes} min'],
+  // UI-04: a failed read may not pass as a healthy one — the last trusted read is the only honest timestamp left.
+  'shell.readFailed': ['读取失败 · 最后可信 {at}', 'Read failed · last trusted {at}'],
 })
 
 /** The shared language for non-hook code (class components, pure helpers): pages set it from `t.lang` on render. */
@@ -131,13 +133,16 @@ export function GlobalStatus() {
     {pollStale ? <span aria-hidden="true">·</span> : null}
     {pollStale ? <span className="sa-status-pending">{pt(t, 'shell.pollStale', { minutes: stallMinutes })}</span> : null}
   </span>
+  const readFailed = Boolean(error) && Boolean(data)
   return <div className="sa-global-status" title={error ? errorText(error) : undefined}
     style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap',
       fontSize: 'var(--sa-fs-meta)', color: 'var(--sa-label-tertiary)', minWidth: 0 }}>
     <StatusIcon state={health.state} size={14} spin={health.state === 'ongoing'} />
     {sentence}
     <span aria-hidden="true">·</span>
-    {updated}
+    {/* UI-04「来源读取失败或 Host 离线」: the header names the failure, the last trusted read and the retry next to it.
+        A title attribute alone left the failure invisible, so a stale page read like a healthy one. */}
+    {readFailed ? <span className="sa-status-error">{pt(t, 'shell.readFailed', { at: clock })}</span> : updated}
     {setup.done < setup.total && !onlyEnginePending && route?.page !== 'overview'
       ? <>
         <span aria-hidden="true">·</span>

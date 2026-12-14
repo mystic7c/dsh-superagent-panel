@@ -178,6 +178,7 @@ export const PANEL_CSS = `
   line-height: 1.4; color: var(--sa-label-tertiary); font-variant-numeric: tabular-nums; }
 .sa-global-status .sa-status-icon { flex: none; }
 .sa-status-pending { color: var(--sa-warn-text); font-weight: 600; }
+.sa-status-error { color: var(--sa-danger-text); font-weight: 600; }
 
 /* ---------- primary tabs (underline) ---------- */
 .sa-tabs { display: flex; width: 100%; gap: var(--sa-sp-24); overflow-x: auto; padding: 0; border-bottom: 0.5px solid var(--sa-line); }

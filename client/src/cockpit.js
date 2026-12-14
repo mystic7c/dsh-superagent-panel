@@ -8,7 +8,7 @@
 import { useBoardMotion } from "./board-motion.js"
 import { recallPageState, rememberPageState } from "./router.js"
 import { goalTickets, goalMembers, memberTickets, matchesAcReceipt } from "./cockpit-model.js"
-import { Icon, safeHttpUrl } from "./util.js"
+import { Icon, hhmm, safeHttpUrl } from "./util.js"
 import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./widgets.js"
@@ -95,6 +95,9 @@ Object.assign(PAGE_TEXT, {
   'ck.mode.loop': ['收敛型', 'Convergent'],
   'ck.mode.delivery': ['交付型', 'Delivery'],
   'ck.lastActive': ['最后活动', 'Last activity'],
+  // UI-03: 读取时间是「这屏数据是什么时候读到的」，最近有效推进是「工作最后真的动过是什么时候」。
+  'ck.readAt': ['读取于 {at}', 'Read {at}'],
+  'ck.stateUpdated': ['状态已更新', 'Updated'],
   'ck.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   // Lowering `maxRounds` below the round the goal already reached made「第 4 / 2 轮」read like a typo: the cap is
   // reported beside the round instead of pretending the round was rewound.
@@ -553,6 +556,43 @@ const stateOf = goal => {
 const viewOf = item => item?.projection
   ? { id: item.id, ...item.projection, ...(item.workflow ? { workflow: item.workflow } : {}) }
   : item
+/**
+ * UI-03「实时与演示」: what counts as real progress — the goal's own state, its phase, its last effective activity and
+ * the tickets' lifecycle. Anything else (a re-read of the same rows) must not read as "updated".
+ */
+const goalSignature = goal => goal ? JSON.stringify([
+  goal.state, goal.phase, goal.lastActivityAt ?? '',
+  goal.progress
+    ? [goal.progress.passed, goal.progress.total,
+      (goal.progress.manualPending ?? []).map(ac => ac?.id),
+      (goal.progress.conditions ?? []).map(row => [row?.id, row?.state])]
+    : null,
+  (Array.isArray(goal.tickets) ? goal.tickets : []).map(ticket => [ticket?.id, ticket?.state, ticket?.workflowNodeId]),
+]) : ''
+/**
+ * Says "状态已更新" once a poll really moved the goal, instead of replaying every intermediate frame the spec's
+ * 「断连或快照跨越多个阶段」case cannot reconstruct. A changed signature only re-renders when it changes, so a quiet
+ * 30s poll keeps the workspace still.
+ */
+function useGoalUpdateNotice(goal) {
+  const [noticeAt, setNoticeAt] = useState(null)
+  const previous = useRef({ id: '', signature: '' })
+  const signature = goalSignature(goal)
+  const id = goal?.id ?? ''
+  useEffect(() => {
+    const last = previous.current
+    // Another goal is not an update: moving between two goals is a navigation, not progress inside one.
+    if (signature && last.signature && last.id === id && last.signature !== signature) setNoticeAt(new Date())
+    previous.current = { id, signature }
+  }, [id, signature])
+  // A notice reports the change it announced; it is not a permanent badge, so it clears on its own.
+  useEffect(() => {
+    if (!noticeAt) return undefined
+    const timer = setTimeout(() => setNoticeAt(null), 8000)
+    return () => clearTimeout(timer)
+  }, [noticeAt])
+  return noticeAt
+}
 /** §13.3: the goal this one was cut from. `viewOf` flattens the projection, so accept either shape. */
 const originOf = goal => (typeof goal?.from === 'string' && goal.from) || (typeof goal?.projection?.from === 'string' && goal.projection.from) || ''
 /** The pill states the lifecycle/phase; "needs you" is a separate reason badge, so an AC-confirm goal still reads 进行中
@@ -2061,8 +2101,9 @@ function Banner({ tone = 'info', title, hint, action }) {
 }
 
 /** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
-function GoalSheet({ goal, route, queue, actions, onSelect, onClose }) {
+function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
   const { t, navigate } = usePanel()
+  const updatedAt = useGoalUpdateNotice(goal)
   const state = stateOf(goal)
   const phase = phaseOf(goal)
   const round = roundOf(goal), max = maxRoundsOf(goal)
@@ -2095,6 +2136,13 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose }) {
             {pt(t, 'ck.fromGoal', { id: originOf(goal) })}</button>
           : null}
         {goal?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.lastActivityAt} /></span> : null}
+        {/* UI-03: 读取时间和最近有效推进分别是两件事——数据是几点读的，工作最后一次真的动是什么时候。
+            一个重新读到同样行的轮询不该让"推进"看起来更新。 */}
+        {readAt ? <span className="sa-hint sa-ck-readat">{pt(t, 'ck.readAt', { at: hhmm(readAt, t.lang) || '—' })}</span> : null}
+        {/* 常驻空 live region：内容晚于容器出现的提示，屏幕阅读器才会念（role=status 隐式 polite）。 */}
+        <span className="sa-ck-updated" role="status">
+          {updatedAt ? <Tag tone="info">{pt(t, 'ck.stateUpdated')} · <When at={updatedAt} /></Tag> : null}
+        </span>
       </div>
       {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
           pushed the meta row and the next step a full row further down the page than the prototype. */}
@@ -2181,6 +2229,10 @@ export function CockpitPage({ route }) {
   const composerRef = useRef(null)
 
   const goals = Array.isArray(list.data?.goals) ? list.data.goals.filter(goal => goal && goal.id).map(viewOf) : []
+  // UI-03: the sheet says when the rows on screen were read. `usePoll` answers with the previous document object while
+  // a poll returns the same rows, so this only advances when the data really changed — a heartbeat is not progress.
+  const [readAt, setReadAt] = useState(null)
+  useEffect(() => { if (list.data) setReadAt(new Date()) }, [list.data])
   const recovery = ['corrupt-index', 'missing-index'].includes(list.data?.recovery?.kind) ? list.data.recovery : null
   const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
@@ -2389,7 +2441,7 @@ export function CockpitPage({ route }) {
               <span className="sa-hint">{pt(t, 'ck.workspace.title')}</span>
             </div> : null}
             <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select}
-              onClose={drawerGoal ? closeDrawer : undefined} />
+              onClose={drawerGoal ? closeDrawer : undefined} readAt={readAt} />
           </div>
         </aside>
         : null}

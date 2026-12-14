@@ -1035,10 +1035,10 @@ check('cockpit opens on the goal that needs you',
     const probeRoot = document.createElement('div')
     document.body.appendChild(probeRoot)
     const probe = ReactDOM.createRoot(probeRoot)
-    const mountStatus = async data => {
+    const mountStatus = async (data, error) => {
       probe.render(React.createElement(Panel.Provider, { value: { t, navigate() {}, notify() {}, back() {},
         openSession() {}, backLabel: '', route: { page: 'cockpit' }, call: async () => ({}) } },
-      React.createElement(PanelState.Provider, { value: { data, error: undefined, reload: async () => {}, updatedAt: new Date().toISOString(), actions: {} } },
+      React.createElement(PanelState.Provider, { value: { data, error, reload: async () => {}, updatedAt: new Date().toISOString(), actions: {} } },
       React.createElement(GlobalStatus))))
       await sleep(120)
       return probeRoot.textContent ?? ''
@@ -1054,6 +1054,13 @@ check('cockpit opens on the goal that needs you',
       config: { ...fixtures.status.config, enabled: true, pollSeconds: 10, paused: true },
       engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date(Date.now() - 45 * 60_000).toISOString() } })
     check('a paused engine is not called stalled', !/没有轮询/.test(paused), paused.slice(0, 160))
+    // UI-04「来源读取失败或 Host 离线」: with the last read still cached, the header must name the failure and the last
+    // trusted clock in the open, not hide it in a title attribute (the rows behind are stale, and stale must look stale).
+    const failed = await mountStatus({ ...fixtures.status, config: { ...fixtures.status.config, enabled: true, pollSeconds: 10 },
+      engine: { ...fixtures.status.engine, phase: 'idle', lastPollAt: new Date().toISOString() } },
+    new Error('fetch failed: connect ECONNREFUSED'))
+    check('a failed read says so in the header with the last trusted time and a retry (UI-04)',
+      /读取失败/.test(failed) && /最后可信 \d{1,2}:\d{2}/.test(failed) && /刷新状态/.test(failed), failed.slice(0, 220))
     probe.unmount(); probeRoot.remove()
   }
   check('cockpit no longer duplicates the executor load block',
@@ -1089,6 +1096,24 @@ check('cockpit opens on the goal that needs you',
   goalsState.items[0].projection.title = savedTitle
   rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
   await sleep(250)
+  {
+    // UI-03「实时与演示」: a poll that really moved the goal announces 状态已更新 (and the sheet names when its rows were
+    // read, apart from the last progress). A quiet re-read of the same rows must not look like movement.
+    const sheetText = () => [...rootElement.querySelectorAll('.sa-ck-head')].map(node => node.textContent).join(' ')
+    const initial = sheetText()
+    const savedActivity = goalsState.items[0].projection.lastActivityAt
+    goalsState.items[0].projection.lastActivityAt = new Date(Date.now() + 60_000).toISOString()
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(300)
+    const moved = sheetText()
+    check('a changed snapshot says 状态已更新 instead of replaying frames (UI-03)',
+      /状态已更新/.test(moved) && !/状态已更新/.test(initial), moved.slice(0, 220))
+    check('the goal sheet names when its rows were read, apart from the last progress (UI-03)',
+      /读取于 \d{1,2}:\d{2}/.test(moved) && /最后活动/.test(moved), moved.slice(0, 220))
+    goalsState.items[0].projection.lastActivityAt = savedActivity
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(250)
+  }
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
