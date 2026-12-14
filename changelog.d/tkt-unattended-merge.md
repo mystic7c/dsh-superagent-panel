@@ -1,0 +1,17 @@
+---
+type: feat
+title: 无人值守到合并：worker 瞬态失败自动续跑，检查全绿后自动合并 PR
+---
+背景：执行器此前只能自动走到 `pr-ready`。worker 超时/崩溃一律落 `failed`，要人点重跑；`pr-ready` 即使检查全绿也
+要求人工合并，而且人工先合并的 PR 会被判成「只认开放中的 PR」一直等。一条工单无法从目标自己走到合入 `develop`。
+
+修改点：`lib/live/executor.js` 把 `timeout`/`worker_failed` 判为可重试（`executor.autoRetry` 开关、`autoRetryMax`
+预算），失败时在工单上记 `autoRetry` 并保留 worktree；重跑以 `resumeFrom` 续同一 worker 会话，显式人工重跑清空预算。
+`lib/live/engine.js` 的 `autoExecute` 透传 `resumeFrom`，新增 `retryTick`：每 15s 扫描可重试工单、派发即消耗预算、
+用尽落 `failed`，派发重入由 `retryPending` 挡住。`lib/live/github.js` 的 `request` 支持写方法，新增
+`mergePullRequest`（PUT 带 `sha`，head 变了就拒绝）。`lib/live/workflow-run.js` 的 `pr-ready` 遇 `merged` PR 直接
+收口，`executor.allowMerge` 全开时在检查全绿后合并刚核对过的 head，失败退回外部等待不伪造端点。
+`lib/live/config.js` 与 `lib/live/live-json.js` 增加 `executor.autoRetry`（默认 false）与 `executor.autoRetryMax`
+（默认 2，0–6）。
+
+验证：`node --test lib/live/*.test.js` 1837/1837 pass（+9 例：executor 204→206、engine 158→160、github 6→8、workflow-run 73→76；新增覆盖：超时→可重试且工单回 `ready`、预算用尽→`failed`、retryTick 续跑与派发重入、合并成功/合并失败/PR 已合并三种收口）；`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules 最新）、`node scripts/check-keys.mjs`（1456/581/2080）、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（exit 0，唯一 SKIPPED 为改动前基线即有的 UAT 跳过）均通过。真实无人值守到合并的实测等授权后在本机独立实例执行。
