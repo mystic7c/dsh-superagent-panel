@@ -1204,11 +1204,14 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-mono">{node.lifecycleStage || node.id}</span>
         <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
         {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
-        <span className="sa-hint">{node.summary
-          ? codedText(t, node.summary, node.summaryI18n)
-          : typeof node.lastError === 'string'
-            ? node.lastError
-            : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)}</span>
+        {(() => {
+          const nodeText = node.summary
+            ? codedText(t, node.summary, node.summaryI18n)
+            : typeof node.lastError === 'string'
+              ? node.lastError
+              : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)
+          return nodeText ? <span className="sa-hint">{nodeText}</span> : null
+        })()}
         <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
           {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
         </Tag>

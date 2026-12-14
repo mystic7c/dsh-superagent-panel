@@ -541,6 +541,8 @@ let restoreWorkflowAfterAcceptance = null
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
 let nudgeUnsent = false
+// §13.16 reason label checks: the bilingual mount helper is defined later and read by the legacy render check below.
+let reasonRuns
 // AC-07 deep-link probe: set just before the source-page remount so earlier checks still see the real (empty) log.
 let signalFixture
 // §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
@@ -823,7 +825,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  PanelProvider, usePoll,
+  PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage,
@@ -896,12 +898,18 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   createSessionOpener: 'session-open.js',
   openSessionMessage: 'session-open.js',
   inject: 'apply.js',
+  codedFailure: 'live-ui.js',
+  ticketEvidence: 'live-ui.js',
+  LiveRunRows: 'live-ui.js',
+  ticketEvents: 'ticket-detail.js',
+  TicketRunRows: 'ticket-detail.js',
   CockpitPage: 'cockpit.js',
 }, { react: React })
 
 const t = (key, values) => {
   const pair = PAGE_TEXT[key]
-  let template = pair ? pair[0] : (DICTS.zh[key] ?? DICTS.zh[key] ?? key)
+  const lang = t.lang === 'en' ? 'en' : 'zh'
+  let template = pair ? pair[t.lang === 'en' ? 1 : 0] : translate(lang, key)
   if (values === undefined) return template
   return String(template).replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match)
 }
@@ -957,6 +965,7 @@ const skip = (name, reason) => { skipped.push({ name, reason }); console.log(`SK
 // Host projection texts carry a `<field>I18n` twin; the English dictionary must win, and an unknown code must fall back
 // to the Host sentence instead of blanking the row (the twin is additive precisely so older Hosts keep working).
 const tEn = (key, values) => translate('en', key, values)
+tEn.lang = 'en'
 check('a Host reason code renders in English',
   codedText(tEn, '没有验证记录', { code: 'verification.no-record' }) === 'No verification record',
   codedText(tEn, '没有验证记录', { code: 'verification.no-record' }))
@@ -968,6 +977,75 @@ check('an unknown code keeps the Host sentence',
   codedText(tEn, '台账读不出来', { code: 'workflow.never-shipped' }) === '台账读不出来')
 check('a text without a twin passes through unchanged',
   codedText(tEn, '没有验证记录', undefined) === '没有验证记录', codedText(tEn, '没有验证记录', undefined))
+{
+  // UC-UI-REASON: Host reason/summary twins render through the shared codedText vocabulary in the active UI
+  // language, an unknown code falls back to the Host sentence, legacy records keep failureLabel, and an empty
+  // cause renders no blank row.
+  const elemText = node => typeof node === 'string' || typeof node === 'number' ? String(node)
+    : Array.isArray(node) ? node.map(elemText).join('')
+      : node && typeof node === 'object' ? elemText(node.props?.children) : ''
+  t.lang = 'zh'
+  const reasonTwin = { code: 'workflow.pr-merged', values: { number: 91 } }
+  check('UC-UI-REASON-01 codedFailure switches workflow reason language from the twin code',
+    codedFailure(t, '原始原因', reasonTwin) === 'PR #91 已合并'
+      && codedFailure(tEn, '原始原因', reasonTwin) === 'PR #91 merged',
+    `${codedFailure(t, '原始原因', reasonTwin)} / ${codedFailure(tEn, '原始原因', reasonTwin)}`)
+  check('UC-UI-REASON-02 an unknown Host code keeps the Host sentence',
+    codedFailure(tEn, '旧 Host 的原因原文', { code: 'workflow.not-in-dictionary' }) === '旧 Host 的原因原文')
+  check('UC-UI-REASON-03 legacy failure text without a twin keeps failureLabel, and empty text stays empty',
+    codedFailure(tEn, 'gate failed') === failureLabel(tEn, 'gate failed')
+      && codedFailure(tEn, '') === '' && codedFailure(t, null) === '')
+  const failedRun = { id: 'run_reason', status: 'failed', startedAt: '2026-01-02T03:04:05.000Z',
+    endedAt: '2026-01-02T03:05:05.000Z', error: '原始失败', errorI18n: reasonTwin, steps: [] }
+  const reasonTicket = { createdAt: '2026-01-02T03:00:00.000Z', updatedAt: '2026-01-02T03:06:00.000Z', links: {} }
+  const failureEventOf = events => events.find(event => event.labelKey === 'ticket.event.runFailed')
+  const eventDetail = (lang, run) => failureEventOf(ticketEvents(lang === 'en' ? tEn : t, reasonTicket, [run]))?.detail
+  check('UC-UI-REASON-01 ticketEvents renders run.errorI18n in the active language',
+    eventDetail('zh', failedRun) === 'PR #91 已合并' && eventDetail('en', failedRun) === 'PR #91 merged',
+    `${eventDetail('zh', failedRun)} / ${eventDetail('en', failedRun)}`)
+  check('UC-UI-REASON-02 unknown run error code falls back to the Host sentence',
+    eventDetail('en', { ...failedRun, error: '旧的原始失败', errorI18n: { code: 'workflow.unknown-code' } }) === '旧的原始失败')
+  check('UC-UI-REASON-03 legacy run error keeps failureLabel and an empty error renders no failure event',
+    eventDetail('en', { ...failedRun, error: 'gate failed', errorI18n: undefined }) === failureLabel(tEn, 'gate failed')
+      && eventDetail('en', { ...failedRun, error: '', errorI18n: undefined }) === undefined)
+  const failedTicket = { status: 'failed', links: {}, assignments: [{ report: { state: 'failed', text: '原始失败',
+    textI18n: { code: 'executor.candidate-inconsistent', values: { commit: 'abc12345', changed: 'src/x.js' } } } }] }
+  const evidenceZh = elemText(ticketEvidence(t, failedTicket, { group: 'queue' }))
+  const evidenceEn = elemText(ticketEvidence(tEn, failedTicket, { group: 'queue' }))
+  check('UC-UI-REASON-01 ticketEvidence renders assignment textI18n in the active language',
+    /放行的候选 abc12345/.test(evidenceZh) && /The released candidate abc12345/.test(evidenceEn),
+    `${evidenceZh} / ${evidenceEn}`)
+  const emptyEvidence = elemText(ticketEvidence(tEn, { status: 'failed', links: {},
+    assignments: [{ report: { state: 'failed', text: '' } }] }, { group: 'queue' }))
+  check('UC-UI-REASON-03 ticketEvidence renders no empty cause for an empty failed report',
+    !/Cause:|原因：/.test(emptyEvidence), emptyEvidence.slice(0, 120))
+  const mountRuns = async (Component) => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = ReactDOM.createRoot(host)
+    const runs = [
+      { id: 'run_reason_a', status: 'failed', startedAt: '2026-01-02T03:04:05.000Z', error: '原始失败', errorI18n: reasonTwin },
+      { id: 'run_reason_b', status: 'failed', startedAt: '2026-01-02T03:05:05.000Z', error: 'gate failed' },
+      { id: 'run_reason_c', status: 'failed', startedAt: '2026-01-02T03:06:05.000Z', error: '' },
+    ]
+    const renderIn = lang => {
+      t.lang = lang
+      root.render(React.createElement(Panel.Provider, { value: { t } }, React.createElement(Component, { runs })))
+    }
+    renderIn('zh')
+    await sleep(120)
+    const zh = host.textContent ?? ''
+    renderIn('en')
+    await sleep(120)
+    const en = host.textContent ?? ''
+    const errorCount = host.querySelectorAll('.sa-error').length
+    root.unmount()
+    host.remove()
+    t.lang = 'zh'
+    return { zh, en, errorCount }
+  }
+  reasonRuns = { mountRuns }
+}
 // The gate must be hermetic: it reads the committed fixture in a temp dir, never the operator's ~/.dsh/superagent.
 // Silently picking up the operator's live.json is what let a red CI pass a green local gate at 1.0.4 — same command,
 // different state, different row counts, different check outcome. DSH_SUPERAGENT_STATE_DIR is an explicit opt-out.
@@ -3835,6 +3913,70 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     loadingText.slice(0, 160) || 'no skeleton')
   root.unmount()
   host.remove()
+}
+{
+  for (const [name, Component] of [['LiveRunRows', LiveRunRows], ['TicketRunRows', TicketRunRows]]) {
+    const { zh, en, errorCount } = await reasonRuns.mountRuns(Component)
+    check(`UC-UI-REASON-01 ${name} follows the UI language for run.errorI18n`,
+      /PR #91 已合并/.test(zh) && /PR #91 merged/.test(en), `${zh.slice(0, 160)} / ${en.slice(0, 160)}`)
+    check(`UC-UI-REASON-03 ${name} keeps legacy failureLabel and hides an empty error`,
+      /A gate failed\./.test(en) && errorCount === 2, `${errorCount} error rows · ${en.slice(0, 160)}`)
+  }
+}
+{
+  // UC-UI-REASON-01/02/03 on the cockpit workflow block: nodes render reasonI18n/summaryI18n in the active UI
+  // language, unknown codes keep the Host sentence, and a node without a reason renders no empty row text.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  item.workflow = {
+    ...item.workflow,
+    nodes: [
+      { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver-node', status: 'failed',
+        lastError: { class: 'error', reason: '发布失败：boom',
+          reasonI18n: { code: 'workflow.publish-failed', values: { error: 'boom' } } } },
+      { id: 'review', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-node', status: 'succeeded',
+        summary: 'PR #12 已合并',
+        summaryI18n: { code: 'workflow.pr-merged', values: { number: 12 } } },
+      { id: 'unknown', kind: 'program', lifecycleStage: 'unknown', taskRole: 'unknown-node', status: 'failed',
+        lastError: { class: 'error', reason: '旧的原始失败',
+          reasonI18n: { code: 'workflow.not-in-dictionary' } } },
+      { id: 'empty', kind: 'program', lifecycleStage: 'empty', taskRole: 'empty-node', status: 'failed',
+        lastError: { class: 'error', reason: '' } },
+    ],
+  }
+  const renderCockpit = async (lang) => {
+    t.lang = lang
+    const route = { page: 'cockpit', goal: item.id }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName) => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [item], queue: [], recovery: { kind: 'ok' } }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+    return host.querySelector('.sa-ck-wf')?.textContent ?? ''
+  }
+  const zh = await renderCockpit('zh')
+  const zhRows = host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-manual-row') ?? []
+  const en = await renderCockpit('en')
+  const enRows = [...(host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-manual-row') ?? [])]
+  check('UC-UI-REASON-01 cockpit workflow node reason and summary follow the active UI language',
+    /发布失败：boom/.test(zh) && /PR #12 已合并/.test(zh)
+      && /Publish failed: boom/.test(en) && /PR #12 merged/.test(en)
+      && !/发布失败：boom/.test(en) && !/PR #12 已合并/.test(en),
+    `${zh.slice(0, 160)} / ${en.slice(0, 160)}`)
+  check('UC-UI-REASON-02/03 cockpit keeps an unknown node code raw and renders no empty reason text',
+    /旧的原始失败/.test(en) && zhRows.length === enRows.length
+      && (() => {
+        const row = enRows.find(node => /empty-node/.test(node.textContent ?? ''))
+        return Boolean(row) && !row.querySelector('.sa-hint') && !/undefined|null/.test(row.textContent ?? '')
+      })(),
+    `rows=${enRows.length} empty=${enRows.find(node => /empty-node/.test(node.textContent ?? ''))?.textContent ?? 'missing'}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
 }
 {
   // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client
