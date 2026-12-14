@@ -98,6 +98,14 @@ Object.assign(PAGE_TEXT, {
   // UI-03: 读取时间是「这屏数据是什么时候读到的」，最近有效推进是「工作最后真的动过是什么时候」。
   'ck.readAt': ['读取于 {at}', 'Read {at}'],
   'ck.stateUpdated': ['状态已更新', 'Updated'],
+  // UI-03 停滞：`active` 与 `since` 都由 Host 只读投影给出；客户端只用 `since` 算展示时长，不自己判 24h。
+  'ck.stall.row': ['停滞 {hours} 小时 · {stage}', 'Stalled {hours}h · {stage}'],
+  'ck.stall.rowNoHours': ['停滞 · {stage}', 'Stalled · {stage}'],
+  'ck.stall.sheetStage': ['已停滞 {hours} 小时 · 仍停在「{stage}」阶段', 'Stalled for {hours}h · still in "{stage}"'],
+  'ck.stall.sheetRound': ['已停滞 {hours} 小时 · 仍停在第 {round} 轮', 'Stalled for {hours}h · still in round {round}'],
+  'ck.stall.sheetNone': ['已停滞 {hours} 小时 · 尚未开始', 'Stalled for {hours}h · not started yet'],
+  'ck.stall.sheetNoHours': ['已停滞 · {stage}', 'Stalled · {stage}'],
+  'ck.stall.notStarted': ['尚未开始', 'Not started yet'],
   'ck.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   // Lowering `maxRounds` below the round the goal already reached made「第 4 / 2 轮」read like a typo: the cap is
   // reported beside the round instead of pretending the round was rewound.
@@ -622,6 +630,43 @@ const phaseOf = goal => {
   return PHASES.includes(raw) ? raw : (PHASE_ALIASES[raw] ?? (stateOf(goal) === 'bootstrap' ? 'bootstrap' : ''))
 }
 const roundOf = goal => Number(goal?.round ?? goal?.projection?.round ?? 0)
+/** UI-03: the Host's read-only stall flag. An older Host that never sent `stall` reads as「not stalled」, never as an
+ *  inferred one — the client does not compute the 24h threshold itself. */
+const stallOf = goal => {
+  const stall = goal?.projection?.stall ?? goal?.stall
+  return stall && stall.active === true ? stall : null
+}
+/** Whole hours since the Host's stall clock, display only. A missing clock drops the number; it never decides `active`. */
+const stallHoursOf = stall => {
+  const since = Number(stall?.since)
+  if (!Number.isFinite(since) || since <= 0) return null
+  return Math.max(24, Math.floor((Date.now() / 1000 - since) / 3600))
+}
+/** The stage a stalled goal is stuck in, as words; an unknown stage id is shown as-is, never as its dictionary key. */
+const stallStageTextOf = (t, goal, stall) => {
+  const stage = String(stall?.stage ?? '')
+  if (stage) {
+    const key = `ck.phase.${stage}`, label = pt(t, key)
+    return { kind: 'stage', text: label === key ? stage : label }
+  }
+  const round = roundOf(goal)
+  return round > 0 ? { kind: 'round', text: pt(t, 'ck.roundOnly', { round }), round }
+    : { kind: 'none', text: pt(t, 'ck.stall.notStarted') }
+}
+/** One stalled goal in the row's compact form or the sheet's full sentence; both read the same Host projection. */
+const stallTextOf = (t, goal, place) => {
+  const stall = stallOf(goal)
+  if (!stall) return ''
+  const hours = stallHoursOf(stall)
+  const stage = stallStageTextOf(t, goal, stall)
+  if (place === 'row') return hours === null
+    ? pt(t, 'ck.stall.rowNoHours', { stage: stage.text })
+    : pt(t, 'ck.stall.row', { hours, stage: stage.text })
+  if (hours === null) return pt(t, 'ck.stall.sheetNoHours', { stage: stage.text })
+  if (stage.kind === 'stage') return pt(t, 'ck.stall.sheetStage', { hours, stage: stage.text })
+  if (stage.kind === 'round') return pt(t, 'ck.stall.sheetRound', { hours, round: stage.round })
+  return pt(t, 'ck.stall.sheetNone', { hours })
+}
 const maxRoundsOf = goal => Number(goal?.policy?.maxRounds ?? goal?.maxRounds ?? goal?.projection?.maxRounds ?? 0)
 const maxTicketsOf = goal => Number(goal?.policy?.maxTickets ?? goal?.maxTickets ?? goal?.projection?.maxTickets ?? 0)
 const progressOf = goal => goal?.projection?.progress ?? goal?.progress ?? {}
@@ -720,9 +765,15 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
         const todo = todoCountOf(goal)
         const owner = ownerOf(t, goal)
         const selected = goal.id === selectedId
+        // UI-03: the row's `aria-label` hides its own text from a screen reader, so the stall sentence gets a stable id
+        // and the button points at it. The text sits in the state cell: the narrow layout hides `when`/owner, not this.
+        const stall = stallTextOf(t, goal, 'row')
+        // The id is an HTML/ARIA reference, so keep it legal even for an imported goal id that is not `G-000001`.
+        const stallId = stall ? `sa-ck2-stall-${String(goal.id).replace(/[^A-Za-z0-9_-]+/g, '-')}` : undefined
         return <button key={goal.id} type="button" className="sa-ck2-row"
           aria-current={selected ? 'true' : undefined}
           aria-label={pt(t, 'ck2.openGoal', { id: goal.id })}
+          aria-describedby={stallId}
           onClick={() => onSelect(goal.id)}>
           <span className="sa-ck2-main">
             <b className="sa-ck2-title">{titleOf(goal)}</b>
@@ -744,6 +795,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
           <span className="sa-ck2-state">
             <StatePill goal={goal} />
             {phase ? <small className="sa-ck2-phase">{pt(t, `ck.phase.${phase}`)}</small> : null}
+            {stall ? <span className="sa-ck2-stall" id={stallId}>{stall}</span> : null}
           </span>
           <span className="sa-ck2-owner">{owner || '—'}</span>
           <span className="sa-ck2-when">{goal?.lastActivityAt ? <When at={goal.lastActivityAt} /> : '—'}</span>
@@ -2106,6 +2158,9 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
   const updatedAt = useGoalUpdateNotice(goal)
   const state = stateOf(goal)
   const phase = phaseOf(goal)
+  // UI-03: stalled is a clock state, not an update announcement — it sits beside「最后活动」, not in the `role=status`
+  // live region below, so a screen reader hears it when the sheet opens instead of being interrupted by every poll.
+  const stall = stallTextOf(t, goal, 'sheet')
   const round = roundOf(goal), max = maxRoundsOf(goal)
   const nextAction = goal?.projection?.nextAction ?? goal?.nextAction
   const reason = needsReason(goal)
@@ -2136,6 +2191,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
             {pt(t, 'ck.fromGoal', { id: originOf(goal) })}</button>
           : null}
         {goal?.lastActivityAt ? <span className="sa-ck-last crumb-right">{pt(t, 'ck.lastActive')} <When at={goal.lastActivityAt} /></span> : null}
+        {stall ? <span className="sa-ck-stall">{stall}</span> : null}
         {/* UI-03: 读取时间和最近有效推进分别是两件事——数据是几点读的，工作最后一次真的动是什么时候。
             一个重新读到同样行的轮询不该让"推进"看起来更新。 */}
         {readAt ? <span className="sa-hint sa-ck-readat">{pt(t, 'ck.readAt', { at: hhmm(readAt, t.lang) || '—' })}</span> : null}
