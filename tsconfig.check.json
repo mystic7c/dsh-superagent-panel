@@ -59,6 +59,8 @@
     "lib/live/dispatch.js",
     "lib/live/prompts.js",
     "lib/live/engine.js",
+    "lib/live/roles.js",
+    "lib/live/coordination.js",
     "lib/live/shadow.js",
     "lib/live/workflow-store.js",
     "lib/live/gate-evidence.js",
