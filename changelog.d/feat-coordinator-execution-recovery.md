@@ -1,9 +1,0 @@
----
-type: feat
-title: 协调者模型运行、计划任务工单桥接与采纳恢复
----
-背景：独立端口真实走查与复盘后，协调者仍有几处关键缺口：协调者动作仅由面板/API 驱动，没有真实 worker Run；计划任务只停留在协同台账，不能转成真实 Ticket 并进入执行器；`roles.json` 与 `coordination.json` 跨存储采纳没有事务/恢复，失败或崩溃可能留下半成品；成员交流缺少已解决语义与重试幂等，结论包字段偏少，唤醒预算未记 token 用量。
-
-修改点：新增 `lib/live/coordination-run.js`（协调者 worker 的 brief 组装与结构化输出解析：plan/note/conclusion，支持围栏 JSON 与无效回退）。`lib/live/engine.js` 新增 `coordinator.run`（在唤醒中运行协调者 worker，注入宿主 agents/`runWorker`，记录 Run 与 token 用量、计划提案自动进入待采纳、结论自动提交、失败重新入队 `coordinator.run-failed` 事件；支持注入 worker 测试）、`task.dispatch`（把就绪计划任务通过 `injectTicket` 转为真实 Ticket，写入计划任务与成员实例任务的 `ticketId`，执行器启用且未暂停时自动派发 `autoExecute`，否则返回 `dispatchSkipped` 原因）、`message.resolve`（解决成员提问/冲突并收敛关联待处理事件）；计划采纳增加持久 `adoption` 日志、`beginAdoption` 前置记录与加载时 `recoverCoordinatorAdoptions()` 幂等恢复；计划修订保留既有任务 `ticketId`；任务/实例记录新增 Run 与 token 预算累计。`lib/live/roles.js` 新增 `idempotencyKey` 去重（实例与任务）、`run.record` 动作。`lib/live/coordination.js` 新增 adoption 日志方法与冲突拦截、预算用量记录、成员消息 `seq/status/replyTo/clientId` 幂等与 `resolveMessage`、结论包 `designChoices/impact/verification/nextSteps` 字段、`ticketId` 更新。`client/src/coordination.js` 新增「由模型处理」「转为工单」「查看工单」「标记已解决」按钮与结论包扩展字段；`client/src/i18n.js` 补新错误词条；重建客户端产物；同步测试、渲染断言、文档与 AC 证据。
-
-验证：`node --test lib/live/*.test.js` 1999/1999（含新增 `lib/live/coordination.test.js` 8 项、API 路由扩展与 parser 测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 690 项通过、1 项既有跳过、0 失败（含转为工单/标记已解决/结论扩展字段断言）；`node scripts/check-keys.mjs`（1858 literal / 1238 shared / 2632 page-local / 676 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、proto parity/coverage/values、check:states、check:routes、check:docs 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（251.3 秒）。
