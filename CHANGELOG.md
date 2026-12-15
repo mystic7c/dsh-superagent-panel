@@ -3,7 +3,7 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
-## [1.7.0] — 2026-12-15
+## [1.6.2] — 2026-12-15
 
 ### 补全原因与摘要文案的中英双语 code 及回退渲染
 
@@ -21,6 +21,14 @@
 
 验证：`node --test lib/live/*.test.js` Host 1900/1900 通过，`node --test scripts/release.test.mjs` 12/12 通过，`node scripts/render-check.mjs` 615 项通过（1 跳过），`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1481 literal / 736 shared / 2109 page-local / 158 reason codes）、`npm run check:js` 均通过。
 
+### 后端冒烟版本探测可注入化（稳定 host-tests 闸门）
+
+背景：`host-tests` 闸门中 `lib/live/backend-smoke.test.js` 的版本证据用例通过临时 `/bin/sh` 脚本执行真实 `<cli> --version`（`cliVersionOf` 固定 3000ms 超时），并行 Node 测试负载下偶发超时，导致 `node --test lib/store.test.js lib/live/*.test.js` 失败、工单停在 `gate-blocked`（G-000012 实际出现两次）。
+
+修改点：`lib/live/backend-smoke.js` 为 `runBackendSmoke` 增加同步 `probeVersion` 测试缝（沿用 `cliVersionOf` 返回形状），省略时仍走 `cliVersionOf(command, { cache: false })` 真实探测；传入时只调用注入探测、不回退真实探测，注入抛错、非函数值或返回缺字段/非法形状统一归一化为既有「不可读版本」语义（继续冒烟、不伪造版本、不崩溃），`missing: true` 仍优先提前返回 `CLI 不在` 且不启动冒烟/不落账。`lib/live/backend-smoke.test.js` 将版本证据用例改为不存在命令路径 + 注入 `{ version: '2.1.329' }`，不再创建临时脚本或触发真实 `--version` 子进程；保留其余既有用例与断言，并新增注入缺失（含 executable 回退）、抛错、缺字段/非法形状与非函数注入的边界断言。生产调用点 `lib/live/engine.js` 与 `lib/live/backend-capability.js` 不变。
+
+验证：`node --test lib/live/backend-smoke.test.js` 9/9 通过；`node --test lib/store.test.js lib/live/*.test.js` 1907/1907 通过；`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`（1499 literal keys）、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js`、`npm run check:docs` 均通过。
+
 ### 工作流用量未知保守冻结支持可审计人工豁免
 
 背景：`lib/live/workflow-store.js` 对未上报 usage 的已消费/未知预留保守冻结 token 预算，此前只能人工修改 `state.json` 才能继续派单。现新增可审计的 `workflow.waive-usage` 目标动作，由操作者显式豁免指定未上报预留，保留未上报事实，不伪造 0 用量。
@@ -36,6 +44,44 @@
 修改点：Host 新增 `ac.request-evidence` 动作（`lib/live/engine.js`、`lib/live/goals.js`）与 `evidence-request` 台账类型（`lib/live/workflow-store.js`），校验基础形状、目标/契约与完成态、契约修订/被测版本、AC 存在与 requestId 幂等/冲突，失败分支不改台账；记录只追加不可变项（服务端注入操作者），不进入判定。`refreshWorkflow()` 与只读校验快照投影每条 `workflow.acs[].evidenceRequest`，只暴露与当前有效契约（修订、规格摘要、被测版本）一致的最近一次请求，契约变化后旧请求失效但仍留在台账。客户端（`client/src/cockpit.js`、`client/src/style.js`）在可人工确认 AC 行提供确认式「请求补证」入口：必填说明（≤1000 字）、展示契约修订与被测版本、取消不发请求、失败保留输入与 requestId、成功展示回执并刷新、双语覆盖；工作流 AC 行展示最近补证请求摘要。同步 `docs/pages.md`、`scripts/render-check.mjs`、Host 单测与 `client/index.js` 构建产物。
 
 验证：`node --test lib/live/*.test.js` 1904/1904 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（0 失败，1 条原有 skip）；`node scripts/check-keys.mjs` 通过（1499 literal keys）；`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js` 均通过。
+
+### 扩展 i18n 词条覆盖守护到 Host 全部程序 twin code
+
+背景：`scripts/check-keys.mjs` 原先只盘点 7 个 Host 文件的旧前缀正则与 `index.js` 的 `routes.*`，共 430 个 `reason.*` code；`status.*`、`verification.*`、`ledger.*` 以及多段点分 code 未纳入，词条缺失、中英占位符不一致、Host `values` 键错配或 `i18n.js` 源码重复 key 都可能漏过闸门。
+
+修改点：
+- `scripts/check-keys.mjs` 拆出可导出纯函数（`extractHostI18nCodes`、`checkReasonCoverage`、`findDuplicateDictionaryKeys`、`checkClientKeyCoverage`、`runChecks`），仅在直接执行时运行 CLI；用 TypeScript AST 从 `lib/live/*.js`（排除测试）与 `index.js` 的对象 `code:` 字段、三元/数组/helper 返回及 `routeI18n('family.*')` 参数提取全部稳定点分 code（不限定前缀），排除配置键、动作名、文件名、注释、比较表达式、裸错误码等非 code 上下文；动态拼接与动态 `values` 记为静态边界而非覆盖。
+- 校验每个 Host code 在 `client/src/i18n.js` 的 `reason.<code>` 中英词条齐全、中英占位符集合一致、静态 Host `values` 键与词条占位符一致，并在源码 `TEXT` 对象字面量层检测重复 key；既有字面 key、PAGE_TEXT、动态家族、phase 漂移、zh/en 差异检查与统计保持不变。
+- 输出保留原有统计并新增 Host code 家族覆盖统计与静态边界数量，缺失词条指明 code 与缺失语言，非零退出并聚合全部失败。
+- 新增 `lib/live/check-keys.test.js` fixture 回归测试；更新脚本注释、`docs/self-development.md` 与 `CONTRIBUTING.md` 的闸门说明。
+
+覆盖结果：Host 稳定 code 由 430 增至 503（覆盖 8 个家族：engine 45、executor 49、goals 139、ledger 1、routes 54、status 58、verification 14、workflow 143；585 处静态 twin 出现，2 处动态 code 边界为 helper/透传引用，其字面变体已在返回点静态枚举，0 处动态 values 边界）。既有统计：1500 literal keys / 1065 shared / 2128 page-local。
+
+验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1,239,686 bytes）；`node scripts/check-keys.mjs` 通过（1500 literal / 1065 shared / 2128 page-local / 503 Host reason codes，静态边界 2 dynamic code / 0 dynamic values）；`npm run types`、`npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 1937 pass / 0 fail（含新增 `lib/live/check-keys.test.js` 8 项）；`node --test scripts/release.test.mjs` 12 pass / 0 fail；`node scripts/render-check.mjs` 641 checks / 0 failed / 1 skipped；`node scripts/check-docs.mjs` 通过（8 labels，30 pending fragments）。未升 `package.json` 版本，未改 `CHANGELOG.md`。
+
+### 后端冒烟测试运行用例全部注入版本探测（零真实 --version 子进程）
+
+背景：G-000013 为 `runBackendSmoke` 增加了 `probeVersion` 测试缝并改了版本证据用例，但 `lib/live/backend-smoke.test.js` 中非零退出、无声超时、不可达后端 3 个运行用例仍通过 `fakeCli` 创建并执行临时 `#!/bin/sh` 脚本，触发真实 `<cli> --version` 探测（`spawnSync` 固定 3000ms 超时），并行负载下偶发超时，且「silent CLI」用例的 `Date.now() - startedAt < 2000` 时间断言容易受探测耗时影响。
+
+修改点：`lib/live/backend-smoke.test.js` 删除 `fakeCli` 临时脚本辅助及仅其使用的 `chmodSync`、`writeFileSync` 导入；非零退出、无声超时、不可达后端 3 个运行用例改为指向不存在的命令路径并注入确定性 `probeVersion: () => ({ missing: false, version: '2.1.329' })`，不再创建/执行临时脚本或触发真实 `--version` 子进程；既有断言全部保留（含 `Date.now() - startedAt < 2000` 与 `SMOKE_TIMEOUT_MS === 60000`）。默认缺失用例继续省略 `probeVersion` 且指向不存在可执行路径，走真实 `cliVersionOf` 的 ENOENT 路径，并将 `spawnImpl` 改为计数抛错实现、新增 `spawned === 0` 断言；注入 `{ missing: true }` 的两条缺失断言保持不变。生产代码 `lib/live/backend-smoke.js`、`backend-capability.js` 与 `engine.js` 未改。
+
+验证：`node --test lib/live/backend-smoke.test.js` 9/9 通过；`node --test lib/store.test.js lib/live/*.test.js` 1907/1907 通过；`npm run check:js`、`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`（1499 literal keys）、`node --check index.js`、`node scripts/build-client.mjs --check` 均通过。
+
+### 工作流派单继承目标仓库并按所选仓库取分支元数据
+
+背景：目标仓库字段保存在 `goal.repo`，但工作流派单只传了旧字段 `goal.repoId`，当 `repoId` 为空时会回退到默认仓库或第一个仓库，绕过目标显式选择的仓库；同时 `buildRecords` 把工单的 `baseBranch` / `targetBranch` 写成顶层旧配置，而不是所选仓库配置。
+
+修改点：`lib/live/workflow-run.js` 派单改为 `repoId: goal.repo ?? goal.repoId`（`goal.repo` 优先，缺失才读旧字段，显式未知或停用仓库仍由 `injectTicket` 拒绝且不落到其他仓库）；`lib/live/eval.js` 的 `buildRecords` 通过 `repoOf(config, candidate.repoId)` 取所选仓库的 `baseBranch` 与 `gitlab.targetBranch`，缺失 `repoId` 的旧入口沿用默认仓库配置；补齐工作流派单与工单构建测试。
+
+验证：`node --test lib/live/workflow-run.test.js lib/live/eval.test.js`（101/101）；`node --test lib/store.test.js lib/live/*.test.js`（1862/1862）；另有 `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs` 闸门结果见交付报告。
+
+### DSH 进程内 worker 聚合 assistant/message 用量并上报
+
+背景：`lib/live/worker.js` 的 `assistant/message` 监听器只取文本、工具与结束原因，不读取 `event.data.usage`，DSH worker 完成后结果没有 `usage`，执行器按未上报用量结算并触发 token 保守冻结，需要人工豁免后才能继续消耗预算。
+
+修改点：`lib/live/worker.js` 在 worker 会话作用域内累计全部 `assistant/message` 的合法 `event.data.usage`（含空内容事件），仅接受 `inputTokens`/`outputTokens` 为安全非负整数且累加不溢出的步骤，归一化为 `{ input_tokens, output_tokens, total_tokens, 可选 cached_input_tokens }`，缓存读仅在合法时附带且不计入 total；缺失或非法用量保持无 `usage` 键，超时、错误/停止、正常完成三条返回路径均按需附带。`lib/live/executor.js` 在写入 `run.usage` 与 `run.repairs[].usage` 前用 `usageTokensOf(usage) !== undefined` 守卫，沿用既有 `settleWorkflowAttempt`/`usageTokensOf` 结算口径。`lib/live/worker.test.js` 与 `lib/live/executor.test.js` 补 AC-WF-DSH-USAGE-01/02/03 断言（多事件求和、缓存不计费、空内容事件、作用域外忽略、非法字段与溢出忽略、三条返回路径、DSH 结算、保守冻结/豁免与修复轮记录）。
+
+验证：定向单测 `node --test lib/live/worker.test.js lib/live/executor.test.js` 262/262；全量 Host 测试 `node --test lib/store.test.js lib/live/*.test.js` 1898/1898；`node --test scripts/release.test.mjs` 12/12；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（SKIPPED 1）与 `node scripts/isolated-verify.mjs`（PASS）均通过。
 
 ### 补齐交付与投递程序原因双语化（executor / engine 双语 twin + 客户端消费）
 
@@ -63,6 +109,27 @@
 8. `executor.no-usable-bot` 是防御性分支：正常配置路径会先被 bot 文件/解析校验拦截，运行时测试无法稳定触发该分支，仅补 twin 与词条并做客户端渲染断言。
 
 验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1204318 bytes）；`node scripts/check-keys.mjs` OK（236 Host reason codes，中英 814 shared keys）；`npm run types` 与 `npm run check:js` 通过；`node --test lib/live/*.test.js` 1915/1915 通过（含新增 8 项）；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（新增 UC-I18N-DELIVERY-REASONS-02 三类英文渲染与未知 code 回退断言通过）。
+
+### 对齐既有词条 executor.push-not-allowed 与 Host 两处原文
+
+背景：G-000015 记录了既有 twin `executor.push-not-allowed` 的客户端词条只覆盖短句、与 Host 长句不一致的风险：`lib/live/executor.js` 两处共用该 code，短句（`publishHeld`）只有设置入口与打开后再交付，长句（`publishTicket`）还包含改动保留在工作树、可再发布或忽略并清理。中英文界面因此缺少长句里的说明。
+
+修改点：
+- `client/src/i18n.js`：仅扩充 `reason.executor.push-not-allowed` 的 zh 与 en 文本，使其同时覆盖两处 Host 原文的全部信息段（`设置 → 执行器`/`允许推送`、再交付、改动已保留在工作树、再发布、忽略并清理这张工单）；保留既有键与空占位符，其余词条（含 `routes.push-not-allowed`）不变。
+- `lib/live/executor.js`：两处 Host 原文一字未改。
+- `lib/live/executor.test.js`：把两处拒绝场景的正则断言升级为 Host 原文全文精确断言及 `executor.push-not-allowed` code 断言。
+- `scripts/render-check.mjs`：新增 `UC-I18N-PUSH-NOT-ALLOWED-01/02` 断言，验证中文与英文渲染均包含全部信息段，且短、长两种 Host 输入都命中扩充后的同一字典完整句。
+- `client/index.js` 与 `client/index.js.map`：重建并同步构建产物。
+
+验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1239876 bytes）；`node scripts/check-keys.mjs` OK（1500 literal keys、1065 shared keys、2128 page-local keys、503 Host reason codes；585 static twin code occurrences，2 dynamic code，0 dynamic values）；`npm run types` 与 `npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 1937/1937 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（新增 2 项断言通过，0 项失败；1 项既有 SKIPPED）；`npm run proto:parity`、`proto:coverage`、`proto:values`、`check:states`、`check:routes`、`check:docs` 均通过。
+
+### Claude CLI worker 从 result 事件提取并上报归一化用量
+
+背景：`parseClaudeStream` 只取文本与结果事件，不读取 Claude CLI `result` 事件中的 `usage`，导致 Claude 后端的 worker 节点永远不回报用量，结算后进入 token 保守冻结，直到操作者显式豁免。
+
+修改点：`lib/live/worker-cli.js` 的 `parseClaudeStream` 以最后一条 `result` 事件为准，将 `input_tokens`/`output_tokens` 归一化为 `{ input_tokens, output_tokens, total_tokens }`（`total_tokens = input_tokens + output_tokens`，缓存不计费），仅在 `cache_read_input_tokens` 为有效非负安全整数时附带 `cached_input_tokens`；缺失或非法用量不产出 `usage` 字段、不回退前一条 result、不写 0。`runCliWorker` 既有条件透传保持不变（缺失时结果不含 `usage` 键）。`lib/live/worker-cli.test.js` 补 AC-WF-CLAUDE-USAGE-01/02 断言；`lib/live/executor.test.js` 补 AC-WF-CLAUDE-USAGE-03 端到端断言（按上报 `total_tokens` 记账、缓存不计费、未上报/非法用量触发 conservative-hold，豁免后恢复且不伪造 `usageReported`/tokens）。
+
+验证：定向单测 `node --test lib/live/worker-cli.test.js lib/live/executor.test.js lib/live/workflow-store.test.js` 355/355；全量 Host 测试 `node --test lib/store.test.js lib/live/*.test.js` 1889/1889；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`、`node --test scripts/release.test.mjs`（12/12）与 `node scripts/check-docs.mjs` 均通过。
 
 ### 为路由内联程序错误补齐 routes.* 中英双语 twin 与客户端消费
 
@@ -166,6 +233,14 @@ goals.writer-stopped-lifecycle
 
 验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js scripts/release.test.mjs`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 见交付验证结果。
 
+### 加固工作流豁免用量 store 层的操作者校验与台账兼容
+
+背景：`WorkflowStore.waiveAttemptUsage` 此前不校验 `actor`，直接写入 `actor: actor ?? null`；缺失或非字符串操作者产生的豁免记录会让 `workflowStructureProblem` 在重载时判定结构损坏并进入只读 `blocked` 状态，台账不可用。
+
+修改点：`lib/live/workflow-store.js` 抽取与结构校验一致的 `validWaiverActor`（非空且 trim 后非空的字符串，或非数组普通对象且至少一个值为非空字符串），在 `waiveAttemptUsage` 进入 `try`/`atomic` 前校验并抛出 `WorkflowStoreError(400)`，非法操作者（省略、undefined、null、空串/空白串、数字、布尔、数组、空对象及全空值对象）不改写 `usageWaiver`、预算、`accountingHolds` 或 state 文件字节，同 `decisionRef` 重放同样先被拒绝；合法对象与字符串 `actor` 保持调用方传入形态写入；`workflowStructureProblem` 复用同一判定，保持合法 `usageWaiver` 与历史无豁免台账可读、损坏仍判 blocked。`lib/live/engine-goals.test.js` 与 `lib/live/goals.test.js` 补充服务端注入操作者（含伪造 `actor` 被忽略、缺省 `actor` 回退、字符串归一化）、requestId 重放与 409 冲突、台账重载不 blocked 的回归断言；`lib/live/workflow-store.test.js` 补充 AC-WF-WAIVE-HARDEN-01/03 的拒绝字节不变、合法写入重载与三类台账结构断言。覆盖 UC-WF-WAIVE-HARDEN-01/02/03。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js`（1882/1882）；`node --test lib/live/workflow-store.test.js lib/live/goals.test.js lib/live/engine-goals.test.js lib/live/workflow-run.test.js`（384/384）；`node --test scripts/release.test.mjs`（12/12）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 均通过；移除 actor 校验的变异验证中 AC-WF-WAIVE-HARDEN-01 断言失败，恢复后通过。
+
 ### 为引擎状态、自检与投影说明补齐 status.* 中英双语 twin 与客户端消费
 
 背景：动作错误与路由错误已双语化，但 `lib/live/engine.js` 及其直接状态来源里的引擎状态详情、配置自检、readiness、列表过滤原因、后端核验/冒烟 reason 与 `lastStatus` 等程序生成说明仍只有中文；同时 `sourceStatuses` 丢 `detailI18n`、`backendStateOf` 丢 `reasonI18n`、`status()` 丢 `disabledReasonI18n`，英文界面下这些说明仍显示中文。外部自由文本与活动流正文按设计不编码，已有 twin（`engine.*`、`routes.*`、`workflow.*`、`executor.*`、`ci.*`、`goals.*`）保持不变。
@@ -206,81 +281,6 @@ status.engine: octo-token-missing, live-enabled, disabled, config-missing, start
 - 未纳入本票的既有程序说明：`deriveInboxItems` 的标题/摘要、`prompts.note`、`dispatch.js` 文案、`doc.sources.octo.detail` 事件游标、规则/决策 `reason` 列表文本、工单标题/预览等；这些字段保持原文，后续按同一 twin 约定单独覆盖。
 
 验证：`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules，up to date）、`node scripts/check-keys.mjs`（OK：1500 literal keys、1065 shared keys、2128 page-local keys、430 Host reason codes）、`npm run types`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js`（1929/1929）、`node --test scripts/release.test.mjs`（12/12）、`node scripts/render-check.mjs`（exit 0；1 个既有 UAT 跳过）。
-
-### 后端冒烟版本探测可注入化（稳定 host-tests 闸门）
-
-背景：`host-tests` 闸门中 `lib/live/backend-smoke.test.js` 的版本证据用例通过临时 `/bin/sh` 脚本执行真实 `<cli> --version`（`cliVersionOf` 固定 3000ms 超时），并行 Node 测试负载下偶发超时，导致 `node --test lib/store.test.js lib/live/*.test.js` 失败、工单停在 `gate-blocked`（G-000012 实际出现两次）。
-
-修改点：`lib/live/backend-smoke.js` 为 `runBackendSmoke` 增加同步 `probeVersion` 测试缝（沿用 `cliVersionOf` 返回形状），省略时仍走 `cliVersionOf(command, { cache: false })` 真实探测；传入时只调用注入探测、不回退真实探测，注入抛错、非函数值或返回缺字段/非法形状统一归一化为既有「不可读版本」语义（继续冒烟、不伪造版本、不崩溃），`missing: true` 仍优先提前返回 `CLI 不在` 且不启动冒烟/不落账。`lib/live/backend-smoke.test.js` 将版本证据用例改为不存在命令路径 + 注入 `{ version: '2.1.329' }`，不再创建临时脚本或触发真实 `--version` 子进程；保留其余既有用例与断言，并新增注入缺失（含 executable 回退）、抛错、缺字段/非法形状与非函数注入的边界断言。生产调用点 `lib/live/engine.js` 与 `lib/live/backend-capability.js` 不变。
-
-验证：`node --test lib/live/backend-smoke.test.js` 9/9 通过；`node --test lib/store.test.js lib/live/*.test.js` 1907/1907 通过；`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`（1499 literal keys）、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js`、`npm run check:docs` 均通过。
-
-### 扩展 i18n 词条覆盖守护到 Host 全部程序 twin code
-
-背景：`scripts/check-keys.mjs` 原先只盘点 7 个 Host 文件的旧前缀正则与 `index.js` 的 `routes.*`，共 430 个 `reason.*` code；`status.*`、`verification.*`、`ledger.*` 以及多段点分 code 未纳入，词条缺失、中英占位符不一致、Host `values` 键错配或 `i18n.js` 源码重复 key 都可能漏过闸门。
-
-修改点：
-- `scripts/check-keys.mjs` 拆出可导出纯函数（`extractHostI18nCodes`、`checkReasonCoverage`、`findDuplicateDictionaryKeys`、`checkClientKeyCoverage`、`runChecks`），仅在直接执行时运行 CLI；用 TypeScript AST 从 `lib/live/*.js`（排除测试）与 `index.js` 的对象 `code:` 字段、三元/数组/helper 返回及 `routeI18n('family.*')` 参数提取全部稳定点分 code（不限定前缀），排除配置键、动作名、文件名、注释、比较表达式、裸错误码等非 code 上下文；动态拼接与动态 `values` 记为静态边界而非覆盖。
-- 校验每个 Host code 在 `client/src/i18n.js` 的 `reason.<code>` 中英词条齐全、中英占位符集合一致、静态 Host `values` 键与词条占位符一致，并在源码 `TEXT` 对象字面量层检测重复 key；既有字面 key、PAGE_TEXT、动态家族、phase 漂移、zh/en 差异检查与统计保持不变。
-- 输出保留原有统计并新增 Host code 家族覆盖统计与静态边界数量，缺失词条指明 code 与缺失语言，非零退出并聚合全部失败。
-- 新增 `lib/live/check-keys.test.js` fixture 回归测试；更新脚本注释、`docs/self-development.md` 与 `CONTRIBUTING.md` 的闸门说明。
-
-覆盖结果：Host 稳定 code 由 430 增至 503（覆盖 8 个家族：engine 45、executor 49、goals 139、ledger 1、routes 54、status 58、verification 14、workflow 143；585 处静态 twin 出现，2 处动态 code 边界为 helper/透传引用，其字面变体已在返回点静态枚举，0 处动态 values 边界）。既有统计：1500 literal keys / 1065 shared / 2128 page-local。
-
-验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1,239,686 bytes）；`node scripts/check-keys.mjs` 通过（1500 literal / 1065 shared / 2128 page-local / 503 Host reason codes，静态边界 2 dynamic code / 0 dynamic values）；`npm run types`、`npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 1937 pass / 0 fail（含新增 `lib/live/check-keys.test.js` 8 项）；`node --test scripts/release.test.mjs` 12 pass / 0 fail；`node scripts/render-check.mjs` 641 checks / 0 failed / 1 skipped；`node scripts/check-docs.mjs` 通过（8 labels，30 pending fragments）。未升 `package.json` 版本，未改 `CHANGELOG.md`。
-
-### 后端冒烟测试运行用例全部注入版本探测（零真实 --version 子进程）
-
-背景：G-000013 为 `runBackendSmoke` 增加了 `probeVersion` 测试缝并改了版本证据用例，但 `lib/live/backend-smoke.test.js` 中非零退出、无声超时、不可达后端 3 个运行用例仍通过 `fakeCli` 创建并执行临时 `#!/bin/sh` 脚本，触发真实 `<cli> --version` 探测（`spawnSync` 固定 3000ms 超时），并行负载下偶发超时，且「silent CLI」用例的 `Date.now() - startedAt < 2000` 时间断言容易受探测耗时影响。
-
-修改点：`lib/live/backend-smoke.test.js` 删除 `fakeCli` 临时脚本辅助及仅其使用的 `chmodSync`、`writeFileSync` 导入；非零退出、无声超时、不可达后端 3 个运行用例改为指向不存在的命令路径并注入确定性 `probeVersion: () => ({ missing: false, version: '2.1.329' })`，不再创建/执行临时脚本或触发真实 `--version` 子进程；既有断言全部保留（含 `Date.now() - startedAt < 2000` 与 `SMOKE_TIMEOUT_MS === 60000`）。默认缺失用例继续省略 `probeVersion` 且指向不存在可执行路径，走真实 `cliVersionOf` 的 ENOENT 路径，并将 `spawnImpl` 改为计数抛错实现、新增 `spawned === 0` 断言；注入 `{ missing: true }` 的两条缺失断言保持不变。生产代码 `lib/live/backend-smoke.js`、`backend-capability.js` 与 `engine.js` 未改。
-
-验证：`node --test lib/live/backend-smoke.test.js` 9/9 通过；`node --test lib/store.test.js lib/live/*.test.js` 1907/1907 通过；`npm run check:js`、`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`（1499 literal keys）、`node --check index.js`、`node scripts/build-client.mjs --check` 均通过。
-
-### 工作流派单继承目标仓库并按所选仓库取分支元数据
-
-背景：目标仓库字段保存在 `goal.repo`，但工作流派单只传了旧字段 `goal.repoId`，当 `repoId` 为空时会回退到默认仓库或第一个仓库，绕过目标显式选择的仓库；同时 `buildRecords` 把工单的 `baseBranch` / `targetBranch` 写成顶层旧配置，而不是所选仓库配置。
-
-修改点：`lib/live/workflow-run.js` 派单改为 `repoId: goal.repo ?? goal.repoId`（`goal.repo` 优先，缺失才读旧字段，显式未知或停用仓库仍由 `injectTicket` 拒绝且不落到其他仓库）；`lib/live/eval.js` 的 `buildRecords` 通过 `repoOf(config, candidate.repoId)` 取所选仓库的 `baseBranch` 与 `gitlab.targetBranch`，缺失 `repoId` 的旧入口沿用默认仓库配置；补齐工作流派单与工单构建测试。
-
-验证：`node --test lib/live/workflow-run.test.js lib/live/eval.test.js`（101/101）；`node --test lib/store.test.js lib/live/*.test.js`（1862/1862）；另有 `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs` 闸门结果见交付报告。
-
-### DSH 进程内 worker 聚合 assistant/message 用量并上报
-
-背景：`lib/live/worker.js` 的 `assistant/message` 监听器只取文本、工具与结束原因，不读取 `event.data.usage`，DSH worker 完成后结果没有 `usage`，执行器按未上报用量结算并触发 token 保守冻结，需要人工豁免后才能继续消耗预算。
-
-修改点：`lib/live/worker.js` 在 worker 会话作用域内累计全部 `assistant/message` 的合法 `event.data.usage`（含空内容事件），仅接受 `inputTokens`/`outputTokens` 为安全非负整数且累加不溢出的步骤，归一化为 `{ input_tokens, output_tokens, total_tokens, 可选 cached_input_tokens }`，缓存读仅在合法时附带且不计入 total；缺失或非法用量保持无 `usage` 键，超时、错误/停止、正常完成三条返回路径均按需附带。`lib/live/executor.js` 在写入 `run.usage` 与 `run.repairs[].usage` 前用 `usageTokensOf(usage) !== undefined` 守卫，沿用既有 `settleWorkflowAttempt`/`usageTokensOf` 结算口径。`lib/live/worker.test.js` 与 `lib/live/executor.test.js` 补 AC-WF-DSH-USAGE-01/02/03 断言（多事件求和、缓存不计费、空内容事件、作用域外忽略、非法字段与溢出忽略、三条返回路径、DSH 结算、保守冻结/豁免与修复轮记录）。
-
-验证：定向单测 `node --test lib/live/worker.test.js lib/live/executor.test.js` 262/262；全量 Host 测试 `node --test lib/store.test.js lib/live/*.test.js` 1898/1898；`node --test scripts/release.test.mjs` 12/12；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（SKIPPED 1）与 `node scripts/isolated-verify.mjs`（PASS）均通过。
-
-### 对齐既有词条 executor.push-not-allowed 与 Host 两处原文
-
-背景：G-000015 记录了既有 twin `executor.push-not-allowed` 的客户端词条只覆盖短句、与 Host 长句不一致的风险：`lib/live/executor.js` 两处共用该 code，短句（`publishHeld`）只有设置入口与打开后再交付，长句（`publishTicket`）还包含改动保留在工作树、可再发布或忽略并清理。中英文界面因此缺少长句里的说明。
-
-修改点：
-- `client/src/i18n.js`：仅扩充 `reason.executor.push-not-allowed` 的 zh 与 en 文本，使其同时覆盖两处 Host 原文的全部信息段（`设置 → 执行器`/`允许推送`、再交付、改动已保留在工作树、再发布、忽略并清理这张工单）；保留既有键与空占位符，其余词条（含 `routes.push-not-allowed`）不变。
-- `lib/live/executor.js`：两处 Host 原文一字未改。
-- `lib/live/executor.test.js`：把两处拒绝场景的正则断言升级为 Host 原文全文精确断言及 `executor.push-not-allowed` code 断言。
-- `scripts/render-check.mjs`：新增 `UC-I18N-PUSH-NOT-ALLOWED-01/02` 断言，验证中文与英文渲染均包含全部信息段，且短、长两种 Host 输入都命中扩充后的同一字典完整句。
-- `client/index.js` 与 `client/index.js.map`：重建并同步构建产物。
-
-验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1239876 bytes）；`node scripts/check-keys.mjs` OK（1500 literal keys、1065 shared keys、2128 page-local keys、503 Host reason codes；585 static twin code occurrences，2 dynamic code，0 dynamic values）；`npm run types` 与 `npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 1937/1937 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（新增 2 项断言通过，0 项失败；1 项既有 SKIPPED）；`npm run proto:parity`、`proto:coverage`、`proto:values`、`check:states`、`check:routes`、`check:docs` 均通过。
-
-### Claude CLI worker 从 result 事件提取并上报归一化用量
-
-背景：`parseClaudeStream` 只取文本与结果事件，不读取 Claude CLI `result` 事件中的 `usage`，导致 Claude 后端的 worker 节点永远不回报用量，结算后进入 token 保守冻结，直到操作者显式豁免。
-
-修改点：`lib/live/worker-cli.js` 的 `parseClaudeStream` 以最后一条 `result` 事件为准，将 `input_tokens`/`output_tokens` 归一化为 `{ input_tokens, output_tokens, total_tokens }`（`total_tokens = input_tokens + output_tokens`，缓存不计费），仅在 `cache_read_input_tokens` 为有效非负安全整数时附带 `cached_input_tokens`；缺失或非法用量不产出 `usage` 字段、不回退前一条 result、不写 0。`runCliWorker` 既有条件透传保持不变（缺失时结果不含 `usage` 键）。`lib/live/worker-cli.test.js` 补 AC-WF-CLAUDE-USAGE-01/02 断言；`lib/live/executor.test.js` 补 AC-WF-CLAUDE-USAGE-03 端到端断言（按上报 `total_tokens` 记账、缓存不计费、未上报/非法用量触发 conservative-hold，豁免后恢复且不伪造 `usageReported`/tokens）。
-
-验证：定向单测 `node --test lib/live/worker-cli.test.js lib/live/executor.test.js lib/live/workflow-store.test.js` 355/355；全量 Host 测试 `node --test lib/store.test.js lib/live/*.test.js` 1889/1889；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`、`node --test scripts/release.test.mjs`（12/12）与 `node scripts/check-docs.mjs` 均通过。
-
-### 加固工作流豁免用量 store 层的操作者校验与台账兼容
-
-背景：`WorkflowStore.waiveAttemptUsage` 此前不校验 `actor`，直接写入 `actor: actor ?? null`；缺失或非字符串操作者产生的豁免记录会让 `workflowStructureProblem` 在重载时判定结构损坏并进入只读 `blocked` 状态，台账不可用。
-
-修改点：`lib/live/workflow-store.js` 抽取与结构校验一致的 `validWaiverActor`（非空且 trim 后非空的字符串，或非数组普通对象且至少一个值为非空字符串），在 `waiveAttemptUsage` 进入 `try`/`atomic` 前校验并抛出 `WorkflowStoreError(400)`，非法操作者（省略、undefined、null、空串/空白串、数字、布尔、数组、空对象及全空值对象）不改写 `usageWaiver`、预算、`accountingHolds` 或 state 文件字节，同 `decisionRef` 重放同样先被拒绝；合法对象与字符串 `actor` 保持调用方传入形态写入；`workflowStructureProblem` 复用同一判定，保持合法 `usageWaiver` 与历史无豁免台账可读、损坏仍判 blocked。`lib/live/engine-goals.test.js` 与 `lib/live/goals.test.js` 补充服务端注入操作者（含伪造 `actor` 被忽略、缺省 `actor` 回退、字符串归一化）、requestId 重放与 409 冲突、台账重载不 blocked 的回归断言；`lib/live/workflow-store.test.js` 补充 AC-WF-WAIVE-HARDEN-01/03 的拒绝字节不变、合法写入重载与三类台账结构断言。覆盖 UC-WF-WAIVE-HARDEN-01/02/03。
-
-验证：`node --test lib/store.test.js lib/live/*.test.js`（1882/1882）；`node --test lib/live/workflow-store.test.js lib/live/goals.test.js lib/live/engine-goals.test.js lib/live/workflow-run.test.js`（384/384）；`node --test scripts/release.test.mjs`（12/12）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 均通过；移除 actor 校验的变异验证中 AC-WF-WAIVE-HARDEN-01 断言失败，恢复后通过。
 
 ### 增加 i18n 词条覆盖守护验收规格
 
