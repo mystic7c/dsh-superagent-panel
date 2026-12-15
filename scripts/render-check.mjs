@@ -408,13 +408,19 @@ const goalsState = {
       outcome: 'accepted-with-exceptions',
       counts: { passed: 1, failed: 1, excepted: 1, pending: 1 },
       acs: [
-        { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '' },
+        { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '',
+          evidenceRequest: null },
         { id: 'AC-2', title: 'UAT 走查导出', evidence: 'UAT', state: 'failed', validity: 'current', excepted: true,
           reason: '导出按钮偶发无响应，下一版修' },
         { id: 'AC-3', title: '财务核对合计行', evidence: '人工', state: 'unverified', validity: 'stale',
           reason: '验证绑定的版本已变' },
         { id: 'AC-4', title: '导出分页', evidence: 'UAT', state: 'failed', validity: 'current', reason: '分页少一页',
           failureDigest: 'failure-ac4-snapshot' },
+        // UC-UI-AC-EVIDENCE：投影 AC 带 evidenceRequest 字段时，可人工确认区域才有「请求补证」入口。
+        { id: 'ac_manual_1', title: '财务同事核对合计行', evidence: '人工', state: 'unverified', validity: 'current',
+          reason: '',
+          evidenceRequest: { id: 'evr_fixture', note: '先补 UAT 导出口径', at: nowIso,
+            actor: { kind: 'local-operator', id: 'local-operator' }, contractRevision: 2, target: 'abc1234' } },
       ],
       // T04：节点行也要覆盖 lastError 的形状——投影给的是 {class, reason}，不是字符串（React #31 回归）。
       nodes: [
@@ -435,6 +441,27 @@ const goalsState = {
             acIds: ['AC-4'], verifiedTarget: '', occurrences: 1 },
           { id: 'fnd_ok1', category: 'code-defect', state: 'verified', summary: '合计行舍入不对',
             acIds: ['AC-1'], verifiedTarget: 'abc1234', occurrences: 1 },
+        ],
+      },
+      // G-000011：预算投影只读暴露待豁免预留；已上报/已豁免/释放项由 Host 过滤，客户端不重新推导。
+      budget: {
+        tickets: 2, agentRuns: 4, limits: { tickets: 8, agentRuns: 8 },
+        tokenAccounting: 'conservative-hold', usedTokens: 1200, reportedRuns: 3, budgetTokens: 30000,
+        reservations: [
+          { id: 'res-pending-1', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 12,
+            usageReported: false, settledAt: nowIso },
+          { id: 'res-pending-2', nodeId: 'deliver', kind: 'program', state: 'unknown', tokens: 0,
+            usageReported: false, settledAt: nowIso },
+          { id: 'res-reported', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 50, usageReported: true },
+          { id: 'res-waived', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 5, usageReported: false,
+            usageWaiver: { decisionRef: 'dec-old' } },
+          { id: 'res-released', nodeId: 'review', kind: 'worker', state: 'released', tokens: 0, usageReported: false },
+        ],
+        waivableReservations: [
+          { id: 'res-pending-1', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 12,
+            usageReported: false, settledAt: nowIso },
+          { id: 'res-pending-2', nodeId: 'deliver', kind: 'program', state: 'unknown', tokens: 0,
+            usageReported: false, settledAt: nowIso },
         ],
       },
     },
@@ -537,10 +564,14 @@ let lastGoalStartRequest = null
 let lastGoalAction = null
 let rejectNextGoalAction = null
 let lastAcReceipt = null
+const lastEvidenceReceipts = new Map()
 let restoreWorkflowAfterAcceptance = null
+const seenWaiveRequests = new Set()
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
 let nudgeUnsent = false
+// §13.16 reason label checks: the bilingual mount helper is defined later and read by the legacy render check below.
+let reasonRuns
 // AC-07 deep-link probe: set just before the source-page remount so earlier checks still see the real (empty) log.
 let signalFixture
 // §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
@@ -619,10 +650,49 @@ window.fetch = global.fetch = async (input, init = {}) => {
       restoreWorkflowAfterAcceptance = null
     }
     if (lastGoalAction.action === 'ac.confirm') return json({ ok: true, receipt: lastAcReceipt })
+    if (lastGoalAction.action === 'ac.request-evidence') {
+      const payload = lastGoalAction.payload ?? {}
+      const existing = lastEvidenceReceipts.get(payload.requestId)
+      if (existing) {
+        existing.replayed = true
+        return json({ ok: true, receipt: existing })
+      }
+      const receipt = {
+        id: `evr_${String(payload.requestId ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 24)}`,
+        kind: 'evidence-request', goalId: lastGoalAction.id, acId: payload.acId, note: payload.note, at: nowIso,
+        actor: { kind: 'local-operator', id: 'local-operator', source: 'panel' },
+        contractRevision: payload.expectedRevision, specDigest: '4f2a1c9be77d', target: payload.expectedTarget,
+        requestId: payload.requestId, replayed: false,
+      }
+      lastEvidenceReceipts.set(payload.requestId, receipt)
+      const workflow = goalsState.items[0].workflow
+      const row = workflow?.acs?.find(ac => String(ac.id).toLowerCase() === String(payload.acId).toLowerCase())
+      if (row) row.evidenceRequest = { id: receipt.id, note: receipt.note, at: receipt.at,
+        actor: { kind: receipt.actor.kind, id: receipt.actor.id },
+        contractRevision: receipt.contractRevision, target: receipt.target }
+      return json({ ok: true, receipt })
+    }
     if (lastGoalAction?.action === 'spec.nudge') {
       return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     }
     if (lastGoalAction?.action === 'spec.ask') return json({ ok: true, sent: true, reply: '目标 G-000003 需要补用例规格' })
+    if (lastGoalAction?.action === 'workflow.waive-usage') {
+      const payload = lastGoalAction.payload ?? {}
+      const budget = goalsState.items[0].workflow?.budget
+      if (budget && Array.isArray(budget.waivableReservations)) {
+        budget.waivableReservations = budget.waivableReservations.filter(entry => entry.id !== payload.reservationId)
+      }
+      if (Array.isArray(budget?.reservations)) {
+        budget.reservations = budget.reservations.map(entry => entry.id === payload.reservationId
+          ? { ...entry, usageWaiver: { decisionRef: 'decision-ui-waiver-1',
+            actor: { kind: 'local-operator', id: 'local-operator' }, reason: payload.reason, at: nowIso } }
+          : entry)
+      }
+      const replayed = seenWaiveRequests.has(payload.requestId)
+      seenWaiveRequests.add(payload.requestId)
+      return json({ ok: true, receipt: { recordId: 'decision-ui-waiver-1', reservationId: payload.reservationId,
+        actor: { kind: 'local-operator', id: 'local-operator' }, at: nowIso, reason: payload.reason, replayed }, budget })
+    }
     return json({ ok: true })
   }
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
@@ -818,12 +888,12 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  PanelProvider, usePoll,
+  PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage,
@@ -851,6 +921,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   usePanel: 'api.js',
   PanelProvider: 'api.js',
   signalReasonText: 'source.js',
+  filteredReasonText: 'source.js',
   failureLabel: 'live-ui.js',
   runTriggerLabel: 'live-ui.js',
   repoFactRows: 'settings.js',
@@ -896,12 +967,18 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   createSessionOpener: 'session-open.js',
   openSessionMessage: 'session-open.js',
   inject: 'apply.js',
+  codedFailure: 'live-ui.js',
+  ticketEvidence: 'live-ui.js',
+  LiveRunRows: 'live-ui.js',
+  ticketEvents: 'ticket-detail.js',
+  TicketRunRows: 'ticket-detail.js',
   CockpitPage: 'cockpit.js',
 }, { react: React })
 
 const t = (key, values) => {
   const pair = PAGE_TEXT[key]
-  let template = pair ? pair[0] : (DICTS.zh[key] ?? DICTS.zh[key] ?? key)
+  const lang = t.lang === 'en' ? 'en' : 'zh'
+  let template = pair ? pair[t.lang === 'en' ? 1 : 0] : translate(lang, key)
   if (values === undefined) return template
   return String(template).replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match)
 }
@@ -957,6 +1034,7 @@ const skip = (name, reason) => { skipped.push({ name, reason }); console.log(`SK
 // Host projection texts carry a `<field>I18n` twin; the English dictionary must win, and an unknown code must fall back
 // to the Host sentence instead of blanking the row (the twin is additive precisely so older Hosts keep working).
 const tEn = (key, values) => translate('en', key, values)
+tEn.lang = 'en'
 check('a Host reason code renders in English',
   codedText(tEn, '没有验证记录', { code: 'verification.no-record' }) === 'No verification record',
   codedText(tEn, '没有验证记录', { code: 'verification.no-record' }))
@@ -968,6 +1046,198 @@ check('an unknown code keeps the Host sentence',
   codedText(tEn, '台账读不出来', { code: 'workflow.never-shipped' }) === '台账读不出来')
 check('a text without a twin passes through unchanged',
   codedText(tEn, '没有验证记录', undefined) === '没有验证记录', codedText(tEn, '没有验证记录', undefined))
+// UC-I18N-DELIVERY-REASONS-02: executor/engine program reasons render in English through codedText for the three
+// covered classes (delivery hold, gate, delivery/merge failure), while an unknown code still falls back to the Host
+// sentence verbatim.
+check('UC-I18N-DELIVERY-REASONS-02 delivery hold reason renders in English',
+  codedText(tEn, '没有可用 Bot：全部后端不可用', { code: 'executor.no-usable-bot', values: { reason: '全部后端不可用' } })
+    === 'No bot is usable: 全部后端不可用',
+  codedText(tEn, '没有可用 Bot：全部后端不可用', { code: 'executor.no-usable-bot', values: { reason: '全部后端不可用' } }))
+check('UC-I18N-DELIVERY-REASONS-02 gate failure reason renders in English',
+  codedText(tEn, '原闸门运行没有可重试的工作树', { code: 'executor.gate-retry-no-worktree' })
+    === 'The original gate run has no worktree to retry')
+check('UC-I18N-DELIVERY-REASONS-02 merge and execution failure reasons render in English',
+  codedText(tEn, '工单 tkt_1 当前没有可自动修复的合并冲突（状态 working）',
+    { code: 'executor.merge-repair-no-conflict', values: { ticket: 'tkt_1', status: 'working' } })
+    === 'Ticket tkt_1 has no auto-repairable merge conflict right now (status working)'
+  && codedText(tEn, '工单 tkt_1 当前状态是 working，只有已部署 UAT 的工单可以验收',
+    { code: 'engine.accept-needs-deployed', values: { ticket: 'tkt_1', status: 'working' } })
+    === 'Ticket tkt_1 is currently working; only tickets deployed to UAT can be accepted')
+check('UC-I18N-DELIVERY-REASONS-02 unknown executable reason code falls back to the Host sentence',
+  codedText(tEn, '未知程序原因原文', { code: 'executor.future-code' }) === '未知程序原因原文')
+// UC-I18N-GOALS-ERRORS-02: goals.* program errors render in English across goal CRUD, waiver/budget validation and
+// ledger/workflow wrappers, Chinese keeps the original Host sentence, and an unknown code falls back verbatim.
+check('UC-I18N-GOALS-ERRORS-02 goal CRUD error renders in English',
+  codedText(tEn, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } })
+    === 'Unknown goal: G-000001',
+  codedText(tEn, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } }))
+check('UC-I18N-GOALS-ERRORS-02 waiver validation error renders in English',
+  codedText(tEn, '目标 G-000001 没有预留 r1', { code: 'goals.waiver-reservation-unknown', values: { goal: 'G-000001', id: 'r1' } })
+    === 'Goal G-000001 has no reservation r1')
+check('UC-I18N-GOALS-ERRORS-02 ledger and workflow wrapper errors render in English',
+  codedText(tEn, '目标的验证台账建立失败：ENOENT', { code: 'goals.ledger-init-failed', values: { detail: 'ENOENT' } })
+    === 'Failed to create the goal verification ledger: ENOENT'
+  && codedText(tEn, '被测版本已变（当前 abc1234）：请刷新后再操作',
+    { code: 'goals.workflow-target-changed-action', values: { target: 'abc1234' } })
+    === 'Candidate changed (currently abc1234); refresh before acting again')
+check('UC-I18N-GOALS-ERRORS-02 Chinese goals errors keep the original Host sentence',
+  codedText(t, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } }) === '未知目标：G-000001'
+  && codedText(t, '签收决定原件待核对：回执不一致', { code: 'goals.accept-receipt-mismatch' })
+    === '签收决定原件待核对：回执不一致')
+check('UC-I18N-GOALS-ERRORS-02 unknown goals code falls back to the Host sentence',
+  codedText(tEn, '未知目标：G-000001', { code: 'goals.future-code' }) === '未知目标：G-000001')
+// UC-I18N-ROUTE-ERRORS-02: route inline program errors render in English across preflight, request validation and
+// unknown-entity classes with values filled, Chinese keeps the Host sentence, and unknown codes fall back verbatim.
+check('UC-I18N-ROUTE-ERRORS-02 executor and request validation errors render in English',
+  codedText(tEn, '执行器未启用：请在「设置 → 执行器」里打开后再试；只做检查可以用干跑。', { code: 'routes.executor-disabled' })
+    === 'Executor is disabled: enable it in Settings → Executor and try again; dry runs are still available for checks.'
+  && codedText(tEn, '请求体不是 JSON', { code: 'routes.body-not-json' }) === 'Request body is not JSON'
+  && codedText(tEn, '请求体过大', { code: 'routes.body-too-large' }) === 'Request body is too large',
+  codedText(tEn, '执行器未启用：请在「设置 → 执行器」里打开后再试；只做检查可以用干跑。', { code: 'routes.executor-disabled' }))
+check('UC-I18N-ROUTE-ERRORS-02 unknown-entity errors render in English with values',
+  codedText(tEn, '未知待办：inb_1', { code: 'routes.inbox-unknown', values: { id: 'inb_1' } })
+    === 'Unknown inbox item: inb_1'
+  && codedText(tEn, '未知通知：ntf_1', { code: 'routes.notification-unknown', values: { id: 'ntf_1' } })
+    === 'Unknown notification: ntf_1'
+  && codedText(tEn, '未知运行：run_1', { code: 'routes.operation-unknown', values: { id: 'run_1' } })
+    === 'Unknown operation: run_1')
+check('UC-I18N-ROUTE-ERRORS-02 wrapper errors keep external detail verbatim',
+  codedText(tEn, '无法读取 Octo 群列表：octo down',
+    { code: 'routes.octo-groups-read-failed', values: { detail: 'octo down' } })
+    === 'Failed to read the Octo group list: octo down'
+  && codedText(tEn, '保存 decision token 失败：eval.decision.tokenFile 未配置',
+    { code: 'routes.eval-token-save-failed-missing-file' })
+    === 'Failed to save the decision token: eval.decision.tokenFile is not configured')
+check('UC-I18N-ROUTE-ERRORS-02 Chinese route errors keep the original Host sentence',
+  codedText(t, '未知待办：inb_1', { code: 'routes.inbox-unknown', values: { id: 'inb_1' } }) === '未知待办：inb_1'
+  && codedText(t, '请求体不是 JSON', { code: 'routes.body-not-json' }) === '请求体不是 JSON')
+check('UC-I18N-ROUTE-ERRORS-02 unknown route code falls back to the Host sentence',
+  codedText(tEn, '未来的路由错误原文', { code: 'routes.future-code' }) === '未来的路由错误原文')
+// UC-I18N-PUSH-NOT-ALLOWED-01/02: the existing twin executor.push-not-allowed is shared by two Host sentences (the
+// short publishHeld gate and the long publishTicket gate); both zh and en entries cover every information segment and
+// both Host inputs resolve to the same expanded dictionary sentence while the Host originals stay untouched.
+const pushHostShort = '未允许推送：在「设置 → 执行器」打开「允许推送」后再交付'
+const pushHostLong = '未允许推送：改动已保留在工作树里；请在「设置 → 执行器」里打开「允许推送」后再发布，或忽略并清理这张工单。'
+const pushZh = codedText(t, pushHostLong, { code: 'executor.push-not-allowed' })
+const pushEn = codedText(tEn, pushHostLong, { code: 'executor.push-not-allowed' })
+check('UC-I18N-PUSH-NOT-ALLOWED-01 Chinese push-not-allowed covers both Host sentences',
+  pushZh === DICTS.zh['reason.executor.push-not-allowed']
+  && codedText(t, pushHostShort, { code: 'executor.push-not-allowed' }) === pushZh
+  && ['设置 → 执行器', '允许推送', '再交付', '再发布', '改动已保留在工作树', '忽略并清理这张工单']
+    .every(segment => pushZh.includes(segment)), pushZh)
+check('UC-I18N-PUSH-NOT-ALLOWED-02 English push-not-allowed covers both Host sentences',
+  pushEn === DICTS.en['reason.executor.push-not-allowed']
+  && codedText(tEn, pushHostShort, { code: 'executor.push-not-allowed' }) === pushEn
+  && ['Settings → Executor', 'Allow push', 'delivery', 'publishing again', 'the changes are kept in the worktree',
+    'ignore and clean up this Ticket'].every(segment => pushEn.includes(segment)), pushEn)
+// UC-I18N-ENGINE-STATUS-01/02: status.* program explanations (source/engine status details, self-check/readiness
+// reasons, filtered-trigger reasons, backend reasons) render in English with values filled, keep the Host sentence
+// in Chinese, and fall back verbatim on unknown codes.
+check('UC-I18N-ENGINE-STATUS-02 source and engine status details render in English',
+  codedText(tEn, 'engine start failed: spawn ENOENT', { code: 'status.engine.start-failed', values: { detail: 'spawn ENOENT' } })
+    === 'engine start failed: spawn ENOENT'
+  && codedText(tEn, 'tkt_1 的 GitLab token 未配置', { code: 'status.source.repo.gitlab-token-missing', values: { repo: 'tkt_1' } })
+    === 'GitLab token for tkt_1 is not configured'
+  && codedText(tEn, '自动触发未启用', { code: 'status.source.octo.trigger-disabled' }) === 'Auto-trigger disabled',
+  codedText(tEn, 'engine start failed: spawn ENOENT', { code: 'status.engine.start-failed', values: { detail: 'spawn ENOENT' } }))
+check('UC-I18N-ENGINE-STATUS-02 self-check and readiness reasons render in English',
+  codedText(tEn, 'HTTP 200 · 35ms', { code: 'status.selfcheck.http', values: { status: 200, ms: 35 } }) === 'HTTP 200 · 35ms'
+  && codedText(tEn, 'eval.mode=rules', { code: 'status.readiness.mode', values: { mode: 'rules' } }) === 'eval.mode=rules'
+  && codedText(tEn, 'decision token 未配置（eval.decision.tokenFile）', { code: 'status.readiness.token-missing' })
+    === 'decision token is not configured (eval.decision.tokenFile)',
+  codedText(tEn, 'eval.decision.endpoint / model 未配置', { code: 'status.readiness.endpoint-missing' }))
+check('UC-I18N-ENGINE-STATUS-02 filtered-trigger reasons render in English and fall back to legacy codes',
+  filteredReasonText(tEn, { reasonCode: 'contextOnly', reason: '代码/SQL 片段（保存为后续请求的上下文）',
+    reasonI18n: { code: 'status.filter.context-only' } })
+    === 'Code/SQL snippet (stored as context for later requests)'
+  && filteredReasonText(tEn, { reasonCode: 'highRisk', reason: '命中高风险主题：合并主干',
+    reasonI18n: { code: 'status.filter.high-risk', values: { topic: '合并主干' } } })
+    === 'High-risk topic: 合并主干'
+  && filteredReasonText(tEn, { reasonCode: 'notText', reason: '非文本消息' }) === 'Not a text message'
+  && filteredReasonText(tEn, { reasonCode: 'unknown', reason: '未知原因' }) === '未知原因',
+  filteredReasonText(tEn, { reasonCode: 'highRisk', reason: '命中高风险主题：合并主干',
+    reasonI18n: { code: 'status.filter.high-risk', values: { topic: '合并主干' } } }))
+check('UC-I18N-ENGINE-STATUS-02 backend reasons render in English with dynamic details',
+  codedText(tEn, '预设 dev 不存在', { code: 'status.backend.dsh-preset-missing', values: { preset: 'dev' } })
+    === 'Preset dev does not exist'
+  && codedText(tEn, 'CLI 退出码 2：boom', { code: 'status.backend.smoke-exit-output', values: { code: 2, detail: 'boom' } })
+    === 'CLI exited with code 2: boom',
+  codedText(tEn, '后端 claude 没有冒烟命令', { code: 'status.backend.smoke-no-command', values: { backend: 'claude' } }))
+check('UC-I18N-ENGINE-STATUS-02 Chinese status twins keep the Host sentence and unknown codes fall back',
+  codedText(t, '未配置项目地址', { code: 'status.selfcheck.project-missing' }) === '未配置项目地址'
+  && codedText(tEn, '未来的状态原文', { code: 'status.future-code' }) === '未来的状态原文'
+  && filteredReasonText(t, { reasonCode: 'notText', reason: '不是文本消息',
+    reasonI18n: { code: 'status.not-in-dictionary' } }) === '不是文本消息',
+  codedText(t, '未配置项目地址', { code: 'status.selfcheck.project-missing' }))
+{
+  // UC-UI-REASON: Host reason/summary twins render through the shared codedText vocabulary in the active UI
+  // language, an unknown code falls back to the Host sentence, legacy records keep failureLabel, and an empty
+  // cause renders no blank row.
+  const elemText = node => typeof node === 'string' || typeof node === 'number' ? String(node)
+    : Array.isArray(node) ? node.map(elemText).join('')
+      : node && typeof node === 'object' ? elemText(node.props?.children) : ''
+  t.lang = 'zh'
+  const reasonTwin = { code: 'workflow.pr-merged', values: { number: 91 } }
+  check('UC-UI-REASON-01 codedFailure switches workflow reason language from the twin code',
+    codedFailure(t, '原始原因', reasonTwin) === 'PR #91 已合并'
+      && codedFailure(tEn, '原始原因', reasonTwin) === 'PR #91 merged',
+    `${codedFailure(t, '原始原因', reasonTwin)} / ${codedFailure(tEn, '原始原因', reasonTwin)}`)
+  check('UC-UI-REASON-02 an unknown Host code keeps the Host sentence',
+    codedFailure(tEn, '旧 Host 的原因原文', { code: 'workflow.not-in-dictionary' }) === '旧 Host 的原因原文')
+  check('UC-UI-REASON-03 legacy failure text without a twin keeps failureLabel, and empty text stays empty',
+    codedFailure(tEn, 'gate failed') === failureLabel(tEn, 'gate failed')
+      && codedFailure(tEn, '') === '' && codedFailure(t, null) === '')
+  const failedRun = { id: 'run_reason', status: 'failed', startedAt: '2026-01-02T03:04:05.000Z',
+    endedAt: '2026-01-02T03:05:05.000Z', error: '原始失败', errorI18n: reasonTwin, steps: [] }
+  const reasonTicket = { createdAt: '2026-01-02T03:00:00.000Z', updatedAt: '2026-01-02T03:06:00.000Z', links: {} }
+  const failureEventOf = events => events.find(event => event.labelKey === 'ticket.event.runFailed')
+  const eventDetail = (lang, run) => failureEventOf(ticketEvents(lang === 'en' ? tEn : t, reasonTicket, [run]))?.detail
+  check('UC-UI-REASON-01 ticketEvents renders run.errorI18n in the active language',
+    eventDetail('zh', failedRun) === 'PR #91 已合并' && eventDetail('en', failedRun) === 'PR #91 merged',
+    `${eventDetail('zh', failedRun)} / ${eventDetail('en', failedRun)}`)
+  check('UC-UI-REASON-02 unknown run error code falls back to the Host sentence',
+    eventDetail('en', { ...failedRun, error: '旧的原始失败', errorI18n: { code: 'workflow.unknown-code' } }) === '旧的原始失败')
+  check('UC-UI-REASON-03 legacy run error keeps failureLabel and an empty error renders no failure event',
+    eventDetail('en', { ...failedRun, error: 'gate failed', errorI18n: undefined }) === failureLabel(tEn, 'gate failed')
+      && eventDetail('en', { ...failedRun, error: '', errorI18n: undefined }) === undefined)
+  const failedTicket = { status: 'failed', links: {}, assignments: [{ report: { state: 'failed', text: '原始失败',
+    textI18n: { code: 'executor.candidate-inconsistent', values: { commit: 'abc12345', changed: 'src/x.js' } } } }] }
+  const evidenceZh = elemText(ticketEvidence(t, failedTicket, { group: 'queue' }))
+  const evidenceEn = elemText(ticketEvidence(tEn, failedTicket, { group: 'queue' }))
+  check('UC-UI-REASON-01 ticketEvidence renders assignment textI18n in the active language',
+    /放行的候选 abc12345/.test(evidenceZh) && /The released candidate abc12345/.test(evidenceEn),
+    `${evidenceZh} / ${evidenceEn}`)
+  const emptyEvidence = elemText(ticketEvidence(tEn, { status: 'failed', links: {},
+    assignments: [{ report: { state: 'failed', text: '' } }] }, { group: 'queue' }))
+  check('UC-UI-REASON-03 ticketEvidence renders no empty cause for an empty failed report',
+    !/Cause:|原因：/.test(emptyEvidence), emptyEvidence.slice(0, 120))
+  const mountRuns = async (Component) => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = ReactDOM.createRoot(host)
+    const runs = [
+      { id: 'run_reason_a', status: 'failed', startedAt: '2026-01-02T03:04:05.000Z', error: '原始失败', errorI18n: reasonTwin },
+      { id: 'run_reason_b', status: 'failed', startedAt: '2026-01-02T03:05:05.000Z', error: 'gate failed' },
+      { id: 'run_reason_c', status: 'failed', startedAt: '2026-01-02T03:06:05.000Z', error: '' },
+    ]
+    const renderIn = lang => {
+      t.lang = lang
+      root.render(React.createElement(Panel.Provider, { value: { t } }, React.createElement(Component, { runs })))
+    }
+    renderIn('zh')
+    await sleep(120)
+    const zh = host.textContent ?? ''
+    renderIn('en')
+    await sleep(120)
+    const en = host.textContent ?? ''
+    const errorCount = host.querySelectorAll('.sa-error').length
+    root.unmount()
+    host.remove()
+    t.lang = 'zh'
+    return { zh, en, errorCount }
+  }
+  reasonRuns = { mountRuns }
+}
 // The gate must be hermetic: it reads the committed fixture in a temp dir, never the operator's ~/.dsh/superagent.
 // Silently picking up the operator's live.json is what let a red CI pass a green local gate at 1.0.4 — same command,
 // different state, different row counts, different check outcome. DSH_SUPERAGENT_STATE_DIR is an explicit opt-out.
@@ -1390,7 +1660,7 @@ check('cockpit opens on the goal that needs you',
     /待人工确认/.test(manual?.textContent ?? '') && manual?.querySelector('.sa-count')?.textContent === '1'
       && Boolean(manualRow) && /ac_manual_1/.test(manualRow.textContent ?? '')
       && /财务同事核对合计行/.test(manualRow.textContent ?? '')
-      && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成',
+      && [...(manualRow?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim()).join('|') === '通过|未达成|请求补证',
     manual?.textContent?.slice(0, 160) ?? 'no manual block')
   const manualPass = [...(manualRow?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '通过')
   // The top bar's「需要你处理 N 件」reads engine/status, which has its own 30s poll: a goal action must refresh it too,
@@ -1449,12 +1719,71 @@ check('cockpit opens on the goal that needs you',
     `${statusCallsBefore} status reads before the verdict`)
   rootElement.querySelector('.sa-ac-review .sa-modal-close')?.click()
   await sleep(100)
+  // UC-UI-AC-EVIDENCE-03: the human-confirmable AC row offers a confirm-style evidence request, not a verdict.
+  const evidenceButtonNow = () => [...(main?.querySelectorAll('.sa-ck-manual button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '请求补证')
+  check('UC-UI-AC-EVIDENCE-03 人工 AC 行提供请求补证入口', Boolean(evidenceButtonNow()))
+  evidenceButtonNow()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const evidenceCard = rootElement.querySelector('.sa-ac-review')
+  const evidenceSubmit = () => [...(rootElement.querySelectorAll('.sa-ac-review button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '提交补证请求')
+  check('请求补证弹窗要求必填说明且空说明时不可提交',
+    Boolean(evidenceCard) && /请求补证/.test(evidenceCard.textContent ?? '')
+      && /只记录补证请求/.test(evidenceCard.textContent ?? '')
+      && /财务同事核对合计行/.test(evidenceCard.textContent ?? '')
+      && Boolean(evidenceCard.querySelector('textarea[name="ac-evidence-request"]'))
+      && evidenceSubmit()?.disabled === true,
+    (evidenceCard?.textContent ?? '').slice(0, 180))
+  ;[...(rootElement.querySelectorAll('.sa-ac-review button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '取消')?.click()
+  await sleep(100)
+  check('取消请求补证不发动作', !rootElement.querySelector('.sa-ac-review'))
+  evidenceButtonNow()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const evNote = rootElement.querySelector('.sa-ac-review textarea[name="ac-evidence-request"]')
+  const evNoteKey = evNote ? Object.keys(evNote).find(name => name.startsWith('__reactProps')) : undefined
+  evNoteKey ? evNote[evNoteKey].onChange({ target: { value: '请补 UAT 导出的合计行截图和日期' } }) : undefined
+  await sleep(120)
+  check('填写补证说明后提交按钮可用', evidenceSubmit()?.disabled === false)
+  rejectNextGoalAction = { action: 'ac.request-evidence', status: 409 }
+  evidenceSubmit()?.click()
+  await sleep(250)
+  const evidenceRequestId = lastGoalAction?.action === 'ac.request-evidence' ? lastGoalAction?.payload?.requestId : undefined
+  check('补证请求被拒保留说明与 requestId 并显示错误',
+    lastGoalAction?.action === 'ac.request-evidence'
+      && rootElement.querySelector('textarea[name="ac-evidence-request"]')?.value === '请补 UAT 导出的合计行截图和日期'
+      && /回归：当前版本已变/.test(rootElement.querySelector('.sa-ac-review')?.textContent ?? '')
+      && typeof evidenceRequestId === 'string' && evidenceRequestId.length > 0)
+  evidenceSubmit()?.click()
+  await sleep(400)
+  check('补证请求携带 AC/修订/被测版本/说明且不提交 actor',
+    lastGoalAction?.action === 'ac.request-evidence'
+      && lastGoalAction?.payload?.acId === 'ac_manual_1'
+      && lastGoalAction?.payload?.note === '请补 UAT 导出的合计行截图和日期'
+      && lastGoalAction?.payload?.expectedRevision === 2
+      && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && lastGoalAction?.payload?.requestId === evidenceRequestId
+      && !('actor' in (lastGoalAction?.payload ?? {})), JSON.stringify(lastGoalAction))
+  const receiptText = rootElement.querySelector('.sa-ac-review')?.textContent ?? ''
+  check('补证成功显示回执（记录/AC/说明/操作者/版本/时间）',
+    /补证请求已记录/.test(receiptText) && /evr_/.test(receiptText)
+      && /请补 UAT 导出的合计行截图和日期/.test(receiptText)
+      && /local-operator/.test(receiptText) && /abc1234 · r2/.test(receiptText),
+    receiptText.slice(0, 220))
+  rootElement.querySelector('.sa-ac-review .sa-modal-close')?.click()
+  await sleep(350)
   const wf = main?.querySelector('.sa-ck-wf')
   check('M1 验证台账 shows per-AC state, the stale record and the accepted exception without claiming all passed',
     /验证台账/.test(wf?.textContent ?? '') && /带例外验收/.test(wf?.textContent ?? '')
       && /abc1234 · 修订 2/.test(wf?.textContent ?? '') && /记录已过期/.test(wf?.textContent ?? '')
       && /例外/.test(wf?.textContent ?? '') && !/全部通过/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? 'no workflow block').slice(0, 220))
+  check('UC-UI-AC-EVIDENCE-02 工作流 AC 行展示最近一次补证请求',
+    /最近补证请求/.test(wf?.textContent ?? '')
+      && /请补 UAT 导出的合计行截图和日期/.test(wf?.textContent ?? '')
+      && /操作者：local-operator/.test(wf?.textContent ?? ''),
+    (wf?.textContent ?? 'no workflow block').slice(0, 420))
   check('a node waiting on the environment renders its reason text, not the lastError object',
     /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? '').slice(0, 260))
@@ -1619,6 +1948,149 @@ check('cockpit opens on the goal that needs you',
   ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(400)
+  // G-000011 / UC-UI-USAGE-WAIVE-01/02/03：待豁免提示、确认式豁免、必填原因、回执与刷新、取消无请求、旧 Host 兼容。
+  {
+    const actionCalls = () => calls.filter(entry => /^POST .*\/engine\/goal\/[^/]+\/action$/.test(entry)).length
+    const goalReads = () => calls.filter(entry => /^GET .*\/engine\/goals(\?|$)/.test(entry)).length
+    const waiverWf = () => main?.querySelector('.sa-ck-wf')
+    const waiveButtons = () => [...(waiverWf()?.querySelectorAll('button') ?? [])]
+      .filter(node => (node.textContent ?? '').trim() === '豁免未上报用量')
+    const waiverCard = () => rootElement.querySelector('.sa-modal')
+    const cancelWaiveButton = () => [...(waiverCard()?.querySelectorAll('button') ?? [])]
+      .find(node => (node.textContent ?? '').trim() === '取消')
+    const confirmWaiveButton = () => [...(waiverCard()?.querySelectorAll('button') ?? [])]
+      .find(node => ['确认豁免', '正在提交…'].includes((node.textContent ?? '').trim()))
+    const closeReceiptButton = () => [...(waiverCard()?.querySelectorAll('button') ?? [])]
+      .find(node => (node.textContent ?? '').trim() === '关闭')
+    const setWaiveReason = value => {
+      const input = waiverCard()?.querySelector('textarea')
+      const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+      if (key) input[key].onChange({ target: { value } })
+    }
+    const openWaiveButton = index => {
+      waiveButtons()[index]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    }
+    const closeModalByCancel = () => {
+      cancelWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    }
+    check('UC-UI-USAGE-WAIVE-01 待豁免预留列出 id、节点/阶段、状态与未上报事实，不渲染已上报/已豁免/释放项',
+      /待豁免的未上报用量/.test(waiverWf()?.textContent ?? '')
+        && /res-pending-1/.test(waiverWf()?.textContent ?? '') && /res-pending-2/.test(waiverWf()?.textContent ?? '')
+        && !/res-reported/.test(waiverWf()?.textContent ?? '')
+        && !/res-waived/.test(waiverWf()?.textContent ?? '')
+        && !/res-released/.test(waiverWf()?.textContent ?? '')
+        && /已消耗/.test(waiverWf()?.textContent ?? '') && /未知/.test(waiverWf()?.textContent ?? '')
+        && /review-code/.test(waiverWf()?.textContent ?? '') && /deliver/.test(waiverWf()?.textContent ?? '')
+        && /未上报用量/.test(waiverWf()?.textContent ?? '') && /12 tokens/.test(waiverWf()?.textContent ?? '')
+        && /只解除该预留的保守冻结/.test(waiverWf()?.textContent ?? '')
+        && /不伪造 0 用量/.test(waiverWf()?.textContent ?? '')
+        && /不是批量豁免/.test(waiverWf()?.textContent ?? '') && waiveButtons().length === 2,
+      (waiverWf()?.textContent ?? 'no waiver block').slice(-260))
+    const beforeCancel = { actions: actionCalls(), reads: goalReads() }
+    openWaiveButton(0)
+    await sleep(120)
+    check('UC-UI-USAGE-WAIVE-02 豁免入口打开确认弹窗并展示目标修订/候选与所选预留',
+      Boolean(waiverCard()) && /确认豁免未上报用量/.test(waiverCard()?.textContent ?? '')
+        && /abc1234 · 修订 2/.test(waiverCard()?.textContent ?? '')
+        && /res-pending-1/.test(waiverCard()?.textContent ?? '')
+        && /review-code/.test(waiverCard()?.textContent ?? '')
+        && /未上报用量/.test(waiverCard()?.textContent ?? '')
+        && Boolean(waiverCard()?.querySelector('textarea[aria-label="豁免原因（必填）"]')),
+      (waiverCard()?.textContent ?? 'no card').slice(0, 200))
+    check('UC-UI-USAGE-WAIVE-02 空原因时确认按钮禁用',
+      Boolean(confirmWaiveButton()) && confirmWaiveButton()?.disabled === true)
+    closeModalByCancel()
+    await sleep(120)
+    check('UC-UI-USAGE-WAIVE-02 取消关闭弹窗，不发请求也不刷新',
+      !rootElement.querySelector('.sa-modal')
+        && actionCalls() === beforeCancel.actions && goalReads() === beforeCancel.reads,
+      `actions=${actionCalls() - beforeCancel.actions} reads=${goalReads() - beforeCancel.reads}`)
+    openWaiveButton(0)
+    await sleep(120)
+    setWaiveReason('   ')
+    await sleep(80)
+    check('UC-UI-USAGE-WAIVE-02 空白原因按 trim 后为空处理，确认按钮仍禁用',
+      confirmWaiveButton()?.disabled === true)
+    setWaiveReason('x'.repeat(501))
+    await sleep(80)
+    check('UC-UI-USAGE-WAIVE-02 超过 500 字说明限制并禁用确认',
+      confirmWaiveButton()?.disabled === true && /原因最多 500 字/.test(waiverCard()?.textContent ?? ''))
+    setWaiveReason('  核对记录：worker 未启动  ')
+    await sleep(80)
+    check('UC-UI-USAGE-WAIVE-02 填写必填原因后启用确认',
+      confirmWaiveButton()?.disabled === false)
+    rejectNextGoalAction = { action: 'workflow.waive-usage', status: 409 }
+    confirmWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    const failedWaiverRequest = lastGoalAction?.payload
+    check('UC-UI-USAGE-WAIVE-02 确认发送预留 id、trim 原因、修订/候选与 requestId，且不带 actor',
+      lastGoalAction?.action === 'workflow.waive-usage'
+        && failedWaiverRequest?.reservationId === 'res-pending-1'
+        && failedWaiverRequest?.reason === '核对记录：worker 未启动'
+        && failedWaiverRequest?.expectedRevision === 2 && failedWaiverRequest?.expectedTarget === 'abc1234'
+        && typeof failedWaiverRequest?.requestId === 'string' && failedWaiverRequest.requestId.startsWith('waive-')
+        && !('actor' in (failedWaiverRequest ?? {})),
+      JSON.stringify(lastGoalAction))
+    check('UC-UI-USAGE-WAIVE-02 服务端拒绝时显示错误、弹窗不关且原因保留',
+      Boolean(waiverCard()) && /回归：当前版本已变，请重新核对/.test(waiverCard()?.textContent ?? '')
+        && waiverCard()?.querySelector('textarea')?.value === '  核对记录：worker 未启动  '
+        && !/豁免已记录/.test(waiverCard()?.textContent ?? ''),
+      (waiverCard()?.textContent ?? 'card closed').slice(-200))
+    const readsBeforeSuccess = goalReads()
+    confirmWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(500)
+    check('UC-UI-USAGE-WAIVE-02 失败重试复用同一 requestId，成功后展示回执并刷新投影',
+      Boolean(waiverCard()) && /豁免已记录/.test(waiverCard()?.textContent ?? '')
+        && /decision-ui-waiver-1/.test(waiverCard()?.textContent ?? '')
+        && /res-pending-1/.test(waiverCard()?.textContent ?? '')
+        && Boolean(waiverCard()?.querySelector('time[datetime]'))
+        && !waiverCard()?.querySelector('[role="alert"]')
+        && lastGoalAction?.action === 'workflow.waive-usage'
+        && lastGoalAction.payload.requestId === failedWaiverRequest?.requestId
+        && goalReads() > readsBeforeSuccess,
+      `reads=${goalReads() - readsBeforeSuccess} card=${(waiverCard()?.textContent ?? '').slice(0, 160)}`)
+    closeReceiptButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    check('UC-UI-USAGE-WAIVE-02 关闭回执后待豁免列表已移除该预留',
+      !rootElement.querySelector('.sa-modal')
+        && !/res-pending-1/.test(waiverWf()?.textContent ?? '')
+        && /res-pending-2/.test(waiverWf()?.textContent ?? '')
+        && waiveButtons().length === 1)
+    openWaiveButton(0)
+    await sleep(120)
+    setWaiveReason('第二次豁免：未知结算')
+    await sleep(80)
+    confirmWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(500)
+    check('UC-UI-USAGE-WAIVE-02 刷新后重新打开生成新的 requestId，成功后再豁免另一条预留',
+      lastGoalAction?.action === 'workflow.waive-usage'
+        && lastGoalAction.payload.reservationId === 'res-pending-2'
+        && lastGoalAction.payload.reason === '第二次豁免：未知结算'
+        && lastGoalAction.payload.requestId !== failedWaiverRequest?.requestId
+        && /豁免已记录/.test(waiverCard()?.textContent ?? ''),
+      JSON.stringify(lastGoalAction?.payload ?? null))
+    closeReceiptButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    check('UC-UI-USAGE-WAIVE-01 无待豁免时隐藏整个待豁免区块',
+      !main?.querySelector('.sa-wf-waive')
+        && !/待豁免的未上报用量/.test(waiverWf()?.textContent ?? ''))
+    const savedBudget = JSON.parse(JSON.stringify(goalsState.items[0].workflow.budget))
+    goalsState.items[0].workflow = { ...goalsState.items[0].workflow,
+      budget: { ...savedBudget, reservations: [
+        { id: 'res-old-host', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 9, usageReported: false },
+      ], waivableReservations: undefined } }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    check('UC-UI-USAGE-WAIVE-02 旧 Host 缺 waivableReservations 时不渲染待豁免且台账仍正常',
+      !main?.querySelector('.sa-wf-waive')
+        && !/待豁免的未上报用量/.test(waiverWf()?.textContent ?? '')
+        && !/res-old-host/.test(waiverWf()?.textContent ?? '')
+        && /验证台账/.test(waiverWf()?.textContent ?? ''))
+    goalsState.items[0].workflow = { ...goalsState.items[0].workflow,
+      budget: { ...savedBudget, reservations: savedBudget.reservations, waivableReservations: [] } }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+  }
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',
@@ -3835,6 +4307,78 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     loadingText.slice(0, 160) || 'no skeleton')
   root.unmount()
   host.remove()
+}
+{
+  for (const [name, Component] of [['LiveRunRows', LiveRunRows], ['TicketRunRows', TicketRunRows]]) {
+    const { zh, en, errorCount } = await reasonRuns.mountRuns(Component)
+    check(`UC-UI-REASON-01 ${name} follows the UI language for run.errorI18n`,
+      /PR #91 已合并/.test(zh) && /PR #91 merged/.test(en), `${zh.slice(0, 160)} / ${en.slice(0, 160)}`)
+    check(`UC-UI-REASON-03 ${name} keeps legacy failureLabel and hides an empty error`,
+      /A gate failed\./.test(en) && errorCount === 2, `${errorCount} error rows · ${en.slice(0, 160)}`)
+  }
+}
+{
+  // UC-UI-REASON-01/02/03 on the cockpit workflow block: nodes render reasonI18n/summaryI18n in the active UI
+  // language, unknown codes keep the Host sentence, and a node without a reason renders no empty row text.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  item.workflow = {
+    ...item.workflow,
+    budget: { ...item.workflow.budget, waivableReservations: [
+      { id: 'res-blue-1', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 7, usageReported: false },
+    ] },
+    nodes: [
+      { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver-node', status: 'failed',
+        lastError: { class: 'error', reason: '发布失败：boom',
+          reasonI18n: { code: 'workflow.publish-failed', values: { error: 'boom' } } } },
+      { id: 'review', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-node', status: 'succeeded',
+        summary: 'PR #12 已合并',
+        summaryI18n: { code: 'workflow.pr-merged', values: { number: 12 } } },
+      { id: 'unknown', kind: 'program', lifecycleStage: 'unknown', taskRole: 'unknown-node', status: 'failed',
+        lastError: { class: 'error', reason: '旧的原始失败',
+          reasonI18n: { code: 'workflow.not-in-dictionary' } } },
+      { id: 'empty', kind: 'program', lifecycleStage: 'empty', taskRole: 'empty-node', status: 'failed',
+        lastError: { class: 'error', reason: '' } },
+    ],
+  }
+  const renderCockpit = async (lang) => {
+    t.lang = lang
+    const route = { page: 'cockpit', goal: item.id }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName) => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [item], queue: [], recovery: { kind: 'ok' } }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+    return host.querySelector('.sa-ck-wf')?.textContent ?? ''
+  }
+  const zh = await renderCockpit('zh')
+  const zhRows = host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-manual-row') ?? []
+  const en = await renderCockpit('en')
+  const enRows = [...(host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-manual-row') ?? [])]
+  check('UC-UI-REASON-01 cockpit workflow node reason and summary follow the active UI language',
+    /发布失败：boom/.test(zh) && /PR #12 已合并/.test(zh)
+      && /Publish failed: boom/.test(en) && /PR #12 merged/.test(en)
+      && !/发布失败：boom/.test(en) && !/PR #12 已合并/.test(en),
+    `${zh.slice(0, 160)} / ${en.slice(0, 160)}`)
+  check('UC-UI-REASON-02/03 cockpit keeps an unknown node code raw and renders no empty reason text',
+    /旧的原始失败/.test(en) && zhRows.length === enRows.length
+      && (() => {
+        const row = enRows.find(node => /empty-node/.test(node.textContent ?? ''))
+        return Boolean(row) && !row.querySelector('.sa-hint') && !/undefined|null/.test(row.textContent ?? '')
+      })(),
+    `rows=${enRows.length} empty=${enRows.find(node => /empty-node/.test(node.textContent ?? ''))?.textContent ?? 'missing'}`)
+  check('UC-UI-USAGE-WAIVE-03 待豁免提示、状态与说明跟随当前界面语言',
+    /待豁免的未上报用量/.test(zh) && /res-blue-1/.test(zh) && /已消耗/.test(zh)
+      && /Unreported usage awaiting waiver/.test(en) && /res-blue-1/.test(en) && /Consumed/.test(en)
+      && !/待豁免的未上报用量/.test(en) && !/已消耗/.test(en),
+    `${zh.slice(-160)} / ${en.slice(-160)}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
 }
 {
   // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client

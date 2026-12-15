@@ -3,6 +3,413 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.7.0] — 2026-12-15
+
+### 补全原因与摘要文案的中英双语 code 及回退渲染
+
+背景：工作流节点原因/摘要、执行器交付与闸门持有文案、投递阻断错误只带中文字符串，英文界面仍显示中文，且部分持久化写入点会丢失新增的双语字段。
+
+修改点：为 `lib/live/workflow-run.js`、`lib/live/ci.js`、`lib/live/executor.js`、`lib/live/engine.js` 的持久化/展示文案补充成对 `reasonI18n`/`summaryI18n`/`textI18n`/`errorI18n`（稳定 code 与仅含数据的 `values`，无中文兜底字面量）；`failRun` 支持带 `i18n` 的普通 `Error`，`publishHeld` 前置/候选分支与 `executor.candidate-inconsistent` 落地；`operations.summarizeRun` 与 `workflow-store` 保留双语字段；`client/src` 通过 `codedText` 消费双语字段，未知 code/旧数据回退原文且空文案不渲染；`scripts/check-keys.mjs` 校验 Host code 词典覆盖。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js` 1858/1858 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（158 Host reason codes）、`npm run types`、`npm run check:js`、`node scripts/check-docs.mjs` 通过；`node scripts/render-check.mjs` 退出 0（含中英文切换、未知 code 回退、无 code 兼容与空文案断言）。
+
+### 面板内确认式豁免未上报用量
+
+背景：`workflow.waive-usage` 动作与台账已存在，但 Host 目标投影只给出全部预留，客户端也没有待豁免提示与确认式入口，操作者无法在面板内完成 UC-UI-USAGE-WAIVE-01/02/03。
+
+修改点：`lib/live/workflow-store.js` 的预算投影新增只读 `waivableReservations`（按豁免动作同一口径筛选未上报、未豁免的 `consumed`/`unknown` 预留，输出 id/节点/阶段/状态/tokens 等快照）；`client/src/cockpit.js` 在目标工作区验证台账的保守冻结提示附近列出待豁免预留，点击打开确认弹窗——展示契约修订/候选与所选预留、必填原因（trim 非空、≤500 字）、调用 `workflow.waive-usage` 并携带 `reservationId/reason/expectedRevision/expectedTarget/requestId`（不传 actor），取消不发请求，成功展示服务端回执并刷新，失败保留输入与同一 requestId 供重试；旧 Host 缺字段时不渲染且不破坏既有分支。中英文案进入共享文案表，`scripts/render-check.mjs` 补齐对应断言并同步构建 `client/index.js`，`docs/pages.md` 补充说明。
+
+验证：`node --test lib/live/*.test.js` Host 1900/1900 通过，`node --test scripts/release.test.mjs` 12/12 通过，`node scripts/render-check.mjs` 615 项通过（1 跳过），`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1481 literal / 736 shared / 2109 page-local / 158 reason codes）、`npm run check:js` 均通过。
+
+### 工作流用量未知保守冻结支持可审计人工豁免
+
+背景：`lib/live/workflow-store.js` 对未上报 usage 的已消费/未知预留保守冻结 token 预算，此前只能人工修改 `state.json` 才能继续派单。现新增可审计的 `workflow.waive-usage` 目标动作，由操作者显式豁免指定未上报预留，保留未上报事实，不伪造 0 用量。
+
+修改点：`lib/live/workflow-store.js` 为预留增加可选 `usageWaiver` 留痕（决策记录 id、操作者、时间、原因），新增 `waiveAttemptUsage` 与 `usageSnapshotOf`，同 decisionRef 幂等、不同 decisionRef 冲突、快照变化拒绝，清理持久化 `budget.accountingHolds` 中该 id 而拒绝进程内未落账 hold，并在全部未知用量消除后恢复因 token 预算等待的工作流状态；`tokenBudgetOf` 仅排除已豁免预留，原 `state`/`tokens`/`usageReported` 与预算计数不变，`workflowStructureProblem` 校验可选 `usageWaiver`。`lib/live/goals.js` 新增 `waiveWorkflowUsage`：校验 400/404/409，拒绝不改台账；通过服务端 actor 追加不可变 `decision:'usage-waiver'` 决定记录与预留快照，相同 requestId 内容冲突 409、已应用则重放返回同一记录 id 与 `replayed:true`，记录已写台账未应用时收敛，返回包含 record/receipt/reservation/budget/workflow 的回执。`lib/live/engine.js` 的 `goalAction` 分发 `workflow.waive-usage`，检查活跃工作流目标并注入 `this.goalActor()`，忽略请求体 actor。补 `lib/live/workflow-store.test.js`、`lib/live/goals.test.js`、`lib/live/workflow-run.test.js`、`lib/live/engine-goals.test.js` 覆盖 AC-WF-USAGE-WAIVE-01/02/03、非法输入、幂等重放、多操作者留痕、持久化重载与 AC-033 保守冻结回归。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js`（1871/1871）；`node --test scripts/release.test.mjs`（12/12）；`node --test lib/store.test.js lib/live/workflow-store.test.js lib/live/goals.test.js lib/live/engine-goals.test.js lib/live/workflow-run.test.js`（373/373）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs`（600/600）均通过。
+
+### 单条 AC 请求补证（ac.request-evidence 与确认式入口）
+
+背景：可人工确认的 AC 在证据不足时只能直接给通过/未达成，无法只追加一条可审计的补证请求；补证请求需要独立于判定，不能写入验证记录或改变 AC 结论与验收结果。
+
+修改点：Host 新增 `ac.request-evidence` 动作（`lib/live/engine.js`、`lib/live/goals.js`）与 `evidence-request` 台账类型（`lib/live/workflow-store.js`），校验基础形状、目标/契约与完成态、契约修订/被测版本、AC 存在与 requestId 幂等/冲突，失败分支不改台账；记录只追加不可变项（服务端注入操作者），不进入判定。`refreshWorkflow()` 与只读校验快照投影每条 `workflow.acs[].evidenceRequest`，只暴露与当前有效契约（修订、规格摘要、被测版本）一致的最近一次请求，契约变化后旧请求失效但仍留在台账。客户端（`client/src/cockpit.js`、`client/src/style.js`）在可人工确认 AC 行提供确认式「请求补证」入口：必填说明（≤1000 字）、展示契约修订与被测版本、取消不发请求、失败保留输入与 requestId、成功展示回执并刷新、双语覆盖；工作流 AC 行展示最近补证请求摘要。同步 `docs/pages.md`、`scripts/render-check.mjs`、Host 单测与 `client/index.js` 构建产物。
+
+验证：`node --test lib/live/*.test.js` 1904/1904 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（0 失败，1 条原有 skip）；`node scripts/check-keys.mjs` 通过（1499 literal keys）；`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js` 均通过。
+
+### 补齐交付与投递程序原因双语化（executor / engine 双语 twin + 客户端消费）
+
+背景：`workflow-run.js` 等模块已按「中文原文 + 稳定 code」双发，但 `lib/live/executor.js` 的交付持有/闸门/合并推送失败原因与 `lib/live/engine.js` 的投递/执行错误仍只有中文，英文界面只能回退中文显示，且动作错误在路由层丢失 `i18n` twin。
+
+修改点：
+- `lib/live/executor.js` / `lib/live/engine.js`：在原有中文字段逐字不变的前提下，为程序生成原因附带 `<field>I18n = { code, values? }` twin（`errorI18n` / `reasonI18n` / `textI18n` / `invalidI18n` / `cleanupFailedI18n`）；原有 16 个既有 twin（11 个 executor、5 个 engine.delivery-*）一字未改、未重复添加。
+- `lib/live/goals.js`：`goalError(status, message, i18n)` 支持可选 twin，附加 `error.i18n` 而不改原文。
+- `index.js`：路由错误响应透传 `errorI18n` / `invalidI18n` / `cleanupFailedI18n`（保留原 `error` / `invalid` 文本）。
+- `client/src/api.js` 与 `client/src/i18n.js`：`ApiError` 通过 `codedText` 消费服务端错误 twin；补全 78 个新 `reason.*` 中英词条（38 个 `executor.*` + 40 个 `engine.*`），未知 code 回退 Host 原文；重建 `client/index.js`（及 source map）。
+- 测试与渲染回归：`lib/live/i18n-delivery-reasons.test.js` 覆盖真实运行时原文与 twin 并存（闸门重试、合并修复前置、bot 文件损坏的 run.error/report.text、回答校验、返工恢复、验收拒绝、追加要求/停止拒绝、未知仓库抛出错误）；`scripts/render-check.mjs` 补三类原因英文渲染断言与未知 code 回退断言。
+
+覆盖 code 清单（共 78 个，均为新增，无重复）：
+- executor（38）：executor.answer-empty, executor.answer-wrong-status, executor.bot-backend-disabled, executor.bot-file-corrupt, executor.bot-file-invalid, executor.bot-file-version-unsupported, executor.budget-exhausted-publish, executor.budget-exhausted-repair, executor.budget-exhausted-worker, executor.budget-reservation-missing, executor.candidate-drift-unknown, executor.candidate-no-base, executor.checkpoint-resume, executor.engine-stopped, executor.gate-retry-no-worktree, executor.lifecycle-replaced, executor.merge-repair-no-conflict, executor.no-usable-bot, executor.repair-worker-exit-unconfirmed, executor.resume-backend-changed, executor.resume-gate-release, executor.resume-gate-retry, executor.review-candidate-missing, executor.review-scene-changed, executor.rework-base-restore-failed, executor.rework-no-candidate, executor.rework-no-worktree, executor.rework-unknown-ticket, executor.run-changed, executor.run-exit-unverified-publish, executor.run-exit-unverified-resume, executor.run-exit-unverified-start, executor.run-started, executor.stop-confirmed, executor.ticket-busy, executor.validation-scene-failed, executor.waiting-answer, executor.worker-exit-unconfirmed
+- engine（40）：engine.accept-needs-deployed, engine.accept-needs-merge, engine.backend-unknown, engine.cleanup-branch-failed, engine.cleanup-failed, engine.cleanup-remove-branch-failed, engine.cleanup-remove-worktree-failed, engine.cleanup-worktree-failed, engine.dismiss-wrong-status, engine.goal-action-unknown, engine.goal-done, engine.goal-draft-unknown, engine.goal-not-workflow, engine.goal-not-workflow-short, engine.goal-notify-sent-after-error, engine.goal-queued, engine.goal-repo-missing, engine.goal-spec-changed, engine.goal-stopped, engine.goal-unknown, engine.inbox-blocking, engine.live-config-missing, engine.octo-token-missing, engine.repo-unknown, engine.revision-accepted, engine.revision-awaiting-answer, engine.revision-empty, engine.revision-ended, engine.revision-too-long, engine.revision-while-working, engine.signal-accept-config-unavailable, engine.signal-accept-is-command, engine.signal-accept-repo-disabled, engine.signal-label-invalid, engine.signal-replay-config-unavailable, engine.signal-replay-failed, engine.signal-replay-repo-disabled, engine.signal-replay-status, engine.stop-awaiting-answer, engine.stop-no-execution
+
+未覆盖自由文本 / 程序原因家族（明确不在本切片编码范围）：
+1. `lib/live/goals.js` 其余 `goalError` 与直接 `new Error` 中文程序原因（目标 CRUD、轮次/阶段推进、预算与验证提示等；本次只给 `goalError` 增加可选 `i18n` 透传，未逐点补 twin）。
+2. `lib/live/engine.js` 的状态/自检/投影说明字段：`ticket` 状态详情、配置检查详情、`lastStatus`、readiness 原因、列表过滤原因、自检摘要等非动作错误文本。
+3. `index.js` 路由层内联错误响应（缺字段、未知动作、导入/导出/设置校验等直接返回的中文文本），未附带 twin。
+4. 活动流 `addActivity.detail`、worker 报告/提问正文 `worker.text`、prompt/规格/MR 描述模板、Octo 群聊/通知/评论回复文案。
+5. 纯外部自由文本：`messageOf(error)` 直接抛出的错误、远端 API/git/磁盘错误原文、外部 CLI 输出、用户与工单自由文本（只作为 `values.detail` 或原样保留，不翻译）。
+6. 仅英文的程序错误（按设计 Q1 决策保持原样）：`push_failed`、`mr_lookup_failed`、`publishTicket` 英文校验、`guard_failed`/`commit_failed` 外层英文等。
+7. 既有 twin 的已知措辞差异：`executor.push-not-allowed` 词条短句与 Host 长句不一致，按「已有 twin 不改」约定保留并记录为风险。
+8. `executor.no-usable-bot` 是防御性分支：正常配置路径会先被 bot 文件/解析校验拦截，运行时测试无法稳定触发该分支，仅补 twin 与词条并做客户端渲染断言。
+
+验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1204318 bytes）；`node scripts/check-keys.mjs` OK（236 Host reason codes，中英 814 shared keys）；`npm run types` 与 `npm run check:js` 通过；`node --test lib/live/*.test.js` 1915/1915 通过（含新增 8 项）；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（新增 UC-I18N-DELIVERY-REASONS-02 三类英文渲染与未知 code 回退断言通过）。
+
+### 为路由内联程序错误补齐 routes.* 中英双语 twin 与客户端消费
+
+背景：`index.js` 的路由层内联中文程序错误（执行器/推送预检、请求体与参数校验、未知待办/通知/信号/运行/工单/线程/接口、Octo 群/成员/用户读取包装、仓库/配置/恢复校验、引擎停止内联响应等）只有中文 `error`，英文界面仍显示中文；已有 `errorI18n` / `codedText` 链路可复用，但缺少路由层 code 与词条。
+
+修改点：
+- `index.js`：在保留所有原中文 `error`/`message` 逐字不变、原状态码、判定顺序和响应字段集合的前提下，为全部 54 个路由程序性中文错误生成点 additive 增加 `errorI18n: { code: 'routes.<原因>', values? }`（`ActionError` 走 `extra`，`send` 内联响应与 `BodyTooLarge` catch 走顶层字段）；动态 id/名称/状态/数字/方法/路径进入 `values`，包装保留的外部 `detail` 仅作为 value 不翻译；新增内部 `CodedError` 供 `eval.decision.tokenFile 未配置` 内层错误携带 code 并映射为组合 code `routes.eval-token-save-failed-missing-file`；引擎停止的可选前缀拆为 `routes.engine-stopped-reload` / `routes.engine-stopped-reload-sent`，UAT 地址缺失按有无仓库名拆为 `routes.uat-url-missing` / `routes.repo-uat-url-missing`。
+- `client/src/i18n.js`：在 `reason` 字典补全 54 个 `routes.*` 的 `zh`/`en` 词条，`zh` 逐字等于 Host 原文，占位符与 Host `values` 一一对应，沿用 `codedText` 消费，未知 code 回退原文；重建 `client/index.js` 与 `client/index.js.map`。
+- `scripts/check-keys.mjs`：Host reason code 扫描范围加入 `index.js` 中的 `routes.*` 字面量，要求中英词典均覆盖。
+- 测试：新增 `lib/live/i18n-route-errors.test.js`（54 个 code 静态覆盖、词典占位符与 Host `values` 一致、英文渲染/中文保持/未知 code 回退）；`lib/live/api.test.js` 增补执行器未启用、请求体非法/过大、推送预检、未知实体/接口、Octo 包装、配置校验、UAT、eval token 组合 code 与引擎停止内联 `errorI18n` 断言；`scripts/render-check.mjs` 增补 UC-I18N-ROUTE-ERRORS-02 的英文三类代表、包装 detail、中文保持与未知 code 回退断言。
+
+覆盖 code 清单（54 个）：
+```
+routes.executor-disabled, routes.push-not-allowed, routes.body-not-json
+routes.engine-stopped-reload, routes.engine-stopped-reload-sent, routes.action-required
+routes.inbox-unknown, routes.inbox-blocking, routes.notification-unknown
+routes.notification-not-resendable, routes.signal-unknown, routes.signal-replay-unavailable
+routes.signal-accept-unavailable, routes.signal-label-unavailable, routes.operation-unknown
+routes.metrics-window-invalid, routes.octo-groups-read-failed, routes.octo-members-read-failed
+routes.uid-required, routes.octo-user-read-failed, routes.repo-save-failed
+routes.token-must-be-string, routes.octo-token-save-failed, routes.eval-token-file-missing
+routes.eval-token-save-failed, routes.eval-token-save-failed-missing-file, routes.repo-not-found
+routes.uat-url-missing, routes.repo-uat-url-missing, routes.settings-history-id-required
+routes.settings-restore-failed, routes.settings-watch-chats-invalid, routes.settings-chat-repos-invalid
+routes.repo-unknown, routes.settings-chat-not-watched, routes.route-must-be-object
+routes.backend-disabled, routes.deliverable-unknown, routes.ticket-not-found
+routes.merge-repair-push-disabled, routes.merge-repair-not-blocked, routes.merge-repair-not-conflict
+routes.ticket-unknown, routes.ticket-candidate-restore-running, routes.gate-action-invalid
+routes.answer-required, routes.ticket-automation-unavailable, routes.ticket-not-publishable
+routes.thread-unknown, routes.evidence-compare-missing, routes.evidence-not-found
+routes.engine-endpoint-unknown, routes.api-unknown, routes.body-too-large
+```
+
+未覆盖自由文本族（按设计不编码、不伪造 `routes.*`）：包装保留的外部 `error.message` / Octo 与远端返回 / 用户输入 / 日志（仅作 `values.detail` 原样带入）；`saveBots` / `verifyBackend` 原始 `error.message` 透传；写入 Ticket 时间线的 `发布 MR 失败：...` 提示（非 HTTP 错误响应）；异步失败返回体；既有英文程序性/访问控制错误（`invalid URL encoding`、`not found`、`goal access policy unavailable`、`goal access denied`、`live engine is not ready`、`ticket ... is not waiting for a gate decision`）；早期已有 `invalidI18n` / `cleanupFailedI18n` 与 `engine.*` / `goals.*` / `executor.*` / `workflow.*` twins 保持不变。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules，up to date）、`node scripts/check-keys.mjs`（OK：1499 literal keys、430 Host reason codes）、`npm run types`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js`（1924/1924）、`node --test scripts/release.test.mjs`（12/12）、`node scripts/render-check.mjs`（exit 0；1 个既有 UAT 跳过）、`node scripts/check-docs.mjs` 全部通过。
+
+### 为目标动作程序错误补齐 goals.* 中英双语 twin 与路由透传
+
+背景：`lib/live/goals.js` 面向 API/面板的程序性中文错误（目标 CRUD、轮次/阶段推进、范围/纠偏、预算/用量豁免、动作/确认/取消/归档、工作流契约/节点/补证/例外/签收等）只带中文 `message`，英文界面仍显示中文；5xx 路由响应也未透传已有 `error.i18n`。
+
+修改点：
+- `lib/live/goals.js`：在保留原中文 `message`（逐字不变）、原 `httpStatus`、抛错位置与判定顺序的前提下，为全部 `goalError` 生成点（含 waiver 拒绝表与动态兜底分支、台账/仓库模板包装、`WorkflowStoreError` 4xx 重建）附加 `error.i18n = { code: 'goals.<区域>-<原因>', values? }`；`values` 仅含数据或明确不翻译的外部 detail，中文兜底文案拆为独立 code（如台账持有者 `goals.ledger-held-by-instance` / `goals.ledger-held-by-other`、被测版本已变 / 未确认、签收回执问题 / 不一致）；已有 twin 与纯外部自由文本不改。
+- `index.js`：4xx 既有 `errorI18n` 行为不变；500/503 分支在现有 `{ error }` 上 additive 增加 `errorI18n`（仅当 `error?.i18n?.code` 存在）。
+- `client/src/i18n.js`：补全 139 个 `goals.*` 的 `zh`/`en` 词条，`zh` 逐字等于 Host 原文，占位符与 Host `values` 一一对应，沿用 `reason` 字典与 `codedText` 消费；未知 code 回退原文。重建 `client/index.js` 与 `client/index.js.map`。
+- `scripts/check-keys.mjs`：扫描范围扩展到 `lib/live/goals.js` 与 `goals.*` 前缀 code。
+- 测试：新增 `lib/live/i18n-goals-errors.test.js`（词典/占位符/静态覆盖、目标生命周期错误、工作流动作错误、台账初始化失败）；`lib/live/api.test.js` 增补 404/500 路由 `errorI18n` 透传断言；`scripts/render-check.mjs` 增补 UC-I18N-GOALS-ERRORS-02 的英文渲染（CRUD、豁免校验、台账/工作流包装、中文保持、未知 code 回退）断言。
+
+覆盖 code 清单（139 个）：
+```
+goals.ac-goal-done, goals.ac-id-required, goals.ac-request-conflict
+goals.ac-result-invalid, goals.ac-table-missing, goals.ac-unknown-contract
+goals.ac-unknown-spec, goals.accept-decision-unparseable, goals.accept-evidence-changed
+goals.accept-evidence-changing, goals.accept-evidence-original-changed, goals.accept-evidence-unsettled
+goals.accept-goal-state, goals.accept-hard-rule-not-exemptible, goals.accept-input-required
+goals.accept-needs-target, goals.accept-not-applied, goals.accept-original-changed
+goals.accept-original-invalid, goals.accept-outcome-invalid, goals.accept-read-problem
+goals.accept-receipt-mismatch, goals.accept-receipt-problem, goals.accept-request-conflict
+goals.accept-scene-changed, goals.accept-template-invalid, goals.accept-upstream-pending
+goals.assign-bot-id-invalid, goals.bind-needs-confirm, goals.bot-id-invalid
+goals.cancel-not-queued, goals.candidate-changed-confirm, goals.candidate-sha-invalid
+goals.confirm-not-applied, goals.contract-revision-changed-action, goals.contract-revision-changed-bind
+goals.contract-revision-changed-confirm, goals.contract-revision-changed-evidence, goals.correction-empty
+goals.correction-goal-done, goals.correction-kind-invalid, goals.draft-missing
+goals.draft-unknown, goals.engine-disposed, goals.evidence-goal-done
+goals.evidence-note-required, goals.evidence-note-too-long, goals.evidence-request-conflict
+goals.evidence-request-id-required, goals.evidence-request-id-too-long, goals.exception-failure-changed
+goals.exception-goal-done, goals.exception-no-failure, goals.exception-rejected
+goals.exception-scene-changed, goals.finding-already-resolved, goals.finding-category-manual
+goals.finding-code-defect-manual, goals.finding-contract-revision-changed, goals.finding-decision-corrupt
+goals.finding-decision-stale, goals.finding-original-corrupt, goals.finding-original-problem
+goals.finding-request-conflict, goals.finding-resolution-required, goals.finding-resolved-by-other
+goals.finding-snapshot-changed, goals.finding-snapshot-missing, goals.finding-target-mismatch
+goals.finding-unknown, goals.goal-missing, goals.goal-not-workflow
+goals.goal-not-workflow-hint, goals.goal-unknown, goals.goals-not-loaded
+goals.ledger-exists, goals.ledger-held-by-instance, goals.ledger-held-by-other
+goals.ledger-init-failed, goals.ledger-taken-over, goals.node-action-invalid
+goals.node-request-conflict, goals.node-retry-invalid, goals.node-unknown
+goals.objective-length, goals.old-run-busy, goals.repo-template-invalid
+goals.repo-unknown, goals.reservation-id-required, goals.reservation-id-too-long
+goals.reservation-unknown, goals.resume-done, goals.resume-state-invalid
+goals.scope-done, goals.sequence-overflow, goals.sequence-unavailable
+goals.start-blocked-by-converging, goals.start-not-queued, goals.stop-done
+goals.target-required-confirm, goals.target-required-import, goals.validation-import-empty
+goals.validation-import-gaps, goals.validation-import-invalid, goals.waiver-accounting-hold
+goals.waiver-already-waived, goals.waiver-changed, goals.waiver-changed-since-decision
+goals.waiver-decision-corrupt, goals.waiver-decision-mismatch, goals.waiver-decision-missing
+goals.waiver-decision-unparseable, goals.waiver-goal-state, goals.waiver-ledger-blocked
+goals.waiver-ledger-state, goals.waiver-reason-required, goals.waiver-reason-too-long
+goals.waiver-rejected, goals.waiver-released, goals.waiver-reported
+goals.waiver-request-conflict, goals.waiver-request-id-invalid, goals.waiver-reservation-state
+goals.waiver-reservation-unknown, goals.waiver-reserved, goals.workflow-contract-missing
+goals.workflow-ledger-rejected, goals.workflow-stop-request-failed, goals.workflow-target-changed-action
+goals.workflow-target-changed-confirm, goals.workflow-target-changed-evidence, goals.workflow-target-changed-finding
+goals.workflow-target-unconfirmed-ac-record, goals.workflow-target-unconfirmed-action, goals.workflow-target-unconfirmed-confirm
+goals.workflow-target-unconfirmed-evidence, goals.workflow-target-unconfirmed-finding, goals.write-unverified
+goals.writer-stopped-lifecycle
+```
+
+未覆盖自由文本族（按设计不编码、不伪造 `goals.*`）：外部/跨模块错误正文与包装 detail（仓库模板校验明细、文件系统/写入错误、git/worker/远端响应、`WorkflowStoreError` 原 message、waiver `outcome.reason` 与 `detail`、finding `problem`/`check.errors`、导入 gaps 与字段校验 errors、`readProblem`/回执 `problem`、验证证据/报告文本）、用户输入与自由说明（objective、note、reason、补证说明等）本身，以及英文加载错误 `'unexpected goals document'`；早期已有 twin（`engine.*`、`executor.*`、`workflow.*` 等）保持原样。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js scripts/release.test.mjs`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 见交付验证结果。
+
+### 为引擎状态、自检与投影说明补齐 status.* 中英双语 twin 与客户端消费
+
+背景：动作错误与路由错误已双语化，但 `lib/live/engine.js` 及其直接状态来源里的引擎状态详情、配置自检、readiness、列表过滤原因、后端核验/冒烟 reason 与 `lastStatus` 等程序生成说明仍只有中文；同时 `sourceStatuses` 丢 `detailI18n`、`backendStateOf` 丢 `reasonI18n`、`status()` 丢 `disabledReasonI18n`，英文界面下这些说明仍显示中文。外部自由文本与活动流正文按设计不编码，已有 twin（`engine.*`、`routes.*`、`workflow.*`、`executor.*`、`ci.*`、`goals.*`）保持不变。
+
+修改点：
+- `lib/live/engine.js`：在原有中文字段逐字不变、判定顺序与字段顺序不变的前提下，additive 增加 `<field>I18n = { code: 'status.*', values? }` twin：
+  - 列表过滤原因：`filteredMessagesOf` 每行新增 `reasonI18n`（`status.filter.*`，含高风险主题走 `values.topic`；无 topic 时用独立变体 `status.filter.high-risk-generic` 承接既有中文兜底 `命中高风险主题（生产 / DDL / 合并 / 密钥）`，未知 code 不附 twin 并保持 `reason = code` 回退）；
+  - 来源状态详情：`octoStatusOf` / `repoStatusOf` 新增 `detailI18n`（`status.source.octo.*`、`status.source.repo.*`，仓库名走 `values.repo`），`sourceStatuses` 的 Octo 卡与仓库卡透传 `detailI18n`；`loaded.error` / `stored.detail` 外部观测不编码；
+  - 配置自检：`testConfig` 的未知仓库 `errorI18n` 与 `checks[].detailI18n`（`status.selfcheck.*`，HTTP 状态/耗时走 `values.status` / `values.ms`），Node 版本、仓库路径、`loaded.error`、`error.message` 外部观测不加 twin；
+  - readiness：`shadowReadiness` 返回 `reasonI18n`（`status.readiness.*`），`judgeFor` 透传，`status().eval.decision` 新增 `disabledReasonI18n`；
+  - 后端核验/冒烟：`backendStateOf` 的 `checking` 与失败 smoke reason 透传 `reasonI18n`，`runSmoke` 保存失败时的 `reasonI18n` / catch 产生的 `smoke-crashed` twin；`lastStatus` 的 Octo token 缺失、`live.json enabled`、引擎未启用、配置缺失、启动失败（`errorI18n`）均带 twin；`status().engine.last` 为完整 `lastStatus`，`engine.lastError` 仅在来自 `lastStatus` 时透传 `lastErrorI18n`，状态里的外部 `lastError` 不带 twin；`addActivity.detail` / 外部 `result.error` 不编码。
+- `lib/live/backend-capability.js`：`cliVersionOf` 的 `errorI18n` 与 dsh/CLI 可用性 `reasonI18n`（`status.backend.*`）。
+- `lib/live/backend-smoke.js`：派生的网络/输出诊断拆出结构化 parts 但原文逐字不变，所有 `runBackendSmoke` 失败/成功分支附 `reasonI18n`（CLI 命令、路径、退出码、输出尾部、超时秒数走 `values`）。
+- `client/src/i18n.js`：`reason` 词典补齐全部 58 个 `status.*` code（字典键 `reason.status.*`）的中英成对词条，占位符与 Host `values` 一致，沿用 `codedText` 消费，未知 code 回退原文。
+- 客户端消费：`client/src/source.js` 来源详情与信号/过滤原因优先 `reasonI18n` 并保持旧 `reasonCode` 回退，新增 `filteredReasonText`；`client/src/settings.js` 自检错误/检查详情、后端 reason、判定模型 readiness 行消费 twin；`client/src/live-ui.js` 问题投影中的引擎与来源详情消费 twin；`client/src/overview.js`、`client/src/execution.js` 的 `lastError` 消费 `lastErrorI18n`；重建 `client/index.js` 与 `client/index.js.map`。
+- 测试与校验：新增 `lib/live/i18n-engine-status.test.js`（过滤原因全 code 与未知回退、来源/自检/readiness/后端/引擎 lastStatus 与 lastError 投影 twin、外部文本无 twin）；更新 `lib/live/backend-capability.test.js`、`lib/live/backend-smoke.test.js`、`lib/live/engine.test.js` 现有期望与 twin 断言；`scripts/render-check.mjs` 新增 UC-I18N-ENGINE-STATUS-02 英文三类（状态/来源详情、自检/readiness、过滤/后端 reason）、中文保持、未知 code 回退断言；`scripts/check-keys.mjs` 扫描 `backend-capability.js`/`backend-smoke.js` 的 Host `status.*` code，并校验同一 code 的中英占位符一致。
+
+覆盖 code 清单（58 个）：
+```
+status.filter: context-only, high-risk, high-risk-generic, source-not-watched, sender-not-allowed, not-text,
+  model-skip, model-risk, model-uncertain
+status.source: octo.config-missing, octo.trigger-disabled, octo.token-missing, octo.poll-failed,
+  repo.executor-disabled, repo.gitlab-token-missing
+status.selfcheck: unknown-repo, config-readable, config-missing, token-configured, token-missing,
+  fetch-unavailable, http, project-missing, disabled, enabled
+status.readiness: mode, endpoint-missing, token-missing
+status.backend: dsh-no-preset-service, dsh-default-preset, dsh-preset-resolved, dsh-preset-missing,
+  checking, evidence-missing, evidence-valid, cli-version-changed, cli-version-changed-unknown,
+  cli-missing, cli-version-unreadable, cli-command-missing, smoke-no-command, smoke-cli-missing,
+  smoke-exit-code, smoke-exit-output, smoke-exit-network, smoke-no-ok, smoke-timeout,
+  smoke-timeout-output, smoke-timeout-network, smoke-spawn-failed, smoke-passed,
+  smoke-passed-unknown, smoke-crashed
+status.engine: octo-token-missing, live-enabled, disabled, config-missing, start-failed
+```
+
+未覆盖家族（按设计不编码外部自由文本/未纳入本票的程序文本）：
+- 外部观测与用户输入：`messageOf(error)` / 路由 `error`、`loaded.error`、`stored.detail`、Git/磁盘/CLI/远端输出、`addActivity.detail`、`state.lastError`、`judgeFor` 中的外部错误、`result.error`；
+- 未纳入本票的既有程序说明：`deriveInboxItems` 的标题/摘要、`prompts.note`、`dispatch.js` 文案、`doc.sources.octo.detail` 事件游标、规则/决策 `reason` 列表文本、工单标题/预览等；这些字段保持原文，后续按同一 twin 约定单独覆盖。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`（32 modules，up to date）、`node scripts/check-keys.mjs`（OK：1500 literal keys、1065 shared keys、2128 page-local keys、430 Host reason codes）、`npm run types`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js`（1929/1929）、`node --test scripts/release.test.mjs`（12/12）、`node scripts/render-check.mjs`（exit 0；1 个既有 UAT 跳过）。
+
+### 后端冒烟版本探测可注入化（稳定 host-tests 闸门）
+
+背景：`host-tests` 闸门中 `lib/live/backend-smoke.test.js` 的版本证据用例通过临时 `/bin/sh` 脚本执行真实 `<cli> --version`（`cliVersionOf` 固定 3000ms 超时），并行 Node 测试负载下偶发超时，导致 `node --test lib/store.test.js lib/live/*.test.js` 失败、工单停在 `gate-blocked`（G-000012 实际出现两次）。
+
+修改点：`lib/live/backend-smoke.js` 为 `runBackendSmoke` 增加同步 `probeVersion` 测试缝（沿用 `cliVersionOf` 返回形状），省略时仍走 `cliVersionOf(command, { cache: false })` 真实探测；传入时只调用注入探测、不回退真实探测，注入抛错、非函数值或返回缺字段/非法形状统一归一化为既有「不可读版本」语义（继续冒烟、不伪造版本、不崩溃），`missing: true` 仍优先提前返回 `CLI 不在` 且不启动冒烟/不落账。`lib/live/backend-smoke.test.js` 将版本证据用例改为不存在命令路径 + 注入 `{ version: '2.1.329' }`，不再创建临时脚本或触发真实 `--version` 子进程；保留其余既有用例与断言，并新增注入缺失（含 executable 回退）、抛错、缺字段/非法形状与非函数注入的边界断言。生产调用点 `lib/live/engine.js` 与 `lib/live/backend-capability.js` 不变。
+
+验证：`node --test lib/live/backend-smoke.test.js` 9/9 通过；`node --test lib/store.test.js lib/live/*.test.js` 1907/1907 通过；`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`（1499 literal keys）、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js`、`npm run check:docs` 均通过。
+
+### 扩展 i18n 词条覆盖守护到 Host 全部程序 twin code
+
+背景：`scripts/check-keys.mjs` 原先只盘点 7 个 Host 文件的旧前缀正则与 `index.js` 的 `routes.*`，共 430 个 `reason.*` code；`status.*`、`verification.*`、`ledger.*` 以及多段点分 code 未纳入，词条缺失、中英占位符不一致、Host `values` 键错配或 `i18n.js` 源码重复 key 都可能漏过闸门。
+
+修改点：
+- `scripts/check-keys.mjs` 拆出可导出纯函数（`extractHostI18nCodes`、`checkReasonCoverage`、`findDuplicateDictionaryKeys`、`checkClientKeyCoverage`、`runChecks`），仅在直接执行时运行 CLI；用 TypeScript AST 从 `lib/live/*.js`（排除测试）与 `index.js` 的对象 `code:` 字段、三元/数组/helper 返回及 `routeI18n('family.*')` 参数提取全部稳定点分 code（不限定前缀），排除配置键、动作名、文件名、注释、比较表达式、裸错误码等非 code 上下文；动态拼接与动态 `values` 记为静态边界而非覆盖。
+- 校验每个 Host code 在 `client/src/i18n.js` 的 `reason.<code>` 中英词条齐全、中英占位符集合一致、静态 Host `values` 键与词条占位符一致，并在源码 `TEXT` 对象字面量层检测重复 key；既有字面 key、PAGE_TEXT、动态家族、phase 漂移、zh/en 差异检查与统计保持不变。
+- 输出保留原有统计并新增 Host code 家族覆盖统计与静态边界数量，缺失词条指明 code 与缺失语言，非零退出并聚合全部失败。
+- 新增 `lib/live/check-keys.test.js` fixture 回归测试；更新脚本注释、`docs/self-development.md` 与 `CONTRIBUTING.md` 的闸门说明。
+
+覆盖结果：Host 稳定 code 由 430 增至 503（覆盖 8 个家族：engine 45、executor 49、goals 139、ledger 1、routes 54、status 58、verification 14、workflow 143；585 处静态 twin 出现，2 处动态 code 边界为 helper/透传引用，其字面变体已在返回点静态枚举，0 处动态 values 边界）。既有统计：1500 literal keys / 1065 shared / 2128 page-local。
+
+验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1,239,686 bytes）；`node scripts/check-keys.mjs` 通过（1500 literal / 1065 shared / 2128 page-local / 503 Host reason codes，静态边界 2 dynamic code / 0 dynamic values）；`npm run types`、`npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 1937 pass / 0 fail（含新增 `lib/live/check-keys.test.js` 8 项）；`node --test scripts/release.test.mjs` 12 pass / 0 fail；`node scripts/render-check.mjs` 641 checks / 0 failed / 1 skipped；`node scripts/check-docs.mjs` 通过（8 labels，30 pending fragments）。未升 `package.json` 版本，未改 `CHANGELOG.md`。
+
+### 后端冒烟测试运行用例全部注入版本探测（零真实 --version 子进程）
+
+背景：G-000013 为 `runBackendSmoke` 增加了 `probeVersion` 测试缝并改了版本证据用例，但 `lib/live/backend-smoke.test.js` 中非零退出、无声超时、不可达后端 3 个运行用例仍通过 `fakeCli` 创建并执行临时 `#!/bin/sh` 脚本，触发真实 `<cli> --version` 探测（`spawnSync` 固定 3000ms 超时），并行负载下偶发超时，且「silent CLI」用例的 `Date.now() - startedAt < 2000` 时间断言容易受探测耗时影响。
+
+修改点：`lib/live/backend-smoke.test.js` 删除 `fakeCli` 临时脚本辅助及仅其使用的 `chmodSync`、`writeFileSync` 导入；非零退出、无声超时、不可达后端 3 个运行用例改为指向不存在的命令路径并注入确定性 `probeVersion: () => ({ missing: false, version: '2.1.329' })`，不再创建/执行临时脚本或触发真实 `--version` 子进程；既有断言全部保留（含 `Date.now() - startedAt < 2000` 与 `SMOKE_TIMEOUT_MS === 60000`）。默认缺失用例继续省略 `probeVersion` 且指向不存在可执行路径，走真实 `cliVersionOf` 的 ENOENT 路径，并将 `spawnImpl` 改为计数抛错实现、新增 `spawned === 0` 断言；注入 `{ missing: true }` 的两条缺失断言保持不变。生产代码 `lib/live/backend-smoke.js`、`backend-capability.js` 与 `engine.js` 未改。
+
+验证：`node --test lib/live/backend-smoke.test.js` 9/9 通过；`node --test lib/store.test.js lib/live/*.test.js` 1907/1907 通过；`npm run check:js`、`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`（1499 literal keys）、`node --check index.js`、`node scripts/build-client.mjs --check` 均通过。
+
+### 工作流派单继承目标仓库并按所选仓库取分支元数据
+
+背景：目标仓库字段保存在 `goal.repo`，但工作流派单只传了旧字段 `goal.repoId`，当 `repoId` 为空时会回退到默认仓库或第一个仓库，绕过目标显式选择的仓库；同时 `buildRecords` 把工单的 `baseBranch` / `targetBranch` 写成顶层旧配置，而不是所选仓库配置。
+
+修改点：`lib/live/workflow-run.js` 派单改为 `repoId: goal.repo ?? goal.repoId`（`goal.repo` 优先，缺失才读旧字段，显式未知或停用仓库仍由 `injectTicket` 拒绝且不落到其他仓库）；`lib/live/eval.js` 的 `buildRecords` 通过 `repoOf(config, candidate.repoId)` 取所选仓库的 `baseBranch` 与 `gitlab.targetBranch`，缺失 `repoId` 的旧入口沿用默认仓库配置；补齐工作流派单与工单构建测试。
+
+验证：`node --test lib/live/workflow-run.test.js lib/live/eval.test.js`（101/101）；`node --test lib/store.test.js lib/live/*.test.js`（1862/1862）；另有 `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs` 闸门结果见交付报告。
+
+### DSH 进程内 worker 聚合 assistant/message 用量并上报
+
+背景：`lib/live/worker.js` 的 `assistant/message` 监听器只取文本、工具与结束原因，不读取 `event.data.usage`，DSH worker 完成后结果没有 `usage`，执行器按未上报用量结算并触发 token 保守冻结，需要人工豁免后才能继续消耗预算。
+
+修改点：`lib/live/worker.js` 在 worker 会话作用域内累计全部 `assistant/message` 的合法 `event.data.usage`（含空内容事件），仅接受 `inputTokens`/`outputTokens` 为安全非负整数且累加不溢出的步骤，归一化为 `{ input_tokens, output_tokens, total_tokens, 可选 cached_input_tokens }`，缓存读仅在合法时附带且不计入 total；缺失或非法用量保持无 `usage` 键，超时、错误/停止、正常完成三条返回路径均按需附带。`lib/live/executor.js` 在写入 `run.usage` 与 `run.repairs[].usage` 前用 `usageTokensOf(usage) !== undefined` 守卫，沿用既有 `settleWorkflowAttempt`/`usageTokensOf` 结算口径。`lib/live/worker.test.js` 与 `lib/live/executor.test.js` 补 AC-WF-DSH-USAGE-01/02/03 断言（多事件求和、缓存不计费、空内容事件、作用域外忽略、非法字段与溢出忽略、三条返回路径、DSH 结算、保守冻结/豁免与修复轮记录）。
+
+验证：定向单测 `node --test lib/live/worker.test.js lib/live/executor.test.js` 262/262；全量 Host 测试 `node --test lib/store.test.js lib/live/*.test.js` 1898/1898；`node --test scripts/release.test.mjs` 12/12；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`（SKIPPED 1）与 `node scripts/isolated-verify.mjs`（PASS）均通过。
+
+### 对齐既有词条 executor.push-not-allowed 与 Host 两处原文
+
+背景：G-000015 记录了既有 twin `executor.push-not-allowed` 的客户端词条只覆盖短句、与 Host 长句不一致的风险：`lib/live/executor.js` 两处共用该 code，短句（`publishHeld`）只有设置入口与打开后再交付，长句（`publishTicket`）还包含改动保留在工作树、可再发布或忽略并清理。中英文界面因此缺少长句里的说明。
+
+修改点：
+- `client/src/i18n.js`：仅扩充 `reason.executor.push-not-allowed` 的 zh 与 en 文本，使其同时覆盖两处 Host 原文的全部信息段（`设置 → 执行器`/`允许推送`、再交付、改动已保留在工作树、再发布、忽略并清理这张工单）；保留既有键与空占位符，其余词条（含 `routes.push-not-allowed`）不变。
+- `lib/live/executor.js`：两处 Host 原文一字未改。
+- `lib/live/executor.test.js`：把两处拒绝场景的正则断言升级为 Host 原文全文精确断言及 `executor.push-not-allowed` code 断言。
+- `scripts/render-check.mjs`：新增 `UC-I18N-PUSH-NOT-ALLOWED-01/02` 断言，验证中文与英文渲染均包含全部信息段，且短、长两种 Host 输入都命中扩充后的同一字典完整句。
+- `client/index.js` 与 `client/index.js.map`：重建并同步构建产物。
+
+验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过（32 modules，1239876 bytes）；`node scripts/check-keys.mjs` OK（1500 literal keys、1065 shared keys、2128 page-local keys、503 Host reason codes；585 static twin code occurrences，2 dynamic code，0 dynamic values）；`npm run types` 与 `npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 1937/1937 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 退出码 0（新增 2 项断言通过，0 项失败；1 项既有 SKIPPED）；`npm run proto:parity`、`proto:coverage`、`proto:values`、`check:states`、`check:routes`、`check:docs` 均通过。
+
+### Claude CLI worker 从 result 事件提取并上报归一化用量
+
+背景：`parseClaudeStream` 只取文本与结果事件，不读取 Claude CLI `result` 事件中的 `usage`，导致 Claude 后端的 worker 节点永远不回报用量，结算后进入 token 保守冻结，直到操作者显式豁免。
+
+修改点：`lib/live/worker-cli.js` 的 `parseClaudeStream` 以最后一条 `result` 事件为准，将 `input_tokens`/`output_tokens` 归一化为 `{ input_tokens, output_tokens, total_tokens }`（`total_tokens = input_tokens + output_tokens`，缓存不计费），仅在 `cache_read_input_tokens` 为有效非负安全整数时附带 `cached_input_tokens`；缺失或非法用量不产出 `usage` 字段、不回退前一条 result、不写 0。`runCliWorker` 既有条件透传保持不变（缺失时结果不含 `usage` 键）。`lib/live/worker-cli.test.js` 补 AC-WF-CLAUDE-USAGE-01/02 断言；`lib/live/executor.test.js` 补 AC-WF-CLAUDE-USAGE-03 端到端断言（按上报 `total_tokens` 记账、缓存不计费、未上报/非法用量触发 conservative-hold，豁免后恢复且不伪造 `usageReported`/tokens）。
+
+验证：定向单测 `node --test lib/live/worker-cli.test.js lib/live/executor.test.js lib/live/workflow-store.test.js` 355/355；全量 Host 测试 `node --test lib/store.test.js lib/live/*.test.js` 1889/1889；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`、`node --test scripts/release.test.mjs`（12/12）与 `node scripts/check-docs.mjs` 均通过。
+
+### 加固工作流豁免用量 store 层的操作者校验与台账兼容
+
+背景：`WorkflowStore.waiveAttemptUsage` 此前不校验 `actor`，直接写入 `actor: actor ?? null`；缺失或非字符串操作者产生的豁免记录会让 `workflowStructureProblem` 在重载时判定结构损坏并进入只读 `blocked` 状态，台账不可用。
+
+修改点：`lib/live/workflow-store.js` 抽取与结构校验一致的 `validWaiverActor`（非空且 trim 后非空的字符串，或非数组普通对象且至少一个值为非空字符串），在 `waiveAttemptUsage` 进入 `try`/`atomic` 前校验并抛出 `WorkflowStoreError(400)`，非法操作者（省略、undefined、null、空串/空白串、数字、布尔、数组、空对象及全空值对象）不改写 `usageWaiver`、预算、`accountingHolds` 或 state 文件字节，同 `decisionRef` 重放同样先被拒绝；合法对象与字符串 `actor` 保持调用方传入形态写入；`workflowStructureProblem` 复用同一判定，保持合法 `usageWaiver` 与历史无豁免台账可读、损坏仍判 blocked。`lib/live/engine-goals.test.js` 与 `lib/live/goals.test.js` 补充服务端注入操作者（含伪造 `actor` 被忽略、缺省 `actor` 回退、字符串归一化）、requestId 重放与 409 冲突、台账重载不 blocked 的回归断言；`lib/live/workflow-store.test.js` 补充 AC-WF-WAIVE-HARDEN-01/03 的拒绝字节不变、合法写入重载与三类台账结构断言。覆盖 UC-WF-WAIVE-HARDEN-01/02/03。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js`（1882/1882）；`node --test lib/live/workflow-store.test.js lib/live/goals.test.js lib/live/engine-goals.test.js lib/live/workflow-run.test.js`（384/384）；`node --test scripts/release.test.mjs`（12/12）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 均通过；移除 actor 校验的变异验证中 AC-WF-WAIVE-HARDEN-01 断言失败，恢复后通过。
+
+### 增加 i18n 词条覆盖守护验收规格
+
+背景：`scripts/check-keys.mjs` 的 Host reason code 盘点只统计 430 个 `reason.*` 词条，未覆盖 G-000018 新增的 `status.*` 等程序 twin code，新增 code 词条缺失或占位符不一致无法在本地/CI 闸门被拦住。
+
+修改点：新增 `docs/specs/use-cases/i18n-coverage-guard.md`，定义 UC-I18N-COVERAGE-GUARD 与三条单测 AC（全量 Host code 盘点与占位符校验、既有检查不回退、回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加交付与投递程序原因双语化验收规格
+
+背景：工作流节点原因已按「原文 + 稳定 code」双发，但 `executor.js` 的交付持有/闸门文案与 `engine.js` 的投递/执行错误仍只有中文，英文界面只能回退中文显示。
+
+修改点：新增 `docs/specs/use-cases/i18n-delivery-reasons.md`，定义 UC-I18N-DELIVERY-REASONS 与三条单测 AC（Host 程序原因双发、客户端字典与英文渲染、盘点回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加引擎状态与自检投影说明双语化验收规格
+
+背景：动作错误和路由错误已双语化，但 `lib/live/engine.js` 的状态详情、自检、readiness、列表过滤原因等非动作说明字段仍只有中文，且客户端投影会丢弃部分 twin（`sourceStatuses` 丢 `detailI18n`、`backendStateOf` 丢 `reasonI18n`），英文界面显示中文。
+
+修改点：新增 `docs/specs/use-cases/i18n-engine-status.md`，定义 UC-I18N-ENGINE-STATUS 与三条单测 AC（Host 说明双发与投影透传、客户端字典与英文渲染、盘点回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加目标动作程序错误双语化验收规格
+
+背景：G-000015 只为 `goalError` 增加可选 twin 透传，`lib/live/goals.js` 其余程序性中文错误（目标 CRUD、轮次/阶段、预算、动作校验等）仍无稳定 code，英文界面只能回退中文。
+
+修改点：新增 `docs/specs/use-cases/i18n-goals-errors.md`，定义 UC-I18N-GOALS-ERRORS 与三条单测 AC（Host 错误双发、客户端字典与渲染、盘点回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加 executor.push-not-allowed 词条对齐验收规格
+
+背景：G-000015 记录既有 twin `executor.push-not-allowed` 英文/中文词条短句与 Host 长句不一致，保留为风险。本规格有意修正这一条，使译文完整对应 Host 原文三段信息。
+
+修改点：新增 `docs/specs/use-cases/i18n-push-not-allowed.md`，定义 UC-I18N-PUSH-NOT-ALLOWED 与三条单测 AC（词条对齐、渲染断言、回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加路由内联程序错误双语化验收规格
+
+背景：`lib/live/goals.js` 等核心原因已双语化，但 `index.js` 路由内联 `ActionError`/响应错误（执行器未启用、参数校验、未知待办/通知/信号/运行、配置保存等）仍只有中文。
+
+修改点：新增 `docs/specs/use-cases/i18n-route-errors.md`，定义 UC-I18N-ROUTE-ERRORS 与三条单测 AC（Host 路由错误双发与透传、客户端字典与渲染、盘点回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加后端冒烟版本探测可注入化验收规格
+
+背景：`backend-smoke.test.js` 的版本证据用例依赖真实 `--version` 子进程与 3000ms 超时，在并行测试负载下偶发超时，会让工作流工单停在 `gate-blocked`。
+
+修改点：新增 `docs/specs/use-cases/test-smoke-version-seam.md`，定义 UC-TEST-SMOKE-VERSION-SEAM 与三条单测 AC（版本探测测试缝、确定性用例、回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加后端冒烟测试零真实版本探测验收规格
+
+背景：G-000013 后 `backend-smoke.test.js` 其余用例仍触发真实 `--version` 子进程（3000ms 超时），复核已观察到约 3008ms 的探测超时，并行负载下仍可能阻塞 host-tests 闸门。
+
+修改点：新增 `docs/specs/use-cases/test-smoke-zero-spawn.md`，定义 UC-TEST-SMOKE-ZERO-SPAWN 与三条单测 AC（全部用例注入版本探测、保留默认 ENOENT 覆盖、回归文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加单条 AC 请求补证验收规格
+
+背景：产品设计把「补证」列为人对复核/验收的独立决定，但面板只有人工通过/不通过/撤回判定，没有可审计的 AC 补证请求。
+
+修改点：新增 `docs/specs/use-cases/ui-ac-evidence-request.md`，定义 UC-UI-AC-EVIDENCE 与三条单测 AC（Host 补证动作与不可变记录、投影与客户端确认式入口、回归构建文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加原因文案双语补全验收规格
+
+背景：面板剩余原因与摘要缺少英文字幕，需要可验证的验收条款驱动后续实现。
+
+修改点：`docs/specs/use-cases/ui-reason-i18n.md` 定义 UC-UI-REASON 与三条 AC（workflow 原因/摘要、executor 与投递错误、key 覆盖与渲染回归）。
+
+验证：规格表格字段与证据类型符合 `lib/live/specs.js` 解析要求；文档检查由 CI `test (22)` / `test (24)` 执行。
+
+### 增加面板内豁免未上报用量验收规格
+
+背景：`workflow.waive-usage` 已可用，但目标投影不暴露待豁免预留、面板也没有入口，操作者仍需调用 API 或脚本解除 token 保守冻结。
+
+修改点：新增 `docs/specs/use-cases/ui-usage-waive.md`，定义 UC-UI-USAGE-WAIVE 与三条单测 AC（投影暴露待豁免预留、确认式豁免入口、回归与构建同步）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加 Claude CLI 用量上报验收规格
+
+背景：`parseClaudeStream` 不读取 Claude CLI `result` 事件的 usage，Claude 后端 worker 节点因此永远不上报用量，触发 token 保守冻结。
+
+修改点：新增 `docs/specs/use-cases/wf-claude-usage.md`，定义 UC-WF-CLAUDE-USAGE 与三条单测 AC（流解析归一化、CLI worker 透传、执行器结算与未知语义）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI `test (22)` / `test (24)` 执行文档与全量闸门。
+
+### 增加 DSH 进程内工作器用量上报验收规格
+
+背景：DSH 后端 worker 不汇总 `assistant/message` 的 `usage`，导致每次结算后工作流因未上报用量触发 token 保守冻结。
+
+修改点：新增 `docs/specs/use-cases/wf-dsh-worker-usage.md`，定义 UC-WF-DSH-USAGE 与三条单测 AC（用量聚合归一化、执行器记账结算、回归与文档）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI 执行文档与全量闸门。
+
+### 增加工作流派单仓库与分支归属验收规格
+
+背景：工作流目标派发的工单可能因 `goal.repoId` 缺失回落到默认仓库，工单分支元数据也取自顶层旧默认而非所选仓库。
+
+修改点：新增 `docs/specs/use-cases/wf-goal-repo-binding.md`，定义 UC-WF-GOAL-REPO 与三条单测 AC（仓库继承、显式仓库不静默回落、分支元数据取自所选仓库）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI `test (22)` / `test (24)` 执行文档与全量闸门。
+
+### 增加工作流用量豁免人工收口验收规格
+
+背景：未上报用量的 worker 尝试会让工作流预算保守冻结，目前只能手工改 `workflow/<goalId>/state.json` 解除，缺少可审计的面板动作。
+
+修改点：新增 `docs/specs/use-cases/wf-usage-waive.md`，定义 UC-WF-USAGE-WAIVE 与三条单测 AC（豁免留痕、校验与幂等、恢复推进且只豁免指定尝试）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI `test (22)` / `test (24)` 执行文档与全量闸门。
+
+### 增加工作流用量豁免健壮性验收规格
+
+背景：`WorkflowStore.waiveAttemptUsage` 省略 actor 会写入 `actor: null`，重载后结构校验会把台账判为 blocked。
+
+修改点：新增 `docs/specs/use-cases/wf-waive-hardening.md`，定义 UC-WF-WAIVE-HARDEN 与三条单测 AC（store 层拒绝无效 actor、动作路径服务端注入回归、结构校验与旧台账兼容）。
+
+验证：表格字段与证据类型符合 `lib/live/specs.js` 解析要求；CI `test (22)` / `test (24)` 执行文档与全量闸门。
+
 ## [1.6.1] — 2026-12-14
 
 ### 顶栏「收件箱待签」可点击进入对应工单

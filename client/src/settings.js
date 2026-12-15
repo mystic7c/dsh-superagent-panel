@@ -1,5 +1,5 @@
 import { API, Icon, hhmmss, hostName, hostOfUrl, panelScroller, scrollPanelTo } from "./util.js"
-import { errorText, translate, when } from "./i18n.js"
+import { codedText, errorText, translate, when } from "./i18n.js"
 import { Button, CopyButton, DisclosureRow, InfoTip, Input, Modal, ModelPicker, Select, StatusText, Switch, Tag } from "./controls.js"
 import { same, stay, usePanel, usePanelData } from "./api.js"
 import { useLiveResource } from "./live-model.js"
@@ -373,6 +373,7 @@ Object.assign(PAGE_TEXT, {
   'st.modeLlm': ['模型评估（llm）', 'Model evaluation (llm)'],
   'st.modeUnknown': ['未知模式（{mode}）', 'Unknown mode ({mode})'],
   'st.judgeTitle': ['判定模型（shadow）', 'Decision model (shadow)'],
+  'st.judgeReadiness': ['判定模型就绪', 'Decision model readiness'],
   'st.judgeEndpoint': ['模型地址', 'Model endpoint'],
   'st.judgeModel': ['模型名', 'Model'],
   'st.judgeToken': ['模型令牌', 'Model token'],
@@ -1017,8 +1018,12 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
       ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
         style={{ marginTop: 'var(--sa-sp-8)' }}>
         <span className="sa-field-head">{pt(t, test.error || test.result?.ok === false ? 'repos.testFail' : 'repos.testOk')}</span>
-        <Hint>{test.error ?? (test.result.checks ?? []).map(check =>
-          `${check.skipped ? '○' : check.ok ? '✓' : '✕'} ${testLabel(check.id)}${check.detail ? ` · ${check.detail}` : ''}`).join(' / ')}</Hint>
+        {test.error
+          ? <Hint>{test.error}</Hint>
+          : test.result?.error
+            ? <Hint>{codedText(t, test.result.error, test.result.errorI18n)}</Hint>
+            : <Hint>{(test.result.checks ?? []).map(check =>
+              `${check.skipped ? '○' : check.ok ? '✓' : '✕'} ${testLabel(check.id)}${check.detail ? ` · ${codedText(t, check.detail, check.detailI18n)}` : ''}`).join(' / ')}</Hint>}
         <Hint>{pt(t, 'repos.testHint')}</Hint>
       </div>
       : null}
@@ -1630,7 +1635,7 @@ export function BotsCard() {
                 {entry.verifiedAt ? <When at={entry.verifiedAt} /> : null}
               </div>
               <p className="sa-hint">
-                {entry.reason ? <>{entry.reason}</> : null}
+                {entry.reason ? <>{codedText(t, entry.reason, entry.reasonI18n)}</> : null}
                 {entry.cliPath ? <span className="sa-mono">{` · ${pt(t, 'st.botsBackendPath', { path: entry.cliPath })}`}</span> : null}
               </p>
             </div>
@@ -2855,6 +2860,8 @@ export function LiveSettingsPage({ route }) {
     const rows = [
       [pt(t, 'st.evalMode'), modeText],
       [pt(t, 'st.judgeCalls'), `${judge.calls ?? 0} / ${judge.ok ?? 0} / ${judge.errors ?? 0} / ${judge.skipped ?? 0}`],
+      ...(decision.disabledReason ? [[pt(t, 'st.judgeReadiness'),
+        codedText(t, decision.disabledReason, decision.disabledReasonI18n)]] : []),
       // The decision counts and their 24-hour window belong to the Eval ledger and the Overview summary; showing them
       // here too meant three pages quoting the same number (review P3). One link instead.
     ]

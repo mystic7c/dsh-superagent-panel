@@ -193,6 +193,24 @@ Object.assign(PAGE_TEXT, {
   'ck.confirm.cancel': ['取消', 'Cancel'],
   'ck.action.passed': ['通过', 'Pass'],
   'ck.action.failed': ['未达成', 'Fail'],
+  'ck.evidence.action': ['请求补证', 'Request evidence'],
+  'ck.evidence.title': ['请求补证', 'Request evidence'],
+  'ck.evidence.hint': ['{ac} 的补证请求只记录在台账里，下一轮会读它；不会改变 AC 结论、契约或验收结果。', 'Evidence requests for {ac} are recorded in the ledger for the next round; they do not change the AC verdict, contract, or acceptance.'],
+  'ck.evidence.effect': ['只记录补证请求', 'Records an evidence request only'],
+  'ck.evidence.effectHint': ['不写验证结论，不改变 AC 判定、契约修订或验收结果。', 'Does not record a verdict or change the AC state, contract revision, or acceptance.'],
+  'ck.evidence.noteLabel': ['需要补充什么证据（必填）', 'What evidence is needed (required)'],
+  'ck.evidence.notePlaceholder': ['例：请补 UAT 导出的合计行截图和日期', 'e.g. attach the UAT export total row and date'],
+  'ck.evidence.submit': ['提交补证请求', 'Submit request'],
+  'ck.evidence.sending': ['正在提交…', 'Submitting…'],
+  'ck.evidence.receiptTitle': ['补证请求已记录', 'Evidence request recorded'],
+  'ck.evidence.replayed': ['同一请求已重放，未重复追加记录。', 'Same request replayed; no duplicate record was added.'],
+  'ck.evidence.legacySaved': ['补证请求已记录；服务端未返回完整回执，请刷新后查看最新补证请求。', 'Evidence request recorded; the server returned no full receipt. Refresh to see the latest request.'],
+  'ck.evidence.changed': ['契约已变为 r{revision} · {target}。请刷新后再请求补证。', 'The contract moved to r{revision} · {target}. Refresh before requesting evidence.'],
+  'ck.evidence.refreshFailed': ['补证请求已记录，但刷新页面数据失败：请稍后重新加载。', 'The evidence request was recorded, but refreshing the page data failed. Reload later.'],
+  'ck.evidence.note': ['补证说明', 'Evidence needed'],
+  'ck.evidence.ac': ['AC', 'AC'],
+  'ck.evidence.latestLabel': ['最近补证请求', 'Latest evidence request'],
+  'ck.evidence.actor': ['操作者：{actor}', 'By {actor}'],
   'ck.action.specAsk': ['在群里发一次', 'Post to the group'],
   'ck.action.specNudge': ['催规格 MR', 'Nudge the spec MR'],
   'ck.action.specDraft': ['建起草工单', 'Open the spec-drafting ticket'],
@@ -525,6 +543,38 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.finding.hint': ['写明处理结论、依据与已验证范围；代码缺陷不能在这里关闭。',
     'Record what was done, on what evidence and what was re-checked. Code defects cannot be closed here.'],
   'ck.wf.finding.resolvedToast': ['已记录 {id} 的处理结论', 'Recorded the resolution of {id}'],
+  // G-000011：未上报用量豁免——只解除单条预留的保守冻结，保留未上报事实与原始用量，不伪造 0 用量。
+  'ck.wf.waive.title': ['待豁免的未上报用量', 'Unreported usage awaiting waiver'],
+  'ck.wf.waive.hint': ['以下预留未上报用量或状态未知，剩余 token 额度因此被保守冻结。豁免只解除该预留的保守冻结，保留未上报事实与原始用量，不伪造 0 用量，也不是批量豁免。',
+    'These reservations have unreported or unknown usage, so the remaining token allowance is conservatively frozen. A waiver only lifts the hold for that reservation; it keeps the unreported fact and recorded usage intact, never invents zero usage, and is not a bulk action.'],
+  'ck.wf.waive.unreported': ['未上报用量', 'Usage not reported'],
+  'ck.wf.waive.tokens': ['记录 {tokens} tokens（保留原记录）', 'Recorded {tokens} tokens (kept as recorded)'],
+  'ck.wf.waive.state.consumed': ['已消耗', 'Consumed'],
+  'ck.wf.waive.state.unknown': ['未知', 'Unknown'],
+  'ck.wf.waive.noNode': ['未关联节点', 'No node'],
+  'ck.wf.waive.open': ['豁免未上报用量', 'Waive unreported usage'],
+  'ck.wf.waive.openLabel': ['豁免未上报用量 {id}', 'Waive unreported usage {id}'],
+  'ck.wf.waive.dialogTitle': ['确认豁免未上报用量', 'Confirm waiving unreported usage'],
+  'ck.wf.waive.confirmHint': ['确认后只解除这条预留的保守冻结；未上报事实、原始 tokens 与状态都会保留，不会记成 0 用量。',
+    'Confirming lifts the conservative hold for this reservation only. The unreported fact, recorded tokens and state stay as they are; usage is not recorded as zero.'],
+  'ck.wf.waive.version': ['目标修订与候选', 'Target revision & candidate'],
+  'ck.wf.waive.selected': ['所选预留', 'Selected reservation'],
+  'ck.wf.waive.node': ['节点或阶段', 'Node or stage'],
+  'ck.wf.waive.stateLabel': ['状态', 'State'],
+  'ck.wf.waive.reasonLabel': ['豁免原因（必填）', 'Reason for waiver (required)'],
+  'ck.wf.waive.reasonPlaceholder': ['例如：worker 启动前退出，没有产生用量', 'e.g. the worker exited before starting and produced no usage'],
+  'ck.wf.waive.reasonHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, up to 500 characters. Explain what you verified; the reason is kept with the receipt.'],
+  'ck.wf.waive.tooLong': ['原因最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.waive.confirm': ['确认豁免', 'Confirm waiver'],
+  'ck.wf.waive.cancel': ['取消', 'Cancel'],
+  'ck.wf.waive.close': ['关闭', 'Close'],
+  'ck.wf.waive.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.waive.receiptTitle': ['豁免已记录', 'Waiver recorded'],
+  'ck.wf.waive.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.waive.receiptReservation': ['预留', 'Reservation'],
+  'ck.wf.waive.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.waive.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -963,7 +1013,7 @@ function pairOf(byType, aliases) {
   return undefined
 }
 
-function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
+function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }) {
   const { t, call } = usePanel()
   const progress = progressOf(goal)
   const [pending, setPending] = useState(undefined)
@@ -972,11 +1022,18 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
   const [status, setStatus] = useState('idle')
   const [problem, setProblem] = useState('')
   const [receipt, setReceipt] = useState(undefined)
+  const [evidenceAc, setEvidenceAc] = useState(undefined)
+  const [evidenceText, setEvidenceText] = useState('')
+  const [evidenceStatus, setEvidenceStatus] = useState('idle')
+  const [evidenceProblem, setEvidenceProblem] = useState('')
+  const [evidenceReceipt, setEvidenceReceipt] = useState(undefined)
   const inFlight = useRef(false)
+  const evidenceInFlight = useRef(false)
   const generation = useRef(0)
   useEffect(() => {
     generation.current += 1
     setPending(undefined); setText(''); setChecked(false); setStatus('idle'); setProblem(''); setReceipt(undefined)
+    setEvidenceAc(undefined); setEvidenceText(''); setEvidenceStatus('idle'); setEvidenceProblem(''); setEvidenceReceipt(undefined)
     return () => { generation.current += 1 }
   }, [goal.id])
   const versioned = goal.workflow?.legacy === false
@@ -988,8 +1045,18 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
   const evidence = (Array.isArray(goal?.acEvidence) ? goal.acEvidence : []).filter(item => item && item.text)
   const changed = Boolean(pending && (pending.goalId !== goal.id || pending.expectedRevision !== contract?.revision
     || pending.expectedTarget !== contract?.target))
+  const evidenceChanged = Boolean(evidenceAc && (evidenceAc.goalId !== goal.id
+    || evidenceAc.expectedRevision !== contract?.revision || evidenceAc.expectedTarget !== contract?.target))
   const locked = status === 'sending' || status === 'checking' || status === 'unknown'
+  const evidenceLocked = evidenceStatus === 'sending'
   useEffect(() => { if (changed) setChecked(false) }, [changed])
+  const wfAcs = Array.isArray(goal.workflow?.acs) ? goal.workflow.acs : []
+  const hasEvidenceEntry = acId => {
+    const row = wfAcs.find(item => String(item?.id ?? '').toLowerCase() === String(acId).toLowerCase())
+    return versioned && Boolean(contract) && Boolean(row)
+      && Object.prototype.hasOwnProperty.call(row, 'evidenceRequest')
+      && typeof requestEvidence === 'function'
+  }
   const open = (acId, result) => {
     setText(''); setChecked(false); setProblem(''); setReceipt(undefined); setStatus('idle')
     setPending({ acId, result, goalId: goal.id, expectedRevision: contract?.revision, expectedTarget: contract?.target,
@@ -1030,6 +1097,33 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
     } finally { inFlight.current = false }
   }
   const close = () => { if (!inFlight.current && (status !== 'unknown' || !contract)) setPending(undefined) }
+  const openEvidence = ac => {
+    setEvidenceText(''); setEvidenceProblem(''); setEvidenceReceipt(undefined); setEvidenceStatus('idle')
+    setEvidenceAc({ acId: ac.id ?? ac.acId, title: ac.title ?? ac.label ?? '', goalId: goal.id,
+      expectedRevision: contract?.revision, expectedTarget: contract?.target,
+      requestId: `evr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const closeEvidence = () => { if (!evidenceInFlight.current && evidenceStatus !== 'sending') setEvidenceAc(undefined) }
+  const rotateEvidenceRequest = () => setEvidenceAc(current => current ? { ...current,
+    expectedTarget: contract?.target, expectedRevision: contract?.revision,
+    requestId: `evr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` } : current)
+  const submitEvidence = async () => {
+    const note = evidenceText.trim()
+    if (!evidenceAc || evidenceInFlight.current || evidenceChanged || reviewUnavailable || disabled || busy
+      || !note || evidenceLocked || typeof requestEvidence !== 'function') return
+    const token = generation.current
+    evidenceInFlight.current = true; setEvidenceStatus('sending'); setEvidenceProblem('')
+    try {
+      const data = await requestEvidence({ acId: evidenceAc.acId, note,
+        expectedRevision: evidenceAc.expectedRevision, expectedTarget: evidenceAc.expectedTarget,
+        requestId: evidenceAc.requestId })
+      if (generation.current !== token) return
+      setEvidenceReceipt(data?.receipt); setEvidenceStatus('saved')
+    } catch (error) {
+      if (generation.current !== token) return
+      setEvidenceStatus('rejected'); setEvidenceProblem(errorTextOf(error))
+    } finally { evidenceInFlight.current = false }
+  }
   return <div className="sa-ck-manual">
     <div className="sa-ck-manual-head">{pt(t, 'ck.progress.manualPending')}
       <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
@@ -1039,6 +1133,9 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
       <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
       <Button size="sm" variant="outline" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
       <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'failed')}>{pt(t, 'ck.action.failed')}</Button>
+      {hasEvidenceEntry(ac.id ?? ac.acId)
+        ? <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => openEvidence(ac)}>{pt(t, 'ck.evidence.action')}</Button>
+        : null}
     </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
     {reviewUnavailable ? <p role="alert" className="sa-hint">{pt(t, 'ck.review.unavailable')}</p> : null}
     {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
@@ -1100,6 +1197,62 @@ function ManualBlock({ goal, confirm, refresh, busy, disabled }) {
         </section>
       </div>
     </Modal>
+    <Modal open={Boolean(evidenceAc)} onClose={closeEvidence}
+      title={pt(t, evidenceStatus === 'saved' ? 'ck.evidence.receiptTitle' : 'ck.evidence.title')}
+      className="sa-ac-review" closeLabel={t('cancel')}
+      footer={evidenceStatus === 'saved'
+        ? <Button variant="primary" size="sm" onClick={closeEvidence}>{pt(t, 'ck.confirm.cancel')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={evidenceLocked} onClick={closeEvidence}>{pt(t, 'ck.confirm.cancel')}</Button>
+          <Button variant="primary" size="sm" disabled={evidenceLocked || busy || disabled || evidenceChanged
+            || !evidenceText.trim() || Boolean(reviewUnavailable)} onClick={submitEvidence}>
+            {pt(t, evidenceStatus === 'sending' ? 'ck.evidence.sending' : 'ck.evidence.submit')}</Button>
+        </>}>
+      <div className="sa-ac-review-grid">
+        <section className="sa-ac-review-context">
+          <h3>{evidenceAc?.acId}</h3>
+          <p>{evidenceAc?.title ?? ''}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck2.col.goal')}</dt><dd>{goal.id} · {titleOf(goal)}</dd>
+            <dt>{pt(t, 'ck.review.version')}</dt><dd className="sa-mono">{evidenceAc?.expectedTarget || pt(t, 'ck.review.legacy')}
+              {evidenceAc?.expectedRevision != null ? ` · r${evidenceAc.expectedRevision}` : ''}</dd>
+            <dt>{pt(t, 'ck.evidence.effect')}</dt><dd>{pt(t, 'ck.evidence.effectHint')}</dd>
+          </dl>
+          {evidenceChanged ? <div role="alert" className="sa-ac-review-warning">
+            <p>{pt(t, 'ck.evidence.changed', { target: contract?.target || '—', revision: contract?.revision ?? '—' })}</p>
+            <Button variant="outline" size="sm" disabled={evidenceLocked} onClick={() => {
+              rotateEvidenceRequest(); setEvidenceStatus('idle'); setEvidenceProblem('')
+            }}>{pt(t, 'ck.review.current')}</Button>
+          </div> : null}
+          <p className="sa-hint">{pt(t, 'ck.review.identity')}</p>
+        </section>
+        <section className="sa-ac-review-decision">
+          {evidenceStatus === 'saved' ? <div role="status" className="sa-ac-receipt">
+            <h3>{pt(t, 'ck.evidence.receiptTitle')}</h3>
+            {evidenceReceipt ? <dl className="sa-ac-review-facts">
+              <dt>{pt(t, 'ck.review.record')}</dt><dd className="sa-mono">{evidenceReceipt.id ?? '—'}</dd>
+              <dt>{pt(t, 'ck.evidence.ac')}</dt><dd className="sa-mono">{evidenceReceipt.acId ?? evidenceAc?.acId}</dd>
+              <dt>{pt(t, 'ck.evidence.note')}</dt><dd>{evidenceReceipt.note ?? '—'}</dd>
+              <dt>{pt(t, 'ck.review.actor')}</dt><dd>{evidenceReceipt.actor?.id ?? evidenceReceipt.actor?.kind ?? '—'}</dd>
+              <dt>{pt(t, 'ck.review.version')}</dt><dd className="sa-mono">{evidenceReceipt.target ?? ''}
+                {evidenceReceipt.contractRevision != null ? ` · r${evidenceReceipt.contractRevision}` : ''}</dd>
+              <dt>{pt(t, 'ck.review.at')}</dt><dd>{evidenceReceipt.at ? <When at={evidenceReceipt.at} /> : '—'}</dd>
+            </dl> : <p>{pt(t, 'ck.evidence.legacySaved')}</p>}
+            {evidenceReceipt?.replayed === true
+              ? <p role="status" className="sa-hint">{pt(t, 'ck.evidence.replayed')}</p> : null}
+          </div> : <>
+            <p>{pt(t, 'ck.evidence.hint', { ac: evidenceAc?.acId ?? '' })}</p>
+            <label className="sa-hint sa-ac-review-label" htmlFor="sa-ac-evidence-request-note">{pt(t, 'ck.evidence.noteLabel')}</label>
+            <textarea id="sa-ac-evidence-request-note" className="sa-textarea" rows={5} name="ac-evidence-request"
+              autoComplete="off" maxLength={1000} value={evidenceText} disabled={evidenceLocked}
+              aria-required="true" placeholder={pt(t, 'ck.evidence.notePlaceholder')}
+              onChange={event => setEvidenceText(event.target.value)} />
+            <p className="sa-hint">{evidenceText.trim().length}/1000</p>
+          </>}
+          {evidenceProblem ? <p role="alert" className="sa-ac-review-warning">{evidenceProblem}</p> : null}
+        </section>
+      </div>
+    </Modal>
   </div>
 }
 
@@ -1118,12 +1271,17 @@ function budgetText(budget) {
     + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
+  const [waiver, setWaiver] = useState(undefined)
+  const waiverInFlight = useRef(false)
+  useEffect(() => {
+    setWaiver(current => current && current.goalId === goal?.id ? current : undefined)
+  }, [goal?.id])
   if (!wf) return null
   if (wf.legacy) {
     return wf.enabled
@@ -1136,6 +1294,14 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   </section>
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
+  // 待豁免集合由 Host 投影给出；旧 Host 缺字段、非数组或空数组时整块不渲染。
+  const waivable = Array.isArray(wf.budget?.waivableReservations)
+    ? wf.budget.waivableReservations.filter(item => item && typeof item.id === 'string' && item.id.trim())
+    : []
+  const activeWaiver = waiver && waiver.goalId === goal?.id ? waiver : undefined
+  const waiverReceipt = activeWaiver?.receipt ?? undefined
+  const waiverReasonText = String(activeWaiver?.reason ?? '').trim()
+  const waiverTooLong = waiverReasonText.length > 500
   const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
   // 达到的终点（pr-ready / merged / deployed / completed）单独展示：链上收口不等于已合并或已部署。
   const endpoint = String(wf.endpoint ?? '')
@@ -1149,6 +1315,75 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
       expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
       expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
+  }
+  const waiverNodeLabel = item => {
+    const nodeId = item?.nodeId
+    const node = (wf.nodes ?? []).find(entry => entry.id === nodeId)
+    return node?.taskRole || node?.lifecycleStage || nodeId || pt(t, 'ck.wf.waive.noNode')
+  }
+  const waiverStateLabel = state => {
+    const key = `ck.wf.waive.state.${String(state ?? '').replace(/-/g, '')}`
+    const label = state ? pt(t, key) : ''
+    return label && label !== key ? label : (state || '—')
+  }
+  const openWaive = item => {
+    setWaiver({
+      goalId: goal?.id,
+      reservationId: item.id,
+      nodeId: item.nodeId,
+      kind: item.kind,
+      state: item.state,
+      tokens: item.tokens,
+      expectedRevision: contract.revision,
+      expectedTarget: contract.target,
+      requestId: `waive-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      reason: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeWaive = () => {
+    if (waiverInFlight.current) return
+    setWaiver(undefined)
+  }
+  const waiverErrorText = error => {
+    const raw = errorTextOf(error)
+    const i18n = error?.i18n ?? error?.errorI18n ?? error?.details?.i18n ?? error?.details?.errorI18n
+    const label = codedText(t, raw, i18n)
+    return label && label !== '[object Object]' ? label : t('unknown')
+  }
+  const submitWaive = async () => {
+    const current = waiver
+    if (!current || current.goalId !== goal?.id || current.receipt || waiverInFlight.current) return
+    const text = String(current.reason ?? '').trim()
+    if (busy || disabled || !text || text.length > 500) return
+    waiverInFlight.current = true
+    setWaiver(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await waiveUsage?.({
+        reservationId: current.reservationId,
+        reason: text,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        requestId: current.requestId,
+      })
+      const source = data?.receipt ?? {}
+      const receipt = {
+        recordId: String(source.recordId ?? source.id ?? data?.record?.id ?? ''),
+        reservationId: String(source.reservationId ?? current.reservationId),
+        at: source.at ?? data?.record?.at ?? '',
+        replayed: source.replayed === true,
+      }
+      setWaiver(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: '', receipt } : entry)
+    } catch (error) {
+      const message = waiverErrorText(error)
+      setWaiver(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      waiverInFlight.current = false
+    }
   }
   const submit = async () => {
     if (!dialog) return
@@ -1197,6 +1432,24 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
+    {waivable.length ? <div className="sa-ck-wf-rows sa-wf-waive">
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.waive.title')}</span>
+        <Tag tone="warning">{waivable.length}</Tag>
+      </div>
+      <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.waive.hint')}</p>
+      {waivable.map(item => <div key={item.id} className="sa-ck-manual-row" data-state={item.state}>
+        <span className="sa-mono">{item.id}</span>
+        <span className="sa-ck-manual-title">{waiverNodeLabel(item)}</span>
+        <Tag tone="warning">{waiverStateLabel(item.state)}</Tag>
+        <span className="sa-hint">{pt(t, 'ck.wf.waive.unreported')}
+          {Number.isFinite(item.tokens) && item.tokens > 0
+            ? ` · ${pt(t, 'ck.wf.waive.tokens', { tokens: item.tokens })}` : ''}</span>
+        <Button size="sm" variant="outline" disabled={busy || disabled}
+          aria-label={pt(t, 'ck.wf.waive.openLabel', { id: item.id })}
+          onClick={() => openWaive(item)}>{pt(t, 'ck.wf.waive.open')}</Button>
+      </div>)}
+    </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>
@@ -1204,11 +1457,14 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-mono">{node.lifecycleStage || node.id}</span>
         <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
         {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
-        <span className="sa-hint">{node.summary
-          ? codedText(t, node.summary, node.summaryI18n)
-          : typeof node.lastError === 'string'
-            ? node.lastError
-            : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)}</span>
+        {(() => {
+          const nodeText = node.summary
+            ? codedText(t, node.summary, node.summaryI18n)
+            : typeof node.lastError === 'string'
+              ? node.lastError
+              : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)
+          return nodeText ? <span className="sa-hint">{nodeText}</span> : null
+        })()}
         <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
           {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
         </Tag>
@@ -1258,6 +1514,15 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
           ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
           : null}
         {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{codedText(t, ac.reason, ac.reasonI18n)}</span> : null}
+        {ac.evidenceRequest && typeof ac.evidenceRequest === 'object'
+          ? <div className="sa-ck-wf-evidence-request">
+            <span className="sa-hint">{pt(t, 'ck.evidence.latestLabel')}</span>
+            {typeof ac.evidenceRequest.note === 'string' && ac.evidenceRequest.note
+              ? <span>{ac.evidenceRequest.note}</span> : null}
+            {typeof ac.evidenceRequest.actor?.id === 'string' && ac.evidenceRequest.actor.id
+              ? <span className="sa-hint">{pt(t, 'ck.evidence.actor', { actor: ac.evidenceRequest.actor.id })}</span> : null}
+            {ac.evidenceRequest.at ? <When at={ac.evidenceRequest.at} /> : null}
+          </div> : null}
         {ac.reviewRun?.ticketId && ac.reviewRun?.runId
           ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
             {pt(t, 'ck.wf.reviewRun')}</Button> : null}
@@ -1291,11 +1556,60 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
             onChange={event => setReason(event.target.value)} />
         </>}
     </Modal>
+    <Modal open={Boolean(activeWaiver)} onClose={closeWaive}
+      title={pt(t, waiverReceipt ? 'ck.wf.waive.receiptTitle' : 'ck.wf.waive.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.waive.cancel')}
+      footer={waiverReceipt
+        ? <Button variant="primary" size="sm" onClick={closeWaive}>{pt(t, 'ck.wf.waive.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeWaiver?.submitting} onClick={closeWaive}>{pt(t, 'ck.wf.waive.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeWaiver?.submitting || busy || disabled || !waiverReasonText || waiverTooLong)}
+            onClick={() => { void submitWaive() }}>
+            {pt(t, activeWaiver?.submitting ? 'ck.wf.waive.submitting' : 'ck.wf.waive.confirm')}
+          </Button>
+        </>}>
+      {activeWaiver && waiverReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.waive.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.waive.receiptRecord')}</dt><dd className="sa-mono">{waiverReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.waive.receiptReservation')}</dt><dd className="sa-mono">{waiverReceipt.reservationId || activeWaiver.reservationId}</dd>
+            <dt>{pt(t, 'ck.wf.waive.receiptAt')}</dt><dd>{waiverReceipt.at ? <When at={waiverReceipt.at} /> : '—'}</dd>
+          </dl>
+          {waiverReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.waive.replayed')}</p> : null}
+        </div>
+        : activeWaiver ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.waive.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.waive.version')}</dt>
+            <dd className="sa-mono">{activeWaiver.expectedTarget
+              ? pt(t, 'ck.wf.target', { target: activeWaiver.expectedTarget, revision: activeWaiver.expectedRevision ?? '—' })
+              : pt(t, 'ck.wf.noTarget')}</dd>
+            <dt>{pt(t, 'ck.wf.waive.selected')}</dt><dd className="sa-mono">{activeWaiver.reservationId}</dd>
+            <dt>{pt(t, 'ck.wf.waive.node')}</dt><dd>{waiverNodeLabel(activeWaiver)}</dd>
+            <dt>{pt(t, 'ck.wf.waive.stateLabel')}</dt>
+            <dd>{waiverStateLabel(activeWaiver.state)} · {pt(t, 'ck.wf.waive.unreported')}</dd>
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.waive.reasonLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeWaiver.reason}
+              disabled={activeWaiver.submitting}
+              aria-label={pt(t, 'ck.wf.waive.reasonLabel')}
+              placeholder={pt(t, 'ck.wf.waive.reasonPlaceholder')}
+              onChange={event => setWaiver(entry => entry && entry.requestId === activeWaiver.requestId
+                ? { ...entry, reason: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.waive.reasonHint')}</p>
+          {waiverTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.waive.tooLong')}</p> : null}
+          {activeWaiver.error ? <p className="sa-hint sa-info-warn" role="alert">{activeWaiver.error}</p> : null}
+        </> : null}
+    </Modal>
   </section>
 }
 
 /** Prototype's evidence bar: one segment per evidence type, a legend on the same line, the human queue underneath. */
-function EvidenceBlock({ goal, confirm, refresh, busy, disabled }) {
+function EvidenceBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
   if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
@@ -1327,7 +1641,7 @@ function EvidenceBlock({ goal, confirm, refresh, busy, disabled }) {
         </span>
       })}
     </div>
-    <ManualBlock goal={goal} confirm={confirm} refresh={refresh} busy={busy} disabled={disabled} />
+    <ManualBlock goal={goal} confirm={confirm} requestEvidence={requestEvidence} refresh={refresh} busy={busy} disabled={disabled} />
   </section>
 }
 
@@ -2250,13 +2564,14 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
 
     <ConditionsBlock goal={goal} />
     <IssuesBlock goal={goal} onOpen={openTicket} />
-    <EvidenceBlock goal={goal} confirm={actions.confirmAc} refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
+    <EvidenceBlock goal={goal} confirm={actions.confirmAc} requestEvidence={actions.requestEvidence}
+      refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
     <SpecBar goal={goal} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
-      acceptWorkflow={actions.acceptWorkflow}
+      acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket} />
     <Composer goal={goal} disabled={state === 'done'} stopped={state === 'stopped'} onSubmit={actions.correction}
@@ -2367,11 +2682,23 @@ export function CockpitPage({ route }) {
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
+    // G-000012: 补证请求成功后刷新失败不能把已落账的请求误报为失败。
+    requestEvidence: async payload => {
+      const data = await act('ac.request-evidence', payload)
+      try { await reloadAll() } catch { notify(pt(t, 'ck.evidence.refreshFailed')) }
+      return data
+    },
     refresh: () => { void reloadAll().catch(notifyError) },
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
     confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
     acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
     acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
+    // G-000011：豁免成功后的刷新失败不能把已落账的决定误报为失败。
+    waiveUsage: async payload => {
+      const data = await act('workflow.waive-usage', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
       const contract = selected?.workflow?.contract ?? {}
