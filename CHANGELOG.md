@@ -3,6 +3,94 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.7.0] — 2026-12-15
+
+### 目标级自主推进：无人值守跑完自开发工作流闭环
+
+背景：目标级工作流此前在契约确认、候选绑定、逐 AC 证据、合并验收等节点仍停下等人，无法用面板自主完成自开发目标；自举目标在规格合入后也不会接上工作流。
+
+修改点：新增目标级 `autonomy` 显式开关与启动预检（仓库/工作流/规格/执行器/推送/合并/Bot/闸门/GitHub 凭据），阻断项拒绝启动与开启（`openGoal`、`goal.autonomy`、`goalDraft` 返回 `preflight`）；工作流控制器在自主目标上自动落审计的契约范围确认（`confirmWorkflowScope`，不伪造 target、规格漂移即停）、实施冻结候选后自动 `bindWorkflowCandidate`（不升修订）、复核与闸门通过后为非人工 AC 写 judge 验证记录（证据指向落盘摘要，人工 AC 仍停等人）；`pr-ready` 自动合并在目标显式暂停自主推进时不再执行；`spec.draft` 在自主自举目标开目标时自动创建并派发，规格合入解析后同一目标自动挂接工作流；新增 `goal.autonomy` 与 `goal.resume` 动作；驾驶舱新增自主推进条（节点进度、当前/等待节点、暂停/恢复）、新建目标确认卡的自主推进开关与预检清单、停驶页「恢复目标」；新增 Host 错误/活动代码的中英文词条与样式，重建 `client/index.js` 与 source map。
+
+验证：`node --test lib/live/*.test.js` 1976/1976；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 668 项通过、1 项既有跳过、0 失败（含新建目标自主推进开关/预检、工作流自主推进条与暂停动作断言）；`node scripts/check-keys.mjs`（1545 literal / 1156 shared / 2219 page-local / 594 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check` 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14（239.1 秒）。`lib/live/autonomy.test.js` 9 项覆盖自动契约确认、候选绑定、AC judge 证据可读性、自举接工作流、预检阻断与开启、自动起草与恢复。
+
+### 目标活动台账双语 twin（群内动态按当前语言渲染）
+
+背景：目标工作区的群内动态直接显示 Host 写入的中文活动文本，英文界面仍出现「目标已创建」「工单已关联」等中文；UI-04 要求程序生成的 Host 句子跟随界面语言且未知 code 回退原文。
+
+修改点：
+- `lib/live/goals.js`：`addActivity` 接受并持久化 `textI18n`（仅 `{code, values?}` 对象，非法值丢弃但保留原文）；打开/排队/手动开始/停止（默认备注才有 twin，自定义备注保留原文）/规格就绪与合入/规格变化/解阻/限额/关联工单/验收/完成/自动开始等直接写入活动都带稳定 code；`project()` 的 `activity` 投影透出 `textI18n`。
+- `lib/live/engine.js`：`spec.ask`/`spec.nudge` 节流与已发记录、起草工单、请求停止子工单、群内「收到」确认写入 `textI18n`。
+- `client/src/cockpit.js` + `client/src/i18n.js`：`ActivityBlock` 用 `codedText` 渲染，新增 26 条 `goals.activity.*` 中英词条；重建 `client/index.js` 与 source map。
+- `lib/live/goals-i18n.test.js` 与 `scripts/render-check.mjs` 增加活动持久化、非法 twin 丢弃、默认/自定义停止备注、中英与未知 code 回退断言；`docs/pages.md`、`docs/plans/ui/implementation.md` 同步。
+
+验证：
+- `node --test lib/live/*.test.js`：1955/1955 通过（含 `goals-i18n.test.js` 12 项）；`node --test scripts/release.test.mjs`：12/12 通过。
+- `node scripts/render-check.mjs`：657 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs` 通过（1528 literal / 1142 shared / 2179 page-local / 580 Host reason codes；662 静态 twin 出现、2 dynamic code 边界、0 dynamic values）。
+- `node scripts/gates.mjs`：14/14 通过（236.3 秒）；隔离英文实例真实浏览器核实新写入的活动条目显示英文，历史无 twin 与人工纠偏原文回退显示中文。
+
+### 目标投影的下一步与需要你原因双语化（稳定 code twin）
+
+背景：驾驶舱的目标下一步与「需要你」原因只由 Host 下发中文字符串，英文界面在任务详情、目标表紧凑态与人工 AC 空态仍显示中文；UI-04 要求 Host 生成的句子跟随当前界面语言且不按中文猜译。
+
+修改点：
+- `lib/live/goals.js`：`project()` 在保留 `nextAction` / `needsHumanReason` 中文原文的同时新增 `nextActionI18n` / `needsHumanReasonI18n`（`{code, values}`），覆盖完成/收口、停止、排队、仓库缺失、工作流等待节点（按 `taskRole` 细分）、规格缺失/解析失败/自举、限额、AC 范围缺失、规格漂移、人工 AC 待确认、等部署、无工单、AC 未知、等验收与默认轮次；values 只含数据；`needsHuman` / `needsHumanKind` 口径不变。
+- `client/src/i18n.js`：`reason` 组新增 51 条 `goals.next.*` / `goals.reason.*` 中英词条（占位符与 Host values 键一致）。
+- `client/src/cockpit.js`：`needsReasonText` / `nextActionText` 使用 `codedText` 消费 twin；覆盖目标表紧凑态下一步、目标工作区下一步/横幅/停止说明、人工 AC 空态与通用待办项；未知 code 或无 twin 回退 Host 原文；重建 `client/index.js` 与 source map。
+- `lib/live/goals-i18n.test.js` 与 `scripts/render-check.mjs` 新增原文/twin 并存、英文切换与未知 code 回退断言；`docs/pages.md`、`docs/plans/ui/implementation.md` 同步。
+
+验证：
+- `node --test lib/live/*.test.js`：1953/1953 通过（含新增 `goals-i18n.test.js` 10 项）；`node --test scripts/release.test.mjs`：12/12 通过。
+- `node scripts/render-check.mjs`：657 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs` 通过（1528 literal / 1116 shared / 2179 page-local / 554 Host reason codes；636 静态 twin 出现、2 dynamic code 边界、0 dynamic values）。
+- `node scripts/gates.mjs`：14/14 通过（236.2 秒）；隔离实例真实浏览器核实英文目标工作区下一步与横幅无中文残留。
+
+### 驾驶舱「需要你」工作台：目标与工单待办按目标分项展示并直达处理位置
+
+背景：产品设计 §4.1.1/§4.4/§4.5 与 UI 规格 P1 要求「需要你」优先展示具体事项、所属目标、阻塞范围与可做动作；原先驾驶舱只有目标级筛选，工单 blocking 待办只藏在顶栏计数里。
+
+修改点：
+- `lib/live/goals.js`：`project()` 新增只读 `attention` 数组，按稳定 id 展开 `needsHumanKind` 已决定的人工 AC、等待人的工作流节点、验证台账读问题、规格缺口/漂移、仓库缺失、限额、停止与未知原因兜底；工作流节点投影补 `updatedAt`；`needsHuman`/`needsHumanKind` 算法不变。
+- `lib/live/engine.js`：`deriveInboxItems` 为带 `goalId` 的工单在 `refs` 里透出 `goalId`，供驾驶舱按目标归组。
+- `client/src/cockpit.js` + `style.js`：目标表上方新增「需要你处理」待办板，按目标分组展示阻塞范围、候选/修订、AC/工单与等待时间；点击 AC/节点类待办进入目标工作区并聚焦对应行，点击工单类待办打开工单抽屉；`inbox` 读取失败给出提示与重试；旧 Host 无 `attention` 时用 `needsHumanKind` 回退；中英字典与 390px 响应式样式同步；重建 `client/index.js` 与 source map。
+- `docs/pages.md`、`docs/plans/ui/implementation.md` 同步页面说明与 UI 实施记录；`lib/live/goals-attention.test.js`、`lib/live/api.test.js` 与 `scripts/render-check.mjs` 新增对应断言。
+
+验证：
+- `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1528 literal / 2179 page-local / 503 Host reason codes）、`npm run types`、`npm run check:js` 通过。
+- `node --test lib/live/*.test.js`：1943/1943 通过（含新增 `goals-attention.test.js` 5 项与 inbox goalId 用例）；`node --test scripts/release.test.mjs` 12/12 通过。
+- `node scripts/render-check.mjs`：654 项通过、1 项既有跳过、0 失败（含待办板分组/点击聚焦/旧 Host 回退/英文标签断言）。
+
+### 设置保存前生效预览（UI-05）
+
+背景：产品设计 §4.7 要求设置保存前预览影响的既有对象与生效范围；此前只有高风险开关确认清单与仓库编辑 diff，普通改动直接写入，操作者看不到保存会影响哪些在跑工单、排队任务与目标。
+
+修改点：
+- `client/src/settings.js`：新增可导出的纯函数 `settingsImpactOf(group, draft, { data, goals })`，根据 draft 映射后的 patch 与当前 `engine/status` / `engine/goals` 读模型生成影响行：引擎开关、暂停派发/接单、执行器/自动执行/推送/合并、轮询间隔、监听群/发送者规则、Worker 后端路由、评估模型与通知设置，并列出当前在跑/排队/等待人工工单数与进行中/排队目标数；无变化返回空。页内通过 `useLiveResource('engine/goals')` 读取目标统计（旧 Host 缺失时退化为工单负载与通用说明）。
+- 设置保存区：dirty 状态显示「生效预览」面板（标题、说明、影响列表）；高风险确认块在变更清单后同时展示影响列表；文案进入中英字典（新增 22 个页面词条）。
+- `client/src/style.js`：新增 `.sa-impact` / `.sa-impact-list` 样式，沿用 0.5px 描边、4/8 间距与 tokens；重建 `client/index.js` 与 source map。
+- `scripts/render-check.mjs`：新增 `settingsImpactOf` 纯函数用例（执行开关/暂停、Worker、通知、空 draft）及 dirty 设置页/高风险确认中的生效预览 DOM 断言。
+
+边界：当前配置模型只有来源、通知、评估、运行、Worker、写权限与仓库；没有预算上限/试点/岗位实例字段，因此未生成这些维度的预览。既有目标契约与历史记录不被预览宣称改写。
+
+验证：
+- `node scripts/render-check.mjs`：663 项通过、1 项既有跳过、0 失败。
+- `node scripts/check-keys.mjs` 通过（1530 literal / 1142 shared / 2201 page-local / 580 Host reason codes）。
+- `node scripts/gates.mjs`：14/14 通过（236.2 秒）；隔离浏览器实测切换自动执行后显示生效预览（当前负载、现有目标与影响说明）。
+
+### 修复目标自举与执行闭环在真实工单中暴露的问题
+
+背景：执行 G-000021 的起草工单时发现：目标「自动推进」仍要在建起草工单、放行闸门、修复 CI、合并、核对与验收处人工逐一点击；规格起草只修了表头，多段 AC 编号不被默认规则识别；探测读本地工作树而非 `origin/<baseBranch>`，本地停在功能分支时误判已合并的规格；`spec.draft` 复用未排除 `deploy-pending`；交付型目标的验收判定在规格仍 parse-error、AC 为 0 时也会把目标置为完成并误报「范围内 AC 都有通过证据」；起草工单正文只列前 3 条缺口导致数据行缺列与编号问题未被修复。
+
+修改点：
+- `lib/live/specs.js`：默认 AC 编号规则接受多段编号（`AC-AGENT-DEL-001`、`AC-AR-RCPT-002-001`），并导出规则文本供起草正文引用；数据行不是六列时按实际列数报错；`probeSpecRepo` 优先读取集成分支 `origin/<baseBranch>`（再本地分支 ref，最后回退工作树）的已提交规格树，按 ref sha 缓存结果。
+- `lib/live/engine.js`：`spec.draft` 工单正文列出全部探测缺口、编号规则与数据行六列要求；复用判断把 `deploy-pending`/`deploy-failed` 视为起草已完成；`autoRun` 打开且未暂停派发时自动派发新建或复用的排队起草工单。新增 `autoAdvanceGoalTickets`（随 15 秒调度，仅 `executor.autoRun` 下的活跃目标工单）：自动放行失败闸门（需 `allowPush`，超时不放行，每单最多 2 次）、CI 失败追加失败项修订并重跑 worker（需 `allowPush`，同 head 最多 2 次、每单累计 4 次）、解除自动核对预算停放后重新核对 CI/UAT/MR（60 秒节流）、交付后自动验收；每步记录在工单 `autoAdvance`。
+- `lib/live/goals.js`：目标处于规格自举阶段或当前规格解析失败时不再被规格起草工单的合并/部署判定完成（不写 deploy/verdict 活动）；交付型判定完成时写入独立的 `goals.activity.verdict-delivery` 文案与 `goals.next.done-delivery` 下一步文案，不再声称范围内 AC 都有通过证据。
+- `client/src/cockpit.js`、`client/src/i18n.js`：自举卡第一步显示起草工单链接，点击直达工单抽屉；补充 `goals.activity.verdict-delivery` 中英词条；重建 `client/index.js` 与 source map。
+- 测试与文档：`specs.test.js`、`engine-goals.test.js`、`goals.test.js`、`render-check.mjs` 增补对应断言；`docs/pages.md`、`docs/reference/goal-contract.md`、`docs/self-development.md` 同步规格探测、自动推进与完成判定说明。
+
+验证：
+- `node --test lib/live/*.test.js`：1967/1967 通过；`node --test scripts/release.test.mjs`：12/12 通过。
+- `node scripts/check-keys.mjs` 通过（1530 literal / 1144 shared / 2201 page-local / 582 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check` 通过。
+- `node scripts/render-check.mjs`：665 项通过、1 项既有跳过、0 失败（含自举卡起草工单入口断言）；`node scripts/gates.mjs`：14/14 通过（237.6 秒）。
+
 ## [1.6.3] — 2026-12-15
 
 ### 驾驶舱目标工作区布局与完成态交互打磨

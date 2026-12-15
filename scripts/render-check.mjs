@@ -482,8 +482,8 @@ const goalsState = {
       specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
       progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
       nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
-      // The host's actionsOf() sends exactly this set for a stopped goal (§13.5): close, narrow, and add a correction.
-      actions: ['goal.close', 'goal.range', 'correction.create'],
+      // The host's actionsOf() sends this set for a stopped goal (§13.5): resume, close, narrow, and add a correction.
+      actions: ['goal.resume', 'goal.close', 'goal.range', 'correction.create'],
     },
   }, {
     // §5.3/§13.3: a repository without an AC table never starts a convergence round — it self-bootstraps at round 0 and
@@ -600,16 +600,22 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'GET' && p === 'engine/goals') return json({ goals: goalsState.items, queue: goalsState.queue })
   if (method === 'POST' && p === 'engine/goals/draft') {
     lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
+    const autonomy = lastGoalDraftRequest.autonomy === true
+    const preflight = { repoId: lastGoalDraftRequest.repo ?? 'web', checks: [
+      { id: 'executor', state: 'ok', text: '执行器自动执行/推送/合入已开启' },
+      { id: 'spec', state: autonomy ? 'warn' : 'ok',
+        text: autonomy ? '规格可解析：5 条 AC，其中 1 条人工 AC 将在验证阶段停下等你确认' : '规格可解析：5 条 AC' },
+    ], blockers: [], warnings: autonomy ? ['spec'] : [], ready: true, scope: { acCount: 5, manualCount: 1 } }
     // §13.6: a goal whose repo has no AC table gets the bootstrap card, which must say what follows the drafting ticket.
     if (String(lastGoalDraftRequest.objective ?? '').includes('没写')) {
-      return json({ draft: { objective: lastGoalDraftRequest.objective,
+      return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy, preflight,
         spec: { level: 'none', acCount: 0, acs: [], uses: [], gaps: ['UC-BOOT 还没有 AC 表'] },
         acs: [], scope: [{ uc: 'UC-BOOT', acIds: [] }], conflicts: [], gaps: ['UC-BOOT 还没有 AC 表'],
         doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
         report: { acCount: 0, byType: {}, manualCount: 0, ucs: [{ uc: 'UC-BOOT', acCount: 0 }], scopeUcs: ['UC-BOOT'], missingUcs: ['UC-BOOT'] },
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
-    return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
+    return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
       // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
@@ -893,7 +899,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, settingsImpactOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
@@ -919,6 +925,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   GlobalStatus: 'shell.js',
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
+  settingsImpactOf: 'settings.js',
   prunePageQuery: 'router.js',
   parseRoute: 'router.js',
   RawSignalRows: 'source.js',
@@ -1520,6 +1527,26 @@ check('cockpit opens on the goal that needs you',
     await restore()
     if (ok02.every(Boolean)) console.log('PASS AC-UI03-02')
     if (ok03.every(Boolean)) console.log('PASS AC-UI03-03')
+  }
+  {
+    // UI-01/UI-02「需要你」工作台：待办项按目标分组列在目标表上方，点开直达对应目标并把焦点移到待办所在行。
+    const board = rootElement.querySelector('.sa-needs')
+    const boardText = board?.textContent ?? ''
+    check('the needs board lists concrete goal and Ticket items grouped by goal (UI-01/UI-02)',
+      /需要你处理/.test(boardText) && /人工 AC 待确认/.test(boardText) && /财务同事核对合计行/.test(boardText)
+        && /规格缺失/.test(boardText) && /仓库里没有可解析的 AC 表/.test(boardText)
+        && /G-000001/.test(boardText) && /G-000003/.test(boardText)
+        && /整目标受阻/.test(boardText) && /ac_manual_1/.test(boardText),
+      boardText.slice(0, 240))
+    const manualItem = [...(board?.querySelectorAll('.sa-needs-item') ?? [])]
+      .find(node => /财务同事核对合计行/.test(node.textContent ?? ''))
+    manualItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    const manualRow = rootElement.querySelector('[data-attention-id="ac:ac_manual_1"]')
+    check('opening a manual AC attention item selects the goal and focuses its AC row (UI-01)',
+      rootElement.querySelector('.sa-ck2-shell')?.dataset.workspace === 'true'
+        && Boolean(manualRow) && manualRow.contains(document.activeElement),
+      `workspace=${rootElement.querySelector('.sa-ck2-shell')?.dataset.workspace} focused=${document.activeElement?.className ?? 'none'}`)
   }
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -2249,6 +2276,7 @@ check('cockpit opens on the goal that needs you',
   check('a stopped goal reads as stopped and offers reuse or archive',
     Boolean(stoppedSheet) && /目标已停，资产保留/.test(stoppedSheet?.textContent ?? '')
       && /已叫停/.test(stoppedSheet?.textContent ?? '') && /范围选错了/.test(stoppedText)
+      && stoppedButtons.includes('恢复目标')
       && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
   check('reuse sits in the stopped sheet, not beside the page-head verbs',
@@ -2443,12 +2471,43 @@ check('cockpit opens on the goal that needs you',
     /规格文件不存在/.test(mainText) && /docs\/specs\/use-cases/.test(mainText), mainText.slice(0, 160))
   check('the merge step waits while the projection says the table is missing',
     !/is-done/.test(rootElement.querySelectorAll('.sa-ck-main .spec-step')[2]?.className ?? ''), 'merge step already done')
+  // §5.3: the drafting Ticket the bootstrap card is waiting on has to be reachable from the workspace, not only named.
+  // Put it in the queue before clicking so the spec.draft reload hands the new row to the card.
+  goalsState.queue.push({ ticket: 'tkt_boot_draft', goal: 'G-000003', repo: primaryRepoId, state: 'queued',
+    bot: 'claude', title: '起草用例规格：把导出的合计行对齐财务口径' })
+  engine.state.tickets.tkt_boot_draft = {
+    id: 'tkt_boot_draft', title: '起草用例规格：把导出的合计行对齐财务口径',
+    body: '目标 G-000003 的用例规格起草。', status: 'queued', repoId: primaryRepoId, goalId: 'G-000003',
+    createdAt: nowIso, updatedAt: nowIso, assignments: [], links: { branch: 'feature/tkt_boot_draft' },
+  }
   buttons.find(node => (node.textContent ?? '').trim() === '建起草工单')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   check('the drafting button posts spec.draft with the goal it belongs to',
     lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'spec.draft',
     JSON.stringify(lastGoalAction))
+  const refreshGoal = async id => {
+    ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => new RegExp(id).test(node.textContent ?? ''))
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+  }
+  await refreshGoal('G-000001')
+  await refreshGoal('G-000003')
+  const bootTicketLink = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.spec-step button') ?? [])]
+    .find(node => /tkt_boot_draft/.test(node.textContent ?? ''))
+  check('the bootstrap drafting ticket opens from the workspace card',
+    /打开工单 tkt_boot_draft/.test(bootTicketLink?.textContent ?? ''), bootTicketLink?.textContent ?? 'missing')
+  bootTicketLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const bootTicketDrawer = rootElement.querySelector('.sa-ticket-drawer')
+  check('the bootstrap ticket link opens the Ticket drawer',
+    /tkt_boot_draft/.test(bootTicketDrawer?.textContent ?? '')
+      && /起草用例规格/.test(bootTicketDrawer?.textContent ?? ''),
+    (bootTicketDrawer?.textContent ?? '').slice(0, 120))
+  bootTicketDrawer?.querySelector('.icon-btn')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  goalsState.queue = goalsState.queue.filter(row => row.ticket !== 'tkt_boot_draft')
+  delete engine.state.tickets.tkt_boot_draft
   const back = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -2671,6 +2730,10 @@ check('cockpit opens on the goal that needs you',
     node[key].onChange({ target: { value } })
   }
   if (objective) setControlled(objective, '把导出金额补上合计行')
+  await sleep(120)
+  const autonomyBox = modal?.querySelector('input[type="checkbox"]')
+  const autonomyKey = autonomyBox && Object.keys(autonomyBox).find(name => name.startsWith('__reactProps'))
+  if (autonomyBox) autonomyBox[autonomyKey].onChange({ target: { checked: true } })
   await sleep(150)
   const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '查看确认卡')
@@ -2678,7 +2741,7 @@ check('cockpit opens on the goal that needs you',
   await sleep(800)
   const draftModal = rootElement.querySelector('.sa-modal')
   check('查看确认卡 sends the objective and shows the parsed spec',
-    lastGoalDraftRequest?.objective === '把导出金额补上合计行'
+    lastGoalDraftRequest?.objective === '把导出金额补上合计行' && lastGoalDraftRequest?.autonomy === true
       && /docs\/specs\/uc-300\.md · 5 AC/.test(draftModal?.textContent ?? '')
       // §13.6: the scope names the use case, not only its id.
       && /UC-EXP · 导出合计行 · 5 条/.test(draftModal?.textContent ?? '')
@@ -2718,12 +2781,19 @@ check('cockpit opens on the goal that needs you',
       && confirmRows.some(label => label.startsWith('范围'))
       && /预计 5 轮内、最多 8 单/.test(draftModal?.querySelector('.confirm-foot')?.textContent ?? ''),
     `${confirmRows.join(' / ')}`)
+  check('autonomy toggle and preflight are shown on the confirmation card',
+    draftModal?.querySelector('.sa-ck-autonomy-card[data-autonomy="on"]')
+      && /自主推进中/.test(draftModal?.querySelector('.sa-ck-autonomy-card')?.textContent ?? '')
+      && /自主推进预检/.test(draftModal?.querySelector('.sa-preflight')?.textContent ?? '')
+      && /人工 AC 将在验证阶段停下/.test(draftModal?.textContent ?? ''),
+    (draftModal?.querySelector('.sa-preflight')?.textContent ?? '').slice(0, 200))
   const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认启动')
   startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(600)
   check('确认启动 posts the draft and announces the new goal',
-    Boolean(lastGoalStartRequest?.draft) && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
+    Boolean(lastGoalStartRequest?.draft) && lastGoalStartRequest?.draft?.autonomy === true
+      && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
 }
 {
@@ -3625,6 +3695,36 @@ check('write group is its own H2 group', writeTitles.length === 1 && writeTitles
 check('write group holds the three executor write permissions',
   writeText.includes('允许推送分支') && writeText.includes('允许回群消息') && writeText.includes('允许合并 MR'), writeText.slice(0, 400))
 check('the merge permission is marked as high risk', writeText.includes('高危'), writeText.slice(0, 400))
+{
+  // UI-05 生效预览（产品设计 §4.7）：纯函数按 draft 生成影响行，只汇总现有 status/goals 读模型。
+  const impactData = { load: { running: 2, queued: 3, waiting: 4, failed: 1 },
+    review: { counts: { pending: 5 } }, inbox: { blocking: 1 } }
+  const impactGoals = [
+    { projection: { state: 'active', stopped: false } },
+    { projection: { state: 'blocked', stopped: false } },
+    { projection: { state: 'queued', stopped: false } },
+    { projection: { state: 'stopped', stopped: true } },
+  ]
+  const runImpact = settingsImpactOf('run', { 'executor.enabled': false, paused: true }, { data: impactData, goals: impactGoals })
+  const byKey = lines => Object.fromEntries(lines.map(line => [line.key, line]))
+  const runMap = byKey(runImpact)
+  check('settings impact preview lists affected load, held queue and existing goals (UI-05)',
+    runMap['executor-off']?.values?.queued === 3 && runMap['queue-held']?.values?.queued === 3
+      && runMap.load?.values?.running === 2 && runMap.load?.values?.queued === 3 && runMap.load?.values?.waiting === 4
+      && runMap.goals?.values?.active === 2 && runMap.goals?.values?.queued === 1
+      && runImpact.some(line => line.textKey === 'st.impactGeneric'),
+    JSON.stringify(runImpact))
+  const workerImpact = byKey(settingsImpactOf('worker', { 'executor.workers': { dsh: { enabled: false } } },
+    { data: impactData, goals: impactGoals }))
+  check('settings impact preview names in-flight Runs kept on their backend snapshot (UI-05)',
+    workerImpact.worker?.values?.running === 2 && workerImpact.load?.values?.running === 2,
+    JSON.stringify(workerImpact))
+  const notifyImpact = byKey(settingsImpactOf('notify', { 'notify.enabled': true }, { data: impactData, goals: impactGoals }))
+  check('settings impact preview reports pending review confirmations (UI-05)',
+    notifyImpact.notify?.values?.pending === 5, JSON.stringify(notifyImpact))
+  check('settings impact preview stays empty for an unchanged draft (UI-05)',
+    settingsImpactOf('run', {}, { data: impactData, goals: impactGoals }).length === 0)
+}
 // 1.5.0 replaced the editable dispatch rules with a read-only 派单 group: it explains how the bot is decided, not how to
 // configure it. The two editable facts it points at are the default bot (Bot page) and backend availability (Worker).
 clickByText('派单', '.sa-settings-nav button')
@@ -3689,6 +3789,11 @@ if (evalModelInput) {
   const evalSavebar = rootElement.querySelector('.sa-main .sa-savebar')
   check('editing the eval model opens the group save bar', evalSavebar?.getAttribute('data-state') === 'dirty',
     JSON.stringify({ state: evalSavebar?.getAttribute('data-state') }))
+  const evalImpact = rootElement.querySelector('.sa-main .sa-impact')
+  check('a dirty group shows the before-save effect preview (UI-05)',
+    Boolean(evalImpact) && /生效预览/.test(evalImpact?.textContent ?? '')
+      && /判定模型/.test(evalImpact?.textContent ?? '') && /已落账的评估结果不改写/.test(evalImpact?.textContent ?? ''),
+    evalImpact?.textContent?.slice(0, 200) ?? 'no impact preview')
   // Leave the group clean again so the U-06 two-step saves below start from a stored state.
   ;[...rootElement.querySelectorAll('.sa-main .sa-savebar button')].pop()
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -3733,6 +3838,8 @@ if (pushSwitch && !pushSwitch.disabled) {
     Boolean(riskNode) && riskText.includes('这次保存会改变高风险设置') && riskText.includes('确认后才会写入') && (riskText.includes('允许推送分支：执行器可以推分支到远端并建 MR')
         || riskText.includes('不再允许推送分支：执行器只到闸门为止'))
       && settingsWrites() === writesBefore, riskText.slice(0, 300))
+  check('the high-risk confirmation also shows the effect preview (UI-05)',
+    Boolean(riskNode) && riskText.includes('生效预览') && /当前负载|现有目标/.test(riskText), riskText.slice(0, 360))
   // N3: the confirmation must read the draft again at the moment of the click. Flip a second high-risk switch while
   // the list is open: the click must not write anything, and the list has to refresh to the new change set before a
   // second confirmation is accepted.
@@ -4424,6 +4531,145 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /Unreported usage awaiting waiver/.test(en) && /res-blue-1/.test(en) && /Consumed/.test(en)
       && !/待豁免的未上报用量/.test(en) && !/已消耗/.test(en),
     `${zh.slice(-160)} / ${en.slice(-160)}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UI-01/UI-02: when the Host sends projection.attention, the board renders those items verbatim (no client re-derivation),
+  // opens the goal, moves focus to the waiting workflow node, and switches labels with the active UI language.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const base = JSON.parse(JSON.stringify(goalsState.items[0]))
+  delete base.workflow
+  const goal = { id: 'G-000701', projection: { ...base.projection,
+    title: '按 Host attention 渲染', state: 'active', stopped: false, mode: 'loop', phase: 'requirements',
+    needsHuman: true, needsHumanKind: 'workflow-human', needsHumanReason: '节点等待人工',
+    attention: [
+      { id: 'node:review', kind: 'workflow-node', scope: 'node', nodeId: 'review', stage: 'review', role: 'review-code',
+        target: 'def5678', revision: 3, since: Date.now() - 60_000 },
+      { id: 'spec-drift', kind: 'spec-drift', scope: 'goal', acIds: ['AC-9'], since: Date.now() - 120_000 },
+    ] }, workflow: {
+      enabled: true, legacy: false, pending: false, contract: { revision: 3, target: 'def5678' },
+      nodes: [{ id: 'review', lifecycleStage: 'review', taskRole: 'review-code', status: 'waiting-human', summary: '等待复核' }],
+    } }
+  goal.projection.autonomy = { enabled: true }
+  let navigated
+  let lastAutonomyAction = null
+  let currentRoute = { page: 'cockpit' }
+  const renderBoard = async (lang, route) => {
+    t.lang = lang
+    if (route) currentRoute = route
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName, options) => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [goal], queue: [] }
+      if (/engine\/inbox/.test(String(routeName))) return { items: [] }
+      if (/\/action$/.test(String(routeName))) { lastAutonomyAction = JSON.parse(JSON.stringify(options ?? {})); return { ok: true } }
+      return {}
+    }, navigate(next) { navigated = next }, notify() {}, back() {}, openSession() {}, backLabel: '', route: currentRoute } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route: currentRoute }))))
+    await sleep(300)
+  }
+  await renderBoard('zh')
+  const zhBoard = host.querySelector('.sa-needs')?.textContent ?? ''
+  check('UI-01/UI-02 renders Host attention items verbatim with their binding (zh)',
+    /需要你处理/.test(zhBoard) && /工作流节点等待人工/.test(zhBoard) && /规格已变化/.test(zhBoard)
+      && /AC-9/.test(zhBoard) && /def5678 · r3/.test(zhBoard) && /节点等待/.test(zhBoard),
+    zhBoard.slice(0, 200))
+  const nodeItem = [...(host.querySelectorAll('.sa-needs-item') ?? [])]
+    .find(node => /review-code|等待复核|review/.test(node.textContent ?? ''))
+  nodeItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(100)
+  check('UI-01/UI-02 opens the owning goal when a Host attention item is activated',
+    navigated?.page === 'cockpit' && navigated?.goal === 'G-000701', JSON.stringify(navigated))
+  await renderBoard('zh', { page: 'cockpit', goal: 'G-000701' })
+  const nodeRow = host.querySelector('[data-attention-id="node:review"]')
+  check('UI-01/UI-02 focus moves to the waiting workflow node row after opening the item',
+    Boolean(nodeRow) && nodeRow.contains(document.activeElement),
+    `row=${Boolean(nodeRow)} ids=${host.querySelectorAll('[data-attention-id]').length} active=${document.activeElement?.tagName}:${document.activeElement?.className ?? ''} inHost=${host.contains(document.activeElement)}`)
+  await renderBoard('en', { page: 'cockpit' })
+  const enBoard = host.querySelector('.sa-needs')?.textContent ?? ''
+  check('UI-01/UI-02 needs board localizes into English without leaking Chinese labels',
+    /Needs your attention/.test(enBoard) && /Workflow node waiting for a person/.test(enBoard)
+      && /Spec drifted/.test(enBoard) && /Node waiting/.test(enBoard) && !/需要你处理|工作流节点等待人工/.test(enBoard),
+    enBoard.slice(0, 200))
+  const autonomyStrip = host.querySelector('.sa-ck-autonomy')
+  const autonomyText = autonomyStrip?.textContent ?? ''
+  check('autonomy strip shows status, node progress and pause control in English',
+    autonomyStrip?.dataset.autonomy === 'on' && /Autonomous run on/.test(autonomyText)
+      && /0\/1 nodes done/.test(autonomyText) && /Waiting: review/.test(autonomyText)
+      && /Pause autonomous run/.test(autonomyText) && !/自主推进|暂停自主推进/.test(autonomyText),
+    autonomyText.slice(0, 200))
+  const pauseButton = [...(autonomyStrip?.querySelectorAll('button') ?? [])]
+    .find(node => /Pause autonomous run/.test(node.textContent ?? ''))
+  pauseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('pause control posts goal.autonomy with enabled=false',
+    lastAutonomyAction?.body?.action === 'goal.autonomy' && lastAutonomyAction?.body?.payload?.enabled === false,
+    JSON.stringify(lastAutonomyAction))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UI-04: goal nextAction / needsHumanReason keep the Chinese original on the Host and ship <field>I18n twins; the
+  // cockpit renders the active language and falls back to the raw sentence for unknown or missing twins.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const base = JSON.parse(JSON.stringify(goalsState.items[0]))
+  delete base.workflow
+  const goal = { id: 'G-000702', projection: { ...base.projection,
+    title: '双语句子样本', state: 'active', stopped: false, mode: 'loop', phase: 'testing',
+    needsHuman: true, needsHumanKind: 'ac-confirm', actions: ['goal.stop', 'correction.create'],
+    nextAction: '有 1 条 AC 等待人工确认：AC-9。请在证据里给出通过或未达成。',
+    nextActionI18n: { code: 'goals.next.ac-confirm', values: { count: 1, ids: 'AC-9' } },
+    needsHumanReason: '存在待人工确认的 AC：请在验收证据里点击通过或不通过。',
+    needsHumanReasonI18n: { code: 'goals.reason.ac-confirm' },
+    activity: [
+      { at: Math.round(Date.now() / 1000) - 600, kind: 'open', text: '目标已创建',
+        textI18n: { code: 'goals.activity.created' } },
+      { at: Math.round(Date.now() / 1000) - 300, kind: 'ticket', text: '工单 tkt_x 已关联',
+        textI18n: { code: 'goals.activity.ticket', values: { ticket: 'tkt_x' } } },
+    ],
+    progress: { ...base.projection.progress, passed: 1, total: 2,
+      manualPending: [{ id: 'AC-9', title: '人工核对' }] },
+    specs: { path: 'docs/specs/uc-100.md', acCount: 2, scopeAcCount: 2, state: 'ok', digest: 'abc1234',
+      gaps: [], byType: {}, error: null } } }
+  const renderSentence = async lang => {
+    t.lang = lang
+    const route = { page: 'cockpit', goal: 'G-000702' }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async routeName => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [goal], queue: [] }
+      if (/engine\/inbox/.test(String(routeName))) return { items: [] }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+    return host.querySelector('.sa-ck-main')?.textContent ?? ''
+  }
+  const zhSentence = await renderSentence('zh')
+  check('UI-04 goal next-action and needs reason use the Host twin in Chinese',
+    /有 1 条 AC 等待人工确认：AC-9/.test(zhSentence) && /存在待人工确认的 AC/.test(zhSentence)
+      && /目标已创建/.test(zhSentence) && /工单 tkt_x 已关联/.test(zhSentence),
+    zhSentence.slice(0, 240))
+  const enSentence = await renderSentence('en')
+  check('UI-04 goal next-action and needs reason follow the English UI language',
+    /1 ACs are waiting for a human verdict: AC-9\./.test(enSentence)
+      && /Human ACs are awaiting confirmation: pass or fail them in the acceptance evidence\./.test(enSentence)
+      && /Goal created\./.test(enSentence) && /Ticket tkt_x linked\./.test(enSentence)
+      && !/有 1 条 AC|存在待人工确认|目标已创建|工单 tkt_x 已关联/.test(enSentence),
+    enSentence.slice(0, 260))
+  goal.projection.nextActionI18n = { code: 'goals.next.not-in-dictionary' }
+  goal.projection.needsHumanReasonI18n = { code: 'goals.reason.not-in-dictionary' }
+  goal.projection.activity[0].textI18n = { code: 'goals.activity.not-in-dictionary' }
+  const fallbackSentence = await renderSentence('en')
+  check('UI-04 keeps the Host sentence raw for unknown goal sentence codes',
+    /有 1 条 AC 等待人工确认：AC-9/.test(fallbackSentence)
+      && /存在待人工确认的 AC/.test(fallbackSentence)
+      && /目标已创建/.test(fallbackSentence), fallbackSentence.slice(0, 240))
   root.unmount()
   host.remove()
   t.lang = 'zh'
