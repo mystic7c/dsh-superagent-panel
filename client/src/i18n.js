@@ -543,7 +543,7 @@ export const TEXT = {
     'executor.candidate-unverifiable': ["无法确认放行的候选是否被改动：{detail}", "Cannot confirm whether the released candidate changed: {detail}"],
     'executor.gate-wait': ["等待人工处理闸门 {gate}", "Waiting for a person to handle gate {gate}"],
     'executor.not-workflow-held': ["工单 {ticket} 不在等待工作流放行状态（当前 {status}）", "Ticket {ticket} is not waiting for workflow release (status {status})"],
-    'executor.push-not-allowed': ["未允许推送：在「设置 → 执行器」打开「允许推送」后再交付", "Push is not allowed: enable \"Allow push\" in Settings → Executor before delivery"],
+    'executor.push-not-allowed': ["未允许推送：请在「设置 → 执行器」打开「允许推送」后再交付或再发布；改动已保留在工作树里，也可忽略并清理这张工单。", "Push is not allowed: enable \"Allow push\" in Settings → Executor before delivery or publishing again; the changes are kept in the worktree, or you can ignore and clean up this Ticket."],
     'executor.workflow-held': ["工作流：闸门已通过，等待独立复核与交付许可", "Workflow: gates passed; waiting for independent review and delivery approval"],
     'executor.workflow-release': ["工作流放行：开始提交与推送", "Workflow released: starting commit and push"],
     'executor.answer-empty': ["请先填写回答", "Write an answer first"],
