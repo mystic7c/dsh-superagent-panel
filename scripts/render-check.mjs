@@ -1521,6 +1521,26 @@ check('cockpit opens on the goal that needs you',
     if (ok02.every(Boolean)) console.log('PASS AC-UI03-02')
     if (ok03.every(Boolean)) console.log('PASS AC-UI03-03')
   }
+  {
+    // UI-01/UI-02「需要你」工作台：待办项按目标分组列在目标表上方，点开直达对应目标并把焦点移到待办所在行。
+    const board = rootElement.querySelector('.sa-needs')
+    const boardText = board?.textContent ?? ''
+    check('the needs board lists concrete goal and Ticket items grouped by goal (UI-01/UI-02)',
+      /需要你处理/.test(boardText) && /人工 AC 待确认/.test(boardText) && /财务同事核对合计行/.test(boardText)
+        && /规格缺失/.test(boardText) && /仓库里没有可解析的 AC 表/.test(boardText)
+        && /G-000001/.test(boardText) && /G-000003/.test(boardText)
+        && /整目标受阻/.test(boardText) && /ac_manual_1/.test(boardText),
+      boardText.slice(0, 240))
+    const manualItem = [...(board?.querySelectorAll('.sa-needs-item') ?? [])]
+      .find(node => /财务同事核对合计行/.test(node.textContent ?? ''))
+    manualItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    const manualRow = rootElement.querySelector('[data-attention-id="ac:ac_manual_1"]')
+    check('opening a manual AC attention item selects the goal and focuses its AC row (UI-01)',
+      rootElement.querySelector('.sa-ck2-shell')?.dataset.workspace === 'true'
+        && Boolean(manualRow) && manualRow.contains(document.activeElement),
+      `workspace=${rootElement.querySelector('.sa-ck2-shell')?.dataset.workspace} focused=${document.activeElement?.className ?? 'none'}`)
+  }
   const goalRow = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.getAttribute('aria-label') ?? ''))
   goalRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -2449,6 +2469,36 @@ check('cockpit opens on the goal that needs you',
   check('the drafting button posts spec.draft with the goal it belongs to',
     lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'spec.draft',
     JSON.stringify(lastGoalAction))
+  // §5.3: the drafting Ticket the bootstrap card is waiting on has to be reachable from the workspace, not only named.
+  goalsState.queue.push({ ticket: 'tkt_boot_draft', goal: 'G-000003', repo: primaryRepoId, state: 'queued',
+    bot: 'claude', title: '起草用例规格：把导出的合计行对齐财务口径' })
+  engine.state.tickets.tkt_boot_draft = {
+    id: 'tkt_boot_draft', title: '起草用例规格：把导出的合计行对齐财务口径',
+    body: '目标 G-000003 的用例规格起草。', status: 'queued', repoId: primaryRepoId, goalId: 'G-000003',
+    createdAt: nowIso, updatedAt: nowIso, assignments: [], links: { branch: 'feature/tkt_boot_draft' },
+  }
+  const refreshGoal = async id => {
+    ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => new RegExp(id).test(node.textContent ?? ''))
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+  }
+  await refreshGoal('G-000001')
+  await refreshGoal('G-000003')
+  const bootTicketLink = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.spec-step button') ?? [])]
+    .find(node => /tkt_boot_draft/.test(node.textContent ?? ''))
+  check('the bootstrap drafting ticket opens from the workspace card',
+    /打开工单 tkt_boot_draft/.test(bootTicketLink?.textContent ?? ''), bootTicketLink?.textContent ?? 'missing')
+  bootTicketLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const bootTicketDrawer = rootElement.querySelector('.sa-ticket-drawer')
+  check('the bootstrap ticket link opens the Ticket drawer',
+    /tkt_boot_draft/.test(bootTicketDrawer?.textContent ?? '')
+      && /起草用例规格/.test(bootTicketDrawer?.textContent ?? ''),
+    (bootTicketDrawer?.textContent ?? '').slice(0, 120))
+  bootTicketDrawer?.querySelector('.icon-btn')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  goalsState.queue = goalsState.queue.filter(row => row.ticket !== 'tkt_boot_draft')
+  delete engine.state.tickets.tkt_boot_draft
   const back = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -4424,6 +4474,66 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /Unreported usage awaiting waiver/.test(en) && /res-blue-1/.test(en) && /Consumed/.test(en)
       && !/待豁免的未上报用量/.test(en) && !/已消耗/.test(en),
     `${zh.slice(-160)} / ${en.slice(-160)}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UI-01/UI-02: when the Host sends projection.attention, the board renders those items verbatim (no client re-derivation),
+  // opens the goal, moves focus to the waiting workflow node, and switches labels with the active UI language.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const base = JSON.parse(JSON.stringify(goalsState.items[0]))
+  delete base.workflow
+  const goal = { id: 'G-000701', projection: { ...base.projection,
+    title: '按 Host attention 渲染', state: 'active', stopped: false, mode: 'loop', phase: 'requirements',
+    needsHuman: true, needsHumanKind: 'workflow-human', needsHumanReason: '节点等待人工',
+    attention: [
+      { id: 'node:review', kind: 'workflow-node', scope: 'node', nodeId: 'review', stage: 'review', role: 'review-code',
+        target: 'def5678', revision: 3, since: Date.now() - 60_000 },
+      { id: 'spec-drift', kind: 'spec-drift', scope: 'goal', acIds: ['AC-9'], since: Date.now() - 120_000 },
+    ] }, workflow: {
+      enabled: true, legacy: false, pending: false, contract: { revision: 3, target: 'def5678' },
+      nodes: [{ id: 'review', lifecycleStage: 'review', taskRole: 'review-code', status: 'waiting-human', summary: '等待复核' }],
+    } }
+  let navigated
+  let currentRoute = { page: 'cockpit' }
+  const renderBoard = async (lang, route) => {
+    t.lang = lang
+    if (route) currentRoute = route
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async routeName => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [goal], queue: [] }
+      if (/engine\/inbox/.test(String(routeName))) return { items: [] }
+      return {}
+    }, navigate(next) { navigated = next }, notify() {}, back() {}, openSession() {}, backLabel: '', route: currentRoute } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route: currentRoute }))))
+    await sleep(300)
+  }
+  await renderBoard('zh')
+  const zhBoard = host.querySelector('.sa-needs')?.textContent ?? ''
+  check('UI-01/UI-02 renders Host attention items verbatim with their binding (zh)',
+    /需要你处理/.test(zhBoard) && /工作流节点等待人工/.test(zhBoard) && /规格已变化/.test(zhBoard)
+      && /AC-9/.test(zhBoard) && /def5678 · r3/.test(zhBoard) && /节点等待/.test(zhBoard),
+    zhBoard.slice(0, 200))
+  const nodeItem = [...(host.querySelectorAll('.sa-needs-item') ?? [])]
+    .find(node => /review-code|等待复核|review/.test(node.textContent ?? ''))
+  nodeItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(100)
+  check('UI-01/UI-02 opens the owning goal when a Host attention item is activated',
+    navigated?.page === 'cockpit' && navigated?.goal === 'G-000701', JSON.stringify(navigated))
+  await renderBoard('zh', { page: 'cockpit', goal: 'G-000701' })
+  const nodeRow = host.querySelector('[data-attention-id="node:review"]')
+  check('UI-01/UI-02 focus moves to the waiting workflow node row after opening the item',
+    Boolean(nodeRow) && nodeRow.contains(document.activeElement),
+    `row=${Boolean(nodeRow)} ids=${host.querySelectorAll('[data-attention-id]').length} active=${document.activeElement?.tagName}:${document.activeElement?.className ?? ''} inHost=${host.contains(document.activeElement)}`)
+  await renderBoard('en', { page: 'cockpit' })
+  const enBoard = host.querySelector('.sa-needs')?.textContent ?? ''
+  check('UI-01/UI-02 needs board localizes into English without leaking Chinese labels',
+    /Needs your attention/.test(enBoard) && /Workflow node waiting for a person/.test(enBoard)
+      && /Spec drifted/.test(enBoard) && /Node waiting/.test(enBoard) && !/需要你处理|工作流节点等待人工/.test(enBoard),
+    enBoard.slice(0, 200))
   root.unmount()
   host.remove()
   t.lang = 'zh'

@@ -1326,6 +1326,43 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck2-chip:focus-visible { outline: var(--sa-focus); outline-offset: 2px; }
 .sa-ck2-chip-count { font-size: var(--sa-fs-caption); }
 .sa-ck2-meta { margin-left: auto; font-size: var(--sa-fs-caption); color: var(--sa-ink-3); }
+/* UI-01/UI-02「需要你」工作台：按目标分组的待办项，点开直达对应目标/工单；平面、0.5px 描边、与目标表同宽。 */
+.sa-needs { display: flex; flex-direction: column; border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md);
+  background: var(--sa-surface); overflow: hidden; }
+.sa-needs-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  padding: var(--sa-sp-8) var(--sa-sp-12); background: var(--sa-fill-subtle); border-bottom: 0.5px solid var(--sa-line); }
+.sa-needs-title { font-size: var(--sa-fs-meta); font-weight: 600; color: var(--sa-ink); }
+.sa-needs-hint { flex: 1 1 200px; min-width: 0; }
+.sa-needs-error { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8);
+  padding: var(--sa-sp-8) var(--sa-sp-12); color: var(--sa-warn-text); font-size: var(--sa-fs-meta);
+  border-bottom: 0.5px solid var(--sa-line); }
+.sa-needs-group + .sa-needs-group { border-top: 0.5px solid var(--sa-line); }
+.sa-needs-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  padding: var(--sa-sp-8) var(--sa-sp-12) var(--sa-sp-4); min-width: 0; }
+.sa-needs-group-id { font-size: var(--sa-fs-caption); color: var(--sa-ink-3); }
+.sa-needs-group-title { flex: 1 1 160px; min-width: 0; font-size: var(--sa-fs-meta); font-weight: 500;
+  color: var(--sa-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-needs-group-count { flex: none; }
+.sa-needs-list { list-style: none; margin: 0; padding: 0 0 var(--sa-sp-4); }
+.sa-needs-list > li + li { border-top: 0.5px solid var(--sa-line); }
+.sa-needs-item { display: flex; align-items: center; gap: var(--sa-sp-12); width: 100%;
+  padding: var(--sa-sp-8) var(--sa-sp-12); border: 0; background: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; }
+.sa-needs-item:hover { background: var(--sa-hover); }
+.sa-needs-item:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
+.sa-needs-item-main { display: flex; flex-direction: column; gap: var(--sa-sp-4); flex: 1 1 auto; min-width: 0; }
+.sa-needs-item-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); min-width: 0; }
+.sa-needs-kind { flex: none; font-size: var(--sa-fs-caption); line-height: 1.4; color: var(--sa-ink-3); }
+.sa-needs-item-title { min-width: 0; font-size: var(--sa-fs-body); line-height: 1.5; font-weight: 500;
+  color: var(--sa-ink); overflow-wrap: anywhere; }
+.sa-needs-item-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  font-size: var(--sa-fs-caption); line-height: 1.4; color: var(--sa-ink-3); min-width: 0; }
+.sa-needs-scope { flex: none; font-size: var(--sa-fs-caption); }
+.sa-needs-scope[data-scope='goal'] { color: var(--sa-warn-text); }
+.sa-needs-scope[data-scope='node'] { color: var(--sa-info-text); }
+.sa-needs-detail { min-width: 0; overflow-wrap: anywhere; }
+.sa-needs-since { flex: none; }
+.sa-needs-action { flex: none; font-size: var(--sa-fs-meta); color: var(--sa-link-text); }
 .sa-ck2-grid { border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-surface); overflow: hidden; }
 .sa-ck2-head, .sa-ck2-row { display: grid; grid-template-columns: minmax(0, 2.2fr) 104px 152px 88px 104px 56px;
   align-items: center; gap: var(--sa-sp-12); padding: var(--sa-sp-8) var(--sa-sp-12); }
@@ -1370,6 +1407,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-ck2-head, .sa-ck2-row { grid-template-columns: minmax(0, 1fr) 104px; }
   .sa-ck2-ticket, .sa-ck2-todo,
   .sa-ck2-head > :nth-child(2), .sa-ck2-head > :nth-child(6) { display: none; }
+  .sa-needs-item { flex-direction: column; align-items: stretch; gap: var(--sa-sp-4); }
+  .sa-needs-action { align-self: flex-start; }
 }
 @container (max-width: 720px) {
   .sa-ck2-shell { flex-direction: column; }

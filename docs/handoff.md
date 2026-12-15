@@ -10,10 +10,11 @@
 
 ## 当前接续摘要（2026-12-14 核对）
 
-核对版本为 `0603d946bd51a5b627425489f97a2f9739367429`，分支 `feature/ui-ux-implementation`，更新前工作树干净。以下是当前接续状态；后面的日期小节保留各次工作的当时证据，旧缺口以本摘要及「下一步」为准。
+核对基线为 `origin/develop` 的 `48c0911`（1.6.3 发布后），当前工作分支 `feature/product-design-ui-redesign`；2026-12-15 新增驾驶舱「需要你」工作台（见下节）。以下是当前接续状态；后面的日期小节保留各次工作的当时证据，旧缺口以本摘要及「下一步」为准。
 
 | 方向 | 已确认进度 | 剩余条件 |
 | --- | --- | --- |
+| UI-01 / UI-02 需要你工作台 | Host 投影新增只读 `attention` 分项；`inbox` blocking 工单带 `goalId`；驾驶舱目标表上方按目标分组展示待办，点开直达 AC 行/工作流节点/工单抽屉；中英文案与 390px 隔离实例实测 | 工单级 blocking 归组尚未在含真实 blocking 工单的样本上做浏览器走查；本轮未提交、未推送、未发布 |
 | UI-01 / UI-04 审阅与决定 | 目标工作区、候选/契约绑定人工 AC、持久回执、结果未知核对已接线；隔离样本曾走通换版与 AC 确认。本日另在真实 C1 归档物料的隔离载体提交了候选确认，落盘与 UI 回读一致 | 这次 C1 载体缺规格，写后 AC 为 0/0；没有完成新一轮真实业务逐 AC 验收，也未验证决定回滚入口 |
 | UI-02 协作与动效 | 完整目标任务、阶段/成员分组、当前持单与历史分离已实现；多卡交叉遮挡已用 160ms 原地淡入降级，真实浏览器核实多卡零飞行副本；单卡保留 650ms 飞行 | 单卡飞行未补真实浏览器采样；岗位实例、交接方向和动态计划仍缺权威实体/事件，不能宣称完整协同通过 |
 | UI-03 读取与活动 | 读取时间/最近有效推进分开，快照变化显示「状态已更新」，缓存读取失败有可见提示与重试，中英/390px/reduced-motion 已实测 | 目标行尚未联动 Host 停滞提示；跨阶段真实事件流与大规模负载未验 |
@@ -21,9 +22,22 @@
 | UI-05 成员/设置与设计归档 | 成员页当前任务/参与目标及目标跳转已有实现与渲染夹具；`DESIGN.md` 和 sidecar 已同步当前动效、读取健康与保守台账显示 | 成员配置到实际 Run、配置保存到生效与历史快照的完整联合业务验收未关闭，不能将设计归档等同于 UI-05 全部交付 |
 | 真实 C1 材料复验 | 归档目标/工单/候选差异及台账保守显示已在隔离 Host 查看；候选确认写路径另行落盘实测 | 原始 `workflow/G-000002/records` 未归档、候选 `e8ce7f5` Git 对象不可读；归档候选身份不同的展示不能合并宣称同一精确候选已验收 |
 
+以下远端状态是 2026-12-14 的历史记录；1.6.2/1.6.3 已发布并回并 `develop`，本轮新改动尚未推送。
+
 远端状态：上述 `0603d94` 的推送 CI 与 PR CI 均已完成，Node 22/24 全部成功（[推送 CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/49220347908)、[PR CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/49220352453)）；auto-pr 成功。[草稿 PR #175](https://github.com/mystic7c/dsh-superagent-panel/pull/175) 仍 OPEN、base 为 `develop`，未合并。这里记录核对时的代码版本，不预先宣称后续文档提交的 CI 通过。历史各轮 gates 数字只适用于各自记录的版本；CI、本地检查、材料回放、隔离写入和真实业务验收分别记账。未发布、未安装 Desktop；59 条 AC 的汇总分类保持原台账口径。
 
 ## 已完成与待验证
+
+### 2026-12-15 驾驶舱「需要你」工作台（UI-01/UI-02）
+
+按产品设计 §4.1.1/§4.4/§4.5 与 UI 规格 P1，把原先把待办藏进目标筛选与顶栏计数的做法改为驾驶舱目标表上方的分项待办板。
+
+- 目标与范围：工单 `ui-needs-workbench`（changelog.d），UI-01 工作台与 UI-02 协作/任务监督；不新增权限、不改 `needsHuman` 判定。
+- 修改点：`lib/live/goals.js` 的 `project()` 新增只读 `attention` 数组（按稳定 id 展开人工 AC、等待人的工作流节点、验证台账读问题、规格缺口/漂移、仓库缺失、限额、停止与未知原因兜底），并给工作流节点投影补 `updatedAt`；`lib/live/engine.js` 的 `deriveInboxItems` 在带 `goalId` 的工单 `refs` 透出 `goalId`；`client/src/cockpit.js`/`style.js` 新增按目标分组的 `NeedsBoard`（阻塞范围、候选/修订、AC/工单与等待时间；点开目标类待办进入工作区并聚焦对应 AC 行或节点，工单类待办打开工单抽屉；旧 Host 无 `attention` 时按 `needsHumanKind` 回退；`inbox` 读取失败有提示与重试；中英双语文案），重建 `client/index.js` 与 source map。
+- 验证：`node --test lib/live/*.test.js` 1943/1943 通过（新增 `lib/live/goals-attention.test.js` 5 项与 `api.test.js` inbox goalId 用例）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 654 项通过、1 项既有跳过、0 失败（新增待办板分组、点击聚焦、旧 Host 回退、Host `attention` 渲染与英文标签断言）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1528 literal / 2179 page-local / 503 Host reason codes）、`npm run types`、`npm run check:js` 与全套 `node scripts/gates.mjs` 14/14（236.2 秒）通过。
+- 隔离浏览器实测：`DSH_HOME=/tmp/dsh-en-home`（profile `dev` 软链工作树）、`DSH_SUPERAGENT_STATE_DIR=/tmp/dsh-attention-check/state`（复制自 UI-03 样本），随机端口实例。待办板显示 `G-000001` 的 `verify-acs` 工作流节点待办；点击后目标工作区打开、`focusInsideRow=true`（焦点落在“重试节点”按钮）；1280px 与 390px 无页面横向溢出（390px 下待办项换行、`scrollWidth=390`）。截图在 `verification/ui-ux-2026-12-15/needs-board-1280.png`、`needs-board-390.png`、`needs-node-focus.png`（gitignore）。
+- 未决与风险：工单级 blocking 归组的浏览器走查样本尚未含真实 blocking 工单（由 `api.test.js` 与 render 断言覆盖）；已停止目标仍归「已停止」筛选，不在待办板重复；本轮未提交、未推送、未发布，也未安装 Desktop。
+- 下一步：在含真实 blocking 工单的状态上做一次隔离开放走查，再按交付流程提交/推送并更新后续 UI 切片。
 
 ### 2026-12-14 真实 C1 材料复验（G-000002 候选与台账）
 
@@ -160,14 +174,14 @@ Git 分支、HEAD、远端 PR/CI、在手工单与当前运行在接手时核对
 
 1. C1 材料复验先补证据：找回原工作区的 `workflow/G-000002/records`、对应规格和精确候选对象；核对目标、工单、Run、候选与契约是否为同一版本。找不回则保留历史/未知状态，改用当前获准的新工单开展完整验收，不把回放台账的「5 条通过」当作已核实的逐 AC 结论。
 2. 资料齐备后，在获准的独立载体或新真实工单上复验逐 AC 决定与持久回执、最终工作流决定和终点。候选确认写路径已验证，不重复从“仅能打开表单”开工；规格缺失导致的 0/0 不能满足此完成判据。
-3. UI-02 补单卡飞行的实际浏览器证据；多卡继续采用已验证的原地淡入。只有业务需要并行空间飞行时才实现不遮挡路径。UI-03 接 Host 停滞投影与后续权威事件；UI-04 按 `<field>I18n` 约定补其余原因族；UI-05 核对成员配置到实际 Run、保存到生效/历史快照的联合样本。
+3. UI-02 补单卡飞行的实际浏览器证据；多卡继续采用已验证的原地淡入。只有业务需要并行空间飞行时才实现不遮挡路径。UI-03 接 Host 停滞投影与后续权威事件；UI-04 按 `<field>I18n` 约定补其余原因族；UI-05 核对成员配置到实际 Run、保存到生效/历史快照的联合样本。2026-12-15 的 UI-01/UI-02「需要你」工作台已落地；待在含真实 blocking 工单的样本上补浏览器走查。
 4. A0-A 按存储分片与详细设计继续接独立服务、受保护控制入口和桥接。岗位实例、交接方向、真实 Octo、C2/C3 各依本身前置和接受条件推进；不解除历史 G-000002 的未知用量冻结，不把技能或 UI 操作视为新增运行权限。
 5. 每项变更记录其实际版本、自动化/远端 CI、隔离页面与真实业务证据，更新本页和 AC 台账。当前需求是交接文档同步，不据此执行发布、合并、Desktop 安装或新的业务决定。
 
 
 ## Git 接续基线
 
-当前分支为 `feature/ui-ux-implementation`，本次文档更新前 HEAD 和 PR 头均为 `0603d946bd51a5b627425489f97a2f9739367429`。`42260cb` 是早期 UI 实施起点，`41e4929` 后已继续完成多卡降级、英语表单、原因 code、UI-03、C1 材料复验、UI-05 归档和隔离候选确认写入记录，不能再把这些列为全部尚未开始。
+当前分支为 `feature/product-design-ui-redesign`，基于 `origin/develop` 的 `48c0911`（1.6.3 回并后）；2026-12-15「需要你」工作台改动在工作树，未提交、未推送。`42260cb` 是早期 UI 实施起点，`41e4929` 后已继续完成多卡降级、英语表单、原因 code、UI-03、C1 材料复验、UI-05 归档和隔离候选确认写入记录，不能再把这些列为全部尚未开始。
 
 [草稿 PR #175](https://github.com/mystic7c/dsh-superagent-panel/pull/175) 待审阅合并；已核对的精确 CI 版本见当前接续摘要。接手时仍需重新核对本分支/远端 HEAD、工作树、目标和运行；本次文档修改不改变任何现有运行或预算。
 

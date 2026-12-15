@@ -66,6 +66,57 @@ Object.assign(PAGE_TEXT, {
   'ck.filter.needsTitle': ['目标待你操作：等你确认、改范围或收口的目标数（顶栏的「收件箱待签」数的是工单，不是这个）。',
     'Goals that need you: confirm, re-scope or close (the top bar counts inbox Tickets instead).'],
   'ck.needsBadge': ['需要你', 'Needs you'],
+  // UI-01/UI-02「需要你」工作台：把 Host 投影给出的待办逐项列在目标表上方，点开直达对应目标/工单。
+  'ck.needs.title': ['需要你处理', 'Needs your attention'],
+  'ck.needs.count': ['{count} 项', '{count} items'],
+  'ck.needs.hint': ['点开一项直接进入对应目标或工单；这里只列 Host 投影给出的待办。',
+    'Open an item to go straight to its goal or Ticket; only Host-projected items appear here.'],
+  'ck.needs.openGoal': ['打开目标', 'Open goal'],
+  'ck.needs.groupCount': ['{count} 项待你处理', '{count} waiting'],
+  'ck.needs.unlinked': ['未关联目标的工单', 'Tickets without a goal'],
+  'ck.needs.scope.goal': ['整目标受阻', 'Blocks the goal'],
+  'ck.needs.scope.node': ['节点等待', 'Node waiting'],
+  'ck.needs.scope.ticket': ['工单等待', 'Ticket waiting'],
+  'ck.needs.error': ['待办列表读取失败，以下可能不完整。', 'The inbox failed to load; items below may be incomplete.'],
+  'ck.needs.retry': ['重试', 'Retry'],
+  'ck.needs.kind.acConfirm': ['人工 AC 待确认', 'Manual AC awaiting a verdict'],
+  'ck.needs.kind.workflowNode': ['工作流节点等待人工', 'Workflow node waiting for a person'],
+  'ck.needs.kind.ledger': ['验证台账待核对', 'Verification ledger needs review'],
+  'ck.needs.kind.specMissing': ['规格缺失', 'Spec missing'],
+  'ck.needs.kind.specParseError': ['规格解析失败', 'Spec parse error'],
+  'ck.needs.kind.specIncomplete': ['规格不完整', 'Spec incomplete'],
+  'ck.needs.kind.specDrift': ['规格已变化', 'Spec drifted'],
+  'ck.needs.kind.repoMissing': ['仓库缺失', 'Repository missing'],
+  'ck.needs.kind.roundLimit': ['达到轮次上限', 'Round cap reached'],
+  'ck.needs.kind.ticketLimit': ['达到工单上限', 'Ticket cap reached'],
+  'ck.needs.kind.budgetLimit': ['达到预算上限', 'Budget cap reached'],
+  'ck.needs.kind.stopped': ['目标已停止', 'Goal stopped'],
+  'ck.needs.kind.acUnknown': ['AC 范围待核对', 'AC scope needs review'],
+  'ck.needs.kind.generic': ['需要你处理', 'Needs you'],
+  'ck.needs.kind.gate': ['闸门未通过', 'Gate failed'],
+  'ck.needs.kind.accept': ['等待验收', 'Awaiting acceptance'],
+  'ck.needs.kind.publish': ['等待确认发布', 'Awaiting publish'],
+  'ck.needs.kind.merge': ['合并被阻塞', 'Merge blocked'],
+  'ck.needs.kind.ticket': ['工单等待', 'Ticket waiting'],
+  'ck.needs.action.reviewAc': ['审阅 AC', 'Review AC'],
+  'ck.needs.action.openNode': ['查看节点', 'Open node'],
+  'ck.needs.action.openLedger': ['查看台账', 'Open ledger'],
+  'ck.needs.action.openGoal': ['查看目标', 'Open goal'],
+  'ck.needs.action.openTicket': ['查看工单', 'Open Ticket'],
+  'ck.needs.specMissing.title': ['仓库里没有可解析的 AC 表', 'No parseable AC table in the repository'],
+  'ck.needs.specParseError.title': ['用例规格解析失败', 'The AC spec failed to parse'],
+  'ck.needs.specIncomplete.title': ['用例规格还不完整', 'The AC spec is still incomplete'],
+  'ck.needs.specDrift.title': ['范围内的 AC 已不在用例表里', 'Scoped ACs are no longer in the spec table'],
+  'ck.needs.repoMissing.title': ['目标仓库不在配置里', 'The goal repository is missing from config'],
+  'ck.needs.roundLimit.title': ['已达到轮次上限', 'Round cap reached'],
+  'ck.needs.ticketLimit.title': ['已达到工单上限', 'Ticket cap reached'],
+  'ck.needs.budgetLimit.title': ['已达到 token 预算上限', 'Token budget reached'],
+  'ck.needs.stopped.title': ['目标已停止，等待处置', 'Goal stopped and needs a decision'],
+  'ck.needs.acUnknown.title': ['范围内没有可解析的 AC', 'No parseable AC in scope'],
+  'ck.needs.ledger.title': ['验证台账待核对', 'Verification ledger needs review'],
+  'ck.needs.workflowNode.title': ['工作流节点等待人工决定', 'A workflow node needs a person'],
+  'ck.needs.acConfirm.title': ['人工 AC 待确认', 'Manual AC awaiting a verdict'],
+  'ck.needs.limitMax': ['上限 {max}', 'cap {max}'],
   'ck.queuedBadge': ['排队', 'Queued'],
   'ck.issues': ['{count} 现象', '{count} issues'],
   'ck.issuesTitle': ['现象', 'Issues'],
@@ -722,6 +773,181 @@ const stallTextOf = (t, goal, place) => {
 const maxRoundsOf = goal => Number(goal?.policy?.maxRounds ?? goal?.maxRounds ?? goal?.projection?.maxRounds ?? 0)
 const maxTicketsOf = goal => Number(goal?.policy?.maxTickets ?? goal?.maxTickets ?? goal?.projection?.maxTickets ?? 0)
 const progressOf = goal => goal?.projection?.progress ?? goal?.progress ?? {}
+/** Timestamp in milliseconds from epoch seconds, epoch milliseconds or an ISO string; 0 when unusable. */
+const stampMsOf = value => {
+  if (typeof value === 'number') return Number.isFinite(value) ? (Math.abs(value) < 1e12 ? value * 1000 : value) : 0
+  if (typeof value !== 'string' || !value) return 0
+  const numeric = Number(value)
+  if (Number.isFinite(numeric)) return Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? 0 : parsed
+}
+const attentionRankOf = item => item?.scope === 'goal' ? 0 : item?.scope === 'node' ? 1 : 2
+const attentionSinceMs = item => { const ms = stampMsOf(item?.since); return ms > 0 ? ms : Number.POSITIVE_INFINITY }
+/**
+ * Host 投影缺 `attention` 时的兼容回退：用同一份 needsHumanKind 与 projection 字段拼出最小待办项。
+ * 新 Host 直接给 `attention`，这份回退只服务于旧 Host 与既有夹具，不引入新的判断口径。
+ */
+const attentionFallbackOf = goal => {
+  const kind = needKindOf(goal)
+  if (!kind || kind === 'none') return []
+  if (kind === 'workflow-human') {
+    const waiting = (Array.isArray(goal?.workflow?.nodes) ? goal.workflow.nodes : [])
+      .filter(node => node && node.status === 'waiting-human')
+      .map(node => ({ id: `node:${node.id}`, kind: 'workflow-node', scope: 'node', nodeId: node.id }))
+    if (goal?.workflow?.readProblem) waiting.unshift({ id: 'workflow-ledger', kind: 'workflow-human', scope: 'goal' })
+    if (waiting.length) return waiting
+  }
+  if (kind === 'ac-confirm') {
+    const manual = Array.isArray(goal?.progress?.manualPending) ? goal.progress.manualPending : []
+    const items = manual.filter(ac => ac && (ac.id ?? ac.acId)).map(ac => ({ id: `ac:${ac.id ?? ac.acId}`,
+      kind: 'ac-confirm', scope: 'goal', acId: ac.id ?? ac.acId, title: ac.title ?? '' }))
+    if (items.length) return items
+  }
+  return [{ id: `need:${kind}`, kind, scope: 'goal' }]
+}
+const attentionItemsOf = goal => {
+  const raw = Array.isArray(goal?.attention) ? goal.attention : attentionFallbackOf(goal)
+  return raw.filter(item => item && typeof item === 'object' && item.id && item.kind)
+}
+const phaseTextOf = (t, stage) => {
+  const key = `ck.phase.${stage}`
+  return stage ? (pt(t, key) === key ? stage : pt(t, key)) : ''
+}
+const attentionItemView = (t, goal, raw) => {
+  const kind = String(raw?.kind ?? '')
+  const scope = raw?.scope === 'node' ? 'node' : 'goal'
+  const contract = goal?.workflow?.contract ?? {}
+  const target = String(raw?.target ?? contract.target ?? '')
+  const revision = raw?.revision ?? contract.revision ?? null
+  const since = raw?.since ?? goal?.lastActivityAt ?? null
+  const base = { key: `goal:${goal.id}:${raw?.id ?? kind}:${raw?.acId ?? raw?.nodeId ?? ''}`,
+    id: String(raw?.id ?? `need:${kind}`), source: 'goal', kind, scope, since,
+    target, revision: revision === null || revision === undefined ? null : revision }
+  if (kind === 'ac-confirm') {
+    const acId = String(raw?.acId ?? '')
+    const listed = Array.isArray(goal?.progress?.manualPending) ? goal.progress.manualPending : []
+    const title = String(raw?.title ?? '') || listed.find(ac => String(ac?.id ?? ac?.acId ?? '') === acId)?.title || acId
+    return { ...base, acId, title, label: pt(t, 'ck.needs.kind.acConfirm'),
+      action: pt(t, 'ck.needs.action.reviewAc'), detail: acId }
+  }
+  if (kind === 'workflow-node') {
+    const node = (Array.isArray(goal?.workflow?.nodes) ? goal.workflow.nodes : [])
+      .find(entry => String(entry?.id ?? '') === String(raw?.nodeId ?? ''))
+    const stage = String(raw?.stage ?? node?.lifecycleStage ?? '')
+    const role = String(raw?.role ?? node?.taskRole ?? '')
+    const summary = node ? codedText(t, node.summary, node.summaryI18n) : ''
+    const stageText = phaseTextOf(t, stage)
+    const title = summary || role || stageText || String(raw?.nodeId ?? '')
+    const detail = [stageText, role && role !== title ? role : ''].filter(Boolean).join(' · ')
+    return { ...base, nodeId: raw?.nodeId, title, label: pt(t, 'ck.needs.kind.workflowNode'),
+      action: pt(t, 'ck.needs.action.openNode'), detail }
+  }
+  if (kind === 'workflow-human' || kind === 'workflow-ledger') {
+    const problem = goal?.workflow?.readProblem
+      ? codedText(t, goal.workflow.readProblem, goal.workflow.readProblemI18n) : ''
+    return { ...base, title: pt(t, 'ck.needs.ledger.title'), label: pt(t, 'ck.needs.kind.ledger'),
+      action: pt(t, 'ck.needs.action.openLedger'), detail: problem }
+  }
+  if (kind === 'spec-missing' || kind === 'spec-parse-error' || kind === 'spec-incomplete') {
+    const error = raw?.error ?? goal?.specs?.error
+    const path = String(raw?.path ?? goal?.specs?.path ?? '')
+    const where = error ? `${error.file ?? path}${error.line ? `:${error.line}` : ''}` : path
+    const labelKey = kind === 'spec-missing' ? 'ck.needs.kind.specMissing'
+      : kind === 'spec-parse-error' ? 'ck.needs.kind.specParseError' : 'ck.needs.kind.specIncomplete'
+    const titleKey = kind === 'spec-missing' ? 'ck.needs.specMissing.title'
+      : kind === 'spec-parse-error' ? 'ck.needs.specParseError.title' : 'ck.needs.specIncomplete.title'
+    return { ...base, title: pt(t, titleKey), label: pt(t, labelKey),
+      action: pt(t, 'ck.needs.action.openGoal'), detail: where }
+  }
+  if (kind === 'spec-drift') {
+    return { ...base, title: pt(t, 'ck.needs.specDrift.title'), label: pt(t, 'ck.needs.kind.specDrift'),
+      action: pt(t, 'ck.needs.action.openGoal'), detail: (Array.isArray(raw?.acIds) ? raw.acIds : []).join(' ') }
+  }
+  if (kind === 'repo-missing') {
+    return { ...base, title: pt(t, 'ck.needs.repoMissing.title'), label: pt(t, 'ck.needs.kind.repoMissing'),
+      action: pt(t, 'ck.needs.action.openGoal'), detail: String(raw?.repo ?? goal?.repo ?? '') }
+  }
+  if (kind === 'round-limit' || kind === 'ticket-limit' || kind === 'budget-limit') {
+    const labelKey = kind === 'round-limit' ? 'ck.needs.kind.roundLimit'
+      : kind === 'ticket-limit' ? 'ck.needs.kind.ticketLimit' : 'ck.needs.kind.budgetLimit'
+    const titleKey = kind === 'round-limit' ? 'ck.needs.roundLimit.title'
+      : kind === 'ticket-limit' ? 'ck.needs.ticketLimit.title' : 'ck.needs.budgetLimit.title'
+    const max = raw?.max
+    return { ...base, title: pt(t, titleKey), label: pt(t, labelKey), action: pt(t, 'ck.needs.action.openGoal'),
+      detail: max !== null && max !== undefined ? pt(t, 'ck.needs.limitMax', { max }) : '' }
+  }
+  if (kind === 'stopped') {
+    return { ...base, title: pt(t, 'ck.needs.stopped.title'), label: pt(t, 'ck.needs.kind.stopped'),
+      action: pt(t, 'ck.needs.action.openGoal'), detail: '' }
+  }
+  if (kind === 'ac-unknown') {
+    return { ...base, title: pt(t, 'ck.needs.acUnknown.title'), label: pt(t, 'ck.needs.kind.acUnknown'),
+      action: pt(t, 'ck.needs.action.openGoal'), detail: '' }
+  }
+  const reason = needsReason(goal)
+  return { ...base, title: t.lang === 'zh' && reason ? reason : kind, label: pt(t, 'ck.needs.kind.generic'),
+    action: pt(t, 'ck.needs.action.openGoal'), detail: '' }
+}
+const inboxAttentionItemView = (t, raw, ticketId, goalId, ticketTitles) => {
+  const kind = String(raw?.kind ?? 'ticket')
+  const labelKey = kind === 'gate' ? 'ck.needs.kind.gate'
+    : kind === 'accept' ? 'ck.needs.kind.accept'
+      : kind === 'publish' ? 'ck.needs.kind.publish'
+        : kind === 'merge' ? 'ck.needs.kind.merge' : 'ck.needs.kind.ticket'
+  const title = String(ticketTitles.get(ticketId) ?? '').trim()
+    || (t.lang === 'zh' ? String(raw?.title ?? '').trim() : '') || ticketId || String(raw?.id ?? '')
+  return { key: `inbox:${raw?.id ?? ticketId}:${kind}`, id: String(raw?.id ?? ''), source: 'inbox', kind,
+    scope: 'ticket', ticketId, runId: raw?.refs?.runId ?? '', goalId: goalId ?? '', title,
+    label: pt(t, labelKey), action: pt(t, 'ck.needs.action.openTicket'), detail: '', target: '', revision: null,
+    since: raw?.createdAt ?? raw?.updatedAt ?? null }
+}
+const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles }) => {
+  const goalById = new Map(goals.map(goal => [goal.id, goal]))
+  const ticketGoal = new Map()
+  for (const goal of goals) {
+    for (const ticket of Array.isArray(goal?.tickets) ? goal.tickets : []) {
+      if (ticket?.id) ticketGoal.set(String(ticket.id), goal.id)
+    }
+  }
+  const groups = new Map()
+  const groupOf = goalId => {
+    const key = goalId || '__unlinked__'
+    let group = groups.get(key)
+    if (!group) {
+      const goal = goalId ? goalById.get(goalId) : undefined
+      group = { key, goalId: goalId || '', title: goal ? titleOf(goal) : pt(t, 'ck.needs.unlinked'), items: [] }
+      groups.set(key, group)
+    }
+    return group
+  }
+  for (const goal of goals) {
+    // 与目标表「需要你」筛选同口径：已停止/已完成的目标走各自的状态区，不重复列进待办板。
+    if (!isNeeds(goal)) continue
+    for (const raw of attentionItemsOf(goal)) {
+      const item = attentionItemView(t, goal, raw)
+      if (item) groupOf(goal.id).items.push(item)
+    }
+  }
+  for (const raw of inboxItems) {
+    if (!raw || raw.blocking !== true || raw.resolvedAt) continue
+    const ticketId = raw.refs?.ticketId ? String(raw.refs.ticketId) : ''
+    const explicit = raw.refs?.goalId ? String(raw.refs.goalId) : ''
+    const goalId = explicit && goalById.has(explicit) ? explicit : (ticketGoal.get(ticketId) ?? '')
+    groupOf(goalId).items.push(inboxAttentionItemView(t, raw, ticketId, goalId, ticketTitles))
+  }
+  const byKindThenWait = (left, right) => attentionRankOf(left) - attentionRankOf(right)
+    || attentionSinceMs(left) - attentionSinceMs(right) || String(left.id).localeCompare(String(right.id))
+  const list = [...groups.values()].filter(group => group.items.length).map(group => ({
+    ...group,
+    items: [...group.items].sort(byKindThenWait),
+    rank: Math.min(...group.items.map(attentionRankOf)),
+    since: Math.min(...group.items.map(attentionSinceMs)),
+  }))
+  return list.sort((left, right) => left.rank - right.rank
+    || (left.since === right.since ? 0 : left.since < right.since ? -1 : 1)
+    || String(left.key).localeCompare(String(right.key)))
+}
 const scopeIdsOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
   .map(entry => (typeof entry === 'string' ? entry : entry?.uc))
   .filter(Boolean)
@@ -774,24 +1000,68 @@ const todoCountOf = (goal) => {
   return manual + issues
 }
 
-function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew, compact = false }) {
+/** UI-01/UI-02「需要你」工作台：按目标分组的待办项，每项都是同一目标/工单的直达入口。 */
+function NeedsBoard({ groups, error, loading, onOpenItem, onOpenGoal, onRetry }) {
+  const { t } = usePanel()
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0)
+  if (!total && !error) return null
+  return <section className="sa-needs" aria-label={pt(t, 'ck.needs.title')}>
+    <div className="sa-needs-head">
+      <span className="sa-needs-title">{pt(t, 'ck.needs.title')}</span>
+      <span className="sa-count" data-empty={total ? 'false' : 'true'}>{total}</span>
+      <span className="sa-hint sa-needs-hint">{pt(t, 'ck.needs.hint')}</span>
+    </div>
+    {error ? <div className="sa-needs-error" role="alert">
+      <span>{pt(t, 'ck.needs.error')}</span>
+      <Button size="sm" variant="ghost" disabled={loading} onClick={onRetry}>{pt(t, 'ck.needs.retry')}</Button>
+    </div> : null}
+    {groups.map(group => <div key={group.key} className="sa-needs-group">
+      <div className="sa-needs-group-head">
+        {group.goalId ? <span className="sa-mono sa-needs-group-id">{group.goalId}</span> : null}
+        <span className="sa-needs-group-title">{group.title}</span>
+        <span className="sa-hint sa-needs-group-count">{pt(t, 'ck.needs.groupCount', { count: group.items.length })}</span>
+        {group.goalId && onOpenGoal
+          ? <Button size="sm" variant="ghost" onClick={() => onOpenGoal(group.goalId)}>{pt(t, 'ck.needs.openGoal')}</Button>
+          : null}
+      </div>
+      <ul className="sa-needs-list">
+        {group.items.map(item => <li key={item.key}>
+          <button type="button" className="sa-needs-item" onClick={() => onOpenItem?.(item, group.goalId)}
+            aria-label={`${item.label}：${item.title}（${item.action}）`}>
+            <span className="sa-needs-item-main">
+              <span className="sa-needs-item-top">
+                <span className="sa-needs-kind">{item.label}</span>
+                <span className="sa-needs-item-title">{item.title}</span>
+              </span>
+              <span className="sa-needs-item-meta">
+                <span className="sa-needs-scope" data-scope={item.scope}>
+                  {pt(t, item.scope === 'goal' ? 'ck.needs.scope.goal' : item.scope === 'node' ? 'ck.needs.scope.node' : 'ck.needs.scope.ticket')}
+                </span>
+                {item.ticketId ? <span className="sa-mono">{item.ticketId}</span> : null}
+                {item.target ? <span className="sa-mono">{item.target}{item.revision !== null ? ` · r${item.revision}` : ''}</span> : null}
+                {item.detail ? <span className="sa-needs-detail">{item.detail}</span> : null}
+                {item.since ? <span className="sa-needs-since"><When at={item.since} /></span> : null}
+              </span>
+            </span>
+            <span className="sa-needs-action">{item.action}</span>
+          </button>
+        </li>)}
+      </ul>
+    </div>)}
+  </section>
+}
+
+function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew, compact = false,
+  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox }) {
   const { t } = usePanel()
   // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
     stopped: goals.filter(goal => stateOf(goal) === 'stopped').length }
   // Newest goal first. Host projections carry `createdAt` in Unix seconds; older hosts (and fixtures) may omit it, so
   // fall back to the last effective activity. Accept ISO strings too, because read models and older fixtures use both.
-  const stampMs = value => {
-    if (typeof value === 'number') return Number.isFinite(value) ? (Math.abs(value) < 1e12 ? value * 1000 : value) : 0
-    if (typeof value !== 'string' || !value) return 0
-    const numeric = Number(value)
-    if (Number.isFinite(numeric)) return Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric
-    const parsed = Date.parse(value)
-    return Number.isNaN(parsed) ? 0 : parsed
-  }
   const newestFirst = (left, right) => {
-    const leftAt = stampMs(left?.createdAt) || stampMs(left?.lastActivityAt)
-    const rightAt = stampMs(right?.createdAt) || stampMs(right?.lastActivityAt)
+    const leftAt = stampMsOf(left?.createdAt) || stampMsOf(left?.lastActivityAt)
+    const rightAt = stampMsOf(right?.createdAt) || stampMsOf(right?.lastActivityAt)
     return rightAt - leftAt || String(right?.id ?? '').localeCompare(String(left?.id ?? ''))
   }
   const matched = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
@@ -815,6 +1085,10 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
       <span className="sa-ck2-meta sa-mono">{pt(t, 'ck2.count', { count: visible.length })}</span>
       {onNew ? <Button variant="primary" size="sm" onClick={onNew}>{pt(t, 'ck.newGoal')}</Button> : null}
     </div>
+    {!compact
+      ? <NeedsBoard groups={attentionGroups} error={inboxError} loading={inboxLoading}
+        onOpenItem={onOpenAttention} onOpenGoal={onOpenGoal} onRetry={onRetryInbox} />
+      : null}
     <div className="sa-ck2-grid">
       <div className="sa-ck2-head" aria-hidden="true">
         <span>{pt(t, 'ck2.col.goal')}</span>
@@ -1146,7 +1420,8 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
     <div className="sa-ck-manual-head">{pt(t, 'ck.progress.manualPending')}
       <span className="sa-count" data-empty={manual.length ? 'false' : 'true'}>{manual.length}</span>
     </div>
-    {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row">
+    {manual.length ? manual.map(ac => <div key={ac.id ?? ac.acId} className="sa-ck-manual-row"
+      data-attention-id={`ac:${ac.id ?? ac.acId}`}>
       <span className="sa-mono">{ac.id ?? ac.acId}</span>
       <span className="sa-ck-manual-title">{ac.title ?? ac.label ?? ''}</span>
       <Button size="sm" variant="outline" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => open(ac.id ?? ac.acId, 'passed')}>{pt(t, 'ck.action.passed')}</Button>
@@ -1303,11 +1578,11 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
   if (!wf) return null
   if (wf.legacy) {
     return wf.enabled
-      ? <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.legacy')}</p></section>
+      ? <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')} data-attention-section="workflow"><p className="sa-hint">{pt(t, 'ck.wf.legacy')}</p></section>
       : null
   }
-  if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
-  if (wf.readProblem) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+  if (wf.pending) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')} data-attention-section="workflow"><p className="sa-hint">{pt(t, 'ck.wf.pending')}</p></section>
+  if (wf.readProblem) return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')} data-attention-section="workflow">
     <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.unavailable')} {codedText(t, wf.readProblem, wf.readProblemI18n)}</p>
   </section>
   const contract = wf.contract ?? {}
@@ -1425,7 +1700,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     && (wf.nodes ?? []).every(node => node.id === acceptNode.id || node.status === 'succeeded')
     && (acceptNode.dependsOn ?? []).every(id => (wf.nodes ?? []).find(node => node.id === id)?.status === 'succeeded')
     && ['passed', 'accepted-with-exceptions'].includes(wf.outcome) && !contract.specDrift && wf.acceptanceDigest
-  return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')}>
+  return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')} data-attention-section="workflow">
     <div className="sa-ck-manual-head">
       <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
       <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
@@ -1471,7 +1746,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>
-      {wf.nodes.map(node => <div key={node.id} className="sa-ck-manual-row" data-state={node.status}>
+      {wf.nodes.map(node => <div key={node.id} className="sa-ck-manual-row" data-state={node.status}
+        data-attention-id={`node:${node.id}`}>
         <span className="sa-mono">{node.lifecycleStage || node.id}</span>
         <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
         {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
@@ -1630,12 +1906,12 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
 function EvidenceBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }) {
   const { t } = usePanel()
   const progress = progressOf(goal)
-  if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+  if (progress.readProblem) return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')} data-attention-section="evidence">
     <p className="sa-hint sa-info-warn">{pt(t, 'ck.progress.unavailable')}</p>
   </section>
   const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
   const rows = TYPE_ROWS.map(row => ({ row, pair: pairOf(progress.byType, row.aliases) })).filter(item => item.pair)
-  return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')}>
+  return <section className="sa-ck-evidence evidence" aria-label={pt(t, 'ck.progress.title')} data-attention-section="evidence">
     <div className="sa-ck-evidence-head evidence-head">
       <span className="sa-ck-evidence-title evidence-title">{pt(t, 'ck.progress.title')}</span>
       <span className="sa-ck-evidence-legend ev-legend">
@@ -2374,7 +2650,7 @@ function TicketDrawer({ id, goal, run, onClose }) {
 /** §5.3 bootstrapping has its own page in the prototype (`renderSpecBootBody`): the four steps, what the group is
  *  confirming, and the two things a person can do — not a one-line warning. The step states are derived from what the
  *  goal actually has: a draft ticket in the queue is step 1 done, everything after it is still ahead. */
-function SpecBootSheet({ goal, queue, busy, actions }) {
+function SpecBootSheet({ goal, queue, busy, actions, onOpenTicket }) {
   const { t } = usePanel()
   const spec = goal.specs ?? {}
   const tickets = phaseLaneTickets(goal, queue)
@@ -2410,7 +2686,15 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
     <div className="spec-steps">
       {steps.map((step, index) => <div key={step.key} className={`spec-step is-${step.state}`}>
         <span className="spec-step-no">{index + 1}</span>
-        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>{step.detail}</small></span>
+        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>
+          {step.key === 'draft' && drafted
+            ? <>
+              <button type="button" className="link-btn sa-ck-boot-ticket"
+                onClick={() => onOpenTicket?.(drafted.id)}>{pt(t, 'ck.tickets.open', { id: drafted.id })}</button>
+              <span>{` · ${drafted.bot ?? pt(t, 'ck.boot.worker')}`}</span>
+            </>
+            : step.detail}
+        </small></span>
       </div>)}
     </div>
     {acs.length ? <div className="spec-ac">
@@ -2584,7 +2868,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')}
       hint={goal.blockedBy ? pt(t, 'ck.banner.queuedBlockedBy', { id: goal.blockedBy }) : pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
-    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions} /> : null}
+    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions}
+      onOpenTicket={openTicket} /> : null}
     {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
     {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
       title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
@@ -2621,6 +2906,8 @@ export function CockpitPage({ route }) {
   const { t, navigate, call, notify, surface } = usePanel()
   const panel = usePanelData()
   const list = useLiveResource('engine/goals', {}, 30000)
+  // 「需要你」工作台把目标级需要与工单级 blocking 待办放在同一处；只有 Host 暴露 inbox 时才请求（旧 Host 不 404 轮询）。
+  const inbox = useLiveResource('engine/inbox', {}, 30000, { enabled: Boolean(panel.data?.inbox) })
   const [filter, setFilter] = useState(() => {
     const saved = recallPageState('cockpit')?.filter
     return ['all', 'active', 'needs', 'stopped'].includes(saved) ? saved : undefined
@@ -2642,6 +2929,15 @@ export function CockpitPage({ route }) {
   useEffect(() => { if (list.data) setReadAt(new Date()) }, [list.data])
   const recovery = ['corrupt-index', 'missing-index'].includes(list.data?.recovery?.kind) ? list.data.recovery : null
   const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
+  const ticketTitles = new Map()
+  for (const row of queue.values()) if (row.ticket && row.title) ticketTitles.set(String(row.ticket), String(row.title))
+  for (const goal of goals) {
+    for (const ticket of Array.isArray(goal?.tickets) ? goal.tickets : []) {
+      if (ticket?.id && ticket?.title) ticketTitles.set(String(ticket.id), String(ticket.title))
+    }
+  }
+  const inboxItems = Array.isArray(inbox.data?.items) ? inbox.data.items : []
+  const attentionGroups = buildAttentionGroups({ t, goals, inboxItems, ticketTitles })
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
   const select = useCallback(id => navigate({ page: 'cockpit', goal: id, ...(route.queue === '1' ? { queue: '1' } : {}) }), [navigate, route.queue])
@@ -2649,7 +2945,10 @@ export function CockpitPage({ route }) {
   // The top bar's「需要你处理 N 件」comes from its own `engine/status` poll (30s). A goal action just changed that
   // number, so refresh both or the panel argues with itself for half a minute.
   const panelReload = panel.reload
-  const reloadAll = useCallback(async () => { await reload(); await panelReload?.() }, [reload, panelReload])
+  const reloadInbox = inbox.reload
+  const reloadAll = useCallback(async () => {
+    await Promise.all([reload(), panelReload?.(), reloadInbox?.()])
+  }, [reload, panelReload, reloadInbox])
 
   const busy = useRef(false)
   const act = useCallback(async (action, body = {}) => {
@@ -2694,6 +2993,56 @@ export function CockpitPage({ route }) {
     }
   }, [])
   const openReuse = useCallback(() => { setReuseGoal(selected); setNewOpen(true) }, [selected])
+  // UI-01/UI-02: clicking a「需要你」item either opens its Ticket drawer or selects the goal and moves focus to the
+  // matching section/row (AC queue, workflow node, or the top of the sheet). The workspace stays the same screen.
+  const [pendingAttention, setPendingAttention] = useState(undefined)
+  const pageRef = useRef(null)
+  const openAttention = useCallback((item, goalId) => {
+    if (!item) return
+    if (item.source === 'inbox') {
+      if (!item.ticketId) return
+      navigate({ page: 'cockpit', id: item.ticketId, ...(goalId ? { goal: goalId } : {}), ...(item.runId ? { run: item.runId } : {}) })
+      return
+    }
+    if (!goalId) return
+    setPendingAttention({ goalId, id: item.id, kind: item.kind })
+    select(goalId)
+  }, [navigate, select])
+  useEffect(() => {
+    if (!pendingAttention || route.goal !== pendingAttention.goalId) return undefined
+    let frame
+    let attempts = 0
+    const focusTarget = () => {
+      const root = pageRef.current ?? surface?.current ?? document
+      const row = [...(root.querySelectorAll?.('[data-attention-id]') ?? [])]
+        .find(node => node.getAttribute('data-attention-id') === pendingAttention.id)
+      const sectionName = pendingAttention.kind === 'ac-confirm' ? 'evidence'
+        : pendingAttention.kind === 'workflow-node' || pendingAttention.kind === 'workflow-human' || pendingAttention.kind === 'workflow-ledger'
+          ? 'workflow' : 'top'
+      const section = sectionName === 'top'
+        ? (root.querySelector?.('.sa-ck2-drawer-body') ?? root.querySelector?.('.sa-ck-main'))
+        : root.querySelector?.(`[data-attention-section="${sectionName}"]`)
+      const target = row ?? section
+      if (!target) {
+        attempts += 1
+        if (attempts < 12 && typeof window.requestAnimationFrame === 'function') {
+          frame = window.requestAnimationFrame(focusTarget)
+        } else setPendingAttention(undefined)
+        return
+      }
+      target.scrollIntoView?.({ block: 'center' })
+      const button = row?.querySelector?.('button:not([disabled])') ?? section?.querySelector?.('button:not([disabled])')
+      if (button && typeof button.focus === 'function') button.focus({ preventScroll: true })
+      else if (typeof target.focus === 'function') {
+        if (!target.hasAttribute?.('tabindex')) target.setAttribute?.('tabindex', '-1')
+        target.focus({ preventScroll: true })
+      }
+      setPendingAttention(undefined)
+    }
+    if (typeof window.requestAnimationFrame === 'function') frame = window.requestAnimationFrame(focusTarget)
+    else focusTarget()
+    return () => { if (frame && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frame) }
+  }, [pendingAttention, route.goal, surface])
 
   const actions = {
     defaults: stateOf(selected ?? {}) === 'stopped'
@@ -2842,7 +3191,7 @@ export function CockpitPage({ route }) {
   const drawerGoal = route.goal ? selected : undefined
   const closeDrawer = () => navigate({ page: 'cockpit', ...(route.queue === '1' ? { queue: '1' } : {}) })
 
-  return <div className="sa-cockpit-page" data-workspace={drawerGoal ? 'true' : undefined}>
+  return <div className="sa-cockpit-page" ref={pageRef} data-workspace={drawerGoal ? 'true' : undefined}>
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
       action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
     {recovery ? <Banner tone="warning" title={pt(t, 'ck.recovery.title')}
@@ -2850,6 +3199,8 @@ export function CockpitPage({ route }) {
     <div className={`sa-ck2-shell sa-proto${drawerGoal ? ' sa-cockpit' : ''}`} data-workspace={drawerGoal ? 'true' : undefined}>
       {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
         filter={filter ?? (goals.some(isNeeds) ? 'needs' : 'active')} compact={Boolean(drawerGoal)} onFilter={changeFilter} selectedId={drawerGoal?.id} onSelect={select}
+        attentionGroups={attentionGroups} inboxError={inbox.error} inboxLoading={inbox.loading}
+        onOpenAttention={openAttention} onOpenGoal={id => select(id)} onRetryInbox={() => { void inbox.reload() }}
         onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
       {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
       {list.data && goals.length
