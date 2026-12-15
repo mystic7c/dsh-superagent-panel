@@ -411,6 +411,60 @@ export function apply(ctx, config = {}) {
           }
           return
         }
+        // 岗位定义（版本化）与 Agent 实例（产品设计 §2.3–2.5）：读取与写入都在本地 roles.json，错误由引擎抛
+        // httpStatus + i18n twin，路由 catch 统一转为 4xx 响应。
+        if (method === 'GET' && second === 'roles' && third === undefined) { send(res, 200, engine.rolesView()); return }
+        if (method === 'POST' && second === 'roles' && third === undefined) {
+          send(res, 200, await engine.createRole(body ?? {})); return
+        }
+        if (method === 'POST' && second === 'roles' && third === 'import-legacy') {
+          send(res, 200, await engine.importLegacyRoles()); return
+        }
+        if (method === 'GET' && second === 'role' && third && segments[3] === undefined) {
+          send(res, 200, engine.roleDetail(third)); return
+        }
+        if (method === 'GET' && second === 'role' && third && segments[3] === 'impact') {
+          send(res, 200, engine.roleImpact(third, url.searchParams.get('action') ?? 'disable')); return
+        }
+        if (method === 'POST' && second === 'role' && third && segments[3] === 'version') {
+          send(res, 200, await engine.publishRoleVersion(third, body ?? {})); return
+        }
+        if (method === 'POST' && second === 'role' && third && segments[3] === 'draft') {
+          send(res, 200, await engine.saveRoleDraft(third, body ?? {})); return
+        }
+        if (method === 'POST' && second === 'role' && third && segments[3] === 'preview') {
+          send(res, 200, await engine.previewRoleVersion(third, body ?? {})); return
+        }
+        if (method === 'POST' && second === 'role' && third && segments[3] === 'disable') {
+          send(res, 200, await engine.disableRole(third, body ?? {})); return
+        }
+        if (method === 'POST' && second === 'role' && third && segments[3] === 'enable') {
+          send(res, 200, await engine.enableRole(third, body ?? {})); return
+        }
+        if (method === 'POST' && second === 'role' && third && segments[3] === 'remove') {
+          send(res, 200, await engine.removeRole(third, body ?? {})); return
+        }
+        if (method === 'GET' && second === 'instances') {
+          send(res, 200, engine.instancesView({
+            goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined,
+            roleId: url.searchParams.get('role') ?? url.searchParams.get('roleId') ?? undefined,
+            status: url.searchParams.get('status') ?? undefined,
+            collaborationId: url.searchParams.get('collaboration') ?? url.searchParams.get('collaborationId') ?? undefined,
+          }))
+          return
+        }
+        if (method === 'POST' && second === 'instances') {
+          send(res, 200, await engine.createInstance(body ?? {})); return
+        }
+        if (method === 'GET' && second === 'instance' && third && segments[3] === undefined) {
+          send(res, 200, engine.instanceDetail(third)); return
+        }
+        if (method === 'POST' && second === 'instance' && third && segments[3] === 'action') {
+          if (typeof body?.action !== 'string' || !body.action) {
+            throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
+          }
+          send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {})); return
+        }
         // "核验": ask one backend whether it can take work right now instead of trusting a cached answer (§4).
         if (method === 'POST' && second === 'bots' && third === 'verify') {
           try {

@@ -30,6 +30,14 @@
 
 ## 已完成与待验证
 
+### 2026-12-15 岗位定义（版本化）与 Agent 实例实体及成员页界面（产品设计 §2.3–2.5）
+
+- 目标与范围：实现产品设计中的「岗位定义（版本化）」与「Agent 实例」实体与成员页界面；保留旧 Bot / 会话作为迁移来源，不改既有执行器派单路径。
+- 修改点：新增 `lib/live/roles.js`（`<stateDir>/roles.json` 原子持久化）：内置协调/调查/审阅只读岗位、`user/coordination/legacy-bot` 来源、不可变版本、草案/发布与 `expectedVersion` 并发冲突、32 个启用自定义岗位上限与草案上限、重复岗位复用提示与相似岗位建议、停用/恢复/移除影响（在用实例/在飞/等待任务/替代岗位）、旧 Bot 映射；Agent 实例固定岗位版本与目标/协同作用域、冻结有效执行说明、同岗多实例、任务（标题/状态/等待原因/工单关联/证据）、Run 富化、身份时间线、退出、替换继任（含跨岗位改派与交接卡）。`lib/live/engine.js` 接入 RoleStore、`rolesView/roleDetail/createRole/...`、`instancesView/instanceDetail/createInstance/instanceAction`、目标/工单作用域校验与只读 Run 关联；`index.js` 新增 `engine/roles`、`engine/role/:id/*`、`engine/instances`、`engine/instance/:id/*` 路由；`client/src/roles.js` 实现岗位库（列表/筛选/新建/复制/编辑/版本历史/差异与影响预览/停用移除影响确认/旧 Bot 导入）与实例（目标-岗位-状态筛选/新建/详情/任务增改/有效执行说明/替换交接/退出/Run 与工单跳转/时间线），`client/src/members.js` 成员页改为实例/岗位库/旧 Bot/会话四子页签，`client/src/live-model.js` 增动作，`client/src/i18n.js` 补 26 个 `roles.*` 词条，`client/src/style.js` 补样式，重建 `client/index.js` 与 source map；`docs/pages.md`、`changelog.d/feat-roles-instances.md` 同步。
+- 验证：`node --test lib/live/*.test.js` 1990/1990（新增 roles 单测 13 项 + API 路由测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 677 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs`（1691 literal / 1182 shared / 2389 page-local / 620 Host reason codes）；`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check` 通过；`node scripts/isolated-verify.mjs` PASS；`node scripts/gates.mjs` 14/14 通过（243.0 秒）。
+- 未决与风险：实体与成员页界面已落地并覆盖单测/API/渲染；尚未把独立编排内核的完整计划采纳、跨后端调度、自动消息唤醒接入实例执行（A0/C1-B/C 后续），实例与现有工单/Run 通过任务关联做只读富化，不改变现有执行器选 Bot 与运行路径。
+- 下一步：并入主线后按真实目标走查岗位库/实例页；后续把实例接入计划采纳与调度入口。
+
 ### 2026-12-15 目标级自主推进（自开发闭环）
 
 - 目标与范围：让新建目标显式开启「自主推进」后，无需逐节点点击即可从未知规格/已有规格推进到合入、验收并完成自开发工作流闭环；不扩双语范围、不改预算模型。

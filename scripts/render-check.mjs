@@ -907,7 +907,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
-  createSessionOpener, openSessionMessage,
+  createSessionOpener, openSessionMessage, MembersPage, RolesLibrary, InstancesView,
   inject: pluginInject, CockpitPage } = loadClient({
   App: 'shell.js',
   translate: 'i18n.js',
@@ -979,6 +979,9 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   createSessionOpener: 'session-open.js',
   openSessionMessage: 'session-open.js',
   inject: 'apply.js',
+  MembersPage: 'members.js',
+  RolesLibrary: 'roles.js',
+  InstancesView: 'roles.js',
   codedFailure: 'live-ui.js',
   ticketEvidence: 'live-ui.js',
   LiveRunRows: 'live-ui.js',
@@ -4843,10 +4846,14 @@ check('legacy route names resolve onto the four pages',
   JSON.stringify(legacyRoutes))
 tab('成员')
 await sleep(700)
-check('the members page starts with Bot and sessions without a repeated page title',
+const memberTabs = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')]
+check('the members page opens Agent instances with role library and legacy tabs without a repeated page title',
   !rootElement.querySelector('.sa-pagebar')
-    && rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]').length === 2,
-  rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page')
+    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|旧 Bot|会话'
+    && /Agent 实例/.test(rootElement.querySelector('.sa-main')?.textContent ?? ''),
+  `${memberTabs.map(node => node.textContent).join('|')} · ${rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page'}`)
+memberTabs.find(node => (node.textContent ?? '').trim() === '旧 Bot')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(700)
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
 // backend card per CLI and the pending section — this walkthrough only proves the surface is mounted, since the fetch
@@ -6467,6 +6474,182 @@ console.log('STEP pure projections')
     fitted && grid.join(' | ') === 'term 200x60 | host 200x60', grid.join(' | '))
 }
 
+// 岗位定义（版本化）与 Agent 实例：成员页分成实例 / 岗位库 / 旧 Bot / 会话；可编辑岗位查看差异预览、停用影响与实例任务/交接。
+{
+  t.lang = 'zh'
+  const content = (over = {}) => ({ name: '前端开发岗', summary: '实现界面', workType: 'development',
+    responsibilities: '实现页面与交互', scenarios: ['新增界面'], skills: ['React'], norms: '跑构建与渲染检查',
+    prompt: '按任务实现前端', delivery: '交付改动', dataScope: '工作树', backend: 'dsh', ...over })
+  const roleV1 = { version: 1, digest: 'a'.repeat(64), content: content(), createdAt: nowIso, createdBy: 'u1', note: '初始', current: false }
+  const roleV2 = { version: 2, digest: 'b'.repeat(64), content: content({ responsibilities: '实现页面、交互与可访问性' }),
+    createdAt: nowIso, createdBy: 'u1', note: 'v2', current: true }
+  const builtin = { id: 'role-builtin-reviewer', source: 'builtin', status: 'active', immutable: true, currentVersion: 1,
+    current: { ...roleV1, version: 1, content: content({ name: '审阅岗', workType: 'review', summary: '只读复核' }) },
+    versions: [{ ...roleV1, content: content({ name: '审阅岗', workType: 'review', summary: '只读复核' }) }], draft: null,
+    name: '审阅岗', summary: '只读复核', workType: 'review', copiedFrom: null, legacyBotId: null,
+    usage: { instances: 1, activeInstances: 1, inFlightTasks: 0, instanceSummaries: [
+      { id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }] },
+    canInstantiate: true, canEdit: false, canDisable: false, canEnable: false, canRemove: false, audit: [] }
+  const custom = { id: 'R-000001', source: 'user', status: 'active', immutable: false, currentVersion: 2,
+    current: roleV2, versions: [roleV1, roleV2],
+    draft: { baseVersion: 2, content: content({ name: '前端开发岗草案' }), updatedAt: nowIso, updatedBy: 'u1', note: '', stale: false },
+    name: '前端开发岗', summary: '实现界面', workType: 'development', copiedFrom: null, legacyBotId: null,
+    usage: { instances: 1, activeInstances: 1, inFlightTasks: 0, instanceSummaries: [
+      { id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }] },
+    canInstantiate: true, canEdit: true, canDisable: true, canEnable: false, canRemove: true,
+    audit: [{ at: nowIso, kind: 'publish', detail: '发布岗位 v2', actor: { id: 'u1' } }] }
+  const rolesPayload = { roles: [builtin, custom], builtins: [builtin.id],
+    limits: { maxCustom: 32, customEnabled: 1, customDraft: 0, customDisabled: 0, customRemoved: 0, totalCustom: 1 },
+    legacyBots: [{ id: 'legacy-frontend', name: '旧前端 Bot', backend: 'dsh' }], file: 'roles.json' }
+  const brief = { roleId: 'role-builtin-reviewer', roleVersion: 1, roleName: '审阅岗', roleSummary: '只读复核',
+    responsibilities: '只读复核候选', skills: ['AC'], delivery: '报告', dataScope: '候选', prompt: '只读复核',
+    permissions: { note: '工具、数据与动作许可由执行许可控制' }, source: { kind: 'role-version', roleId: 'role-builtin-reviewer', roleVersion: 1 }, frozenAt: nowIso }
+  const instanceView = { id: 'A-000001', name: '成员 A', roleId: 'role-builtin-reviewer', roleVersion: 1,
+    role: { id: 'role-builtin-reviewer', name: '审阅岗', source: 'builtin', status: 'active', currentVersion: 1,
+      versionExists: true, workType: 'review', summary: '只读复核', immutable: true },
+    roleStatus: 'active', roleVersionSnapshot: { version: 1, digest: 'a'.repeat(64), content: content({ name: '审阅岗', workType: 'review' }) },
+    scope: { goalId: 'G-000001' }, status: 'idle', backend: 'dsh', model: { provider: 'anthropic', model: 'claude' },
+    effectiveBrief: brief,
+    tasks: [{ id: 'T-000001', title: '复核候选', status: 'active', ticketId: 'tkt_1',
+      ticket: { id: 'tkt_1', title: '复核候选', status: 'mr-open', goalId: 'G-000001' },
+      runs: [{ id: 'run_1', ticketId: 'tkt_1', status: 'succeeded', backend: 'dsh', startedAt: nowIso }],
+      evidenceRefs: ['gates.log'], createdAt: nowIso, updatedAt: nowIso }],
+    runs: [{ id: 'run_1', ticketId: 'tkt_1', status: 'succeeded', backend: 'dsh', startedAt: nowIso }],
+    handoff: null, handoffFrom: null, replacedBy: null, events: [{ at: nowIso, kind: 'created', text: '创建实例' }],
+    budget: null, canRun: true, blockReason: '', createdAt: nowIso, updatedAt: nowIso }
+  const instancesPayload = { instances: [instanceView],
+    counts: { total: 1, planned: 0, idle: 1, running: 0, waiting: 0, handoff: 0, exited: 0, 'needs-reassignment': 0 },
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }] }
+  const callsMade = []
+  const call = async (route, options = {}) => {
+    callsMade.push({ route, options })
+    if (route === 'GET engine/roles') return JSON.parse(JSON.stringify(rolesPayload))
+    if (route === 'GET engine/instances') return JSON.parse(JSON.stringify(instancesPayload))
+    if (route === 'POST engine/role/:id/preview') return { valid: true, errors: [], dropped: [], truncated: [],
+      diff: [{ field: 'responsibilities', before: '实现页面与交互', after: '实现页面、交互与可访问性' }],
+      impact: { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 } }, baseVersion: 2 }
+    if (route === 'POST engine/role/:id/version') return { ...custom, currentVersion: 3 }
+    if (route === 'GET engine/role/:id/impact') return { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 },
+      instances: [{ id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }],
+      alternatives: [{ id: 'role-builtin-reviewer', name: '审阅岗', workType: 'review', source: 'builtin' }], defaultsAffected: [] }
+    if (route === 'POST engine/role/:id/disable') return { ...custom, status: 'disabled' }
+    if (route === 'POST engine/role/:id/remove') return { role: { ...custom, status: 'removed' }, impact: {}, changed: true }
+    if (route === 'POST engine/role/:id/draft') return { ...custom, draft: { baseVersion: 2, content: content(), stale: false } }
+    if (route === 'POST engine/roles') return { ...custom, id: 'R-000002', status: options.body?.draft ? 'draft' : 'active' }
+    if (route === 'POST engine/roles/import-legacy') return { imported: 1, drafts: 0, skipped: 0, overLimit: 0 }
+    if (route === 'POST engine/instances') return { ...instanceView, id: 'A-000002', name: options.body?.name || '成员 A' }
+    if (route === 'POST engine/instance/:id/action') return { ...instanceView, status: 'running' }
+    return {}
+  }
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const renderView = async (Component, route = { page: 'members' }) => {
+    root.render(React.createElement(Panel.Provider, { value: { t, call, navigate() {}, notify() {}, back() {}, openSession() {},
+      backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(Component, { route }))))
+    await sleep(350)
+  }
+  await renderView(InstancesView)
+  const instancesText = host.textContent ?? ''
+  check('members opens on Agent instances with role version, scope, tasks, Runs and timeline',
+    /Agent 实例/.test(instancesText) && /成员 A/.test(instancesText) && /审阅岗 · v1/.test(instancesText)
+      && /复核候选/.test(instancesText) && /run_1/.test(instancesText) && /创建实例/.test(instancesText),
+    instancesText.slice(0, 300))
+  const briefButton = [...host.querySelectorAll('button')].find(node => /查看有效执行说明/.test(node.textContent ?? ''))
+  briefButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const briefText = host.querySelector('.sa-modal')?.textContent ?? ''
+  check('instance effective brief shows frozen role version, permissions boundary and source',
+    /有效执行说明/.test(briefText) && /只读复核候选/.test(briefText) && /许可/.test(briefText) && /role-builtin-reviewer/.test(briefText),
+    briefText.slice(0, 260))
+  host.querySelector('.sa-modal-close')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  const addTaskButton = [...host.querySelectorAll('button')].find(node => /添加任务/.test(node.textContent ?? ''))
+  addTaskButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const taskTitle = host.querySelector('.sa-modal input')
+  if (taskTitle) {
+    const key = Object.keys(taskTitle).find(name => name.startsWith('__reactProps'))
+    taskTitle[key].onChange({ target: { value: '新任务' } })
+  }
+  await sleep(120)
+  const taskSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .filter(node => (node.textContent ?? '').trim() === '添加任务').at(-1)
+  taskSubmit?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  check('adding an instance task posts task.add',
+    callsMade.some(item => item.route === 'POST engine/instance/:id/action' && item.options?.body?.action === 'task.add'
+      && item.options?.body?.payload?.title === '新任务'), JSON.stringify(callsMade.slice(-3)))
+  host.querySelector('.sa-modal-close')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(100)
+  await renderView(RolesLibrary)
+  const rolesText = host.textContent ?? ''
+  const customRow = [...host.querySelectorAll('.sa-bot-row')].find(node => /前端开发岗/.test(node.textContent ?? ''))
+  customRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  const customRoleText = host.textContent ?? ''
+  check('role library shows role sources, versions, draft warning and usage',
+    /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
+      && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
+      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+  const editButton = [...host.querySelectorAll('button')].find(node => /编辑 \/ 新版本/.test(node.textContent ?? ''))
+  editButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const editor = host.querySelector('.sa-modal')
+  const textarea = [...(editor?.querySelectorAll('textarea') ?? [])][0]
+  if (textarea) {
+    const key = Object.keys(textarea).find(name => name.startsWith('__reactProps'))
+    textarea[key].onChange({ target: { value: '新的职责说明' } })
+  }
+  await sleep(120)
+  const previewButton = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /预览变更与影响/.test(node.textContent ?? ''))
+  previewButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const previewText = host.querySelector('.sa-modal')?.textContent ?? ''
+  check('role version preview shows field diff and affected instance impact',
+    /变更预览/.test(previewText) && /职责/.test(previewText) && /实现页面与交互/.test(previewText)
+      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText),
+    previewText.slice(-300))
+  const publishButton = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /发布新版本/.test(node.textContent ?? ''))
+  publishButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('publishing a role version sends expectedVersion and the edited content',
+    callsMade.some(item => item.route === 'POST engine/role/:id/version' && item.options?.id === 'R-000001'
+      && item.options?.body?.expectedVersion === 2 && item.options?.body?.content?.responsibilities === '新的职责说明'),
+    JSON.stringify(callsMade.slice(-4)))
+  host.querySelector('.sa-modal-close')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  const builtinRow = [...host.querySelectorAll('.sa-bot-row')].find(node => /审阅岗/.test(node.textContent ?? ''))
+  builtinRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  const builtinButtons = [...host.querySelectorAll('.sa-role-detail button')].map(node => (node.textContent ?? '').trim())
+  check('built-in role is read-only and offers Copy as role',
+    builtinButtons.some(text => /以此创建岗位/.test(text)) && !builtinButtons.some(text => /编辑 \/ 新版本/.test(text)),
+    builtinButtons.join('|'))
+  const customRowAgain = [...host.querySelectorAll('.sa-bot-row')].find(node => /前端开发岗/.test(node.textContent ?? ''))
+  customRowAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(220)
+  const disableButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /停用岗位/.test(node.textContent ?? ''))
+  disableButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(220)
+  const impactText = host.querySelector('.sa-modal')?.textContent ?? ''
+  check('role disable opens impact preview with affected instances and alternatives',
+    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText),
+    impactText.slice(0, 260))
+  const impactConfirm = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /确认停用/.test(node.textContent ?? ''))
+  impactConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('confirming role disable sends confirm=true',
+    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true),
+    JSON.stringify(callsMade.slice(-3)))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+
+// The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
 // The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
 // blocks we claim to render "as the prototype" (see scripts/proto-parity.mjs for the list and the deliberate omissions).
 {

@@ -601,6 +601,55 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
    same chrome-strip the search-result rows get plus a selected state (2026-11-26 master-detail rewrite). */
 .sa-bot-list { display: flex; flex-direction: column; }
 .sa-bot-row { cursor: pointer; }
+.sa-role-toolbar, .sa-instance-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8);
+  justify-content: space-between; margin-bottom: var(--sa-sp-8); }
+.sa-role-toolbar .sa-filters, .sa-instance-toolbar .sa-actions { min-width: 0; }
+.sa-role-detail, .sa-instance-detail { gap: var(--sa-sp-12); }
+.sa-role-draft, .sa-handoff-card, .sa-role-preview, .sa-role-usage, .sa-role-versions, .sa-role-warning {
+  display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-fill-subtle);
+}
+.sa-role-draft { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.sa-role-warning { color: var(--sa-warn-text); }
+.sa-role-version-list { display: flex; flex-wrap: wrap; gap: var(--sa-sp-8); }
+.sa-link-button { border: 0; background: none; padding: 0; color: var(--sa-link-text); font: inherit; cursor: pointer; text-align: left; }
+.sa-link-button:hover { text-decoration: underline; }
+.sa-chip-button { display: inline-flex; align-items: center; gap: var(--sa-sp-4); min-height: var(--sa-size-32);
+  padding: 0 var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-pill);
+  background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: var(--sa-fs-meta); cursor: pointer; }
+.sa-chip-button[aria-pressed='true'] { background: var(--sa-fill-selected); border-color: var(--sa-link-text); }
+.sa-chip-button:hover { background: var(--sa-hover); }
+.sa-role-usage-row, .sa-instance-run, .sa-instance-event { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8);
+  padding: var(--sa-sp-4) 0; font-size: var(--sa-fs-meta); }
+.sa-role-usage-row { list-style: none; }
+.sa-role-usage-row button { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); border: 0;
+  background: transparent; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.sa-role-usage-row button:hover { text-decoration: underline; }
+.sa-role-audit summary { cursor: pointer; font-size: var(--sa-fs-meta); color: var(--sa-ink-3); }
+.sa-role-preview { margin-top: var(--sa-sp-8); }
+.sa-role-diff { display: flex; flex-direction: column; gap: var(--sa-sp-4); margin: var(--sa-sp-4) 0; }
+.sa-role-diff-row { display: grid; grid-template-columns: minmax(96px, 140px) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sa-sp-8); padding: var(--sa-sp-4) 0; border-top: 0.5px solid var(--sa-line); font-size: var(--sa-fs-meta);
+  overflow-wrap: anywhere; }
+.sa-role-diff-row > span, .sa-role-diff-row > b { min-width: 0; white-space: pre-wrap; }
+.sa-role-diff-head { color: var(--sa-ink-3); border-top: 0; }
+.sa-role-editor-modal { width: min(920px, 100%); }
+.sa-instance-filters { margin-bottom: var(--sa-sp-8); }
+.sa-instance-section { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding-top: var(--sa-sp-8);
+  border-top: 0.5px solid var(--sa-line); }
+.sa-instance-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
+.sa-instance-tasks { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-instance-task { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); }
+.sa-instance-task-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
+.sa-instance-task-title { flex: 1 1 160px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.sa-instance-task-head .sa-select, .sa-instance-task-head select { min-width: 104px; }
+.sa-instance-run, .sa-instance-event { border-top: 0.5px solid var(--sa-line); }
+.sa-instance-run:first-child, .sa-instance-event:first-child { border-top: 0; }
+.sa-instance-event > span { flex: 1 1 200px; min-width: 0; }
+@media (max-width: 720px) {
+  .sa-role-diff-row { grid-template-columns: minmax(0, 1fr); }
+}
 .sa-bot-row:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
 .sa-bot-row[aria-current='true'] { background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-layer-2)); }
 .sa-bot-row[aria-current='true'] .sa-row-title > span:first-child { font-weight: 600; }
