@@ -16,6 +16,7 @@
 | --- | --- | --- |
 | UI-01 / UI-02 需要你工作台 | Host 投影新增只读 `attention` 分项；`inbox` blocking 工单带 `goalId`；驾驶舱目标表上方按目标分组展示待办，点开直达 AC 行/工作流节点/工单抽屉；中英文案与 390px 隔离实例实测；已推送分支（PR #230） | 工单级 blocking 归组尚未在含真实 blocking 工单的样本上做浏览器走查；未发布 |
 | UI-04 目标句子双语 | `projection.nextAction` / `needsHumanReason` 与 `activity[].textI18n` 保持中文原文并输出稳定 code twin（580 Host codes）；驾驶舱按语言渲染，未知 code 回退；英文隔离浏览器实测 | `inbox` 标题摘要与其余 Host 中文程序说明仍待收口 |
+| UI-05 设置保存前生效预览 | dirty 设置组与高风险确认显示影响行（负载/目标/开关/路由/通知等），纯函数可测，隔离浏览器实测 | 配置模型尚无预算/试点/岗位字段，相应预览行未生成 |
 | UI-01 / UI-04 审阅与决定 | 目标工作区、候选/契约绑定人工 AC、持久回执、结果未知核对已接线；隔离样本曾走通换版与 AC 确认。本日另在真实 C1 归档物料的隔离载体提交了候选确认，落盘与 UI 回读一致 | 这次 C1 载体缺规格，写后 AC 为 0/0；没有完成新一轮真实业务逐 AC 验收，也未验证决定回滚入口 |
 | UI-02 协作与动效 | 完整目标任务、阶段/成员分组、当前持单与历史分离已实现；多卡交叉遮挡已用 160ms 原地淡入降级，真实浏览器核实多卡零飞行副本；单卡保留 650ms 飞行 | 单卡飞行未补真实浏览器采样；岗位实例、交接方向和动态计划仍缺权威实体/事件，不能宣称完整协同通过 |
 | UI-03 读取与活动 | 读取时间/最近有效推进分开，快照变化显示「状态已更新」，缓存读取失败有可见提示与重试，中英/390px/reduced-motion 已实测 | 目标行尚未联动 Host 停滞提示；跨阶段真实事件流与大规模负载未验 |
@@ -28,6 +29,15 @@
 远端状态：上述 `0603d94` 的推送 CI 与 PR CI 均已完成，Node 22/24 全部成功（[推送 CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/49220347908)、[PR CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/49220352453)）；auto-pr 成功。[草稿 PR #175](https://github.com/mystic7c/dsh-superagent-panel/pull/175) 仍 OPEN、base 为 `develop`，未合并。这里记录核对时的代码版本，不预先宣称后续文档提交的 CI 通过。历史各轮 gates 数字只适用于各自记录的版本；CI、本地检查、材料回放、隔离写入和真实业务验收分别记账。未发布、未安装 Desktop；59 条 AC 的汇总分类保持原台账口径。
 
 ## 已完成与待验证
+
+### 2026-12-15 设置保存前生效预览（UI-05）
+
+- 目标与范围：产品设计 §4.7 的保存前预览；不改 Host 写入契约，只在设置页基于现有读模型汇总影响范围。
+- 修改点：`client/src/settings.js` 新增导出纯函数 `settingsImpactOf(group, draft, { data, goals })`，按 patch 生成引擎、暂停接单/派发、执行器/自动执行/推送/合并、轮询间隔、监听群/发送者规则、Worker 路由、评估模型、通知的影响行，并列出在跑/排队/等待人工工单与进行中/排队目标；设置页 dirty 时显示「生效预览」面板，高风险确认块在变更清单后并列预览；`client/src/i18n.js` 新增 22 条 `st.impact*` 中英词条；`client/src/style.js` 新增 `.sa-impact` 样式；重建 `client/index.js` 与 source map。
+- 验证：`node scripts/render-check.mjs` 663 项通过、1 项既有跳过、0 失败（含纯函数影响行与 dirty 设置页/高风险确认 DOM 断言）；`node scripts/check-keys.mjs` 通过（1530 literal / 1142 shared / 2201 page-local / 580 Host reason codes）；`node scripts/gates.mjs` 14/14（236.2 秒）通过；`npm run types`、`npm run check:js` 通过（已补 `settingsImpactOf` JSDoc 类型）。
+- 隔离浏览器实测：独立状态实例打开「设置 → 运行」，切换自动执行开关后出现「生效预览」：列出开启自动执行影响、当前负载（在跑 0 / 排队 2 / 等待人工 1）、现有目标（进行中 1 / 排队 0）与通用不改写说明；截图在 `verification/ui-ux-2026-12-15/settings-impact.png`。
+- 未决与风险：当前配置模型没有预算上限/试点/岗位实例字段，相应 §4.7 预览行未生成；仓库编辑保留字段级 diff，未另加影响列表。
+- 下一步：按需把预览扩展到仓库停用/回滚快照，或继续 `inbox` 程序文案双语化。
 
 ### 2026-12-15 目标活动台账双语 twin（UI-04 续）
 

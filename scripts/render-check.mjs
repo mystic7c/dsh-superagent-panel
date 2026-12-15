@@ -893,7 +893,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, settingsImpactOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
@@ -919,6 +919,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   GlobalStatus: 'shell.js',
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
+  settingsImpactOf: 'settings.js',
   prunePageQuery: 'router.js',
   parseRoute: 'router.js',
   RawSignalRows: 'source.js',
@@ -3645,6 +3646,36 @@ check('write group is its own H2 group', writeTitles.length === 1 && writeTitles
 check('write group holds the three executor write permissions',
   writeText.includes('允许推送分支') && writeText.includes('允许回群消息') && writeText.includes('允许合并 MR'), writeText.slice(0, 400))
 check('the merge permission is marked as high risk', writeText.includes('高危'), writeText.slice(0, 400))
+{
+  // UI-05 生效预览（产品设计 §4.7）：纯函数按 draft 生成影响行，只汇总现有 status/goals 读模型。
+  const impactData = { load: { running: 2, queued: 3, waiting: 4, failed: 1 },
+    review: { counts: { pending: 5 } }, inbox: { blocking: 1 } }
+  const impactGoals = [
+    { projection: { state: 'active', stopped: false } },
+    { projection: { state: 'blocked', stopped: false } },
+    { projection: { state: 'queued', stopped: false } },
+    { projection: { state: 'stopped', stopped: true } },
+  ]
+  const runImpact = settingsImpactOf('run', { 'executor.enabled': false, paused: true }, { data: impactData, goals: impactGoals })
+  const byKey = lines => Object.fromEntries(lines.map(line => [line.key, line]))
+  const runMap = byKey(runImpact)
+  check('settings impact preview lists affected load, held queue and existing goals (UI-05)',
+    runMap['executor-off']?.values?.queued === 3 && runMap['queue-held']?.values?.queued === 3
+      && runMap.load?.values?.running === 2 && runMap.load?.values?.queued === 3 && runMap.load?.values?.waiting === 4
+      && runMap.goals?.values?.active === 2 && runMap.goals?.values?.queued === 1
+      && runImpact.some(line => line.textKey === 'st.impactGeneric'),
+    JSON.stringify(runImpact))
+  const workerImpact = byKey(settingsImpactOf('worker', { 'executor.workers': { dsh: { enabled: false } } },
+    { data: impactData, goals: impactGoals }))
+  check('settings impact preview names in-flight Runs kept on their backend snapshot (UI-05)',
+    workerImpact.worker?.values?.running === 2 && workerImpact.load?.values?.running === 2,
+    JSON.stringify(workerImpact))
+  const notifyImpact = byKey(settingsImpactOf('notify', { 'notify.enabled': true }, { data: impactData, goals: impactGoals }))
+  check('settings impact preview reports pending review confirmations (UI-05)',
+    notifyImpact.notify?.values?.pending === 5, JSON.stringify(notifyImpact))
+  check('settings impact preview stays empty for an unchanged draft (UI-05)',
+    settingsImpactOf('run', {}, { data: impactData, goals: impactGoals }).length === 0)
+}
 // 1.5.0 replaced the editable dispatch rules with a read-only 派单 group: it explains how the bot is decided, not how to
 // configure it. The two editable facts it points at are the default bot (Bot page) and backend availability (Worker).
 clickByText('派单', '.sa-settings-nav button')
@@ -3709,6 +3740,11 @@ if (evalModelInput) {
   const evalSavebar = rootElement.querySelector('.sa-main .sa-savebar')
   check('editing the eval model opens the group save bar', evalSavebar?.getAttribute('data-state') === 'dirty',
     JSON.stringify({ state: evalSavebar?.getAttribute('data-state') }))
+  const evalImpact = rootElement.querySelector('.sa-main .sa-impact')
+  check('a dirty group shows the before-save effect preview (UI-05)',
+    Boolean(evalImpact) && /生效预览/.test(evalImpact?.textContent ?? '')
+      && /判定模型/.test(evalImpact?.textContent ?? '') && /已落账的评估结果不改写/.test(evalImpact?.textContent ?? ''),
+    evalImpact?.textContent?.slice(0, 200) ?? 'no impact preview')
   // Leave the group clean again so the U-06 two-step saves below start from a stored state.
   ;[...rootElement.querySelectorAll('.sa-main .sa-savebar button')].pop()
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -3753,6 +3789,8 @@ if (pushSwitch && !pushSwitch.disabled) {
     Boolean(riskNode) && riskText.includes('这次保存会改变高风险设置') && riskText.includes('确认后才会写入') && (riskText.includes('允许推送分支：执行器可以推分支到远端并建 MR')
         || riskText.includes('不再允许推送分支：执行器只到闸门为止'))
       && settingsWrites() === writesBefore, riskText.slice(0, 300))
+  check('the high-risk confirmation also shows the effect preview (UI-05)',
+    Boolean(riskNode) && riskText.includes('生效预览') && /当前负载|现有目标/.test(riskText), riskText.slice(0, 360))
   // N3: the confirmation must read the draft again at the moment of the click. Flip a second high-risk switch while
   // the list is open: the click must not write anything, and the list has to refresh to the new change set before a
   // second confirmation is accepted.

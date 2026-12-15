@@ -490,6 +490,30 @@ Object.assign(PAGE_TEXT, {
   'st.riskIntro': ['以下是保存后会发生的变化，确认后才会写入：', 'These take effect only after you confirm:'],
   'st.riskConfirm': ['确认保存', 'Confirm save'],
   'st.riskCancel': ['取消', 'Cancel'],
+  // UI-05 生效预览（产品设计 §4.7）：保存前列出影响/保留的对象，基于当前读取的 status/goals 投影。
+  'st.impactTitle': ['生效预览', 'Effect preview'],
+  'st.impactHint': ['基于当前读取状态估算保存后的影响范围；不预判新的执行结果。',
+    'Estimated scope of this save from the current read model; it does not predict new outcomes.'],
+  'st.impactEngineOff': ['关闭引擎：停止轮询新消息；已开目标 {active} 个与工单保留。', 'Engine off: stops polling for new messages; the {active} open goals and Tickets stay.'],
+  'st.impactEngineOn': ['启用引擎：下一轮开始轮询监听群；已开目标与工单保留。', 'Engine on: polling starts on the next tick; existing goals and Tickets stay.'],
+  'st.impactQueueHeld': ['暂停派发：队列中 {queued} 单保持等待，恢复后继续；在跑任务不受影响。', 'Dispatch paused: the {queued} queued Tickets stay waiting and resume later; running work is unaffected.'],
+  'st.impactIntakePaused': ['暂停接单：不读取新消息且游标不前进；在跑 {running} 单不受影响。', 'Intake paused: no new messages are read and the cursor stays; the {running} running Tickets are unaffected.'],
+  'st.impactExecutorOff': ['关闭执行器：不再开始新的 worker 运行；队列中 {queued} 单保留。', 'Executor off: no new worker runs start; the {queued} queued Tickets stay queued.'],
+  'st.impactExecutorOn': ['启用执行器：符合条件的新工单可交给执行器运行。', 'Executor on: eligible new Tickets can run on the executor.'],
+  'st.impactAutoRunOff': ['关闭自动执行：接单后不再自动跑，需要手动干跑或发布；在跑 {running} 单不受影响。', 'Auto-run off: new Tickets are not run automatically; run or publish manually. The {running} running Tickets are unaffected.'],
+  'st.impactAutoRunOn': ['开启自动执行：新接单工单会立即交给执行器。', 'Auto-run on: newly accepted Tickets go straight to the executor.'],
+  'st.impactPushOff': ['关闭允许推送：执行器到闸门为止；已推送的分支与 MR 保留。', 'Pushes off: the executor stops after the gates; pushed branches and MRs stay.'],
+  'st.impactPushOn': ['开启允许推送：后续发布可推送分支并建 MR；历史记录不改写。', 'Pushes on: later publishes may push branches and open MRs; history is not rewritten.'],
+  'st.impactMergeOff': ['关闭自动合并：CI 通过后合并回到人工确认。', 'Auto-merge off: a passing CI goes back to a person for merging.'],
+  'st.impactMergeOn': ['开启自动合并：CI 通过后按新设置自动合并，不再人工确认。', 'Auto-merge on: a passing CI merges automatically under the new setting.'],
+  'st.impactIntakeRules': ['新的监听群/发送者规则只影响之后的评估；既有来源记录与目标保留。', 'New watched groups/sender rules affect later evaluations only; existing source records and goals stay.'],
+  'st.impactPoll': ['轮询间隔改为 {seconds} 秒；下一次读取使用新间隔。', 'Poll interval becomes {seconds}s; the next poll uses it.'],
+  'st.impactEval': ['下一轮轮询使用新的判定模型配置；已落账的评估结果不改写。', 'The next poll uses the new judge model configuration; recorded evaluations are not rewritten.'],
+  'st.impactNotify': ['未处理的评估确认 {pending} 条保留；后续通知按新设置发送。', 'The {pending} pending review confirmations stay; later notifications use the new settings.'],
+  'st.impactWorker': ['后续 Run 使用新的后端路由与模型设置；在跑 {running} 单与历史 Run 保留原后端快照。', 'Later Runs use the new backend routing and model settings; the {running} running Tickets and historical Runs keep their backend snapshots.'],
+  'st.impactLoad': ['当前负载：在跑 {running} 单、排队 {queued} 单、等待人工 {waiting} 单；已有工单与工作树不因保存删除。', 'Current load: {running} running, {queued} queued, {waiting} awaiting a person; saving never deletes existing Tickets or worktrees.'],
+  'st.impactGoals': ['现有目标：{active} 个进行中、{queued} 个排队；已确认契约保持原版本，新目标采用保存后的配置。', 'Existing goals: {active} active, {queued} queued; confirmed contracts keep their versions and new goals use the saved config.'],
+  'st.impactGeneric': ['保存后立即生效；已确认的目标契约、历史 Run 与证据记录不会被改写。', 'Takes effect after saving; confirmed goal contracts, historical Runs and evidence records are not rewritten.'],
   'st.riskEngineOn': ['启用引擎：开始自动轮询群消息、评估并开单', 'Engine on: poll the watched groups, evaluate and open Tickets'],
   'st.riskEngineOff': ['关闭引擎：停止自动轮询（已开的工单保留）',
     'Engine off: polling stops; existing Tickets stay'],
@@ -705,6 +729,82 @@ export function riskChangesOf(patch, config) {
     }
   }
   return changes
+}
+
+/**
+ * UI-05 生效预览（产品设计 §4.7）：保存前基于当前读模型列出这次改动会影响/保留的对象，不预测新的执行结果。
+ * 纯函数只在客户端汇总已有 status/goals 投影与 draft；没有配置或数据时退化为通用说明。
+ * @param {string} group
+ * @param {any} draft
+ * @param {{ data?: any, goals?: any[] }} [context]
+ * @returns {{ key: string, textKey: string, values?: Record<string, any> }[]}
+ */
+export function settingsImpactOf(group, draft, { data = /** @type {any} */ ({}), goals = [] } = {}) {
+  const patch = settingsPatchOf(group, draft)
+  const keys = Object.keys(patch)
+  if (!keys.length) return []
+  const has = key => Object.hasOwn(patch, key)
+  const n = value => (Number.isFinite(Number(value)) ? Number(value) : 0)
+  const load = data?.load ?? {}
+  const running = n(load.running)
+  const queued = n(load.queued)
+  const waiting = n(load.waiting)
+  const list = Array.isArray(goals) ? goals : []
+  const activeGoals = list.filter(item => {
+    const projection = item?.projection ?? item ?? {}
+    return projection.stopped !== true && ['active', 'blocked'].includes(String(projection.state ?? ''))
+  }).length
+  const queuedGoals = list.filter(item => String(item?.projection?.state ?? item?.state ?? '') === 'queued').length
+  const lines = []
+  const add = (key, textKey, values) => {
+    if (lines.some(line => line.key === key)) return
+    lines.push({ key, textKey, ...(values ? { values } : {}) })
+  }
+  const touchesExec = ['executor.enabled', 'executor.autoRun', 'paused', 'pausedIntake', 'pausedDispatch'].some(has)
+  const touchesWrite = ['executor.allowPush', 'executor.allowMerge', 'executor.allowReply'].some(has)
+  const binds = ['octo.watchChatIds', 'octo.chatTitles', 'octo.chatRepos', 'octo.allowAnyHuman', 'octo.allowSenderIds']
+  const touchesBindings = binds.some(has)
+
+  if (has('enabled') && patch.enabled === false) add('engine-off', 'st.impactEngineOff', { active: activeGoals })
+  if (has('enabled') && patch.enabled === true) add('engine-on', 'st.impactEngineOn')
+  if (touchesBindings) add('intake-rules', 'st.impactIntakeRules')
+  if ((has('paused') && patch.paused === true) || (has('pausedDispatch') && patch.pausedDispatch === true)) {
+    add('queue-held', 'st.impactQueueHeld', { queued })
+  }
+  if (has('pausedIntake') && patch.pausedIntake === true) add('intake-paused', 'st.impactIntakePaused', { running })
+  if (has('executor.enabled')) {
+    if (patch['executor.enabled'] === false) add('executor-off', 'st.impactExecutorOff', { queued })
+    else add('executor-on', 'st.impactExecutorOn')
+  }
+  if (has('executor.autoRun')) {
+    if (patch['executor.autoRun'] === false) add('auto-run-off', 'st.impactAutoRunOff', { running })
+    else add('auto-run-on', 'st.impactAutoRunOn')
+  }
+  if (has('executor.allowPush')) {
+    add(patch['executor.allowPush'] ? 'push-on' : 'push-off',
+      patch['executor.allowPush'] ? 'st.impactPushOn' : 'st.impactPushOff')
+  }
+  if (has('executor.allowMerge')) {
+    add(patch['executor.allowMerge'] ? 'merge-on' : 'merge-off',
+      patch['executor.allowMerge'] ? 'st.impactMergeOn' : 'st.impactMergeOff')
+  }
+  if (has('pollSeconds') && Number.isFinite(Number(patch.pollSeconds))) {
+    add('poll', 'st.impactPoll', { seconds: Number(patch.pollSeconds) })
+  }
+  if (group === 'eval' || keys.some(key => key.startsWith('eval.'))) add('eval', 'st.impactEval')
+  if (group === 'notify' || keys.some(key => key.startsWith('notify.') || key.startsWith('review.'))) {
+    add('notify', 'st.impactNotify', { pending: n(data?.review?.counts?.pending) })
+  }
+  if (group === 'worker' || keys.some(key => ['executor.workers', 'executor.routing', 'executor.workerBackend',
+    'executor.workerModel', 'executor.workerCommand'].includes(key))) {
+    add('worker', 'st.impactWorker', { running })
+  }
+  if (touchesExec || touchesWrite || group === 'worker') add('load', 'st.impactLoad', { running, queued, waiting })
+  if (list.length && (touchesExec || touchesWrite || touchesBindings || group === 'source' || group === 'worker')) {
+    add('goals', 'st.impactGoals', { active: activeGoals, queued: queuedGoals })
+  }
+  add('generic', 'st.impactGeneric')
+  return lines
 }
 
 /** U-06: whether two `riskChangesOf` lists say the same thing — used to notice that the draft moved while the
@@ -1859,6 +1959,8 @@ function stripBotForSave(bot) {
 export function LiveSettingsPage({ route }) {
   const { t, notify, navigate } = usePanel()
   const { data, error, reload, actions } = usePanelData()
+  // UI-05 生效预览读取同一目标投影统计受影响目标数；Host 不支持时留空，预览退化为工单负载与通用说明。
+  const impactGoals = useLiveResource('engine/goals', {}, 30000)
   // The Worker group shows what the CLIs are actually configured with — the binary the executor will spawn and the
   // models their own config files name — so neither is typed in by hand.
   const [botCatalog, setBotCatalog] = useState({})
@@ -2586,18 +2688,33 @@ export function LiveSettingsPage({ route }) {
     // (saveGroup returns early), so other groups only keep the local-only discard action.
     const canSave = !savingGroup
     const risk = riskConfirm && riskConfirm.group === group ? riskConfirm : undefined
+    const impact = state === 'dirty' ? settingsImpactOf(group, drafts[group], { data, goals: impactGoals.data?.goals }) : []
+    const impactList = impact.length
+      ? <ul className="sa-impact-list">{impact.map(line => <li key={line.key}>{pt(t, line.textKey, line.values)}</li>)}</ul>
+      : null
     return <>
       {risk
         ? <div className="sa-risk" role="group" aria-label={pt(t, 'st.riskTitle')}>
           <p className="sa-field-head">{pt(t, 'st.riskTitle')}</p>
           <p className="sa-hint">{pt(t, 'st.riskIntro')}</p>
           <ul className="sa-risk-list">{risk.changes.map(change => <li key={change.key}>{pt(t, change.labelKey, change.values)}</li>)}</ul>
+          {impactList ? <>
+            <p className="sa-field-head">{pt(t, 'st.impactTitle')}</p>
+            {impactList}
+          </> : null}
           <div className="sa-actions">
             <Button variant="primary" size="sm" disabled={Boolean(savingGroup)}
               onClick={() => { void confirmRisk(group) }}>{pt(t, 'st.riskConfirm')}</Button>
             <Button variant="ghost" size="sm" disabled={Boolean(savingGroup)}
               onClick={() => setRiskConfirm(undefined)}>{pt(t, 'st.riskCancel')}</Button>
           </div>
+        </div>
+        : null}
+      {!risk && impactList
+        ? <div className="sa-impact" role="note" aria-label={pt(t, 'st.impactTitle')}>
+          <p className="sa-field-head">{pt(t, 'st.impactTitle')}</p>
+          <p className="sa-hint">{pt(t, 'st.impactHint')}</p>
+          {impactList}
         </div>
         : null}
       <SaveBar state={state} savedAt={savedAt} error={stored?.error} dirty={dirtyOf(group)}

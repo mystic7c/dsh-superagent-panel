@@ -156,6 +156,11 @@ export const PANEL_CSS = `
 .sa-risk .sa-field-head { margin: 0; }
 .sa-risk-list { margin: 0; padding-left: var(--sa-sp-16); display: flex; flex-direction: column; gap: var(--sa-sp-4);
   font-size: var(--sa-fs-body); line-height: 1.5; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.sa-impact { display: flex; flex-direction: column; gap: var(--sa-sp-8); padding: var(--sa-sp-12);
+  border-radius: var(--sa-r-md); border: 0.5px solid var(--sa-line); background: var(--sa-fill-subtle); }
+.sa-impact .sa-field-head { margin: 0; }
+.sa-impact-list { margin: 0; padding-left: var(--sa-sp-16); display: flex; flex-direction: column; gap: var(--sa-sp-4);
+  font-size: var(--sa-fs-meta); line-height: 1.5; color: var(--sa-ink-2); overflow-wrap: anywhere; }
 .sa-diff-row { display: flex; align-items: baseline; gap: var(--sa-sp-8); flex-wrap: wrap; }
 .sa-diff-label { min-width: 96px; color: var(--dsw-alias-label-secondary); }
 .sa-diff-old { color: var(--sa-label-tertiary); text-decoration: line-through; overflow-wrap: anywhere; }
