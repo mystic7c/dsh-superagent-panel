@@ -3,6 +3,56 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.0] — 2026-12-15
+
+### 协同全自动推进闭环（自动启动、自动派单、实例执行与预算结算）
+
+背景：目标要求这版安装后能对真实项目目标自动推进，而不是每步人工点击。上一版只在面板/API 手动触发协调者模型、计划采纳转工单和结论验收；成员工单执行仍走普通 Bot 路由，未强制采用实例岗位/后端/模型，协同 token 预算也未约束执行器。
+
+修改点：`lib/live/coordination.js` 策略新增 `autoStart`、`autoRun`、`autoDispatch`、`autoAcceptConclusion`，并允许显式 `autoAdopt` 含 `initial`（由可信创建策略整体授权初始计划，默认仍关闭）；`lib/live/engine.js` 在 `createCollaboration` 支持自动启动（创建即入队、唤醒并运行协调者模型），计划提出/修订命中策略时自动采用初始计划/普通只读调整，采纳后自动把就绪任务转为真实 Ticket 并按执行器配置派发，任务事件自动唤醒并自动运行协调者模型，工单状态回写计划/成员任务并自动就绪后继、派发后继，结论包自动验收关闭，`goalTick` 与派发完成回调执行 `collaborationTick`（工单状态同步、自动派发、自动唤醒、自动验收）；`dispatchCollaborationTask` 把成员实例信息写入 Ticket `collaboration` 元数据与路由交付类型；`lib/live/executor.js` 对协同 Ticket 使用成员实例冻结的有效执行说明构造虚拟 Bot（岗位 prompt、后端、模型、职责/规范/交付/数据范围进入 worker brief），不再依赖普通 Bot 选择，并在执行前检查协同 token 预算、执行后把 worker usage 记入协同台账；`client/src/coordination.js` 增加自动启动/初始自动采用/自动运行模型/自动派单/自动收口验收策略开关并重建客户端产物；补单测、渲染断言与文档。
+
+验证：`node --test lib/live/*.test.js` 2004/2004（新增全自动策略 3 项与执行器虚拟 Bot/预算 2 项测试，含全自动闭环测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 691 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs`（1863 literal / 1239 shared / 2637 page-local / 677 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、proto parity/coverage/values、check:states、check:routes、check:docs 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（251.3 秒）。
+
+### 协调者模型运行、计划任务工单桥接与采纳恢复
+
+背景：独立端口真实走查与复盘后，协调者仍有几处关键缺口：协调者动作仅由面板/API 驱动，没有真实 worker Run；计划任务只停留在协同台账，不能转成真实 Ticket 并进入执行器；`roles.json` 与 `coordination.json` 跨存储采纳没有事务/恢复，失败或崩溃可能留下半成品；成员交流缺少已解决语义与重试幂等，结论包字段偏少，唤醒预算未记 token 用量。
+
+修改点：新增 `lib/live/coordination-run.js`（协调者 worker 的 brief 组装与结构化输出解析：plan/note/conclusion，支持围栏 JSON 与无效回退）。`lib/live/engine.js` 新增 `coordinator.run`（在唤醒中运行协调者 worker，注入宿主 agents/`runWorker`，记录 Run 与 token 用量、计划提案自动进入待采纳、结论自动提交、失败重新入队 `coordinator.run-failed` 事件；支持注入 worker 测试）、`task.dispatch`（把就绪计划任务通过 `injectTicket` 转为真实 Ticket，写入计划任务与成员实例任务的 `ticketId`，执行器启用且未暂停时自动派发 `autoExecute`，否则返回 `dispatchSkipped` 原因）、`message.resolve`（解决成员提问/冲突并收敛关联待处理事件）；计划采纳增加持久 `adoption` 日志、`beginAdoption` 前置记录与加载时 `recoverCoordinatorAdoptions()` 幂等恢复；计划修订保留既有任务 `ticketId`；任务/实例记录新增 Run 与 token 预算累计。`lib/live/roles.js` 新增 `idempotencyKey` 去重（实例与任务）、`run.record` 动作。`lib/live/coordination.js` 新增 adoption 日志方法与冲突拦截、预算用量记录、成员消息 `seq/status/replyTo/clientId` 幂等与 `resolveMessage`、结论包 `designChoices/impact/verification/nextSteps` 字段、`ticketId` 更新。`client/src/coordination.js` 新增「由模型处理」「转为工单」「查看工单」「标记已解决」按钮与结论包扩展字段；`client/src/i18n.js` 补新错误词条；重建客户端产物；同步测试、渲染断言、文档与 AC 证据。
+
+验证：`node --test lib/live/*.test.js` 1999/1999（含新增 `lib/live/coordination.test.js` 8 项、API 路由扩展与 parser 测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 690 项通过、1 项既有跳过、0 失败（含转为工单/标记已解决/结论扩展字段断言）；`node scripts/check-keys.mjs`（1858 literal / 1238 shared / 2632 page-local / 676 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、proto parity/coverage/values、check:states、check:routes、check:docs 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（251.3 秒）。
+
+### 协同单元与专职协调者功能（计划采纳、受控唤醒、替换交接、成员交流与结论包）
+
+背景：产品设计 §3.3/§4.2/§5.3/§6 要求协同配备专职协调者，由协调者筹备团队与计划、管理依赖、处理受控事件、在不可用时被替换并提交结论包；此前只有岗位定义/实例与内置协调岗，尚无协同实体、计划采纳、事件唤醒、成员直接交流、结论包与协调者替换（AC-ORCH-053/054/057/058 未实现）。
+
+修改点：新增 `lib/live/coordination.js`（`<stateDir>/coordination.json` 原子持久化）：协同单元（同一目标仅一个活跃协同）、计划提案/修订与整份采纳/拒绝/替代、任务 DAG 环与缺失依赖校验、初始/普通/受保护变化标记、事件队列（按 mergeKey 合并并保留来源/次数）、受控唤醒（无待处理事件不唤醒、空闲/单并发/暂停/预算/兜底检查与自动唤醒策略）、成员建议（增援/退出/替换）、成员直接交流（观察/提问/回答/冲突/说明，关联任务，不经过协调者转发）、协调者不可用/替换交接与唤醒任务记录、结论包（未收尾任务拦截、已确认/反证/未决/证据引用与验收收口）。`lib/live/engine.js` 接入 CoordinationStore 与协同/协调者动作：默认内置协调岗创建并激活协调者实例、绑定协同作用域；计划校验岗位/实例作用域、职责隔离（协调岗/协调者不承接同协同执行任务）、新岗位草案随计划发布与重复内容复用、普通只读调整自动采用、采纳时创建/复用成员实例与任务并在采纳前校验移除活跃任务、任务完成/停止自动就绪后继与事件入队、唤醒创建协调者任务、协调者替换前核对在飞任务/运行并生成交接卡；`lib/live/roles.js` 继任实例可延续协同作用域；`index.js` 新增 `engine/collaborations`、`engine/collaboration/:id`、`engine/collaboration/:id/action` 路由；`client/src/coordination.js` 新增成员页「协同」视图（协同列表/详情、协调者卡片与不可用/恢复/替换、协调策略、当前计划与任务状态/依赖、待采纳计划采纳/拒绝、计划编辑器含初始团队预填/修订/新岗位草案、事件列表与唤醒/完成唤醒、成员直接交流、成员建议处理、结论包提交/验收/退回）；`client/src/members.js` 成员页改为实例/岗位库/协同/旧 Bot/会话五个子页签；`client/src/live-model.js`、`client/src/i18n.js`（补 `coordination.*` 与 `roles.coordinator-not-executor` 中英词条）、`client/src/style.js` 同步并重建客户端产物；`docs/pages.md`、`docs/ac-orch-progress.md`、`tsconfig.check.json` 同步，测试见下。
+
+验证：`node --test lib/live/*.test.js` 1995/1995（新增 `lib/live/coordination.test.js` 4 项与 API 路由测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 687 项通过、1 项既有跳过、0 失败（含协同列表/协调者/计划采纳/计划编辑器预填/新岗位草案/唤醒/协调者替换/成员建议/直接交流/结论包断言）；`node scripts/check-keys.mjs`（1844 literal / 1230 shared / 2606 page-local / 668 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、proto parity/coverage/values、check:states、check:routes、check:docs 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（250.2 秒）。
+
+### 岗位定义（版本化）与 Agent 实例实体及成员页界面
+
+背景：产品设计 §2.3–2.5 要求把「岗位定义@版本」与「Agent 实例」从旧 Bot/Run 模型中独立出来；当前成员页只有旧 Bot 与会话，没有不可变岗位版本、草案/停用/移除影响、同岗多实例、实例任务/Run/交接卡与有效执行说明。
+
+修改点：新增 `lib/live/roles.js` 持久化岗位与实例（`<stateDir>/roles.json`，原子写入、坏文件拒绝覆盖）：内置协调/调查/审阅只读岗位；自定义岗位版本不可变、草案/发布/冲突检测、32 个启用上限与草案上限、重复/相似岗位提示、停用/启用/移除影响与 `legacy-bot` 导入；Agent 实例固定岗位版本与作用域、冻结有效执行说明、多家同岗实例、任务/Run 关联、身份时间线、退出与替换交接（含跨岗位改派）。`lib/live/engine.js` 新增实例视图、目标/工单作用域校验与只读 Run 富化；`index.js` 新增 `engine/roles`、`engine/role/:id/*`、`engine/instances`、`engine/instance/:id/*` 路由；`client/src/roles.js` 新增岗位库与实例两套成员界面、编辑/预览/版本/停用影响/新建实例/添加任务/有效执行说明/替换交接交互；`client/src/members.js` 成员页改为实例/岗位库/旧 Bot/会话四个子页签（默认实例）；`client/src/live-model.js` 增动作；`client/src/i18n.js` 补 `roles.*` 错误词条；`client/src/style.js` 新增布局样式；重建客户端产物并补单测/渲染断言与文档。
+
+验证：`node --test lib/live/*.test.js` 1990/1990（含新增 `lib/live/roles.test.js` 13 项与 API 路由测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 677 项通过、1 项既有跳过、0 失败（含岗位库列表/草案/编辑差异预览/版本发布/停用影响确认与实例有效执行说明/任务添加断言）；`node scripts/check-keys.mjs`（1691 literal / 1182 shared / 2389 page-local / 620 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check` 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（243.0 秒）。
+
+### 定时任务不再刷新已完成（已验收）工单的 CI 与状态
+
+背景：`verifyOpenTickets` 只按状态筛选观察中的工单，已验收（`links.acceptance.ok === true`）的工单状态仍可能是 `merged` 或 `deployed`，因此每轮定时任务都会继续调用 `refreshTicketCi` 与 `verifyTicket`，把已完成工单的 `updatedAt` 反复刷新成最新时间。
+
+修改点：`lib/live/engine.js` 的观察工单过滤条件排除已验收工单；已验收工单不再被定时刷新 CI 或重新校验。`lib/live/engine.test.js` 增加回归测试，覆盖已验收的 `merged` / `deployed` 工单不触发 CI 刷新与校验、`updatedAt` 保持不变，未验收的 `merged` 工单仍正常观察。
+
+验证：`node --test lib/live/engine.test.js`（新增断言通过）；其余最低闸门见提交记录。
+
+### 修正协同计划等待状态与事件收口
+
+背景：在独立端口隔离 DSH 实例上用真实浏览器走查「成员 → 协同」全流程时发现：计划任务的 `waiting`（等待前置）状态未纳入任务状态校验与面板选项，依赖未就绪时下拉框会显示为「待安排」；成员建议处理后及协同关闭后，关联的待处理事件仍停留在待处理队列。
+
+修改点：`lib/live/coordination.js` 将 `waiting` 纳入计划任务状态常量；`resolveSuggestion` 把对应 `member.suggestion` 待处理事件标记为已处理；关闭协同（`status.set closed` 与接受结论）时收敛剩余待处理事件；`client/src/coordination.js` 增加「等待前置」中英文案、色调与状态选项；`scripts/render-check.mjs` 补等待状态断言；新增本碎片并同步 `docs/handoff.md` 的真实浏览器走查记录。
+
+验证：`node --test lib/live/coordination.test.js` 4/4（新增建议事件收敛与关闭后待处理事件为 0 断言）；真实隔离随机端口 + ego-browser 走查通过（新建协同 → 起草/提出/采纳计划 → 任务完成自动就绪后继 → 唤醒/完成唤醒 → 替换协调者交接 → 成员直接交流 → 建议接受 → 结论提交/验收关闭，API 回读一致）；`node scripts/render-check.mjs` 687 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs`（1844 literal / 1230 shared / 2606 page-local / 668 Host reason codes）；`node scripts/isolated-verify.mjs` PASS；`node scripts/gates.mjs` 14/14 通过（250.2 秒）。
+
 ## [1.7.0] — 2026-12-15
 
 ### 目标级自主推进：无人值守跑完自开发工作流闭环
