@@ -28,7 +28,7 @@
 
 ## 规格读取
 
-用例规格使用编号、标题、场景、动作、预期、证据类型六列表，示例见 [C1 候选审阅规格](../specs/use-cases/c1-candidate-review.md)。当前解析、编号和位置诊断由 `lib/live/specs.js` 维护，错误保留文件与行号。程序证据、规格 digest、候选和部署绑定见 [快速开始](../quickstart.md)。
+用例规格使用编号、标题、场景、动作、预期、证据类型六列表，示例见 [C1 候选审阅规格](../specs/use-cases/c1-candidate-review.md)。当前解析、编号和位置诊断由 `lib/live/specs.js` 维护，错误保留文件与行号；默认编号规则接受多段编号（如 `AC-AGENT-DEL-001`），仓库可用 `specs.idPattern` 覆盖。探测读取集成分支 `origin/<baseBranch>` 的已提交规格树，只有该 ref 不可用时才回退本地工作树；缺列数据行会按实际列数与六列契约报错，起草工单正文会列出全部缺口与编号规则。程序证据、规格 digest、候选和部署绑定见 [快速开始](../quickstart.md)。
 
 ## 页面必须表达的状态
 

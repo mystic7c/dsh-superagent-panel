@@ -30,6 +30,14 @@
 
 ## 已完成与待验证
 
+### 2026-12-15 目标执行闭环修复（G-000021 执行反馈）
+
+- 目标与范围：修复 G-000021 起草工单执行中暴露的规格解析、探测来源、目标完成判定、起草工单复用/派发与目标自动推进问题；不改既有权限、人工 AC、工作流契约与外部平台写入口。
+- 修改点：`lib/live/specs.js` 默认编号规则支持多段编号、六列数据行按实际列数报错、探测改读 `origin/<baseBranch>` 已提交树并按 ref sha 缓存；`lib/live/engine.js` 的 `spec.draft` 正文列全部缺口/编号规则/六列要求，复用排除 `deploy-pending`/`deploy-failed`，`autoRun` 时自动派发起草工单；新增 15 秒调度中的 `autoAdvanceGoalTickets`（自动放行非超时失败闸门、CI 失败修订重跑、解除核对预算停放、自动验收，均有次数上限并记入工单 `autoAdvance`）；`lib/live/goals.js` 在规格自举或 parse-error 时不再被起草工单合并/部署判为完成，交付型结论使用独立活动文案与下一步文案；`client/src/cockpit.js` 恢复自举卡起草工单入口，`client/src/i18n.js` 补 `goals.activity.verdict-delivery` / `goals.next.done-delivery`；重建 `client/index.js` 与 source map。
+- 验证：`node --test lib/live/*.test.js` 1967/1967；`node --test scripts/release.test.mjs` 12/12；`node scripts/check-keys.mjs`（1530 literal / 1144 shared / 2201 page-local / 582 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`；`node scripts/render-check.mjs` 665 项通过、1 项既有跳过、0 失败；`node scripts/gates.mjs` 14/14 通过（237.6 秒）。
+- 未决与风险：自动推进仍受 `executor.autoRun`/`allowPush` 开关约束且每步有上限，用尽后停下等人；闸门超时不自动放行；真实 `origin/<baseBranch>` 探测依赖本机已有该远端 ref（常规由核对合并时的 `git fetch` 更新）；历史已完成的 G-000021 记录不回改。
+- 下一步：在隔离 dev 实例上用含破损规格的仓库复核探测与自举工单派发，再在真实目标上观察一次目标自动推进的闸门/CI/核对/验收记录。
+
 ### 2026-12-15 设置保存前生效预览（UI-05）
 
 - 目标与范围：产品设计 §4.7 的保存前预览；不改 Host 写入契约，只在设置页基于现有读模型汇总影响范围。

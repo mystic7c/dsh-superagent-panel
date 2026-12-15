@@ -2655,7 +2655,7 @@ function TicketDrawer({ id, goal, run, onClose }) {
 /** §5.3 bootstrapping has its own page in the prototype (`renderSpecBootBody`): the four steps, what the group is
  *  confirming, and the two things a person can do — not a one-line warning. The step states are derived from what the
  *  goal actually has: a draft ticket in the queue is step 1 done, everything after it is still ahead. */
-function SpecBootSheet({ goal, queue, busy, actions }) {
+function SpecBootSheet({ goal, queue, busy, actions, onOpenTicket }) {
   const { t } = usePanel()
   const spec = goal.specs ?? {}
   const tickets = phaseLaneTickets(goal, queue)
@@ -2691,7 +2691,15 @@ function SpecBootSheet({ goal, queue, busy, actions }) {
     <div className="spec-steps">
       {steps.map((step, index) => <div key={step.key} className={`spec-step is-${step.state}`}>
         <span className="spec-step-no">{index + 1}</span>
-        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>{step.detail}</small></span>
+        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>
+          {step.key === 'draft' && drafted
+            ? <>
+              <button type="button" className="link-btn sa-ck-boot-ticket"
+                onClick={() => onOpenTicket?.(drafted.id)}>{pt(t, 'ck.tickets.open', { id: drafted.id })}</button>
+              <span>{` · ${drafted.bot ?? pt(t, 'ck.boot.worker')}`}</span>
+            </>
+            : step.detail}
+        </small></span>
       </div>)}
     </div>
     {acs.length ? <div className="spec-ac">
@@ -2865,7 +2873,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')}
       hint={goal.blockedBy ? pt(t, 'ck.banner.queuedBlockedBy', { id: goal.blockedBy }) : pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
-    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions} /> : null}
+    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions}
+      onOpenTicket={openTicket} /> : null}
     {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
     {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
       title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}

@@ -2464,12 +2464,43 @@ check('cockpit opens on the goal that needs you',
     /规格文件不存在/.test(mainText) && /docs\/specs\/use-cases/.test(mainText), mainText.slice(0, 160))
   check('the merge step waits while the projection says the table is missing',
     !/is-done/.test(rootElement.querySelectorAll('.sa-ck-main .spec-step')[2]?.className ?? ''), 'merge step already done')
+  // §5.3: the drafting Ticket the bootstrap card is waiting on has to be reachable from the workspace, not only named.
+  // Put it in the queue before clicking so the spec.draft reload hands the new row to the card.
+  goalsState.queue.push({ ticket: 'tkt_boot_draft', goal: 'G-000003', repo: primaryRepoId, state: 'queued',
+    bot: 'claude', title: '起草用例规格：把导出的合计行对齐财务口径' })
+  engine.state.tickets.tkt_boot_draft = {
+    id: 'tkt_boot_draft', title: '起草用例规格：把导出的合计行对齐财务口径',
+    body: '目标 G-000003 的用例规格起草。', status: 'queued', repoId: primaryRepoId, goalId: 'G-000003',
+    createdAt: nowIso, updatedAt: nowIso, assignments: [], links: { branch: 'feature/tkt_boot_draft' },
+  }
   buttons.find(node => (node.textContent ?? '').trim() === '建起草工单')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   check('the drafting button posts spec.draft with the goal it belongs to',
     lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'spec.draft',
     JSON.stringify(lastGoalAction))
+  const refreshGoal = async id => {
+    ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => new RegExp(id).test(node.textContent ?? ''))
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+  }
+  await refreshGoal('G-000001')
+  await refreshGoal('G-000003')
+  const bootTicketLink = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.spec-step button') ?? [])]
+    .find(node => /tkt_boot_draft/.test(node.textContent ?? ''))
+  check('the bootstrap drafting ticket opens from the workspace card',
+    /打开工单 tkt_boot_draft/.test(bootTicketLink?.textContent ?? ''), bootTicketLink?.textContent ?? 'missing')
+  bootTicketLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const bootTicketDrawer = rootElement.querySelector('.sa-ticket-drawer')
+  check('the bootstrap ticket link opens the Ticket drawer',
+    /tkt_boot_draft/.test(bootTicketDrawer?.textContent ?? '')
+      && /起草用例规格/.test(bootTicketDrawer?.textContent ?? ''),
+    (bootTicketDrawer?.textContent ?? '').slice(0, 120))
+  bootTicketDrawer?.querySelector('.icon-btn')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  goalsState.queue = goalsState.queue.filter(row => row.ticket !== 'tkt_boot_draft')
+  delete engine.state.tickets.tkt_boot_draft
   const back = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   back?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
