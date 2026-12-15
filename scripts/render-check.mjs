@@ -1113,6 +1113,23 @@ check('UC-I18N-ROUTE-ERRORS-02 Chinese route errors keep the original Host sente
   && codedText(t, '请求体不是 JSON', { code: 'routes.body-not-json' }) === '请求体不是 JSON')
 check('UC-I18N-ROUTE-ERRORS-02 unknown route code falls back to the Host sentence',
   codedText(tEn, '未来的路由错误原文', { code: 'routes.future-code' }) === '未来的路由错误原文')
+// UC-I18N-PUSH-NOT-ALLOWED-01/02: the existing twin executor.push-not-allowed is shared by two Host sentences (the
+// short publishHeld gate and the long publishTicket gate); both zh and en entries cover every information segment and
+// both Host inputs resolve to the same expanded dictionary sentence while the Host originals stay untouched.
+const pushHostShort = '未允许推送：在「设置 → 执行器」打开「允许推送」后再交付'
+const pushHostLong = '未允许推送：改动已保留在工作树里；请在「设置 → 执行器」里打开「允许推送」后再发布，或忽略并清理这张工单。'
+const pushZh = codedText(t, pushHostLong, { code: 'executor.push-not-allowed' })
+const pushEn = codedText(tEn, pushHostLong, { code: 'executor.push-not-allowed' })
+check('UC-I18N-PUSH-NOT-ALLOWED-01 Chinese push-not-allowed covers both Host sentences',
+  pushZh === DICTS.zh['reason.executor.push-not-allowed']
+  && codedText(t, pushHostShort, { code: 'executor.push-not-allowed' }) === pushZh
+  && ['设置 → 执行器', '允许推送', '再交付', '再发布', '改动已保留在工作树', '忽略并清理这张工单']
+    .every(segment => pushZh.includes(segment)), pushZh)
+check('UC-I18N-PUSH-NOT-ALLOWED-02 English push-not-allowed covers both Host sentences',
+  pushEn === DICTS.en['reason.executor.push-not-allowed']
+  && codedText(tEn, pushHostShort, { code: 'executor.push-not-allowed' }) === pushEn
+  && ['Settings → Executor', 'Allow push', 'delivery', 'publishing again', 'the changes are kept in the worktree',
+    'ignore and clean up this Ticket'].every(segment => pushEn.includes(segment)), pushEn)
 // UC-I18N-ENGINE-STATUS-01/02: status.* program explanations (source/engine status details, self-check/readiness
 // reasons, filtered-trigger reasons, backend reasons) render in English with values filled, keep the Host sentence
 // in Chinese, and fall back verbatim on unknown codes.
