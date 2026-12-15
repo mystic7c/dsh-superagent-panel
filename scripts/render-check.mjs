@@ -482,8 +482,8 @@ const goalsState = {
       specs: { path: 'docs/specs/uc-200.md', acCount: 9, state: 'ok', byType: { 单测: [3, 3], UAT: [2, 6] }, error: null },
       progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
       nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
-      // The host's actionsOf() sends exactly this set for a stopped goal (§13.5): close, narrow, and add a correction.
-      actions: ['goal.close', 'goal.range', 'correction.create'],
+      // The host's actionsOf() sends this set for a stopped goal (§13.5): resume, close, narrow, and add a correction.
+      actions: ['goal.resume', 'goal.close', 'goal.range', 'correction.create'],
     },
   }, {
     // §5.3/§13.3: a repository without an AC table never starts a convergence round — it self-bootstraps at round 0 and
@@ -600,16 +600,22 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'GET' && p === 'engine/goals') return json({ goals: goalsState.items, queue: goalsState.queue })
   if (method === 'POST' && p === 'engine/goals/draft') {
     lastGoalDraftRequest = JSON.parse(String(init.body ?? '{}'))
+    const autonomy = lastGoalDraftRequest.autonomy === true
+    const preflight = { repoId: lastGoalDraftRequest.repo ?? 'web', checks: [
+      { id: 'executor', state: 'ok', text: '执行器自动执行/推送/合入已开启' },
+      { id: 'spec', state: autonomy ? 'warn' : 'ok',
+        text: autonomy ? '规格可解析：5 条 AC，其中 1 条人工 AC 将在验证阶段停下等你确认' : '规格可解析：5 条 AC' },
+    ], blockers: [], warnings: autonomy ? ['spec'] : [], ready: true, scope: { acCount: 5, manualCount: 1 } }
     // §13.6: a goal whose repo has no AC table gets the bootstrap card, which must say what follows the drafting ticket.
     if (String(lastGoalDraftRequest.objective ?? '').includes('没写')) {
-      return json({ draft: { objective: lastGoalDraftRequest.objective,
+      return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy, preflight,
         spec: { level: 'none', acCount: 0, acs: [], uses: [], gaps: ['UC-BOOT 还没有 AC 表'] },
         acs: [], scope: [{ uc: 'UC-BOOT', acIds: [] }], conflicts: [], gaps: ['UC-BOOT 还没有 AC 表'],
         doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
         report: { acCount: 0, byType: {}, manualCount: 0, ucs: [{ uc: 'UC-BOOT', acCount: 0 }], scopeUcs: ['UC-BOOT'], missingUcs: ['UC-BOOT'] },
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
-    return json({ draft: { objective: lastGoalDraftRequest.objective ?? '',
+    return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
       // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
@@ -2270,6 +2276,7 @@ check('cockpit opens on the goal that needs you',
   check('a stopped goal reads as stopped and offers reuse or archive',
     Boolean(stoppedSheet) && /目标已停，资产保留/.test(stoppedSheet?.textContent ?? '')
       && /已叫停/.test(stoppedSheet?.textContent ?? '') && /范围选错了/.test(stoppedText)
+      && stoppedButtons.includes('恢复目标')
       && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
   check('reuse sits in the stopped sheet, not beside the page-head verbs',
@@ -2723,6 +2730,10 @@ check('cockpit opens on the goal that needs you',
     node[key].onChange({ target: { value } })
   }
   if (objective) setControlled(objective, '把导出金额补上合计行')
+  await sleep(120)
+  const autonomyBox = modal?.querySelector('input[type="checkbox"]')
+  const autonomyKey = autonomyBox && Object.keys(autonomyBox).find(name => name.startsWith('__reactProps'))
+  if (autonomyBox) autonomyBox[autonomyKey].onChange({ target: { checked: true } })
   await sleep(150)
   const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '查看确认卡')
@@ -2730,7 +2741,7 @@ check('cockpit opens on the goal that needs you',
   await sleep(800)
   const draftModal = rootElement.querySelector('.sa-modal')
   check('查看确认卡 sends the objective and shows the parsed spec',
-    lastGoalDraftRequest?.objective === '把导出金额补上合计行'
+    lastGoalDraftRequest?.objective === '把导出金额补上合计行' && lastGoalDraftRequest?.autonomy === true
       && /docs\/specs\/uc-300\.md · 5 AC/.test(draftModal?.textContent ?? '')
       // §13.6: the scope names the use case, not only its id.
       && /UC-EXP · 导出合计行 · 5 条/.test(draftModal?.textContent ?? '')
@@ -2770,12 +2781,19 @@ check('cockpit opens on the goal that needs you',
       && confirmRows.some(label => label.startsWith('范围'))
       && /预计 5 轮内、最多 8 单/.test(draftModal?.querySelector('.confirm-foot')?.textContent ?? ''),
     `${confirmRows.join(' / ')}`)
+  check('autonomy toggle and preflight are shown on the confirmation card',
+    draftModal?.querySelector('.sa-ck-autonomy-card[data-autonomy="on"]')
+      && /自主推进中/.test(draftModal?.querySelector('.sa-ck-autonomy-card')?.textContent ?? '')
+      && /自主推进预检/.test(draftModal?.querySelector('.sa-preflight')?.textContent ?? '')
+      && /人工 AC 将在验证阶段停下/.test(draftModal?.textContent ?? ''),
+    (draftModal?.querySelector('.sa-preflight')?.textContent ?? '').slice(0, 200))
   const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认启动')
   startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(600)
   check('确认启动 posts the draft and announces the new goal',
-    Boolean(lastGoalStartRequest?.draft) && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
+    Boolean(lastGoalStartRequest?.draft) && lastGoalStartRequest?.draft?.autonomy === true
+      && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
 }
 {
@@ -4536,14 +4554,17 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       enabled: true, legacy: false, pending: false, contract: { revision: 3, target: 'def5678' },
       nodes: [{ id: 'review', lifecycleStage: 'review', taskRole: 'review-code', status: 'waiting-human', summary: '等待复核' }],
     } }
+  goal.projection.autonomy = { enabled: true }
   let navigated
+  let lastAutonomyAction = null
   let currentRoute = { page: 'cockpit' }
   const renderBoard = async (lang, route) => {
     t.lang = lang
     if (route) currentRoute = route
-    root.render(React.createElement(Panel.Provider, { value: { t, call: async routeName => {
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName, options) => {
       if (/engine\/goals/.test(String(routeName))) return { goals: [goal], queue: [] }
       if (/engine\/inbox/.test(String(routeName))) return { items: [] }
+      if (/\/action$/.test(String(routeName))) { lastAutonomyAction = JSON.parse(JSON.stringify(options ?? {})); return { ok: true } }
       return {}
     }, navigate(next) { navigated = next }, notify() {}, back() {}, openSession() {}, backLabel: '', route: currentRoute } },
     React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
@@ -4573,6 +4594,20 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     /Needs your attention/.test(enBoard) && /Workflow node waiting for a person/.test(enBoard)
       && /Spec drifted/.test(enBoard) && /Node waiting/.test(enBoard) && !/需要你处理|工作流节点等待人工/.test(enBoard),
     enBoard.slice(0, 200))
+  const autonomyStrip = host.querySelector('.sa-ck-autonomy')
+  const autonomyText = autonomyStrip?.textContent ?? ''
+  check('autonomy strip shows status, node progress and pause control in English',
+    autonomyStrip?.dataset.autonomy === 'on' && /Autonomous run on/.test(autonomyText)
+      && /0\/1 nodes done/.test(autonomyText) && /Waiting: review/.test(autonomyText)
+      && /Pause autonomous run/.test(autonomyText) && !/自主推进|暂停自主推进/.test(autonomyText),
+    autonomyText.slice(0, 200))
+  const pauseButton = [...(autonomyStrip?.querySelectorAll('button') ?? [])]
+    .find(node => /Pause autonomous run/.test(node.textContent ?? ''))
+  pauseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  check('pause control posts goal.autonomy with enabled=false',
+    lastAutonomyAction?.body?.action === 'goal.autonomy' && lastAutonomyAction?.body?.payload?.enabled === false,
+    JSON.stringify(lastAutonomyAction))
   root.unmount()
   host.remove()
   t.lang = 'zh'

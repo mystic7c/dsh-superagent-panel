@@ -388,7 +388,9 @@ Object.assign(PAGE_TEXT, {
   'ck.banner.blocked': ['需要你处理', 'You are needed'],
   'ck.stop.badge': ['已叫停', 'Stopped'],
   'ck.stop.title': ['目标已停，资产保留', 'Stopped; the assets stay'],
-  'ck.stop.lede': ['停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。想继续就改范围：目标原地恢复、接着往下跑，不新建。', 'No new tickets are dispatched; a running Ticket is asked to stop; open MRs and CI keep being watched. To continue, change the range: the same goal resumes in place instead of starting over.'],
+  'ck.stop.lede': ['停止派单；在跑的工单请求停止；已开的 MR 与 CI 继续观察。想继续就点「恢复目标」原地接着跑，或改范围；不会新建目标。', 'No new tickets are dispatched; a running Ticket is asked to stop; open MRs and CI keep being watched. To continue, resume this goal in place or change the range; a new goal is not created.'],
+  'ck.action.resume': ['恢复目标', 'Resume goal'],
+  'ck.action.resumed': ['目标已恢复。', 'Goal resumed.'],
   'ck.stop.tickets': ['工单', 'Tickets'],
   'ck.stop.ticketsValue': ['{count} 张，进程与 worktree 不动', '{count} kept, processes and worktrees untouched'],
   'ck.stop.worktree': ['worktree', 'worktree'],
@@ -506,6 +508,22 @@ Object.assign(PAGE_TEXT, {
   'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；也可以留空，先交给规格自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it; leave empty to bootstrap the spec.'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
+  'ck.new.autonomy': ['自主推进（无人值守到合入）', 'Autonomous run (unattended through merge)'],
+  'ck.new.autonomyHint': ['开启后自动确认契约范围、绑定候选、写入复核/闸门 AC 证据并自动合并验收；达到上限、业务歧义、环境故障或人工 AC 仍会停下。', 'Confirms the contract scope, binds candidates, records review/gate AC evidence, and auto-merges and accepts; caps, business ambiguity, environment failures and manual ACs still stop.'],
+  'ck.new.preflight': ['自主推进预检', 'Autonomy preflight'],
+  'ck.new.preflightBlocked': ['预检有阻断项：先按提示修复配置，或取消「自主推进」后再启动。', 'Preflight has blockers: fix the reported configuration, or turn off Autonomous run before starting.'],
+  'ck.autonomy.title': ['自主推进', 'Autonomous run'],
+  'ck.autonomy.on': ['自主推进中', 'Autonomous run on'],
+  'ck.autonomy.off': ['自主推进未开启', 'Autonomous run off'],
+  'ck.autonomy.hintOn': ['自动处理契约确认、候选绑定、复核/闸门 AC 证据、合入与验收；人工节点仍会停下等你。', 'Handles contract confirmation, candidate binding, review/gate AC evidence, merge and acceptance automatically; manual nodes still stop for you.'],
+  'ck.autonomy.hintOff': ['人工节点与验收会停下等人；开启后按当前配置继续，预检不通过会拒绝。', 'Human nodes and acceptance wait for a person; enabling resumes under current config and is refused if preflight fails.'],
+  'ck.autonomy.progress': ['{done}/{total} 个节点完成', '{done}/{total} nodes done'],
+  'ck.autonomy.current': ['当前：{node}', 'Current: {node}'],
+  'ck.autonomy.waiting': ['等待：{node}', 'Waiting: {node}'],
+  'ck.autonomy.enable': ['开启自主推进', 'Enable autonomous run'],
+  'ck.autonomy.disable': ['暂停自主推进', 'Pause autonomous run'],
+  'ck.autonomy.paused': ['已暂停自主推进，现场保留。', 'Autonomous run paused; work is preserved.'],
+  'ck.autonomy.resumed': ['已开启自主推进。', 'Autonomous run enabled.'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
   'ck.wf.title': ['验证台账', 'Verification ledger'],
   'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
@@ -2451,6 +2469,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || 8,
+    autonomy: false,
   }), [goal, defaultRepo])
   const [form, setForm] = useState(blank)
   const [draft, setDraft] = useState(undefined)
@@ -2464,6 +2483,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: form.mode,
     maxRounds: Number(form.maxRounds) || undefined,
     maxTickets: Number(form.maxTickets) || undefined,
+    autonomy: form.autonomy === true,
     // §13.3: 「沿用范围建新目标」 — the card must say whose scope this is, or «证据可参考原目标» points nowhere.
     ...(goal?.id ? { from: goal.id } : {}),
   })
@@ -2487,11 +2507,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     } catch (error) { setFailure(error); return false }
     return true
   })
+  const preflight = draft?.preflight
+  const preflightBlocked = Boolean(draft?.autonomy && Array.isArray(preflight?.blockers) && preflight.blockers.length)
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.new.title')}
     description={pt(t, 'ck.new.kicker')}
     footer={draft ? <>
       <Button variant="ghost" onClick={() => setDraft(undefined)}>{pt(t, 'ck.new.back')}</Button>
-      <Button variant="primary" disabled={start.busy} onClick={() => { void start.run() }}>{pt(t, 'ck.new.start')}</Button>
+      <Button variant="primary" disabled={start.busy || preflightBlocked} onClick={() => { void start.run() }}>{pt(t, 'ck.new.start')}</Button>
     </> : <>
       <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
       <Button variant="primary" disabled={makeDraft.busy} onClick={() => { void makeDraft.run() }}>
@@ -2589,6 +2611,19 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <span className="report-line">{pt(t, 'ck.new.reportManual', { count: draft.report.manualCount ?? 0 })}</span>
         </div>
         : null}
+      <div className={`sa-ck-autonomy-card ${draft.autonomy ? 'is-on' : 'is-off'}`} data-autonomy={draft.autonomy ? 'on' : 'off'}>
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.autonomy.title')}</span>
+        <Tag tone={draft.autonomy ? 'info' : 'quiet'}>{pt(t, draft.autonomy ? 'ck.autonomy.on' : 'ck.autonomy.off')}</Tag>
+        <span className="sa-hint">{pt(t, draft.autonomy ? 'ck.autonomy.hintOn' : 'ck.autonomy.hintOff')}</span>
+      </div>
+      {preflight && draft.autonomy ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.new.preflight')}</span>
+        {(preflight.checks ?? []).map(check => <div key={check.id} className={`sa-preflight-row is-${check.state}`} data-state={check.state}>
+          <Icon name={check.state === 'ok' ? 'check' : 'alert'} size={14} /><span>{check.text}</span>
+        </div>)}
+      </div> : null}
+      {preflightBlocked ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.preflightBlocked')}</p> : null}
+      {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
       <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
       {draft.auto
         ? <div className="confirm-auto sa-hint">{pt(t, 'ck.new.auto', {
@@ -2615,6 +2650,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      <label className="sa-check sa-field-wide">
+        <input type="checkbox" checked={form.autonomy === true}
+          onChange={event => setForm({ ...form, autonomy: event.target.checked })} />
+        <span><b>{pt(t, 'ck.new.autonomy')}</b> <small>{pt(t, 'ck.new.autonomyHint')}</small></span>
+      </label>
       {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
     </div>}
   </Modal>
@@ -2758,8 +2798,9 @@ function StoppedSheet({ goal, reason, nextAction, actions, show }) {
       ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
       : null}
     {reason ? <div className="stop-note">{reason}</div> : null}
-    {show('reuse') ? <div className="stop-actions">
-      <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button>
+    {show('resume') || show('reuse') ? <div className="stop-actions">
+      {show('resume') ? <Button variant="primary" disabled={actions.busy} onClick={actions.resume}>{pt(t, 'ck.action.resume')}</Button> : null}
+      {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
     </div> : null}
   </section>
 }
@@ -2790,6 +2831,35 @@ function Banner({ tone = 'info', title, hint, action }) {
     </div>
     {action ? <div className="sa-ck-banner-actions">{action}</div> : null}
   </div>
+}
+
+/** 自主推进条：显式展示当前开关、节点进度和当前/等待节点，并提供暂停/恢复。 */
+function AutonomyStrip({ goal, actions }) {
+  const { t } = usePanel()
+  const enabled = goal?.autonomy?.enabled === true
+  const nodes = Array.isArray(goal?.workflow?.nodes) ? goal.workflow.nodes : []
+  const done = nodes.filter(node => node.status === 'succeeded').length
+  const active = nodes.find(node => ['dispatching', 'running', 'evaluating'].includes(node.status))
+  const waiting = nodes.find(node => ['waiting-human', 'waiting-external'].includes(node.status))
+  const pending = nodes.find(node => ['pending', 'ready'].includes(node.status))
+  const current = active ?? waiting ?? pending
+  const currentLabel = current ? String(current.lifecycleStage || current.id || '') : ''
+  const state = stateOf(goal)
+  const canToggle = !['done', 'stopped'].includes(state)
+  return <section className="sa-ck-autonomy" data-autonomy={enabled ? 'on' : 'off'}
+    aria-label={pt(t, 'ck.autonomy.title')}>
+    <div className="sa-ck-autonomy-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.autonomy.title')}</span>
+      <Tag tone={enabled ? 'info' : 'quiet'}>{pt(t, enabled ? 'ck.autonomy.on' : 'ck.autonomy.off')}</Tag>
+      {nodes.length ? <span className="sa-hint">{pt(t, 'ck.autonomy.progress', { done, total: nodes.length })}</span> : null}
+      {currentLabel ? <span className="sa-hint">
+        {pt(t, waiting ? 'ck.autonomy.waiting' : 'ck.autonomy.current', { node: currentLabel })}
+      </span> : null}
+      {canToggle ? <Button size="sm" variant="outline" disabled={actions.busy}
+        onClick={() => actions.autonomy?.(!enabled)}>{pt(t, enabled ? 'ck.autonomy.disable' : 'ck.autonomy.enable')}</Button> : null}
+    </div>
+    <p className="sa-hint">{pt(t, enabled ? 'ck.autonomy.hintOn' : 'ck.autonomy.hintOff')}</p>
+  </section>
 }
 
 /** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
@@ -2887,6 +2957,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
       hint={spec?.error?.message ?? undefined}
       action={<Button size="sm" variant="outline" disabled={actions.busy} onClick={() => { void actions.reload() }}>{pt(t, 'ck.banner.retryDetect')}</Button>} /> : null}
     {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
+    {goal.workflow?.legacy === false ? <AutonomyStrip goal={goal} actions={actions} /> : null}
 
     <ConditionsBlock goal={goal} />
     <IssuesBlock goal={goal} onOpen={openTicket} />
@@ -2910,7 +2981,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
 export function CockpitPage({ route }) {
   const { t, navigate, call, notify, surface } = usePanel()
   const panel = usePanelData()
-  const list = useLiveResource('engine/goals', {}, 30000)
+  // 自主推进按 15 秒调度推进；驾驶舱同频回读，运行时节点/候选变化不至于半分钟才出现。
+  const list = useLiveResource('engine/goals', {}, 15000)
   // 「需要你」工作台把目标级需要与工单级 blocking 待办放在同一处；只有 Host 暴露 inbox 时才请求（旧 Host 不 404 轮询）。
   const inbox = useLiveResource('engine/inbox', {}, 30000, { enabled: Boolean(panel.data?.inbox) })
   const [filter, setFilter] = useState(() => {
@@ -3051,7 +3123,7 @@ export function CockpitPage({ route }) {
 
   const actions = {
     defaults: stateOf(selected ?? {}) === 'stopped'
-      ? ['reuse', 'close']
+      ? ['resume', 'reuse', 'close']
       : stateOf(selected ?? {}) === 'queued'
         ? ['open', 'range', 'cancel']
         : stateOf(selected ?? {}) === 'done'
@@ -3069,7 +3141,10 @@ export function CockpitPage({ route }) {
     openMembers: () => setMembersOpen(true),
     openReuse,
     open: () => { void run.run('goal.open', {}, 'ck.action.opened', { id: selected?.id }) },
+    autonomy: enabled => { void run.run('goal.autonomy', { enabled: enabled === true },
+      enabled ? 'ck.autonomy.resumed' : 'ck.autonomy.paused') },
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
+    resume: () => { void run.run('goal.resume', {}, 'ck.action.resumed', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     confirmAc,
     // G-000012: 补证请求成功后刷新失败不能把已落账的请求误报为失败。

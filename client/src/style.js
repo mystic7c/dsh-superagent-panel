@@ -1332,6 +1332,22 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck2-chip-count { font-size: var(--sa-fs-caption); }
 .sa-ck2-meta { margin-left: auto; font-size: var(--sa-fs-caption); color: var(--sa-ink-3); }
 /* UI-01/UI-02「需要你」工作台：按目标分组的待办项，点开直达对应目标/工单；平面、0.5px 描边、与目标表同宽。 */
+.sa-ck-autonomy { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-fill-subtle); }
+.sa-ck-autonomy-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); }
+.sa-ck-autonomy-head .sa-btn { margin-left: auto; }
+.sa-ck-autonomy[data-autonomy='on'] { border-color: color-mix(in srgb, var(--dsw-alias-state-info-primary, var(--sa-line)) 45%, var(--sa-line)); }
+.sa-ck-autonomy-card { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); }
+.sa-ck-autonomy-card .sa-hint { flex: 1 1 220px; min-width: 0; }
+.sa-preflight { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8) var(--sa-sp-12);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); }
+.sa-preflight-row { display: flex; align-items: flex-start; gap: var(--sa-sp-8); font-size: var(--sa-fs-meta);
+  line-height: 1.45; color: var(--sa-ink-2); }
+.sa-preflight-row .sa-icon { flex: none; }
+.sa-preflight-row.is-ok .sa-icon { color: var(--sa-ink-3); }
+.sa-preflight-row.is-warn { color: var(--sa-warn-text); }
+.sa-preflight-row.is-block { color: var(--sa-danger-text); font-weight: 500; }
 .sa-needs { display: flex; flex-direction: column; border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md);
   background: var(--sa-surface); overflow: hidden; }
 .sa-needs-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);

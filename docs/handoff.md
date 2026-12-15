@@ -30,6 +30,14 @@
 
 ## 已完成与待验证
 
+### 2026-12-15 目标级自主推进（自开发闭环）
+
+- 目标与范围：让新建目标显式开启「自主推进」后，无需逐节点点击即可从未知规格/已有规格推进到合入、验收并完成自开发工作流闭环；不扩双语范围、不改预算模型。
+- 修改点：`lib/live/goals.js` 新增目标级 `autonomy` 字段、`confirmWorkflowScope`（带审计的契约范围确认，不伪造 target、规格漂移拒绝）、`bindWorkflowCandidate` 的 `auto/reason` 记录、`setAutonomy`、`actionsOf` 增加 `goal.resume`、自举规格合入后同一目标 `workflowAttachPending` 自动初始化并挂接工作流；`lib/live/workflow-run.js` 在自主目标上自动确认契约范围、实施冻结候选后自动绑定 target、复核/闸门通过后为非人工 AC 写 judge 验证记录（证据为落盘摘要工件，人工 AC 仍停等人）、`pr-ready` 在显式暂停自主推进时跳过自动合并、复核 brief 要求逐条核对 AC；`lib/live/engine.js` 新增 `autonomyPreflight`（仓库/工作流/规格/执行器/推送/合并/重试/Bot/闸门/GitHub 凭据），`goalDraft` 返回 `preflight`，`openGoal` 与 `goal.autonomy` 对阻断项拒绝，自主自举目标开目标即自动建并派发起草工单，`spec.draft` 自动派发与 `autoAdvanceGoalTickets` 尊重自主开关，新增 `goal.resume` 动作；`client/src/cockpit.js` 新增新建目标自主推进开关、预检清单、驱动条（进度/当前等待节点/暂停恢复）、停驶页恢复目标，目标轮询改为 15 秒；`client/src/i18n.js` 补新错误与活动词条；`client/src/style.js` 新增样式；重建 `client/index.js` 与 source map。
+- 验证：`node --test lib/live/*.test.js` 1976/1976（新增 `lib/live/autonomy.test.js` 9 项）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 668 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs`（1545 literal / 1156 shared / 2219 page-local / 594 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`；`node scripts/isolated-verify.mjs` PASS（真实隔离 DSH + Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14（239.1 秒）。本机 `live.json` 针对 `dsh-superagent-panel` 的预检按当前配置为 ready（executor/push/merge/Bot/6 闸门/GitHub 凭据通过，整表 54 AC 含 2 条人工 AC 提醒）。
+- 未决与风险：自主 AC 验证用独立复核 + 工程闸门摘要的 judge 记录覆盖非人工 AC，人工 AC 仍会停在验证节点等人确认；没有在真实 GitHub 仓库上跑完一整条自动目标（仅单测/控制器模拟与隔离 UI 挂载），明早首次实际自开发目标应在面板旁观察首轮；规格变化、业务歧义、上限与失败仍会停下；旧目标无 `autonomy` 字段保持原行为。
+- 下一步：发布并安装新版后，用 `docs/specs/use-cases` 中纯单测 AC 的 UC 范围创建目标并开启自主推进，先观察一轮真实闭环。
+
 ### 2026-12-15 目标执行闭环修复（G-000021 执行反馈）
 
 - 目标与范围：修复 G-000021 起草工单执行中暴露的规格解析、探测来源、目标完成判定、起草工单复用/派发与目标自动推进问题；不改既有权限、人工 AC、工作流契约与外部平台写入口。
