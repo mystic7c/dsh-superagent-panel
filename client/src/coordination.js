@@ -143,6 +143,11 @@ Object.assign(PAGE_TEXT, {
   'members.collab.task.deps': ['依赖 {deps}', 'Depends on {deps}'],
   'members.collab.task.outputsLine': ['产物：{outputs}', 'Outputs: {outputs}'],
   'members.collab.task.unassigned': ['计划采纳后创建实例', 'Creates an instance on adoption'],
+  'members.collab.task.dispatch': ['转为工单', 'Create Ticket'],
+  'members.collab.task.openTicket': ['查看工单', 'Open Ticket'],
+  'members.collab.task.dispatched': ['已创建工单 {ticket}', 'Ticket {ticket} created'],
+  'members.collab.task.dispatchedRun': ['已创建工单 {ticket} 并派发执行', 'Ticket {ticket} created and dispatched'],
+  'members.collab.task.dispatchSkipped': ['已创建工单 {ticket}（未派发：{reason}）', 'Ticket {ticket} created (not dispatched: {reason})'],
   'members.collab.task.titleRequired': ['每个任务都必须填写标题并选择岗位', 'Every task needs a title and a role'],
   'members.collab.task.depMissing': ['任务 {key} 依赖了不存在的 key：{dep}', 'Task {key} depends on missing key {dep}'],
   'members.collab.events.title': ['协调事件与唤醒', 'Coordinator events and wakeups'],
@@ -154,6 +159,14 @@ Object.assign(PAGE_TEXT, {
   'members.collab.events.woke': ['已唤醒协调者 {id}', 'Coordinator woken as {id}'],
   'members.collab.events.wakeDone': ['唤醒已处理完毕', 'Wakeup finished'],
   'members.collab.events.idle': ['空闲不空转：有待处理事件时才能唤醒协调者', 'Idle does not spin: the coordinator can only wake when events are pending'],
+  'members.collab.events.runModel': ['由模型处理', 'Run with model'],
+  'members.collab.events.modelDone': ['协调者模型已完成（{action}）', 'Coordinator model finished ({action})'],
+  'members.collab.events.modelFailed': ['协调者模型运行失败：{error}', 'Coordinator model run failed: {error}'],
+  'members.collab.events.modelAction.plan': ['计划提案', 'plan proposal'],
+  'members.collab.events.modelAction.note': ['协调说明', 'note'],
+  'members.collab.events.modelAction.conclusion': ['结论包', 'conclusion'],
+  'members.collab.events.modelAction.invalid': ['无效输出', 'invalid output'],
+  'members.collab.events.modelAction.failed': ['失败', 'failed'],
   'members.collab.event.unknown': ['事件：{kind}', 'Event: {kind}'],
   'members.collab.event.collaboration.created': ['创建协同', 'Collaboration created'],
   'members.collab.event.coordinator.assigned': ['指派协调者', 'Coordinator assigned'],
@@ -169,6 +182,10 @@ Object.assign(PAGE_TEXT, {
   'members.collab.event.task.failed': ['任务失败', 'Task failed'],
   'members.collab.event.task.stopped': ['任务停止', 'Task stopped'],
   'members.collab.event.member.message': ['成员直接交流', 'Member message'],
+  'members.collab.event.member.message-resolved': ['成员交流已解决', 'Message resolved'],
+  'members.collab.event.plan.adoption-cleared': ['清除未完成采纳', 'Adoption cleared'],
+  'members.collab.event.coordinator.run.requested': ['请求协调者模型处理', 'Coordinator run requested'],
+  'members.collab.event.coordinator.run-failed': ['协调者模型运行失败', 'Coordinator run failed'],
   'members.collab.event.member.suggestion': ['成员建议', 'Member suggestion'],
   'members.collab.event.member.suggestion-resolved': ['处理成员建议', 'Suggestion resolved'],
   'members.collab.event.coordinator.woke': ['协调者被唤醒', 'Coordinator woken'],
@@ -198,6 +215,11 @@ Object.assign(PAGE_TEXT, {
   'members.collab.messages.answer': ['回答', 'Answer'],
   'members.collab.messages.conflict': ['冲突', 'Conflict'],
   'members.collab.messages.note': ['说明', 'Note'],
+  'members.collab.messages.status.open': ['待解决', 'Open'],
+  'members.collab.messages.status.resolved': ['已解决', 'Resolved'],
+  'members.collab.messages.status.recorded': ['已记录', 'Recorded'],
+  'members.collab.messages.resolve': ['标记已解决', 'Mark resolved'],
+  'members.collab.messages.resolved': ['交流已标记为已解决', 'Message marked resolved'],
   'members.collab.suggestions.none': ['没有成员建议', 'No suggestions'],
   'members.collab.suggestions.add': ['提出建议', 'Add suggestion'],
   'members.collab.suggestions.addTitle': ['向协调者提出建议', 'Suggest to coordinator'],
@@ -219,6 +241,10 @@ Object.assign(PAGE_TEXT, {
   'members.collab.conclusion.counterEvidence': ['反证与边界（每行一条）', 'Counter-evidence and limits (one per line)'],
   'members.collab.conclusion.openQuestions': ['未决问题（每行一条）', 'Open questions (one per line)'],
   'members.collab.conclusion.evidence': ['证据引用（逗号或换行分隔）', 'Evidence references (comma or line separated)'],
+  'members.collab.conclusion.designChoices': ['设计选择（每行一条）', 'Design choices (one per line)'],
+  'members.collab.conclusion.impact': ['影响范围（每行一条）', 'Impact (one per line)'],
+  'members.collab.conclusion.verification': ['验证方法（每行一条）', 'Verification methods (one per line)'],
+  'members.collab.conclusion.nextSteps': ['后继任务（每行一条）', 'Next steps (one per line)'],
   'members.collab.conclusion.submittedDone': ['结论包已提交，等待验收', 'Conclusion submitted and awaiting acceptance'],
   'members.collab.conclusion.accept': ['接受结论并收口', 'Accept and close'],
   'members.collab.conclusion.reject': ['退回结论包', 'Reject conclusion'],
@@ -239,7 +265,8 @@ const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinat
   'coordinator.replaced', 'policy.updated', 'plan.proposed', 'plan.adopted', 'plan.rejected', 'task.updated',
   'task.succeeded', 'task.failed', 'task.stopped', 'member.message', 'member.suggestion', 'member.suggestion-resolved', 'coordinator.woke',
   'coordinator.wakeup-done', 'conclusion.submitted', 'conclusion.accepted', 'conclusion.rejected',
-  'collaboration.preparing', 'collaboration.active', 'collaboration.paused', 'collaboration.closed']
+  'collaboration.preparing', 'collaboration.active', 'collaboration.paused', 'collaboration.closed',
+  'member.message-resolved', 'plan.adoption-cleared', 'coordinator.run.requested', 'coordinator.run-failed']
 
 const listOf = value => String(value ?? '').split(/[\n,，、]+/).map(item => item.trim()).filter(Boolean)
 const depList = value => String(value ?? '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean)
@@ -385,7 +412,7 @@ export function CollaborationsView({ route }) {
   const [messageForm, setMessageForm] = useState({ fromInstanceId: '', kind: 'observation', taskId: '', body: '' })
   const [conclusionOpen, setConclusionOpen] = useState(false)
   const [conclusionForm, setConclusionForm] = useState({ summary: '', confirmed: '', counterEvidence: '',
-    openQuestions: '', evidenceRefs: '' })
+    openQuestions: '', evidenceRefs: '', designChoices: '', impact: '', verification: '', nextSteps: '' })
   const selected = collaborations.find(collab => collab.id === selectedId) ?? collaborations[0]
   const members = useMemo(() => {
     const map = new Map()
@@ -625,7 +652,8 @@ export function CollaborationsView({ route }) {
     if (result) notify(pt(t, 'members.collab.suggestions.resolved'))
   }
   const openConclusion = () => {
-    setConclusionForm({ summary: '', confirmed: '', counterEvidence: '', openQuestions: '', evidenceRefs: '' })
+    setConclusionForm({ summary: '', confirmed: '', counterEvidence: '', openQuestions: '', evidenceRefs: '',
+      designChoices: '', impact: '', verification: '', nextSteps: '' })
     setError(''); setConclusionOpen(true)
   }
   const submitConclusion = async () => {
@@ -659,6 +687,48 @@ export function CollaborationsView({ route }) {
     })
     if (result) { setMessageOpen(false); notify(pt(t, 'members.collab.messages.sent')) }
   }
+  const runCoordinator = async () => {
+    if (!selected) return
+    setBusy(true); setError('')
+    try {
+      const result = await call('POST engine/collaboration/:id/action', { id: selected.id, body: {
+        action: 'coordinator.run', payload: { reason: pt(t, 'members.collab.events.wakeReason') },
+      } })
+      await reload()
+      const run = result?.coordinatorRun
+      if (run?.status === 'failed') {
+        const message = pt(t, 'members.collab.events.modelFailed', { error: run.error ?? '' })
+        setError(message); notify(message)
+      } else if (run) {
+        notify(pt(t, 'members.collab.events.modelDone', {
+          action: pt(t, `members.collab.events.modelAction.${run.action}`),
+        }))
+      }
+    } catch (failure) {
+      const message = errText(failure); setError(message); notify(message)
+    } finally { setBusy(false) }
+  }
+  const dispatchTask = async task => {
+    if (!selected) return
+    setBusy(true); setError('')
+    try {
+      const result = await call('POST engine/collaboration/:id/action', { id: selected.id, body: {
+        action: 'task.dispatch', payload: { taskId: task.id, run: true },
+      } })
+      await reload()
+      const ticketId = result?.dispatchedTicket?.id ?? ''
+      if (result?.dispatchScheduled) notify(pt(t, 'members.collab.task.dispatchedRun', { ticket: ticketId }))
+      else if (result?.dispatchSkipped) notify(pt(t, 'members.collab.task.dispatchSkipped', { ticket: ticketId, reason: result.dispatchSkipped }))
+      else notify(pt(t, 'members.collab.task.dispatched', { ticket: ticketId }))
+    } catch (failure) {
+      const message = errText(failure); setError(message); notify(message)
+    } finally { setBusy(false) }
+  }
+  const resolveMessage = async message => {
+    if (!selected) return
+    const result = await action(selected, 'message.resolve', { messageId: message.id })
+    if (result) notify(pt(t, 'members.collab.messages.resolved'))
+  }
   const eventSummary = event => {
     const p = event.payload ?? {}
     if (p.taskId && p.title) return `${p.taskId} · ${p.title}`
@@ -668,6 +738,7 @@ export function CollaborationsView({ route }) {
     if (p.wakeupId) return p.wakeupId
     if (p.suggestionId) return p.suggestionId
     if (p.conclusionId) return p.conclusionId
+    if (p.runId) return `${p.runId}${p.error ? ` · ${p.error}` : ''}`
     if (p.previous || p.instanceId) return `${p.previous ?? '—'} → ${p.instanceId ?? '—'}`
     if (p.reason) return p.reason
     if (p.title) return p.title
@@ -803,12 +874,17 @@ export function CollaborationsView({ route }) {
                       {!closed ? <Select label={pt(t, 'members.collab.task.title')} value={task.status} disabled={busy}
                         options={TASK_STATUSES.map(status => ({ value: status, label: pt(t, taskStatusKey(status)) }))}
                         onChange={value => { void updateTaskStatus(task, value) }} /> : null}
+                      {!closed && !task.ticketId && task.status === 'ready'
+                        ? <Button size="sm" variant="outline" disabled={busy}
+                          onClick={() => { void dispatchTask(task) }}>{pt(t, 'members.collab.task.dispatch')}</Button> : null}
                     </div>
                     <div className="sa-hint">
                       {task.roleName ?? task.roleId}{task.roleVersion ? ` · v${task.roleVersion}` : ''} · {task.instanceName ?? task.instanceId ?? pt(t, 'members.collab.task.unassigned')}
                       {task.dependsOn?.length ? ` · ${pt(t, 'members.collab.task.deps', { deps: task.dependsOn.join(', ') })}` : ''}
                       {task.instanceId ? <> · <button type="button" className="sa-link-button"
                         onClick={() => navigate({ page: 'members', member: 'instances', id: task.instanceId })}>{pt(t, 'members.collab.coordinator.openInstance')}</button></> : null}
+                      {task.ticketId ? <> · <span className="sa-mono">{task.ticketId}</span>{task.ticket ? ` · ${task.ticket.status}` : ''} · <button type="button" className="sa-link-button"
+                        onClick={() => navigate({ page: 'execution', id: task.ticketId })}>{pt(t, 'members.collab.task.openTicket')}</button></> : null}
                     </div>
                     {task.description ? <p className="sa-hint">{task.description}</p> : null}
                     {task.requiredOutputs?.length ? <p className="sa-hint">{pt(t, 'members.collab.task.outputsLine', { outputs: task.requiredOutputs.join('；') })}</p> : null}
@@ -845,7 +921,9 @@ export function CollaborationsView({ route }) {
                   <span className="sa-mono">{selected.runningWakeup.id}</span>
                   <span className="sa-plan-task-title">{pt(t, 'members.collab.events.waking', {
                     id: selected.runningWakeup.id, count: selected.runningWakeup.eventIds?.length ?? 0 })}</span>
-                  {!closed ? <Button size="sm" variant="primary" disabled={busy}
+                  {!closed && selected.status !== 'paused' && !unavailable ? <Button size="sm" variant="primary" disabled={busy}
+                    onClick={() => { void runCoordinator() }}>{pt(t, 'members.collab.events.runModel')}</Button> : null}
+                  {!closed ? <Button size="sm" variant="outline" disabled={busy}
                     onClick={() => { void finishWakeup() }}>{pt(t, 'members.collab.events.finish')}</Button> : null}
                 </div>
                 {selected.runningWakeup.reason ? <p className="sa-hint">{selected.runningWakeup.reason}</p> : null}
@@ -878,6 +956,10 @@ export function CollaborationsView({ route }) {
                     <Tag tone="quiet">{pt(t, `members.collab.messages.${item.kind}`)}</Tag>
                     <span className="sa-hint">{author ? `${author.name} (${author.id})` : (item.fromInstanceId ?? pt(t, 'members.collab.messages.fromOperator'))}</span>
                     {item.taskId ? <span className="sa-mono">{item.taskId}</span> : null}
+                    {item.status ? <Tag tone={item.status === 'open' ? 'warning' : item.status === 'resolved' ? 'outline' : 'quiet'}>
+                      {pt(t, `members.collab.messages.status.${item.status}`)}</Tag> : null}
+                    {!closed && item.status === 'open' ? <Button size="sm" variant="ghost" disabled={busy}
+                      onClick={() => { void resolveMessage(item) }}>{pt(t, 'members.collab.messages.resolve')}</Button> : null}
                     <When at={item.at} />
                   </div>
                   <p>{item.body}</p>
@@ -932,6 +1014,10 @@ export function CollaborationsView({ route }) {
                 {selected.latestConclusion.confirmed?.length ? <p className="sa-hint">{selected.latestConclusion.confirmed.join('；')}</p> : null}
                 {selected.latestConclusion.counterEvidence?.length ? <p className="sa-hint">{selected.latestConclusion.counterEvidence.join('；')}</p> : null}
                 {selected.latestConclusion.openQuestions?.length ? <p className="sa-hint">{selected.latestConclusion.openQuestions.join('；')}</p> : null}
+                {selected.latestConclusion.designChoices?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.designChoices')}：{selected.latestConclusion.designChoices.join('；')}</p> : null}
+                {selected.latestConclusion.impact?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.impact')}：{selected.latestConclusion.impact.join('；')}</p> : null}
+                {selected.latestConclusion.verification?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.verification')}：{selected.latestConclusion.verification.join('；')}</p> : null}
+                {selected.latestConclusion.nextSteps?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.nextSteps')}：{selected.latestConclusion.nextSteps.join('；')}</p> : null}
                 {selected.latestConclusion.evidenceRefs?.length ? <p className="sa-hint sa-mono">{selected.latestConclusion.evidenceRefs.join(', ')}</p> : null}
               </div> : <p className="sa-hint">{pt(t, 'members.collab.conclusion.none')}</p>}
             </div>
@@ -1110,6 +1196,18 @@ export function CollaborationsView({ route }) {
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.evidence')}</span>
             <textarea className="sa-textarea" rows={3} value={conclusionForm.evidenceRefs}
               onChange={event => setConclusionForm(current => ({ ...current, evidenceRefs: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.designChoices')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.designChoices}
+              onChange={event => setConclusionForm(current => ({ ...current, designChoices: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.impact')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.impact}
+              onChange={event => setConclusionForm(current => ({ ...current, impact: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.verification')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.verification}
+              onChange={event => setConclusionForm(current => ({ ...current, verification: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.nextSteps')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.nextSteps}
+              onChange={event => setConclusionForm(current => ({ ...current, nextSteps: event.target.value }))} /></label>
         </div>
         {error ? <p className="sa-error" role="alert">{error}</p> : null}
       </div>

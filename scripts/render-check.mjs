@@ -6659,7 +6659,7 @@ console.log('STEP pure projections')
   const planTasks = [
     { id: 'PT-000001', title: '调查现状与约束', description: '梳理现状与约束', roleId: 'role-builtin-investigator',
       roleName: '调查岗', roleVersion: 1, instanceId: 'A-000002', instanceTaskId: 'T-000001', instanceName: '调查员',
-      status: 'succeeded', dependsOn: [], requiredOutputs: ['调查结论'] },
+      status: 'ready', dependsOn: [], requiredOutputs: ['调查结论'] },
     { id: 'PT-000002', title: '实现改动', description: '实现并验证', roleId: 'R-000001',
       roleName: '前端开发岗', roleVersion: 2, instanceId: 'A-000003', instanceTaskId: 'T-000002', instanceName: '开发员',
       status: 'active', dependsOn: ['PT-000001'], requiredOutputs: ['改动与验证证据'] },
@@ -6684,7 +6684,9 @@ console.log('STEP pure projections')
     wakeups: [], runningWakeup: null,
     suggestions: [{ id: 'SG-000001', instanceId: 'A-000003', kind: 'reinforce', note: '补充测试人手', status: 'open', at: nowIso }],
     messages: [{ id: 'M-000001', fromInstanceId: 'A-000002', kind: 'observation', taskId: 'PT-000001',
-      body: '接口返回与预期不一致', at: nowIso }],
+      body: '接口返回与预期不一致', status: 'recorded', at: nowIso },
+    { id: 'M-000002', fromInstanceId: 'A-000003', kind: 'question', taskId: 'PT-000002',
+      body: '需要确认基准版本吗？', status: 'open', at: nowIso }],
     conclusions: [], latestConclusion: null, createdAt: nowIso, updatedAt: nowIso,
     capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true } }
   const collabPayload = { collaborations: [collab],
@@ -6719,6 +6721,21 @@ console.log('STEP pure projections')
       && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
       && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
+  const dispatchButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /转为工单/.test(node.textContent ?? ''))
+  dispatchButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('ready plan task can be dispatched to a real Ticket from the UI',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
+      && item.options?.body?.action === 'task.dispatch'
+      && item.options?.body?.payload?.taskId === 'PT-000001'
+      && item.options?.body?.payload?.run === true), JSON.stringify(callsMade.slice(-3)))
+  const resolveButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /标记已解决/.test(node.textContent ?? ''))
+  resolveButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('open member question can be resolved from the UI',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
+      && item.options?.body?.action === 'message.resolve'
+      && item.options?.body?.payload?.messageId === 'M-000002'), JSON.stringify(callsMade.slice(-3)))
   const adoptButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /采纳计划/.test(node.textContent ?? ''))
   adoptButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(250)
@@ -6818,6 +6835,10 @@ console.log('STEP pure projections')
   conclusionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(180)
   const conclusionModal = host.querySelector('.sa-modal')
+  check('conclusion dialog exposes the extended package fields',
+    /设计选择/.test(conclusionModal?.textContent ?? '') && /影响范围/.test(conclusionModal?.textContent ?? '')
+      && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? ''),
+    (conclusionModal?.textContent ?? '').slice(0, 260))
   const conclusionSummary = conclusionModal?.querySelector('textarea')
   if (conclusionSummary) {
     const key = Object.keys(conclusionSummary).find(name => name.startsWith('__reactProps'))

@@ -30,6 +30,15 @@
 
 ## 已完成与待验证
 
+### 2026-12-15 协调者执行、工单桥接与采纳恢复（没把握项收口）
+
+- 目标与范围：解决上一轮复盘列出的四类不确定项：协调者只有面板/API 驱动没有 worker Run；计划任务不接真实 Ticket/Run；`roles.json` 与 `coordination.json` 跨存储采纳无事务恢复；成员交流/结论包/预算语义偏浅。不改变桌面端 profile，仍在隔离随机端口实例验证。
+- 修改点：新增 `lib/live/coordination-run.js`（协调者 brief 与 plan/note/conclusion JSON 解析）；`lib/live/engine.js` 新增 `coordinator.run`（唤醒中运行协调者 worker、记录 Run 与 token 用量、计划提案/结论包入账、失败重排队 `coordinator.run-failed` 事件）、`task.dispatch`（就绪任务经 `injectTicket` 转真实 Ticket 并关联计划/实例任务，执行器启用且未暂停时自动 `autoExecute`，否则返回未派发原因）、`message.resolve`；计划采纳加持久 `adoption` 日志与加载时 `recoverCoordinatorAdoptions()` 幂等恢复，计划修订保留既有 `ticketId`；`lib/live/roles.js` 实例/任务 `idempotencyKey` 去重与 `run.record`；`lib/live/coordination.js` adoption 日志/预算用量、消息 `seq/status/replyTo/clientId` 幂等与解决、结论包扩展字段、`ticketId` 更新；`client/src/coordination.js` 新增「由模型处理」「转为工单」「查看工单」「标记已解决」与结论包扩展字段；`client/src/i18n.js` 补错误词条并重建客户端产物；补单测/API/渲染断言与文档。
+- 验证：`node --test lib/live/*.test.js` 1999/1999（含新增 `lib/live/coordination.test.js` 8 项、API 路由扩展与 parser 测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 690 项通过、1 项既有跳过、0 失败（含转为工单/标记已解决/结论扩展字段断言）；`node scripts/check-keys.mjs`（1858 literal / 1238 shared / 2632 page-local / 676 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、proto parity/coverage/values、check:states、check:routes、check:docs 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（251.3 秒）。
+- 真实浏览器分支走查（2026-12-15）：ego-browser 在独立随机端口 DSH（临时 `DSH_HOME`/state，profile `ego-UncXC9`）走通：新建协同并开启普通只读自动采用 → 初始计划采纳 → 修订新增只读任务自动采用为 r2 → 新增新岗位草案与任务、以受保护变更提出并整份采纳为 r3（新岗位 `R-000001` 启用，创建风险登记实例）→ 就绪任务「转为工单」生成真实 Ticket `tkt_…` 并显示 queued（执行器未启用，未派发）→ 暂停/恢复协同、标记协调者不可用/恢复 → 提交提问并「标记已解决」；API 回读策略、任务/实例、新岗位与已解决消息一致。截图 `verification/coordinator-ego-branches.png`（gitignore）。走查中另发现并修复：计划修订会丢失既有任务工单链接（已保留 `ticketId` 并补测试）。
+- 未决与风险：本机隔离实例未配置模型密钥，`coordinator.run` 通过注入 worker 单测覆盖（brief 组装、计划/失败/预算路径），**真实模型输出质量与跨后端协同验收仍未验证**；`task.dispatch` 创建的 Ticket 仍由现有执行器 Bot 路由执行，成员的岗位/实例上下文以正文与关联任务追踪，尚未强制由该实例自身后端/模型运行；token 预算已记入协同台账，但尚未与执行器统一并发槽/用量结算打通；成员交流有 clientId 幂等与解决状态，尚无传输层乱序/投递重试；完整 59 条 AC-ORCH 真实验收未关闭。
+- 下一步：在隔离实例配置模型后真实验证 `coordinator.run` 的计划/结论质量；将 Ticket 派发绑定到实例后端/模型并接入执行器统一预算；补真实跨后端协同样本。
+
 ### 2026-12-15 协同单元与专职协调者功能（产品设计 §3.3/§4.2/§5.3/§6；AC-ORCH-053/054/057/058）
 
 - 目标与范围：在岗位定义/实例之上补齐协调者功能：协同单元、专职协调者实例、初始团队与计划提案/整份采纳、计划修订（普通只读调整可显式授权自动采用，受保护变化等待人工）、任务依赖与状态推进、事件队列合并/受控唤醒/暂停/预算、成员直接交流与建议、协调者不可用/替换交接、计划内按需岗位草案与重复内容复用、结论包与收口。不扩双语架构与预算模型，不接真实 Agent Run 上下文注入或独立编排内核。
