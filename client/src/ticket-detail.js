@@ -652,7 +652,6 @@ export function handoffNextJump(ticket, latest) {
   if (status === 'gate-blocked') return 'sa-ticket-gates'
   if (latest?.status === 'interrupted' || latest?.status === 'stopped') return 'sa-ticket-runs'
   if (status === 'failed') return 'sa-ticket-runs'
-  if (ticketAcceptanceOf(ticket).state === 'pending') return 'sa-acceptance'
   return ''
 }
 
@@ -672,7 +671,9 @@ export function handoffOpenItems(t, ticket, latest) {
     items.push({ key: 'exit', text: pt(t, 'detail.handoffOpenUnknownExit') })
   }
   if (status === 'workflow-held') items.push({ key: 'held', text: pt(t, 'detail.handoffOpenHeld') })
-  if (ticketAcceptanceOf(ticket).state === 'pending') items.push({ key: 'accept', text: pt(t, 'detail.acceptLinePending'), jump: 'sa-acceptance' })
+  // Sign-off is reached through the header's one 去验收 action (and the acceptance section itself); printing a jump
+  // here too turned one destination into four controls on the same screen.
+  if (ticketAcceptanceOf(ticket).state === 'pending') items.push({ key: 'accept', text: pt(t, 'detail.acceptLinePending') })
   return items
 }
 
@@ -771,11 +772,7 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
   if (verification.changed === true) evidence.push(pt(t, 'detail.handoffEvidenceChanged'))
   else if (verification.changed === false) evidence.push(pt(t, 'detail.handoffEvidenceSame'))
   if (evidence.length) {
-    rows.push([pt(t, 'detail.handoffEvidence'), <>
-      {evidence.join(' · ')}
-      {onJump ? <> <button type="button" className="sa-textlink"
-        onClick={() => onJump('sa-acceptance')}>{pt(t, 'detail.handoffEvidenceLink')}</button></> : null}
-    </>])
+    rows.push([pt(t, 'detail.handoffEvidence'), evidence.join(' · ')])
   }
   const mr = links.mergeRequest
   const mrUrl = safeHttpUrl(mr?.webUrl)

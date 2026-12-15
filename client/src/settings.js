@@ -1543,14 +1543,14 @@ export function BotsCard() {
                       onClick={() => pick(bot.id)}>
                       <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
                       <div className="sa-row-main mn-body">
-                        <div className="sa-row-title">
+                        <div className="sa-bot-row-head">
                           <span className="mn-name">{bot.name ?? bot.id}</span>
-                          <span className="sa-mono sa-hint">{bot.id}</span>
                           <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
                             <span className="sa-bot-dot" aria-hidden="true" />
                             {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
                           </span>
                         </div>
+                        <span className="sa-mono sa-hint sa-bot-row-id">{bot.id}</span>
                         {bot.description ? <div className="sa-bot-row-desc mn-role">{bot.description}</div> : null}
                       </div>
                     </button>
@@ -3215,21 +3215,19 @@ export function LiveSettingsPage({ route }) {
       const on = backend.value in workers && entry.enabled !== false
       const catalog = botCatalog && typeof botCatalog[backend.value] === 'object' ? botCatalog[backend.value] : {}
       const models = Array.isArray(catalog.models) ? catalog.models : []
-      return <div key={backend.value} className="sa-field">
+      return <div key={backend.value} className="sa-worker-backend" data-backend={backend.value}>
         <SettingsSwitchRow label={pt(t, backend.labelKey)} disabled={frozen}
           checked={on} onChange={next => toggleBackend(backend.value, next)} />
         {backend.value === 'dsh' ? null : <>
-          <div style={{ display: 'flex', gap: 'var(--sa-sp-8)', flexWrap: 'wrap', maxWidth: '560px', minWidth: 0 }}>
-            <div style={{ flex: '1 1 180px', minWidth: 0, display: 'flex' }}>
+          <div className="sa-worker-meta">
+            <div className="sa-worker-model">
               <Select className="sa-input-full" label={pt(t, 'st.workerModel')} disabled={frozen}
                 value={models.some(model => model.id === entry.model) ? entry.model : ''}
                 onChange={next => setBackendField(backend.value, 'model', next)}
                 options={[{ value: '', label: pt(t, 'st.workerModelDefault') },
                   ...models.map(model => ({ value: model.id, label: model.name }))]} />
             </div>
-            <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', alignItems: 'center' }}>
-              <span className="sa-mono">{catalog.path ?? pt(t, 'st.workerPathMissing')}</span>
-            </div>
+            <span className="sa-mono sa-worker-path">{catalog.path ?? pt(t, 'st.workerPathMissing')}</span>
           </div>
         </>}
       </div>
@@ -3238,14 +3236,12 @@ export function LiveSettingsPage({ route }) {
       {settingsHeading()}
       <div className="sa-field">
         <span className="sa-field-head">{pt(t, 'st.enabledBackends')}</span>
-        {ROUTE_BACKENDS.map(backendCard)}
+        <div className="sa-worker-backends">{ROUTE_BACKENDS.map(backendCard)}</div>
       </div>
-      <div style={{ display: 'flex', gap: 'var(--sa-sp-16)', flexWrap: 'wrap' }}>
-        <div className="sa-field" style={{ flex: '1 1 220px', minWidth: 0 }}>
-          <span className="sa-field-head">{pt(t, 'st.defaultBackend')}</span>
-          <Select label={pt(t, 'st.defaultBackend')} disabled={frozen} value={defaultBackend}
-            options={backendOptions} onChange={next => setRouting({ defaultBackend: next })} />
-        </div>
+      <div className="sa-field sa-worker-default">
+        <span className="sa-field-head">{pt(t, 'st.defaultBackend')}</span>
+        <Select label={pt(t, 'st.defaultBackend')} disabled={frozen} value={defaultBackend}
+          options={backendOptions} onChange={next => setRouting({ defaultBackend: next })} />
       </div>
       {saveBarFor('worker')}
     </div>

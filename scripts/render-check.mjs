@@ -2892,26 +2892,15 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
       rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
   }
   {
-    // 验收证据：卡片给出合并/UAT/构建变化，完整证据仍在验收卡。
-    const evidenceLink = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
-      .find(node => (node.textContent ?? '').trim() === '查看验收证据')
-    check('the handover evidence link is present', Boolean(evidenceLink), handoffText.slice(0, 500))
-    evidenceLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(200)
-    check('the handover evidence link jumps to the acceptance card',
-      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '验收',
-      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
-  }
-  {
-    // 证据深链接：交接卡的「下一步」直接把人带到验收证据，而不是只留一句话。
-    const nextGo = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
-      .find(node => (node.textContent ?? '').trim() === '去处理')
-    check('the handover next step links to the acceptance evidence', Boolean(nextGo), handoffText.slice(-240))
-    nextGo?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(200)
-    check('the handover next step jumps to the acceptance card',
-      (rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? '').trim() === '验收',
-      rootElement.querySelector('.sa-detail-jump[data-active="true"]')?.textContent ?? 'no active jump')
+    // 待验收只保留页头的一个「去验收」动作：交接卡只陈述证据与下一步，不再重复打印验收跳转。
+    const handoffButtons = [...rootElement.querySelectorAll('#sa-ticket-handoff button')]
+      .map(node => (node.textContent ?? '').trim())
+    check('the handover card leaves the acceptance jump to the header',
+      !handoffButtons.includes('查看验收证据') && !handoffButtons.includes('去处理')
+        && !handoffButtons.includes('去验收') && !handoffButtons.includes('待你验收'),
+      handoffButtons.join(' | '))
+    check('waiting-for-sign-off stays plain text in the handover card',
+      /待你验收/.test(handoffText) && /审阅证据并验收/.test(handoffText), handoffText.slice(-240))
   }
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
@@ -3600,6 +3589,16 @@ check('worker group lists every backend with its own enable switch',
   ['DSH（进程内）', 'Codex CLI（本机）', 'Claude Code CLI（本机）'].every(label => workerText.includes(label))
     && rootElement.querySelectorAll('.sa-main .sa-switch-row').length >= 3,
   String(rootElement.querySelectorAll('.sa-main .sa-switch-row').length))
+{
+  // A backend is one card: enable switch on top, CLI model and resolved path on their own line underneath.
+  const cards = [...rootElement.querySelectorAll('.sa-main .sa-worker-backend')]
+  check('worker group renders each backend as a card with its own meta line',
+    cards.length === 3 && cards.every(card => card.querySelector('.sa-switch-row'))
+      && cards.filter(card => /CLI/.test(card.textContent ?? ''))
+        .every(card => card.querySelector('.sa-worker-meta') && card.querySelector('.sa-worker-model'))
+      && cards.some(card => card.querySelector('.sa-worker-path')),
+    cards.map(card => card.className).join(' | '))
+}
 check('worker group keeps one default backend and no fallback backend',
   workerText.includes('默认后端') && !workerText.includes('降级后端')
     && !rootElement.querySelector('select[aria-label="降级后端（可选）"]'), workerText.slice(0, 600))
@@ -5590,6 +5589,12 @@ console.log('STEP pure projections')
       /通用/.test(firstRow?.textContent ?? '') && /generalist/.test(firstRow?.textContent ?? '')
         && !/内置/.test(firstRow?.textContent ?? '') && !firstRow?.querySelector('button'),
       firstRow?.textContent?.slice(0, 120) ?? 'no row')
+    check('a Bot row keeps the name and presence on one head line, with the id on its own line',
+      Boolean(firstRow?.querySelector('.sa-bot-row-head .mn-name'))
+        && Boolean(firstRow?.querySelector('.sa-bot-row-head .sa-bot-presence'))
+        && Boolean(firstRow?.querySelector('.sa-bot-row-id'))
+        && !firstRow?.querySelector('.sa-row-title'),
+      firstRow?.innerHTML?.slice(0, 240) ?? 'no row')
     await openRow('我的 Bot')
     check('picking a Bot swaps the right pane to that Bot’s declarations (§5)',
       /只做最小改动/.test(detailPane()?.textContent ?? '') && /小修小补/.test(detailPane()?.textContent ?? '')

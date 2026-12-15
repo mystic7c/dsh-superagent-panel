@@ -1795,4 +1795,46 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-proto .sa-ck-board .sa-board-flight { pointer-events: none; }
 .sa-proto .sa-ck-board .bot-lanes { flex: none; max-height: none; overflow-y: visible; }
 .sa-proto .sa-ck-board .bot-lane-track { padding-bottom: var(--sa-sp-12); }
+
+/* The generated prototype sheet loads after this file and lays .sa-field out as a two-column grid and .kv as a
+   stacked list. Live components reuse .sa-field for vertical form fields and .sa-kv-inline for a wrapping fact strip,
+   so restore those layouts with higher specificity than .sa-proto .sa-field / .sa-proto .kv. Without this the
+   inline facts become 220px-tall rows (a blank panel) and nested fields overlap their controls. */
+.sa-proto .sa-field.sa-field { display: flex; flex-direction: column; align-items: stretch; gap: var(--sa-sp-4);
+  padding: 0; border-bottom: 0; }
+.sa-proto .sa-field.sa-field > .sa-field-head { display: inline-flex; flex-direction: row; flex-wrap: wrap;
+  justify-content: flex-start; gap: var(--sa-sp-4); min-width: 0; }
+.sa-proto .sa-kv.sa-kv-inline { flex-direction: row; flex-wrap: wrap; gap: 0 var(--sa-sp-16); border-top: 0; }
+.sa-proto .sa-kv.sa-kv-inline .kv-row { flex: 1 1 220px; align-items: baseline; gap: var(--sa-sp-8);
+  padding: var(--sa-sp-8) 0; border-bottom: 0; }
+.sa-proto .sa-kv.sa-kv-inline dt { width: auto; flex: none; }
+.sa-proto .sa-kv.sa-kv-inline dd { min-width: 0; }
+
+/* Bot list: name and presence share one line, the store id gets its own line, and the description follows. */
+.sa-proto .sa-bot-row .sa-row-main.mn-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column;
+  gap: 0; }
+.sa-proto .sa-bot-row .sa-bot-row-head { display: flex; align-items: center; justify-content: space-between;
+  gap: var(--sa-sp-8); min-width: 0; }
+.sa-proto .sa-bot-row .sa-bot-row-head .mn-name { min-width: 0; flex: 1 1 auto; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.sa-proto .sa-bot-row .sa-bot-row-head .sa-bot-presence { flex: none; }
+.sa-proto .sa-bot-row .sa-bot-row-id { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.sa-proto .sa-bots-detail .member-top { flex-wrap: wrap; row-gap: var(--sa-sp-8); }
+.sa-proto .sa-bots-detail .member-top .member-actions { flex-wrap: wrap; }
+.sa-proto .sa-bots-editor-body > .sa-field.sa-field { width: 100%; }
+.sa-proto .sa-bots-editor-body .sa-field select { width: 100%; max-width: 100%; }
+.sa-proto .sa-bots-editor-body .sa-textarea { width: 100%; box-sizing: border-box; }
+
+/* Worker: each backend is its own card; the model picker and resolved CLI path sit under its switch instead of
+   sharing the switch row. */
+.sa-worker-backends { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-worker-backend { display: flex; flex-direction: column; gap: var(--sa-sp-8); padding: var(--sa-sp-12);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-surface); min-width: 0; }
+.sa-worker-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8) var(--sa-sp-16);
+  min-width: 0; padding-left: var(--sa-sp-4); }
+.sa-worker-model { flex: 0 1 240px; min-width: 0; }
+.sa-worker-path { min-width: 0; overflow-wrap: anywhere; font-size: var(--sa-fs-sm);
+  color: var(--sa-label-tertiary); }
+.sa-worker-default { max-width: 360px; }
 `
