@@ -29,6 +29,7 @@ Object.assign(PAGE_TEXT, {
   'members.collab.plan.rejected': ['已拒绝', 'Rejected'],
   'members.collab.plan.superseded': ['已被替代', 'Superseded'],
   'members.collab.task.planned': ['待安排', 'Planned'],
+  'members.collab.task.waiting': ['等待前置', 'Waiting on dependencies'],
   'members.collab.task.ready': ['就绪', 'Ready'],
   'members.collab.task.active': ['进行中', 'Active'],
   'members.collab.task.succeeded': ['已完成', 'Succeeded'],
@@ -231,8 +232,8 @@ Object.assign(PAGE_TEXT, {
 const COLLAB_STATUS_TONE = { preparing: 'info', active: 'outline', paused: 'warning', closed: 'quiet' }
 const PLAN_STATUS_TONE = { proposed: 'info', adopted: 'outline', rejected: 'warning', superseded: 'quiet' }
 const CHANGE_TONE = { initial: 'outline', ordinary: 'info', protected: 'warning' }
-const TASK_STATUS_TONE = { planned: 'quiet', ready: 'outline', active: 'info', succeeded: 'outline', failed: 'warning', stopped: 'quiet', obsolete: 'quiet' }
-const TASK_STATUSES = ['planned', 'ready', 'active', 'succeeded', 'failed', 'stopped', 'obsolete']
+const TASK_STATUS_TONE = { planned: 'quiet', waiting: 'warning', ready: 'outline', active: 'info', succeeded: 'outline', failed: 'warning', stopped: 'quiet', obsolete: 'quiet' }
+const TASK_STATUSES = ['planned', 'waiting', 'ready', 'active', 'succeeded', 'failed', 'stopped', 'obsolete']
 const SUGGESTION_KINDS = ['reinforce', 'exit', 'replace']
 const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinator.unavailable', 'coordinator.available',
   'coordinator.replaced', 'policy.updated', 'plan.proposed', 'plan.adopted', 'plan.rejected', 'task.updated',
