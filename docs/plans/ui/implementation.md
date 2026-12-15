@@ -44,6 +44,15 @@
 | UI-02 工单级待办归组 | `GET engine/inbox` 的 blocking item `refs.goalId` | `deriveInboxItems` 在工单存在 `goalId` 时把它带进 `refs`，目标可分组；未关联目标的 blocking 工单单独成组。非 blocking 项仍属于系统问题，不进入待办板 |
 | UI-01/UI-04 待办板交互 | `GoalTable` 上方 `NeedsBoard`，中英字典 | 目标类待办点击选中目标并在工作区聚焦对应 AC / 节点 / 区块；工单类待办点击打开工单抽屉；已停止/已完成目标不在待办板重复出现；`inbox` 读取失败显示提示与重试；390px 列内换行 |
 
+## UI-04 目标投影 nextAction / needsHumanReason 双语 twin（2026-12-15）
+
+| UI / 业务路径 | 权威字段或接口 | 当前实现和边界 |
+| --- | --- | --- |
+| UI-04 目标下一步与需要你原因 | `GET engine/goals` 的 `projection.nextAction` / `needsHumanReason` | 中文原文保持不变，新增 `nextActionI18n` / `needsHumanReasonI18n`（`{code, values}`）；覆盖完成/收口、停止、排队（含被阻塞）、仓库缺失、工作流节点等待（按 `taskRole` 细分）、规格缺失/解析失败/自举、轮次/工单/token 限额、AC 范围缺失、规格漂移、人工 AC 待确认（普通/部分漂移/多条）、等部署、无工单、AC 未知、等验收与默认轮次。values 只含数据；保持 `needsHuman` / `needsHumanKind` 口径 |
+| UI-04 客户端回退 | `client/src/cockpit.js` 的 `needsReasonText` / `nextActionText` | 使用 `codedText` 按 code 渲染当前语言；无 twin 或未知 code 时回退 Host 原文。目标表紧凑态下一步、目标工作区下一步/横幅/停止说明、人工 AC 空态与通用待办项均已接入 |
+
+`client/src/i18n.js` 的 `reason` 组新增 51 条 `goals.next.*` / `goals.reason.*` 中英词条；`scripts/check-keys.mjs` 确认 Host 554 codes / 636 静态 twin 出现与占位符一致。单元测试 `lib/live/goals-i18n.test.js` 覆盖人工 AC、规格缺失/解析、工作流节点、停止/完成/排队/限额的原文与 twin 并存；`scripts/render-check.mjs` 覆盖中文 twin、英文切换与未知 code 回退。隔离实例（`DSH_HOME=/tmp/dsh-en-home` 临时 `preference: en`，状态复制自 UI-03 样本）真实浏览器核实 G-000001 工作区英文下一步/横幅为 `Workflow node verify-acs is waiting for a human decision...`，无中文字符残留；截图在 `verification/ui-ux-2026-12-15/goal-en.png`、`needs-board-en.png`。未覆盖的 Host 活动台账 `activity[].text` 等仍按原文显示，见未完成。
+
 ## 未完成与下一步
 
 1. 真实 C1 材料已复验（2026-12-14，见本页与 handoff）：G-000002 的 5 条 AC、模板/节点/终点、候选 `cand_4d835131806e0392`、真实工单 `tkt_8bf445bf938d4ea4` 的候选差异（2 文件 +17 −1）与闸门未通过都按真实值显示；但原始台账记录未归档、候选 commit 对象已回收，逐 AC 终局状态与「请求补证」业务动作仍未覆盖。若要有逐 AC 原件，需要从原工作区取回 `workflow/G-000002/records` 再复验一次。

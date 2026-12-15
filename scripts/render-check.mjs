@@ -4509,6 +4509,58 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   t.lang = 'zh'
 }
 {
+  // UI-04: goal nextAction / needsHumanReason keep the Chinese original on the Host and ship <field>I18n twins; the
+  // cockpit renders the active language and falls back to the raw sentence for unknown or missing twins.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const base = JSON.parse(JSON.stringify(goalsState.items[0]))
+  delete base.workflow
+  const goal = { id: 'G-000702', projection: { ...base.projection,
+    title: '双语句子样本', state: 'active', stopped: false, mode: 'loop', phase: 'testing',
+    needsHuman: true, needsHumanKind: 'ac-confirm', actions: ['goal.stop', 'correction.create'],
+    nextAction: '有 1 条 AC 等待人工确认：AC-9。请在证据里给出通过或未达成。',
+    nextActionI18n: { code: 'goals.next.ac-confirm', values: { count: 1, ids: 'AC-9' } },
+    needsHumanReason: '存在待人工确认的 AC：请在验收证据里点击通过或不通过。',
+    needsHumanReasonI18n: { code: 'goals.reason.ac-confirm' },
+    progress: { ...base.projection.progress, passed: 1, total: 2,
+      manualPending: [{ id: 'AC-9', title: '人工核对' }] },
+    specs: { path: 'docs/specs/uc-100.md', acCount: 2, scopeAcCount: 2, state: 'ok', digest: 'abc1234',
+      gaps: [], byType: {}, error: null } } }
+  const renderSentence = async lang => {
+    t.lang = lang
+    const route = { page: 'cockpit', goal: 'G-000702' }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async routeName => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [goal], queue: [] }
+      if (/engine\/inbox/.test(String(routeName))) return { items: [] }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+    return host.querySelector('.sa-ck-main')?.textContent ?? ''
+  }
+  const zhSentence = await renderSentence('zh')
+  check('UI-04 goal next-action and needs reason use the Host twin in Chinese',
+    /有 1 条 AC 等待人工确认：AC-9/.test(zhSentence) && /存在待人工确认的 AC/.test(zhSentence),
+    zhSentence.slice(0, 240))
+  const enSentence = await renderSentence('en')
+  check('UI-04 goal next-action and needs reason follow the English UI language',
+    /1 ACs are waiting for a human verdict: AC-9\./.test(enSentence)
+      && /Human ACs are awaiting confirmation: pass or fail them in the acceptance evidence\./.test(enSentence)
+      && !/有 1 条 AC|存在待人工确认/.test(enSentence),
+    enSentence.slice(0, 260))
+  goal.projection.nextActionI18n = { code: 'goals.next.not-in-dictionary' }
+  goal.projection.needsHumanReasonI18n = { code: 'goals.reason.not-in-dictionary' }
+  const fallbackSentence = await renderSentence('en')
+  check('UI-04 keeps the Host sentence raw for unknown goal sentence codes',
+    /有 1 条 AC 等待人工确认：AC-9/.test(fallbackSentence)
+      && /存在待人工确认的 AC/.test(fallbackSentence), fallbackSentence.slice(0, 240))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
   // §13.2: the panel reads the projection, so a needs kind it has never been taught still counts as 需要你. The client
   // used to keep its own copy of the host's kind list; a kind added on the host would have shown as 进行中.
   const needed = () => Number.parseInt(([...(rootElement.querySelectorAll('.sa-ck2-chip') ?? [])]

@@ -14,7 +14,8 @@
 
 | 方向 | 已确认进度 | 剩余条件 |
 | --- | --- | --- |
-| UI-01 / UI-02 需要你工作台 | Host 投影新增只读 `attention` 分项；`inbox` blocking 工单带 `goalId`；驾驶舱目标表上方按目标分组展示待办，点开直达 AC 行/工作流节点/工单抽屉；中英文案与 390px 隔离实例实测 | 工单级 blocking 归组尚未在含真实 blocking 工单的样本上做浏览器走查；本轮未提交、未推送、未发布 |
+| UI-01 / UI-02 需要你工作台 | Host 投影新增只读 `attention` 分项；`inbox` blocking 工单带 `goalId`；驾驶舱目标表上方按目标分组展示待办，点开直达 AC 行/工作流节点/工单抽屉；中英文案与 390px 隔离实例实测；已推送分支（PR #230） | 工单级 blocking 归组尚未在含真实 blocking 工单的样本上做浏览器走查；未发布 |
+| UI-04 目标句子双语 | `projection.nextAction` / `needsHumanReason` 保持中文原文并输出 `nextActionI18n` / `needsHumanReasonI18n`（554 Host codes）；驾驶舱按语言渲染，未知 code 回退；英文隔离浏览器实测 | `activity[].text`、`inbox` 标题摘要与其余 Host 中文程序说明仍待收口 |
 | UI-01 / UI-04 审阅与决定 | 目标工作区、候选/契约绑定人工 AC、持久回执、结果未知核对已接线；隔离样本曾走通换版与 AC 确认。本日另在真实 C1 归档物料的隔离载体提交了候选确认，落盘与 UI 回读一致 | 这次 C1 载体缺规格，写后 AC 为 0/0；没有完成新一轮真实业务逐 AC 验收，也未验证决定回滚入口 |
 | UI-02 协作与动效 | 完整目标任务、阶段/成员分组、当前持单与历史分离已实现；多卡交叉遮挡已用 160ms 原地淡入降级，真实浏览器核实多卡零飞行副本；单卡保留 650ms 飞行 | 单卡飞行未补真实浏览器采样；岗位实例、交接方向和动态计划仍缺权威实体/事件，不能宣称完整协同通过 |
 | UI-03 读取与活动 | 读取时间/最近有效推进分开，快照变化显示「状态已更新」，缓存读取失败有可见提示与重试，中英/390px/reduced-motion 已实测 | 目标行尚未联动 Host 停滞提示；跨阶段真实事件流与大规模负载未验 |
@@ -28,6 +29,15 @@
 
 ## 已完成与待验证
 
+### 2026-12-15 目标投影 nextAction / needsHumanReason 双语 twin（UI-04）
+
+- 目标与范围：UI-04 双语，把目标投影里的下一步与「需要你」原因从仅中文改为中文原文 + `{code, values}` twin；不改 `needsHuman` / `needsHumanKind` 口径。
+- 修改点：`lib/live/goals.js` 新增 `nextActionI18nOf` / `needReasonI18nOf` 与工作流节点 `taskRole` 细分 code，`project()` 同时输出 `nextActionI18n` 与 `needsHumanReasonI18n`；`client/src/i18n.js` 的 `reason` 组新增 51 条 `goals.next.*` / `goals.reason.*` 中英词条；`client/src/cockpit.js` 用 `codedText` 消费（目标表紧凑态下一步、工作区下一步/横幅/停止说明、人工 AC 空态、通用待办项），未知 code 回退 Host 原文；重建 `client/index.js` 与 source map。
+- 验证：`node --test lib/live/*.test.js` 1953/1953（含新增 `lib/live/goals-i18n.test.js` 10 项）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 657 项通过、1 项既有跳过、0 失败（含中文 twin、英文切换与未知 code 回退断言）；`node scripts/check-keys.mjs` 通过（1528 literal / 1116 shared / 2179 page-local / 554 Host reason codes，636 静态 twin 出现）；`node scripts/gates.mjs` 14/14（236.2 秒）通过。
+- 隔离浏览器实测：临时把 `/tmp/dsh-en-home` 的 `locale.preference` 改为 `en` 并恢复，状态复制自 UI-03 样本；真实浏览器打开 G-000001 工作区，下一步与横幅显示 `Workflow node verify-acs is waiting for a human decision: handle it in the verification ledger to continue.`，无中文字符残留；返回列表后的待办板为英文标签。截图在 `verification/ui-ux-2026-12-15/goal-en.png`、`needs-board-en.png`（gitignore）。
+- 未决与风险：目标活动台账 `activity[].text`、`inbox` 标题/摘要、其余 `goalError` 与状态说明等 Host 中文文本仍按原文显示（不在本切片范围）；本轮内容待提交/推送。
+- 下一步：按同一 `<field>I18n` 约定继续收口活动台账与 `inbox` 程序文案，或在真实 blocking 工单样本上补浏览器走查。
+
 ### 2026-12-15 驾驶舱「需要你」工作台（UI-01/UI-02）
 
 按产品设计 §4.1.1/§4.4/§4.5 与 UI 规格 P1，把原先把待办藏进目标筛选与顶栏计数的做法改为驾驶舱目标表上方的分项待办板。
@@ -36,7 +46,7 @@
 - 修改点：`lib/live/goals.js` 的 `project()` 新增只读 `attention` 数组（按稳定 id 展开人工 AC、等待人的工作流节点、验证台账读问题、规格缺口/漂移、仓库缺失、限额、停止与未知原因兜底），并给工作流节点投影补 `updatedAt`；`lib/live/engine.js` 的 `deriveInboxItems` 在带 `goalId` 的工单 `refs` 透出 `goalId`；`client/src/cockpit.js`/`style.js` 新增按目标分组的 `NeedsBoard`（阻塞范围、候选/修订、AC/工单与等待时间；点开目标类待办进入工作区并聚焦对应 AC 行或节点，工单类待办打开工单抽屉；旧 Host 无 `attention` 时按 `needsHumanKind` 回退；`inbox` 读取失败有提示与重试；中英双语文案），重建 `client/index.js` 与 source map。
 - 验证：`node --test lib/live/*.test.js` 1943/1943 通过（新增 `lib/live/goals-attention.test.js` 5 项与 `api.test.js` inbox goalId 用例）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 654 项通过、1 项既有跳过、0 失败（新增待办板分组、点击聚焦、旧 Host 回退、Host `attention` 渲染与英文标签断言）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`（1528 literal / 2179 page-local / 503 Host reason codes）、`npm run types`、`npm run check:js` 与全套 `node scripts/gates.mjs` 14/14（236.2 秒）通过。
 - 隔离浏览器实测：`DSH_HOME=/tmp/dsh-en-home`（profile `dev` 软链工作树）、`DSH_SUPERAGENT_STATE_DIR=/tmp/dsh-attention-check/state`（复制自 UI-03 样本），随机端口实例。待办板显示 `G-000001` 的 `verify-acs` 工作流节点待办；点击后目标工作区打开、`focusInsideRow=true`（焦点落在“重试节点”按钮）；1280px 与 390px 无页面横向溢出（390px 下待办项换行、`scrollWidth=390`）。截图在 `verification/ui-ux-2026-12-15/needs-board-1280.png`、`needs-board-390.png`、`needs-node-focus.png`（gitignore）。
-- 未决与风险：工单级 blocking 归组的浏览器走查样本尚未含真实 blocking 工单（由 `api.test.js` 与 render 断言覆盖）；已停止目标仍归「已停止」筛选，不在待办板重复；本轮未提交、未推送、未发布，也未安装 Desktop。
+- 未决与风险：工单级 blocking 归组的浏览器走查样本尚未含真实 blocking 工单（由 `api.test.js` 与 render 断言覆盖）；已停止目标仍归「已停止」筛选，不在待办板重复；本工作台已随 `c7feb51` 提交并推送（PR #230），`832e3ea` 撤销同一提交中误入的试改并保留本工作台；未发布、未安装 Desktop。
 - 下一步：在含真实 blocking 工单的状态上做一次隔离开放走查，再按交付流程提交/推送并更新后续 UI 切片。
 
 ### 2026-12-14 真实 C1 材料复验（G-000002 候选与台账）
@@ -181,7 +191,7 @@ Git 分支、HEAD、远端 PR/CI、在手工单与当前运行在接手时核对
 
 ## Git 接续基线
 
-当前分支为 `feature/product-design-ui-redesign`，基于 `origin/develop` 的 `48c0911`（1.6.3 回并后）；2026-12-15「需要你」工作台改动在工作树，未提交、未推送。`42260cb` 是早期 UI 实施起点，`41e4929` 后已继续完成多卡降级、英语表单、原因 code、UI-03、C1 材料复验、UI-05 归档和隔离候选确认写入记录，不能再把这些列为全部尚未开始。
+当前分支为 `feature/product-design-ui-redesign`，基于 `origin/develop` 的 `48c0911`（1.6.3 回并后），PR #230 已创建；`c7feb51` 为「需要你」工作台、`832e3ea` 撤销同一提交误入的试改，目标句子双语改动随本分支后续提交。`42260cb` 是早期 UI 实施起点，`41e4929` 后已继续完成多卡降级、英语表单、原因 code、UI-03、C1 材料复验、UI-05 归档和隔离候选确认写入记录，不能再把这些列为全部尚未开始。
 
 [草稿 PR #175](https://github.com/mystic7c/dsh-superagent-panel/pull/175) 待审阅合并；已核对的精确 CI 版本见当前接续摘要。接手时仍需重新核对本分支/远端 HEAD、工作树、目标和运行；本次文档修改不改变任何现有运行或预算。
 
