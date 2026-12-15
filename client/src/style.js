@@ -647,6 +647,21 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-instance-run, .sa-instance-event { border-top: 0.5px solid var(--sa-line); }
 .sa-instance-run:first-child, .sa-instance-event:first-child { border-top: 0; }
 .sa-instance-event > span { flex: 1 1 200px; min-width: 0; }
+.sa-coordination-card, .sa-plan-card, .sa-plan-proposal { display: flex; flex-direction: column; gap: var(--sa-sp-8);
+  padding: var(--sa-sp-12); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-fill-subtle); }
+.sa-plan-proposal { margin-top: var(--sa-sp-8); }
+.sa-plan-tasks { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-plan-task { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); list-style: none; }
+.sa-plan-task-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
+.sa-plan-task-title { flex: 1 1 160px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.sa-plan-task-head .sa-select, .sa-plan-task-head select { min-width: 104px; }
+.sa-plan-task p { margin: 0; }
+.sa-plan-editor { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-plan-editor-row { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8);
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); }
+.sa-plan-editor-head { display: flex; align-items: center; gap: var(--sa-sp-8); }
+.sa-plan-editor-head .sa-link-button { margin-left: auto; }
 @media (max-width: 720px) {
   .sa-role-diff-row { grid-template-columns: minmax(0, 1fr); }
 }

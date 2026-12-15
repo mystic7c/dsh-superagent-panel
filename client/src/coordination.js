@@ -1,0 +1,1117 @@
+/* 成员页「协同」视图（产品设计 §3.3/§4.2/§5.3/§6；AC-ORCH-053/054/057/058）。
+   展示协同单元、专职协调者实例、初始/修订计划与采纳、任务依赖与状态、协调事件与受控唤醒、成员建议、
+   协调者不可用与替换交接、结论包与收口。 */
+
+import { Button, Input, Modal, Select, Tag } from "./controls.js"
+import { EmptyState, ErrorState, Section, Skeleton, When } from "./widgets.js"
+import { usePanel } from "./api.js"
+import { PAGE_TEXT, pt } from "./localtext.js"
+import { useLiveResource } from "./live-model.js"
+import { React, h, useMemo, useState } from "./react.js"
+
+Object.assign(PAGE_TEXT, {
+  'members.tab.collaborations': ['协同', 'Collaborations'],
+  'members.collab.title': ['协同与协调者', 'Collaborations and coordinators'],
+  'members.collab.hint': ['协调者由独立协调岗实例担任，负责组队、计划与依赖、事件唤醒、成员协调与收口结论；不承接同协同的调查、实现或独立复核。', 'The coordinator is a dedicated coordination-role instance that proposes teams and plans, manages dependencies and events, coordinates members and submits the conclusion. It never takes investigation, implementation or review tasks in the same collaboration.'],
+  'members.collab.count': ['{total} 个协同 · 进行中 {active}', '{total} collaborations · {active} active'],
+  'members.collab.new': ['新建协同', 'New collaboration'],
+  'members.collab.empty': ['还没有协同', 'No collaborations yet'],
+  'members.collab.emptyHint': ['为一个目标创建协同并指定专职协调者，由协调者起草初始团队与计划。', 'Create a collaboration for a goal with a dedicated coordinator; the coordinator drafts the initial team and plan.'],
+  'members.collab.status.preparing': ['组队中', 'Preparing'],
+  'members.collab.status.active': ['进行中', 'Active'],
+  'members.collab.status.paused': ['已暂停', 'Paused'],
+  'members.collab.status.closed': ['已关闭', 'Closed'],
+  'members.collab.change.initial': ['初始计划', 'Initial plan'],
+  'members.collab.change.ordinary': ['普通只读调整', 'Ordinary read-only change'],
+  'members.collab.change.protected': ['受保护变更', 'Protected change'],
+  'members.collab.plan.proposed': ['待采纳', 'Proposed'],
+  'members.collab.plan.adopted': ['已采纳', 'Adopted'],
+  'members.collab.plan.rejected': ['已拒绝', 'Rejected'],
+  'members.collab.plan.superseded': ['已被替代', 'Superseded'],
+  'members.collab.task.planned': ['待安排', 'Planned'],
+  'members.collab.task.ready': ['就绪', 'Ready'],
+  'members.collab.task.active': ['进行中', 'Active'],
+  'members.collab.task.succeeded': ['已完成', 'Succeeded'],
+  'members.collab.task.failed': ['失败', 'Failed'],
+  'members.collab.task.stopped': ['已停止', 'Stopped'],
+  'members.collab.task.obsolete': ['已作废', 'Obsolete'],
+  'members.collab.event.pending': ['待处理', 'Pending'],
+  'members.collab.event.delivered': ['处理中', 'Delivered'],
+  'members.collab.event.done': ['已记录', 'Done'],
+  'members.collab.suggestion.open': ['待处理', 'Open'],
+  'members.collab.suggestion.accepted': ['已接受', 'Accepted'],
+  'members.collab.suggestion.rejected': ['已拒绝', 'Rejected'],
+  'members.collab.suggestion.reinforce': ['建议增援', 'Reinforce'],
+  'members.collab.suggestion.exit': ['建议退出', 'Exit'],
+  'members.collab.suggestion.replace': ['建议替换', 'Replace'],
+  'members.collab.conclusion.submitted': ['待验收', 'Submitted'],
+  'members.collab.conclusion.accepted': ['已验收', 'Accepted'],
+  'members.collab.conclusion.rejected': ['已退回', 'Rejected'],
+  'members.collab.form.title': ['协同标题', 'Collaboration title'],
+  'members.collab.form.goal': ['所属目标', 'Goal'],
+  'members.collab.form.objective': ['协同目标与边界', 'Objective and scope'],
+  'members.collab.form.coordinatorRole': ['协调岗位', 'Coordinator role'],
+  'members.collab.form.coordinatorName': ['协调者实例名称（可选）', 'Coordinator instance name (optional)'],
+  'members.collab.form.autoAdopt': ['允许自动采用普通只读调整（新增/移除只读任务、依赖或优先级调整）', 'Auto-adopt ordinary read-only changes (read-only task additions/removals, dependencies or priority)'],
+  'members.collab.form.autoWake': ['事件到达时自动唤醒协调者（受控、单并发、受预算限制）', 'Wake the coordinator automatically on events (controlled, single-flight, within budget)'],
+  'members.collab.form.maxRuns': ['协调者唤醒预算（可选，最大次数）', 'Coordinator wakeup budget (optional, max runs)'],
+  'members.collab.form.chooseGoal': ['请选择目标', 'Select a goal'],
+  'members.collab.form.chooseRole': ['请选择协调岗位', 'Select a coordinator role'],
+  'members.collab.form.create': ['创建协同', 'Create collaboration'],
+  'members.collab.created': ['协同 {id} 已创建，协调者已指派', 'Collaboration {id} created with a coordinator'],
+  'members.collab.coordinator.title': ['协调者', 'Coordinator'],
+  'members.collab.coordinator.none': ['没有协调者实例', 'No coordinator instance'],
+  'members.collab.coordinator.unavailable': ['协调者不可用：{reason}。需要协调判断的新安排等待替换或恢复；已采纳的合法工作继续。', 'Coordinator unavailable: {reason}. New arrangements wait for replacement or restoration; adopted work continues.'],
+  'members.collab.coordinator.unavailableGeneric': ['协调者当前不可用：需要协调判断的新安排等待替换或恢复；已采纳的合法工作继续。', 'The coordinator is unavailable: new arrangements wait for replacement or restoration; adopted work continues.'],
+  'members.collab.coordinator.markUnavailable': ['标记不可用', 'Mark unavailable'],
+  'members.collab.coordinator.restore': ['恢复可用', 'Restore'],
+  'members.collab.coordinator.replace': ['替换协调者', 'Replace coordinator'],
+  'members.collab.coordinator.unavailableTitle': ['标记协调者不可用', 'Mark coordinator unavailable'],
+  'members.collab.coordinator.unavailableReason': ['原因（可选）', 'Reason (optional)'],
+  'members.collab.coordinator.replaced': ['协调者已替换为 {id}，交接卡已保留', 'Coordinator replaced with {id}; handoff card preserved'],
+  'members.collab.coordinator.unavailableDone': ['协调者状态已更新', 'Coordinator availability updated'],
+  'members.collab.coordinator.handoff': ['从 {from} 接手：{reason}', 'Handoff from {from}: {reason}'],
+  'members.collab.coordinator.openInstance': ['查看实例', 'Open instance'],
+  'members.collab.coordinator.roleLine': ['{name} · v{version} · {status}', '{name} · v{version} · {status}'],
+  'members.collab.replace.title': ['替换协调者', 'Replace coordinator'],
+  'members.collab.replace.role': ['继任协调岗位', 'Successor coordinator role'],
+  'members.collab.replace.name': ['继任实例名称（可选）', 'Successor instance name (optional)'],
+  'members.collab.replace.reason': ['替换原因', 'Replacement reason'],
+  'members.collab.replace.submit': ['确认替换', 'Replace'],
+  'members.collab.status.pause': ['暂停协同', 'Pause collaboration'],
+  'members.collab.status.resume': ['恢复协同', 'Resume collaboration'],
+  'members.collab.status.pausedDone': ['协同已暂停', 'Collaboration paused'],
+  'members.collab.status.resumedDone': ['协同已恢复', 'Collaboration resumed'],
+  'members.collab.policy.title': ['协调策略', 'Coordination policy'],
+  'members.collab.policy.saved': ['策略已保存', 'Policy saved'],
+  'members.collab.plan.title': ['计划与任务', 'Plans and tasks'],
+  'members.collab.plan.current': ['当前计划 r{revision}', 'Current plan r{revision}'],
+  'members.collab.plan.proposedTitle': ['待采纳计划 r{revision}', 'Proposed plan r{revision}'],
+  'members.collab.plan.pendingCount': ['{count} 个待采纳', '{count} proposed'],
+  'members.collab.defaultPlan.title': ['初始团队与计划', 'Initial team and plan'],
+  'members.collab.defaultPlan.reviseTitle': ['{title}（修订）', '{title} (revision)'],
+  'members.collab.defaultPlan.t1.title': ['调查现状与约束', 'Investigate current state and constraints'],
+  'members.collab.defaultPlan.t1.description': ['梳理目标相关现状、约束与风险，产出调查结论与证据。', 'Survey the current state, constraints and risks, and produce investigation findings with evidence.'],
+  'members.collab.defaultPlan.t1.name': ['调查员', 'Investigator'],
+  'members.collab.defaultPlan.t1.outputs': ['调查结论', 'Investigation findings'],
+  'members.collab.defaultPlan.t2.title': ['执行与实现', 'Execute and implement'],
+  'members.collab.defaultPlan.t2.description': ['按计划完成实现并提交验证证据。', 'Implement the change and provide verification evidence.'],
+  'members.collab.defaultPlan.t2.name': ['执行成员', 'Implementer'],
+  'members.collab.defaultPlan.t2.outputs': ['改动与验证证据', 'Change and verification evidence'],
+  'members.collab.defaultPlan.t3.title': ['独立复核', 'Independent review'],
+  'members.collab.defaultPlan.t3.description': ['独立复核实现产物与证据，给出结论。', 'Independently review the implementation and evidence and give a conclusion.'],
+  'members.collab.defaultPlan.t3.name': ['审阅员', 'Reviewer'],
+  'members.collab.defaultPlan.t3.outputs': ['复核结论', 'Review conclusion'],
+  'members.collab.events.wakeReason': ['面板唤醒', 'Panel wakeup'],
+  'members.collab.plan.none': ['还没有已采纳计划', 'No adopted plan yet'],
+  'members.collab.plan.noneHint': ['协调者需要先起草初始团队与任务计划，经采纳后才会创建成员实例与任务。', 'The coordinator drafts the initial team and task plan; member instances and tasks are created only after adoption.'],
+  'members.collab.plan.draftInitial': ['起草初始计划', 'Draft initial plan'],
+  'members.collab.plan.revise': ['提出计划修订', 'Propose plan revision'],
+  'members.collab.plan.adopt': ['采纳计划', 'Adopt plan'],
+  'members.collab.plan.reject': ['拒绝计划', 'Reject plan'],
+  'members.collab.plan.adoptedDone': ['计划 r{revision} 已采纳，成员实例与任务已建立', 'Plan r{revision} adopted; member instances and tasks created'],
+  'members.collab.plan.rejectedDone': ['计划已拒绝', 'Plan rejected'],
+  'members.collab.plan.rejectTitle': ['拒绝计划', 'Reject plan'],
+  'members.collab.plan.rejectReason': ['拒绝原因（可选）', 'Reason (optional)'],
+  'members.collab.plan.rejectSubmit': ['确认拒绝', 'Reject'],
+  'members.collab.plan.summary': ['计划摘要', 'Plan summary'],
+  'members.collab.plan.rationale': ['分工与依赖说明', 'Rationale and dependencies'],
+  'members.collab.plan.tasks': ['计划任务', 'Plan tasks'],
+  'members.collab.plan.newRoles': ['新岗位草案（可选，随计划一起采纳）', 'New role drafts (optional; adopted with the plan)'],
+  'members.collab.plan.addRole': ['添加新岗位草案', 'Add new role draft'],
+  'members.collab.role.name': ['新岗位名称', 'New role name'],
+  'members.collab.role.workType': ['工作类型', 'Work type'],
+  'members.collab.role.summary': ['一句话描述', 'Summary'],
+  'members.collab.role.responsibilities': ['职责', 'Responsibilities'],
+  'members.collab.role.prompt': ['提示词', 'Prompt'],
+  'members.collab.role.draftOption': ['新岗位草案：{name}', 'New role draft: {name}'],
+  'members.collab.role.nameRequired': ['每个新岗位草案都必须填写名称', 'Every new role draft needs a name'],
+  'members.collab.plan.addTask': ['添加任务', 'Add task'],
+  'members.collab.plan.removeTask': ['移除', 'Remove'],
+  'members.collab.plan.propose': ['提出计划', 'Propose plan'],
+  'members.collab.plan.proposedDone': ['计划 r{revision} 已提出，等待采纳', 'Plan r{revision} proposed and awaiting adoption'],
+  'members.collab.plan.autoAdoptedDone': ['普通只读调整已按策略自动采纳为 r{revision}', 'Ordinary read-only change auto-adopted as r{revision}'],
+  'members.collab.plan.editorTitle': ['起草 / 修订计划', 'Draft / revise plan'],
+  'members.collab.plan.editorTitleField': ['计划标题', 'Plan title'],
+  'members.collab.task.title': ['任务标题', 'Task title'],
+  'members.collab.task.description': ['任务说明', 'Description'],
+  'members.collab.task.role': ['承接岗位', 'Role'],
+  'members.collab.task.instanceName': ['新成员实例名称（可选）', 'New member instance name (optional)'],
+  'members.collab.task.depends': ['前置任务 key（逗号分隔，如 t1）', 'Dependency keys (comma-separated, e.g. t1)'],
+  'members.collab.task.outputs': ['必需产物（逗号分隔）', 'Required outputs (comma-separated)'],
+  'members.collab.task.deps': ['依赖 {deps}', 'Depends on {deps}'],
+  'members.collab.task.outputsLine': ['产物：{outputs}', 'Outputs: {outputs}'],
+  'members.collab.task.unassigned': ['计划采纳后创建实例', 'Creates an instance on adoption'],
+  'members.collab.task.titleRequired': ['每个任务都必须填写标题并选择岗位', 'Every task needs a title and a role'],
+  'members.collab.task.depMissing': ['任务 {key} 依赖了不存在的 key：{dep}', 'Task {key} depends on missing key {dep}'],
+  'members.collab.events.title': ['协调事件与唤醒', 'Coordinator events and wakeups'],
+  'members.collab.events.none': ['没有协调事件', 'No coordinator events'],
+  'members.collab.events.pending': ['待处理 {count} 项', '{count} pending'],
+  'members.collab.events.wake': ['唤醒协调者', 'Wake coordinator'],
+  'members.collab.events.waking': ['正在处理唤醒 {id}（{count} 项事件）', 'Processing wakeup {id} ({count} events)'],
+  'members.collab.events.finish': ['完成唤醒', 'Finish wakeup'],
+  'members.collab.events.woke': ['已唤醒协调者 {id}', 'Coordinator woken as {id}'],
+  'members.collab.events.wakeDone': ['唤醒已处理完毕', 'Wakeup finished'],
+  'members.collab.events.idle': ['空闲不空转：有待处理事件时才能唤醒协调者', 'Idle does not spin: the coordinator can only wake when events are pending'],
+  'members.collab.event.unknown': ['事件：{kind}', 'Event: {kind}'],
+  'members.collab.event.collaboration.created': ['创建协同', 'Collaboration created'],
+  'members.collab.event.coordinator.assigned': ['指派协调者', 'Coordinator assigned'],
+  'members.collab.event.coordinator.unavailable': ['协调者不可用', 'Coordinator unavailable'],
+  'members.collab.event.coordinator.available': ['协调者恢复可用', 'Coordinator restored'],
+  'members.collab.event.coordinator.replaced': ['替换协调者', 'Coordinator replaced'],
+  'members.collab.event.policy.updated': ['更新协调策略', 'Policy updated'],
+  'members.collab.event.plan.proposed': ['提出计划', 'Plan proposed'],
+  'members.collab.event.plan.adopted': ['采纳计划', 'Plan adopted'],
+  'members.collab.event.plan.rejected': ['拒绝计划', 'Plan rejected'],
+  'members.collab.event.task.updated': ['更新任务状态', 'Task updated'],
+  'members.collab.event.task.succeeded': ['任务完成', 'Task succeeded'],
+  'members.collab.event.task.failed': ['任务失败', 'Task failed'],
+  'members.collab.event.task.stopped': ['任务停止', 'Task stopped'],
+  'members.collab.event.member.message': ['成员直接交流', 'Member message'],
+  'members.collab.event.member.suggestion': ['成员建议', 'Member suggestion'],
+  'members.collab.event.member.suggestion-resolved': ['处理成员建议', 'Suggestion resolved'],
+  'members.collab.event.coordinator.woke': ['协调者被唤醒', 'Coordinator woken'],
+  'members.collab.event.coordinator.wakeup-done': ['协调者唤醒完成', 'Wakeup finished'],
+  'members.collab.event.conclusion.submitted': ['提交结论包', 'Conclusion submitted'],
+  'members.collab.event.conclusion.accepted': ['接受结论包', 'Conclusion accepted'],
+  'members.collab.event.conclusion.rejected': ['退回结论包', 'Conclusion rejected'],
+  'members.collab.event.collaboration.paused': ['暂停协同', 'Collaboration paused'],
+  'members.collab.event.collaboration.active': ['协同进行中', 'Collaboration resumed'],
+  'members.collab.event.collaboration.closed': ['关闭协同', 'Collaboration closed'],
+  'members.collab.event.collaboration.preparing': ['协同准备中', 'Collaboration preparing'],
+  'members.collab.suggestions.title': ['成员建议', 'Member suggestions'],
+  'members.collab.messages.title': ['成员交流', 'Member communication'],
+  'members.collab.messages.none': ['还没有交流记录；成员可直接观察、提问、回答或报告冲突，不经过协调者转发', 'No messages yet; members can share observations, questions, answers or conflicts directly without the coordinator forwarding'],
+  'members.collab.messages.add': ['发言 / 提问', 'Say / ask'],
+  'members.collab.messages.addTitle': ['成员直接交流', 'Direct member communication'],
+  'members.collab.messages.from': ['发言人', 'From'],
+  'members.collab.messages.fromOperator': ['操作者 / 不指定', 'Operator / unspecified'],
+  'members.collab.messages.kind': ['类型', 'Kind'],
+  'members.collab.messages.task': ['关联任务（可选）', 'Linked task (optional)'],
+  'members.collab.messages.taskNone': ['不关联任务', 'No task'],
+  'members.collab.messages.body': ['内容', 'Message'],
+  'members.collab.messages.submit': ['发送', 'Send'],
+  'members.collab.messages.sent': ['交流内容已记录', 'Message recorded'],
+  'members.collab.messages.observation': ['观察', 'Observation'],
+  'members.collab.messages.question': ['提问', 'Question'],
+  'members.collab.messages.answer': ['回答', 'Answer'],
+  'members.collab.messages.conflict': ['冲突', 'Conflict'],
+  'members.collab.messages.note': ['说明', 'Note'],
+  'members.collab.suggestions.none': ['没有成员建议', 'No suggestions'],
+  'members.collab.suggestions.add': ['提出建议', 'Add suggestion'],
+  'members.collab.suggestions.addTitle': ['向协调者提出建议', 'Suggest to coordinator'],
+  'members.collab.suggestions.member': ['提出成员（可选）', 'From member (optional)'],
+  'members.collab.suggestions.memberNone': ['操作者 / 不指定成员', 'Operator / unspecified'],
+  'members.collab.suggestions.kind': ['建议类型', 'Suggestion kind'],
+  'members.collab.suggestions.note': ['建议内容', 'Suggestion'],
+  'members.collab.suggestions.submit': ['提交建议', 'Submit suggestion'],
+  'members.collab.suggestions.added': ['建议已提交并进入协调事件队列', 'Suggestion submitted to the coordinator event queue'],
+  'members.collab.suggestions.accept': ['接受', 'Accept'],
+  'members.collab.suggestions.reject': ['拒绝', 'Reject'],
+  'members.collab.suggestions.resolved': ['建议已处理', 'Suggestion resolved'],
+  'members.collab.conclusion.title': ['结论包', 'Conclusion package'],
+  'members.collab.conclusion.none': ['还没有结论包', 'No conclusion yet'],
+  'members.collab.conclusion.submit': ['提交结论包', 'Submit conclusion'],
+  'members.collab.conclusion.submitTitle': ['提交结论包', 'Submit conclusion package'],
+  'members.collab.conclusion.summary': ['结论摘要', 'Summary'],
+  'members.collab.conclusion.confirmed': ['已确认结论（每行一条）', 'Confirmed findings (one per line)'],
+  'members.collab.conclusion.counterEvidence': ['反证与边界（每行一条）', 'Counter-evidence and limits (one per line)'],
+  'members.collab.conclusion.openQuestions': ['未决问题（每行一条）', 'Open questions (one per line)'],
+  'members.collab.conclusion.evidence': ['证据引用（逗号或换行分隔）', 'Evidence references (comma or line separated)'],
+  'members.collab.conclusion.submittedDone': ['结论包已提交，等待验收', 'Conclusion submitted and awaiting acceptance'],
+  'members.collab.conclusion.accept': ['接受结论并收口', 'Accept and close'],
+  'members.collab.conclusion.reject': ['退回结论包', 'Reject conclusion'],
+  'members.collab.conclusion.acceptedDone': ['结论已接受，协同已关闭', 'Conclusion accepted; collaboration closed'],
+  'members.collab.conclusion.rejectedDone': ['结论包已退回，协同继续', 'Conclusion rejected; collaboration continues'],
+  'members.collab.conclusion.closed': ['协同已关闭，历史与结论只读保留', 'Collaboration is closed; history and conclusion remain read-only'],
+  'members.collab.conclusion.summaryRequired': ['请填写结论摘要', 'Enter a conclusion summary'],
+  'members.collab.readonly': ['协同已关闭，不能继续修改', 'The collaboration is closed and read-only'],
+})
+
+const COLLAB_STATUS_TONE = { preparing: 'info', active: 'outline', paused: 'warning', closed: 'quiet' }
+const PLAN_STATUS_TONE = { proposed: 'info', adopted: 'outline', rejected: 'warning', superseded: 'quiet' }
+const CHANGE_TONE = { initial: 'outline', ordinary: 'info', protected: 'warning' }
+const TASK_STATUS_TONE = { planned: 'quiet', ready: 'outline', active: 'info', succeeded: 'outline', failed: 'warning', stopped: 'quiet', obsolete: 'quiet' }
+const TASK_STATUSES = ['planned', 'ready', 'active', 'succeeded', 'failed', 'stopped', 'obsolete']
+const SUGGESTION_KINDS = ['reinforce', 'exit', 'replace']
+const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinator.unavailable', 'coordinator.available',
+  'coordinator.replaced', 'policy.updated', 'plan.proposed', 'plan.adopted', 'plan.rejected', 'task.updated',
+  'task.succeeded', 'task.failed', 'task.stopped', 'member.message', 'member.suggestion', 'member.suggestion-resolved', 'coordinator.woke',
+  'coordinator.wakeup-done', 'conclusion.submitted', 'conclusion.accepted', 'conclusion.rejected',
+  'collaboration.preparing', 'collaboration.active', 'collaboration.paused', 'collaboration.closed']
+
+const listOf = value => String(value ?? '').split(/[\n,，、]+/).map(item => item.trim()).filter(Boolean)
+const depList = value => String(value ?? '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean)
+const errText = error => error instanceof Error ? error.message : String(error ?? '')
+const collabStatusKey = status => `members.collab.status.${status}`
+const taskStatusKey = status => `members.collab.task.${status in TASK_STATUS_TONE ? status : 'planned'}`
+const eventKindKey = kind => EVENT_KINDS.includes(kind) ? `members.collab.event.${kind}` : 'members.collab.event.unknown'
+
+function PlanTaskCard({ t, task }) {
+  return <div className="sa-plan-task">
+    <div className="sa-plan-task-head">
+      <span className="sa-mono">{task.id}</span>
+      <span className="sa-plan-task-title">{task.title}</span>
+      <Tag tone={TASK_STATUS_TONE[task.status] ?? 'quiet'}>{pt(t, taskStatusKey(task.status))}</Tag>
+    </div>
+    <div className="sa-hint">
+      {task.roleName ?? task.roleId}{task.roleVersion ? ` · v${task.roleVersion}` : ''} · {task.instanceName ?? task.instanceId ?? pt(t, 'members.collab.task.unassigned')}
+      {task.dependsOn?.length ? ` · ${pt(t, 'members.collab.task.deps', { deps: task.dependsOn.join(', ') })}` : ''}
+    </div>
+    {task.description ? <p className="sa-hint">{task.description}</p> : null}
+    {task.requiredOutputs?.length ? <p className="sa-hint">{pt(t, 'members.collab.task.outputsLine', { outputs: task.requiredOutputs.join('；') })}</p> : null}
+  </div>
+}
+
+function PlanTasksEditor({ t, form, setForm, roles }) {
+  const newRoles = Array.isArray(form.newRoles) ? form.newRoles : []
+  const roleOptions = [
+    ...roles.map(role => ({ value: role.id, label: `${role.name} · ${pt(t, `members.roles.work.${role.workType}`)}` })),
+    ...newRoles.map(row => ({ value: `new:${row.key}`, label: pt(t, 'members.collab.role.draftOption', { name: row.name || row.key }) })),
+  ]
+  const editTask = (index, patch) => setForm(current => current ? {
+    ...current, tasks: current.tasks.map((row, i) => i === index ? { ...row, ...patch } : row) } : current)
+  const removeTask = index => setForm(current => current ? { ...current, tasks: current.tasks.filter((_, i) => i !== index) } : current)
+  const addTask = () => setForm(current => {
+    if (!current) return current
+    const nextNumber = current.tasks.reduce((max, row) => {
+      const match = /^t(\d+)$/.exec(String(row.key ?? ''))
+      return Math.max(max, match ? Number(match[1]) : 0)
+    }, 0) + 1
+    return { ...current, tasks: [...current.tasks, { key: `t${nextNumber}`, id: '', title: '', description: '',
+      roleId: roles[0]?.id ?? '', proposedName: '', dependsOn: '', requiredOutputs: '' }] }
+  })
+  const editRole = (index, patch) => setForm(current => current ? {
+    ...current, newRoles: (current.newRoles ?? []).map((row, i) => i === index ? { ...row, ...patch } : row) } : current)
+  const removeRole = index => setForm(current => current ? {
+    ...current, newRoles: (current.newRoles ?? []).filter((_, i) => i !== index),
+    tasks: (current.tasks ?? []).map(row => {
+      const value = String(row.roleId ?? '')
+      if (!value.startsWith('new:')) return row
+      const removedKey = current.newRoles?.[index]?.key
+      return value === `new:${removedKey}` ? { ...row, roleId: roles[0]?.id ?? '' } : row
+    }) } : current)
+  const addRole = () => setForm(current => {
+    if (!current) return current
+    const nextNumber = (current.newRoles ?? []).reduce((max, row) => {
+      const match = /^role(\d+)$/.exec(String(row.key ?? ''))
+      return Math.max(max, match ? Number(match[1]) : 0)
+    }, 0) + 1
+    return { ...current, newRoles: [...(current.newRoles ?? []), { key: `role${nextNumber}`, name: '',
+      workType: 'other', summary: '', responsibilities: '', prompt: '' }] }
+  })
+  return <div className="sa-plan-editor">
+    <div className="sa-instance-section-head">
+      <span className="sa-field-head">{pt(t, 'members.collab.plan.tasks')}</span>
+      <Button size="sm" variant="outline" onClick={addTask}>{pt(t, 'members.collab.plan.addTask')}</Button>
+    </div>
+    {form.tasks.map((row, index) => <div className="sa-plan-editor-row" key={row.key || index}>
+      <div className="sa-plan-editor-head">
+        <span className="sa-mono">{row.key}</span>
+        {row.id ? <span className="sa-hint">{row.id}</span> : null}
+        {form.tasks.length > 1 ? <Button size="sm" variant="ghost" onClick={() => removeTask(index)}>{pt(t, 'members.collab.plan.removeTask')}</Button> : null}
+      </div>
+      <div className="sa-field-grid">
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.task.title')}</span>
+          <Input value={row.title} maxLength={160} onChange={event => editTask(index, { title: event.target.value })} /></label>
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.task.role')}</span>
+          <Select value={row.roleId ?? ''} disabled={Boolean(row.id)} onChange={value => editTask(index, { roleId: value })}
+            options={[{ value: '', label: pt(t, 'members.collab.form.chooseRole') }, ...roleOptions]} /></label>
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.task.instanceName')}</span>
+          <Input value={row.proposedName ?? ''} maxLength={60} onChange={event => editTask(index, { proposedName: event.target.value })} /></label>
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.task.depends')}</span>
+          <Input value={row.dependsOn ?? ''} placeholder="t1" onChange={event => editTask(index, { dependsOn: event.target.value })} /></label>
+        <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.task.outputs')}</span>
+          <Input value={row.requiredOutputs ?? ''} onChange={event => editTask(index, { requiredOutputs: event.target.value })} /></label>
+        <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.task.description')}</span>
+          <textarea className="sa-textarea" rows={2} value={row.description ?? ''}
+            onChange={event => editTask(index, { description: event.target.value })} /></label>
+      </div>
+    </div>)}
+    <div className="sa-instance-section-head">
+      <span className="sa-field-head">{pt(t, 'members.collab.plan.newRoles')}</span>
+      <Button size="sm" variant="outline" onClick={addRole}>{pt(t, 'members.collab.plan.addRole')}</Button>
+    </div>
+    {newRoles.map((row, index) => <div className="sa-plan-editor-row" key={row.key}>
+      <div className="sa-plan-editor-head">
+        <span className="sa-mono">{row.key}</span>
+        <Button size="sm" variant="ghost" onClick={() => removeRole(index)}>{pt(t, 'members.collab.plan.removeTask')}</Button>
+      </div>
+      <div className="sa-field-grid">
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.role.name')}</span>
+          <Input value={row.name} maxLength={60} onChange={event => editRole(index, { name: event.target.value })} /></label>
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.role.workType')}</span>
+          <Select value={row.workType || 'other'} onChange={value => editRole(index, { workType: value })}
+            options={['investigation', 'review', 'development', 'other'].map(value => ({ value, label: pt(t, `members.roles.work.${value}`) }))} /></label>
+        <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.role.summary')}</span>
+          <Input value={row.summary} maxLength={240} onChange={event => editRole(index, { summary: event.target.value })} /></label>
+        <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.role.responsibilities')}</span>
+          <textarea className="sa-textarea" rows={2} value={row.responsibilities}
+            onChange={event => editRole(index, { responsibilities: event.target.value })} /></label>
+        <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.role.prompt')}</span>
+          <textarea className="sa-textarea" rows={2} value={row.prompt}
+            onChange={event => editRole(index, { prompt: event.target.value })} /></label>
+      </div>
+    </div>)}
+  </div>
+}
+
+export function CollaborationsView({ route }) {
+  const { t, call, notify, navigate } = usePanel()
+  const resource = useLiveResource('engine/collaborations', {}, 15000)
+  const data = resource.data
+  const collaborations = Array.isArray(data?.collaborations) ? data.collaborations : []
+  const goals = Array.isArray(data?.goals) ? data.goals : []
+  const roles = Array.isArray(data?.roles) ? data.roles : []
+  const coordinatorRoles = roles.filter(role => role.workType === 'coordination')
+  const executionRoles = roles.filter(role => role.workType !== 'coordination')
+  const [selectedId, setSelectedId] = useState(route?.id ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createForm, setCreateForm] = useState({ goalId: '', title: '', objective: '',
+    coordinatorRoleId: 'role-builtin-coordinator', coordinatorName: '', autoAdopt: false, autoWake: false, maxRuns: '' })
+  const [planForm, setPlanForm] = useState(undefined)
+  const [replaceOpen, setReplaceOpen] = useState(false)
+  const [replaceForm, setReplaceForm] = useState({ roleId: 'role-builtin-coordinator', name: '', reason: '' })
+  const [unavailableOpen, setUnavailableOpen] = useState(false)
+  const [unavailableReason, setUnavailableReason] = useState('')
+  const [rejectTarget, setRejectTarget] = useState(undefined)
+  const [rejectReason, setRejectReason] = useState('')
+  const [suggestionOpen, setSuggestionOpen] = useState(false)
+  const [suggestionForm, setSuggestionForm] = useState({ instanceId: '', kind: 'reinforce', note: '' })
+  const [messageOpen, setMessageOpen] = useState(false)
+  const [messageForm, setMessageForm] = useState({ fromInstanceId: '', kind: 'observation', taskId: '', body: '' })
+  const [conclusionOpen, setConclusionOpen] = useState(false)
+  const [conclusionForm, setConclusionForm] = useState({ summary: '', confirmed: '', counterEvidence: '',
+    openQuestions: '', evidenceRefs: '' })
+  const selected = collaborations.find(collab => collab.id === selectedId) ?? collaborations[0]
+  const members = useMemo(() => {
+    const map = new Map()
+    for (const task of selected?.currentPlan?.tasks ?? []) {
+      if (task.instanceId && !map.has(task.instanceId)) map.set(task.instanceId, task.instanceName ?? task.instanceId)
+    }
+    return [...map].map(([id, name]) => ({ id, name }))
+  }, [selected?.id, selected?.currentPlan?.id])
+  const messageMembers = useMemo(() => {
+    const list = []
+    if (selected?.coordinator?.id) list.push({ id: selected.coordinator.id, name: selected.coordinator.name ?? selected.coordinator.id })
+    for (const member of members) if (!list.some(item => item.id === member.id)) list.push(member)
+    return list
+  }, [selected?.coordinator?.id, selected?.coordinator?.name, members])
+  const selectedRoleOptions = executionRoles.map(role => ({ value: role.id, label: `${role.name} · v${role.currentVersion}` }))
+  const coordinatorRoleOptions = coordinatorRoles.map(role => ({ value: role.id, label: `${role.name} · v${role.currentVersion}` }))
+
+  const reload = async () => { try { await resource.reload() } catch { /* polling covers */ } }
+  const act = async fn => {
+    setBusy(true); setError('')
+    try { return await fn() }
+    catch (failure) { const message = errText(failure); setError(message); notify(message); return undefined }
+    finally { setBusy(false) }
+  }
+  const actReload = async fn => {
+    const result = await act(fn)
+    if (result !== undefined) await reload()
+    return result
+  }
+  const openCreate = () => {
+    const goal = goals.find(item => item.state === 'active') ?? goals[0]
+    const role = coordinatorRoles.find(item => item.id === 'role-builtin-coordinator') ?? coordinatorRoles[0]
+    setCreateForm({ goalId: goal?.id ?? '', title: '', objective: '',
+      coordinatorRoleId: role?.id ?? '', coordinatorName: '', autoAdopt: false, autoWake: false, maxRuns: '' })
+    setError(''); setCreateOpen(true)
+  }
+  const createCollaboration = async () => {
+    if (!createForm.goalId) { setError(pt(t, 'members.collab.form.chooseGoal')); return }
+    const result = await actReload(() => call('POST engine/collaborations', { body: {
+      goalId: createForm.goalId,
+      ...(createForm.title.trim() ? { title: createForm.title.trim() } : {}),
+      ...(createForm.objective.trim() ? { objective: createForm.objective.trim() } : {}),
+      coordinator: {
+        roleId: createForm.coordinatorRoleId || undefined,
+        ...(createForm.coordinatorName.trim() ? { name: createForm.coordinatorName.trim() } : {}),
+      },
+      policy: { autoAdopt: createForm.autoAdopt ? ['ordinary'] : [], autoWake: createForm.autoWake },
+      ...(createForm.maxRuns !== '' && Number.isFinite(Number(createForm.maxRuns))
+        ? { budget: { maxRuns: Math.max(0, Number(createForm.maxRuns)) } } : {}),
+    } }))
+    if (result?.id) {
+      setSelectedId(result.id); setCreateOpen(false)
+      notify(pt(t, 'members.collab.created', { id: result.id }))
+    }
+  }
+  const action = (collab, name, payload = {}) => actReload(() =>
+    call('POST engine/collaboration/:id/action', { id: collab.id, body: { action: name, payload } }))
+
+  const defaultPlanForm = current => {
+    const investigator = executionRoles.find(role => role.workType === 'investigation') ?? executionRoles[0]
+    const developer = executionRoles.find(role => ['development', 'other'].includes(role.workType)
+      && role.id !== investigator?.id) ?? executionRoles.find(role => ['development', 'other'].includes(role.workType))
+    const reviewer = executionRoles.find(role => role.workType === 'review')
+    const tasks = []
+    if (investigator) tasks.push({ key: 't1', id: '', title: pt(t, 'members.collab.defaultPlan.t1.title'),
+      description: pt(t, 'members.collab.defaultPlan.t1.description'), roleId: investigator.id,
+      proposedName: pt(t, 'members.collab.defaultPlan.t1.name'), dependsOn: '',
+      requiredOutputs: pt(t, 'members.collab.defaultPlan.t1.outputs') })
+    if (developer) tasks.push({ key: `t${tasks.length + 1}`, id: '', title: pt(t, 'members.collab.defaultPlan.t2.title'),
+      description: pt(t, 'members.collab.defaultPlan.t2.description'), roleId: developer.id,
+      proposedName: pt(t, 'members.collab.defaultPlan.t2.name'),
+      dependsOn: tasks.length ? 't1' : '', requiredOutputs: pt(t, 'members.collab.defaultPlan.t2.outputs') })
+    if (reviewer) tasks.push({ key: `t${tasks.length + 1}`, id: '', title: pt(t, 'members.collab.defaultPlan.t3.title'),
+      description: pt(t, 'members.collab.defaultPlan.t3.description'), roleId: reviewer.id,
+      proposedName: pt(t, 'members.collab.defaultPlan.t3.name'),
+      dependsOn: tasks.length ? `t${tasks.length}` : '', requiredOutputs: pt(t, 'members.collab.defaultPlan.t3.outputs') })
+    return { title: current ? pt(t, 'members.collab.defaultPlan.reviseTitle', { title: current.title }) : pt(t, 'members.collab.defaultPlan.title'),
+      summary: '', rationale: '', tasks, newRoles: [] }
+  }
+  const openPlanEditor = () => {
+    if (!selected) return
+    const current = selected.currentPlan
+    let initial
+    if (current) {
+      const keyById = new Map((current.tasks ?? []).map((task, index) => [task.id, `t${index + 1}`]))
+      initial = {
+        title: pt(t, 'members.collab.defaultPlan.reviseTitle', { title: current.title }), summary: current.summary ?? '', rationale: current.rationale ?? '',
+        newRoles: [],
+        tasks: (current.tasks ?? []).map((task, index) => ({
+          key: `t${index + 1}`, id: task.id, title: task.title, description: task.description ?? '',
+          roleId: task.roleId, proposedName: task.instanceName ?? '',
+          dependsOn: (task.dependsOn ?? []).map(id => keyById.get(id)).filter(Boolean).join(', '),
+          requiredOutputs: (task.requiredOutputs ?? []).join(', '),
+        })),
+      }
+    } else initial = defaultPlanForm(null)
+    setPlanForm(initial); setError('')
+  }
+  const submitPlan = async () => {
+    if (!selected || !planForm) return
+    const keys = planForm.tasks.map(row => row.key)
+    const newRoles = Array.isArray(planForm.newRoles) ? planForm.newRoles : []
+    const roleKeys = newRoles.map(row => row.key)
+    if (new Set(keys).size !== keys.length) { setError(pt(t, 'members.collab.task.titleRequired')); return }
+    for (const role of newRoles) {
+      if (!String(role.name ?? '').trim()) { setError(pt(t, 'members.collab.role.nameRequired')); return }
+    }
+    for (const row of planForm.tasks) {
+      if (!String(row.title ?? '').trim() || !row.roleId) { setError(pt(t, 'members.collab.task.titleRequired')); return }
+      if (String(row.roleId).startsWith('new:') && !roleKeys.includes(String(row.roleId).slice(4))) {
+        setError(pt(t, 'members.collab.task.titleRequired')); return
+      }
+      for (const dep of depList(row.dependsOn)) {
+        if (!keys.includes(dep)) { setError(pt(t, 'members.collab.task.depMissing', { key: row.key, dep })); return }
+      }
+    }
+    const payload = {
+      title: planForm.title.trim() || undefined,
+      summary: planForm.summary.trim(),
+      rationale: planForm.rationale.trim(),
+      newRoles: newRoles.map(row => ({
+        key: row.key,
+        content: { name: row.name.trim(), summary: row.summary?.trim() ?? '', workType: row.workType || 'other',
+          responsibilities: row.responsibilities?.trim() ?? '', prompt: row.prompt?.trim() ?? '', backend: 'dsh' },
+      })),
+      tasks: planForm.tasks.map(row => ({
+        key: row.key,
+        ...(row.id ? { id: row.id } : {}),
+        title: row.title.trim(),
+        description: row.description.trim(),
+        ...(String(row.roleId).startsWith('new:') ? { roleKey: String(row.roleId).slice(4) } : { roleId: row.roleId }),
+        ...(!row.id && row.proposedName.trim() ? { proposedInstance: { name: row.proposedName.trim() } } : {}),
+        dependsOn: depList(row.dependsOn),
+        requiredOutputs: listOf(row.requiredOutputs),
+      })),
+    }
+    const result = await action(selected, 'plan.propose', payload)
+    if (!result) return
+    setPlanForm(undefined)
+    const proposed = result.proposedPlan
+    if (result.autoAdopted) {
+      notify(pt(t, 'members.collab.plan.autoAdoptedDone', { revision: result.currentPlan?.revision ?? '' }))
+    } else if (proposed) {
+      notify(pt(t, 'members.collab.plan.proposedDone', { revision: proposed.revision }))
+    }
+  }
+  const adoptPlan = async plan => {
+    if (!selected) return
+    const result = await action(selected, 'plan.adopt', { planId: plan.id })
+    if (result) notify(pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision }))
+  }
+  const rejectPlan = async () => {
+    if (!selected || !rejectTarget) return
+    const result = await action(selected, 'plan.reject', { planId: rejectTarget.id, reason: rejectReason.trim() })
+    if (result) { setRejectTarget(undefined); setRejectReason(''); notify(pt(t, 'members.collab.plan.rejectedDone')) }
+  }
+  const updateTaskStatus = async (task, status) => {
+    if (!selected) return
+    await action(selected, 'task.update', { taskId: task.id, status })
+  }
+  const openReplace = () => {
+    if (!selected) return
+    const currentCoordinator = selected.coordinator
+    const sameRole = coordinatorRoles.find(role => role.id === currentCoordinator?.roleId)
+    const target = sameRole ?? coordinatorRoles[0]
+    setReplaceForm({ roleId: target?.id ?? 'role-builtin-coordinator', name: '', reason: '' })
+    setError(''); setReplaceOpen(true)
+  }
+  const replaceCoordinator = async () => {
+    if (!selected) return
+    const result = await action(selected, 'coordinator.replace', {
+      roleId: replaceForm.roleId || undefined,
+      ...(replaceForm.name.trim() ? { name: replaceForm.name.trim() } : {}),
+      ...(replaceForm.reason.trim() ? { reason: replaceForm.reason.trim() } : {}),
+    })
+    if (result) {
+      setReplaceOpen(false)
+      notify(pt(t, 'members.collab.coordinator.replaced', { id: result.coordinator?.id ?? '' }))
+    }
+  }
+  const markUnavailable = async unavailable => {
+    if (!selected) return
+    if (unavailable) { setUnavailableReason(''); setUnavailableOpen(true); return }
+    const result = await action(selected, 'coordinator.unavailable', { unavailable: false })
+    if (result) notify(pt(t, 'members.collab.coordinator.unavailableDone'))
+  }
+  const submitUnavailable = async () => {
+    if (!selected) return
+    const result = await action(selected, 'coordinator.unavailable', {
+      unavailable: true, reason: unavailableReason.trim(),
+    })
+    if (result) { setUnavailableOpen(false); notify(pt(t, 'members.collab.coordinator.unavailableDone')) }
+  }
+  const togglePolicy = async patch => {
+    if (!selected) return
+    const autoAdopt = Array.isArray(selected.policy?.autoAdopt) ? selected.policy.autoAdopt : []
+    const next = {
+      autoAdopt: patch.autoAdopt ?? autoAdopt,
+      autoWake: patch.autoWake ?? selected.policy?.autoWake === true,
+    }
+    const result = await action(selected, 'policy.set', next)
+    if (result) notify(pt(t, 'members.collab.policy.saved'))
+  }
+  const setStatus = async status => {
+    if (!selected) return
+    const result = await action(selected, 'status.set', { status })
+    if (result) notify(pt(t, status === 'paused' ? 'members.collab.status.pausedDone' : 'members.collab.status.resumedDone'))
+  }
+  const wake = async () => {
+    if (!selected) return
+    const result = await action(selected, 'coordinator.wake', { reason: pt(t, 'members.collab.events.wakeReason') })
+    if (result) notify(pt(t, 'members.collab.events.woke', { id: result.runningWakeup?.id ?? '' }))
+  }
+  const finishWakeup = async () => {
+    if (!selected?.runningWakeup) return
+    const result = await action(selected, 'wakeup.finish', { wakeupId: selected.runningWakeup.id, note: '' })
+    if (result) notify(pt(t, 'members.collab.events.wakeDone'))
+  }
+  const openSuggestion = () => {
+    setSuggestionForm({ instanceId: members[0]?.id ?? '', kind: 'reinforce', note: '' })
+    setError(''); setSuggestionOpen(true)
+  }
+  const submitSuggestion = async () => {
+    if (!selected) return
+    if (!suggestionForm.note.trim()) return
+    const result = await action(selected, 'suggestion.add', {
+      ...(suggestionForm.instanceId ? { instanceId: suggestionForm.instanceId } : {}),
+      kind: suggestionForm.kind, note: suggestionForm.note.trim(),
+    })
+    if (result) {
+      setSuggestionOpen(false); notify(pt(t, 'members.collab.suggestions.added'))
+    }
+  }
+  const resolveSuggestion = async (suggestion, status) => {
+    if (!selected) return
+    const result = await action(selected, 'suggestion.resolve', { suggestionId: suggestion.id, status, note: '' })
+    if (result) notify(pt(t, 'members.collab.suggestions.resolved'))
+  }
+  const openConclusion = () => {
+    setConclusionForm({ summary: '', confirmed: '', counterEvidence: '', openQuestions: '', evidenceRefs: '' })
+    setError(''); setConclusionOpen(true)
+  }
+  const submitConclusion = async () => {
+    if (!selected) return
+    if (!conclusionForm.summary.trim()) { setError(pt(t, 'members.collab.conclusion.summaryRequired')); return }
+    const result = await action(selected, 'conclusion.submit', {
+      summary: conclusionForm.summary.trim(),
+      confirmed: listOf(conclusionForm.confirmed),
+      counterEvidence: listOf(conclusionForm.counterEvidence),
+      openQuestions: listOf(conclusionForm.openQuestions),
+      evidenceRefs: listOf(conclusionForm.evidenceRefs),
+    })
+    if (result) { setConclusionOpen(false); notify(pt(t, 'members.collab.conclusion.submittedDone')) }
+  }
+  const decideConclusion = async (conclusion, accept) => {
+    if (!selected) return
+    const result = await action(selected, 'conclusion.decide', { conclusionId: conclusion.id, accept, note: '' })
+    if (result) notify(pt(t, accept ? 'members.collab.conclusion.acceptedDone' : 'members.collab.conclusion.rejectedDone'))
+  }
+  const openMessage = () => {
+    setMessageForm({ fromInstanceId: '', kind: 'observation', taskId: '', body: '' })
+    setError(''); setMessageOpen(true)
+  }
+  const submitMessage = async () => {
+    if (!selected || !messageForm.body.trim()) return
+    const result = await action(selected, 'message.add', {
+      ...(messageForm.fromInstanceId ? { fromInstanceId: messageForm.fromInstanceId } : {}),
+      kind: messageForm.kind,
+      ...(messageForm.taskId ? { taskId: messageForm.taskId } : {}),
+      body: messageForm.body.trim(),
+    })
+    if (result) { setMessageOpen(false); notify(pt(t, 'members.collab.messages.sent')) }
+  }
+  const eventSummary = event => {
+    const p = event.payload ?? {}
+    if (p.taskId && p.title) return `${p.taskId} · ${p.title}`
+    if (p.messageId) return `${p.messageId}${p.kind ? ` · ${p.kind}` : ''}`
+    if (p.taskId) return p.taskId
+    if (p.planId) return p.planId
+    if (p.wakeupId) return p.wakeupId
+    if (p.suggestionId) return p.suggestionId
+    if (p.conclusionId) return p.conclusionId
+    if (p.previous || p.instanceId) return `${p.previous ?? '—'} → ${p.instanceId ?? '—'}`
+    if (p.reason) return p.reason
+    if (p.title) return p.title
+    return ''
+  }
+
+  if (resource.error && !data) return <ErrorState error={resource.error} onRetry={() => { void reload() }} />
+  if (!data) return <Skeleton rows={5} />
+  const closed = selected?.status === 'closed'
+  const unavailable = selected?.coordinatorUnavailable === true
+  const autoAdoptOn = Array.isArray(selected?.policy?.autoAdopt) && selected.policy.autoAdopt.includes('ordinary')
+  const autoWakeOn = selected?.policy?.autoWake === true
+  return <>
+    <Section title={pt(t, 'members.collab.title')} hint={pt(t, 'members.collab.hint')}>
+      <div className="sa-role-toolbar">
+        <span className="sa-hint">{pt(t, 'members.collab.count', {
+          total: collaborations.length, active: collaborations.filter(c => ['preparing', 'active'].includes(c.status)).length })}</span>
+        <div className="sa-actions">
+          <Button size="sm" variant="primary" disabled={busy} onClick={openCreate}>{pt(t, 'members.collab.new')}</Button>
+        </div>
+      </div>
+      {data.readProblem ? <p className="sa-error" role="alert">{data.readProblem}</p> : null}
+      {error ? <p className="sa-error" role="alert">{error}</p> : null}
+      <div className="sa-panes">
+        <div className="sa-pane sa-pane-aside">
+          <nav className="sa-bot-nav member-nav" aria-label={pt(t, 'members.collab.title')}>
+            {collaborations.length ? collaborations.map(collab => <button key={collab.id} type="button" className="sa-row sa-bot-row"
+              aria-current={selected?.id === collab.id} onClick={() => { setSelectedId(collab.id); setError('') }}>
+              <span className="sa-bot-avatar" aria-hidden="true">{String(collab.title ?? collab.id).trim().slice(0, 1).toUpperCase()}</span>
+              <div className="sa-row-main mn-body">
+                <div className="sa-bot-row-head">
+                  <span className="mn-name">{collab.title}</span>
+                  <Tag tone={COLLAB_STATUS_TONE[collab.status] ?? 'quiet'}>{pt(t, collabStatusKey(collab.status))}</Tag>
+                </div>
+                <span className="sa-hint">{collab.goal?.title ?? collab.goalId}</span>
+                <span className="sa-hint">{collab.coordinator?.name ?? collab.coordinatorInstanceId ?? '—'} · {collab.currentPlanId
+                  ? `r${collab.currentPlanRevision}` : pt(t, 'members.collab.plan.none')}
+                  {collab.proposedPlans?.length ? ` · ${pt(t, 'members.collab.plan.pendingCount', { count: collab.proposedPlans.length })}` : ''}</span>
+              </div>
+            </button>) : <EmptyState title={pt(t, 'members.collab.empty')} hint={pt(t, 'members.collab.emptyHint')} />}
+          </nav>
+        </div>
+        <div className="sa-pane sa-role-detail">
+          {selected ? <>
+            <div className="member-top">
+              <span className="node-avatar sa-bot-avatar-lg" aria-hidden="true">{String(selected.title ?? selected.id).trim().slice(0, 1).toUpperCase()}</span>
+              <div className="member-id">
+                <h2>{selected.title}</h2>
+                <div className="member-meta">
+                  <span className="sa-mono">{selected.id}</span>
+                  <Tag tone={COLLAB_STATUS_TONE[selected.status] ?? 'quiet'}>{pt(t, collabStatusKey(selected.status))}</Tag>
+                  <span className="sa-hint">{selected.goal?.title ?? selected.goalId}</span>
+                  {selected.currentPlanRevision ? <span className="sa-hint">r{selected.currentPlanRevision}</span> : null}
+                </div>
+                {selected.objective ? <p className="sa-hint">{selected.objective}</p> : null}
+              </div>
+              <div className="member-actions sa-actions">
+                {!closed && ['preparing', 'active'].includes(selected.status)
+                  ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void setStatus('paused') }}>{pt(t, 'members.collab.status.pause')}</Button> : null}
+                {!closed && selected.status === 'paused'
+                  ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void setStatus(selected.currentPlanId ? 'active' : 'preparing') }}>{pt(t, 'members.collab.status.resume')}</Button> : null}
+                {!closed && (unavailable
+                  ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void markUnavailable(false) }}>{pt(t, 'members.collab.coordinator.restore')}</Button>
+                  : <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void markUnavailable(true) }}>{pt(t, 'members.collab.coordinator.markUnavailable')}</Button>)}
+                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openReplace}>{pt(t, 'members.collab.coordinator.replace')}</Button> : null}
+              </div>
+            </div>
+            {unavailable ? <div className="sa-role-warning" role="status">
+              {selected.coordinatorNote
+                ? pt(t, 'members.collab.coordinator.unavailable', { reason: selected.coordinatorNote })
+                : pt(t, 'members.collab.coordinator.unavailableGeneric')}
+            </div> : null}
+            {closed ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.closed')}</p> : null}
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.coordinator.title')}</span>
+              </div>
+              {selected.coordinator ? <div className="sa-coordination-card">
+                <div className="sa-plan-task-head">
+                  <span className="sa-mono">{selected.coordinator.id}</span>
+                  <span className="sa-plan-task-title">{selected.coordinator.name}</span>
+                  <Tag tone={selected.coordinator.status === 'running' ? 'info' : selected.coordinator.status === 'idle' ? 'outline' : 'quiet'}>
+                    {pt(t, `members.instances.status.${selected.coordinator.status}`)}
+                  </Tag>
+                  <button type="button" className="sa-link-button" onClick={() => navigate({ page: 'members', member: 'instances', id: selected.coordinator.id })}>{pt(t, 'members.collab.coordinator.openInstance')}</button>
+                </div>
+                <span className="sa-hint">{pt(t, 'members.collab.coordinator.roleLine', {
+                  name: selected.coordinator.role?.name ?? selected.coordinator.roleId,
+                  version: selected.coordinator.roleVersion,
+                  status: selected.coordinator.role?.status ?? selected.coordinator.roleStatus ?? '' })}</span>
+                {selected.coordinator.handoff ? <span className="sa-hint">{pt(t, 'members.collab.coordinator.handoff', {
+                  from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span> : null}
+              </div> : <p className="sa-hint">{pt(t, 'members.collab.coordinator.none')}</p>}
+            </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.policy.title')}</span>
+              </div>
+              <div className="sa-check-row">
+                <label className="sa-check"><input type="checkbox" checked={autoAdoptOn} disabled={busy || closed}
+                  onChange={event => { void togglePolicy({ autoAdopt: event.target.checked ? ['ordinary'] : [] }) }} />
+                  {pt(t, 'members.collab.form.autoAdopt')}</label>
+                <label className="sa-check"><input type="checkbox" checked={autoWakeOn} disabled={busy || closed}
+                  onChange={event => { void togglePolicy({ autoWake: event.target.checked }) }} />
+                  {pt(t, 'members.collab.form.autoWake')}</label>
+              </div>
+            </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.title')}</span>
+                {!closed ? <Button size="sm" variant="outline" disabled={busy || unavailable || selected.status === 'paused'}
+                  onClick={openPlanEditor}>{pt(t, selected.currentPlan ? 'members.collab.plan.revise' : 'members.collab.plan.draftInitial')}</Button> : null}
+              </div>
+              {selected.currentPlan ? <div className="sa-plan-card">
+                <div className="sa-plan-task-head">
+                  <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.current', { revision: selected.currentPlan.revision })}</span>
+                  <Tag tone={CHANGE_TONE[selected.currentPlan.changeClass] ?? 'quiet'}>
+                    {pt(t, `members.collab.change.${selected.currentPlan.changeClass}`)}
+                  </Tag>
+                  <span className="sa-plan-task-title">{selected.currentPlan.title}</span>
+                </div>
+                {selected.currentPlan.summary ? <p className="sa-hint">{selected.currentPlan.summary}</p> : null}
+                {selected.currentPlan.rationale ? <p className="sa-hint">{selected.currentPlan.rationale}</p> : null}
+                <div className="sa-plan-tasks">
+                  {(selected.currentPlan.tasks ?? []).map(task => <div key={task.id} className="sa-plan-task">
+                    <div className="sa-plan-task-head">
+                      <span className="sa-mono">{task.id}</span>
+                      <span className="sa-plan-task-title">{task.title}</span>
+                      <Tag tone={TASK_STATUS_TONE[task.status] ?? 'quiet'}>{pt(t, taskStatusKey(task.status))}</Tag>
+                      {!closed ? <Select label={pt(t, 'members.collab.task.title')} value={task.status} disabled={busy}
+                        options={TASK_STATUSES.map(status => ({ value: status, label: pt(t, taskStatusKey(status)) }))}
+                        onChange={value => { void updateTaskStatus(task, value) }} /> : null}
+                    </div>
+                    <div className="sa-hint">
+                      {task.roleName ?? task.roleId}{task.roleVersion ? ` · v${task.roleVersion}` : ''} · {task.instanceName ?? task.instanceId ?? pt(t, 'members.collab.task.unassigned')}
+                      {task.dependsOn?.length ? ` · ${pt(t, 'members.collab.task.deps', { deps: task.dependsOn.join(', ') })}` : ''}
+                      {task.instanceId ? <> · <button type="button" className="sa-link-button"
+                        onClick={() => navigate({ page: 'members', member: 'instances', id: task.instanceId })}>{pt(t, 'members.collab.coordinator.openInstance')}</button></> : null}
+                    </div>
+                    {task.description ? <p className="sa-hint">{task.description}</p> : null}
+                    {task.requiredOutputs?.length ? <p className="sa-hint">{pt(t, 'members.collab.task.outputsLine', { outputs: task.requiredOutputs.join('；') })}</p> : null}
+                  </div>)}
+                </div>
+              </div> : <div className="sa-plan-card">
+                <p className="sa-hint">{pt(t, 'members.collab.plan.none')} · {pt(t, 'members.collab.plan.noneHint')}</p>
+              </div>}
+              {(selected.proposedPlans ?? []).map(plan => <div key={plan.id} className="sa-plan-proposal">
+                <div className="sa-plan-task-head">
+                  <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.proposedTitle', { revision: plan.revision })}</span>
+                  <Tag tone={CHANGE_TONE[plan.changeClass] ?? 'quiet'}>{pt(t, `members.collab.change.${plan.changeClass}`)}</Tag>
+                  <span className="sa-plan-task-title">{plan.title}</span>
+                  {!closed ? <>
+                    <Button size="sm" variant="primary" disabled={busy} onClick={() => { void adoptPlan(plan) }}>{pt(t, 'members.collab.plan.adopt')}</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRejectTarget(plan); setRejectReason('') }}>{pt(t, 'members.collab.plan.reject')}</Button>
+                  </> : null}
+                </div>
+                {plan.summary ? <p className="sa-hint">{plan.summary}</p> : null}
+                {plan.rationale ? <p className="sa-hint">{plan.rationale}</p> : null}
+                <div className="sa-plan-tasks">{(plan.tasks ?? []).map(task => <PlanTaskCard key={task.id} t={t} task={task} />)}</div>
+              </div>)}
+            </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.events.title')}</span>
+                <span className="sa-hint">{pt(t, 'members.collab.events.pending', { count: selected.pendingEvents?.length ?? 0 })}</span>
+                {!closed && selected.status !== 'paused' && !unavailable && !selected.runningWakeup && (selected.pendingEvents?.length ?? 0) > 0
+                  ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void wake() }}>{pt(t, 'members.collab.events.wake')}</Button> : null}
+              </div>
+              {selected.runningWakeup ? <div className="sa-plan-card">
+                <div className="sa-plan-task-head">
+                  <span className="sa-mono">{selected.runningWakeup.id}</span>
+                  <span className="sa-plan-task-title">{pt(t, 'members.collab.events.waking', {
+                    id: selected.runningWakeup.id, count: selected.runningWakeup.eventIds?.length ?? 0 })}</span>
+                  {!closed ? <Button size="sm" variant="primary" disabled={busy}
+                    onClick={() => { void finishWakeup() }}>{pt(t, 'members.collab.events.finish')}</Button> : null}
+                </div>
+                {selected.runningWakeup.reason ? <p className="sa-hint">{selected.runningWakeup.reason}</p> : null}
+              </div> : null}
+              {!(selected.runningWakeup || (selected.pendingEvents?.length ?? 0) > 0) && !closed && !unavailable
+                ? <p className="sa-hint">{pt(t, 'members.collab.events.idle')}</p> : null}
+              {selected.events?.length ? <details className="sa-role-audit"><summary>{t('history')}</summary>
+                <ul className="sa-list">{selected.events.slice().reverse().slice(0, 40).map(event => <li key={event.id} className="sa-instance-event">
+                  <span className="sa-mono">{event.id}</span>
+                  <span>{pt(t, eventKindKey(event.kind), { kind: event.kind })}</span>
+                  <span className="sa-hint">{eventSummary(event)}</span>
+                  <Tag tone={event.status === 'pending' ? 'info' : event.status === 'delivered' ? 'warning' : 'quiet'}>
+                    {pt(t, `members.collab.event.${event.status}`)}
+                  </Tag>
+                  <When at={event.at ?? event.createdAt} />
+                </li>)}</ul>
+              </details> : <p className="sa-hint">{pt(t, 'members.collab.events.none')}</p>}
+            </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.messages.title')}</span>
+                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openMessage}>{pt(t, 'members.collab.messages.add')}</Button> : null}
+              </div>
+              {selected.messages?.length ? <ul className="sa-list">{selected.messages.slice().reverse().map(item => {
+                const author = messageMembers.find(member => member.id === item.fromInstanceId)
+                return <li key={item.id} className="sa-plan-task">
+                  <div className="sa-plan-task-head">
+                    <span className="sa-mono">{item.id}</span>
+                    <Tag tone="quiet">{pt(t, `members.collab.messages.${item.kind}`)}</Tag>
+                    <span className="sa-hint">{author ? `${author.name} (${author.id})` : (item.fromInstanceId ?? pt(t, 'members.collab.messages.fromOperator'))}</span>
+                    {item.taskId ? <span className="sa-mono">{item.taskId}</span> : null}
+                    <When at={item.at} />
+                  </div>
+                  <p>{item.body}</p>
+                </li>
+              })}</ul> : <p className="sa-hint">{pt(t, 'members.collab.messages.none')}</p>}
+            </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.suggestions.title')}</span>
+                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openSuggestion}>{pt(t, 'members.collab.suggestions.add')}</Button> : null}
+              </div>
+              {selected.suggestions?.length ? <ul className="sa-list">{selected.suggestions.slice().reverse().map(item => <li key={item.id} className="sa-plan-task">
+                <div className="sa-plan-task-head">
+                  <span className="sa-mono">{item.id}</span>
+                  <Tag tone={item.status === 'open' ? 'info' : item.status === 'accepted' ? 'outline' : 'quiet'}>
+                    {pt(t, `members.collab.suggestion.${item.status}`)}
+                  </Tag>
+                  <span className="sa-hint">{pt(t, `members.collab.suggestion.${item.kind}`)} · {item.instanceId ?? '—'}</span>
+                  {!closed && item.status === 'open' ? <>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => { void resolveSuggestion(item, 'accepted') }}>{pt(t, 'members.collab.suggestions.accept')}</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void resolveSuggestion(item, 'rejected') }}>{pt(t, 'members.collab.suggestions.reject')}</Button>
+                  </> : null}
+                </div>
+                {item.note ? <p className="sa-hint">{item.note}</p> : null}
+              </li>)}</ul> : <p className="sa-hint">{pt(t, 'members.collab.suggestions.none')}</p>}
+            </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.conclusion.title')}</span>
+                {!closed && !(selected.conclusions ?? []).some(item => item.status === 'submitted')
+                  ? <Button size="sm" variant="outline" disabled={busy || !selected.currentPlan || unavailable}
+                    onClick={openConclusion}>{pt(t, 'members.collab.conclusion.submit')}</Button> : null}
+              </div>
+              {selected.latestConclusion ? <div className="sa-plan-card">
+                <div className="sa-plan-task-head">
+                  <span className="sa-mono">{selected.latestConclusion.id}</span>
+                  <Tag tone={selected.latestConclusion.status === 'accepted' ? 'outline'
+                    : selected.latestConclusion.status === 'rejected' ? 'warning' : 'info'}>
+                    {pt(t, `members.collab.conclusion.${selected.latestConclusion.status}`)}
+                  </Tag>
+                  <span className="sa-hint">r{selected.latestConclusion.planRevision} · <When at={selected.latestConclusion.submittedAt} /></span>
+                  {selected.latestConclusion.status === 'submitted' && !closed ? <>
+                    <Button size="sm" variant="primary" disabled={busy}
+                      onClick={() => { void decideConclusion(selected.latestConclusion, true) }}>{pt(t, 'members.collab.conclusion.accept')}</Button>
+                    <Button size="sm" variant="ghost" disabled={busy}
+                      onClick={() => { void decideConclusion(selected.latestConclusion, false) }}>{pt(t, 'members.collab.conclusion.reject')}</Button>
+                  </> : null}
+                </div>
+                <p>{selected.latestConclusion.summary}</p>
+                {selected.latestConclusion.confirmed?.length ? <p className="sa-hint">{selected.latestConclusion.confirmed.join('；')}</p> : null}
+                {selected.latestConclusion.counterEvidence?.length ? <p className="sa-hint">{selected.latestConclusion.counterEvidence.join('；')}</p> : null}
+                {selected.latestConclusion.openQuestions?.length ? <p className="sa-hint">{selected.latestConclusion.openQuestions.join('；')}</p> : null}
+                {selected.latestConclusion.evidenceRefs?.length ? <p className="sa-hint sa-mono">{selected.latestConclusion.evidenceRefs.join(', ')}</p> : null}
+              </div> : <p className="sa-hint">{pt(t, 'members.collab.conclusion.none')}</p>}
+            </div>
+          </> : <EmptyState title={pt(t, 'members.collab.empty')} hint={pt(t, 'members.collab.emptyHint')} />}
+        </div>
+      </div>
+    </Section>
+
+    {createOpen ? <Modal open onClose={() => setCreateOpen(false)} title={pt(t, 'members.collab.new')}
+      className="sa-role-editor-modal"
+      footer={<>
+        <Button variant="ghost" onClick={() => setCreateOpen(false)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { void createCollaboration() }}>{pt(t, 'members.collab.form.create')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <div className="sa-field-grid">
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.form.goal')}</span>
+            <Select value={createForm.goalId} onChange={value => setCreateForm(current => ({ ...current, goalId: value }))}
+              options={[{ value: '', label: pt(t, 'members.collab.form.chooseGoal') },
+                ...goals.map(goal => ({ value: goal.id, label: `${goal.title} (${goal.id})` }))]} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.form.coordinatorRole')}</span>
+            <Select value={createForm.coordinatorRoleId} onChange={value => setCreateForm(current => ({ ...current, coordinatorRoleId: value }))}
+              options={coordinatorRoleOptions} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.form.title')}</span>
+            <Input value={createForm.title} maxLength={160} onChange={event => setCreateForm(current => ({ ...current, title: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.form.objective')}</span>
+            <textarea className="sa-textarea" rows={3} value={createForm.objective}
+              onChange={event => setCreateForm(current => ({ ...current, objective: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.form.coordinatorName')}</span>
+            <Input value={createForm.coordinatorName} maxLength={80}
+              onChange={event => setCreateForm(current => ({ ...current, coordinatorName: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.form.maxRuns')}</span>
+            <Input type="number" min="0" value={createForm.maxRuns}
+              onChange={event => setCreateForm(current => ({ ...current, maxRuns: event.target.value }))} /></label>
+        </div>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoAdopt}
+          onChange={event => setCreateForm(current => ({ ...current, autoAdopt: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoAdopt')}</label>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoWake}
+          onChange={event => setCreateForm(current => ({ ...current, autoWake: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoWake')}</label>
+      </div>
+    </Modal> : null}
+
+    {planForm ? <Modal open onClose={() => setPlanForm(undefined)} title={pt(t, 'members.collab.plan.editorTitle')}
+      className="sa-role-editor-modal"
+      footer={<>
+        <Button variant="ghost" onClick={() => setPlanForm(undefined)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { void submitPlan() }}>{pt(t, 'members.collab.plan.propose')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <div className="sa-field-grid">
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.plan.editorTitleField')}</span>
+            <Input value={planForm.title} maxLength={160} onChange={event => setPlanForm(current => ({ ...current, title: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.plan.summary')}</span>
+            <Input value={planForm.summary} onChange={event => setPlanForm(current => ({ ...current, summary: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.plan.rationale')}</span>
+            <textarea className="sa-textarea" rows={2} value={planForm.rationale}
+              onChange={event => setPlanForm(current => ({ ...current, rationale: event.target.value }))} /></label>
+        </div>
+        <PlanTasksEditor t={t} form={planForm} setForm={setPlanForm} roles={executionRoles.length ? executionRoles : roles} />
+        {error ? <p className="sa-error" role="alert">{error}</p> : null}
+      </div>
+    </Modal> : null}
+
+    {replaceOpen ? <Modal open onClose={() => setReplaceOpen(false)} title={pt(t, 'members.collab.replace.title')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setReplaceOpen(false)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { void replaceCoordinator() }}>{pt(t, 'members.collab.replace.submit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <div className="sa-field-grid">
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.replace.role')}</span>
+            <Select value={replaceForm.roleId} onChange={value => setReplaceForm(current => ({ ...current, roleId: value }))}
+              options={coordinatorRoleOptions} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.replace.name')}</span>
+            <Input value={replaceForm.name} maxLength={80}
+              onChange={event => setReplaceForm(current => ({ ...current, name: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.replace.reason')}</span>
+            <Input value={replaceForm.reason} maxLength={1000}
+              onChange={event => setReplaceForm(current => ({ ...current, reason: event.target.value }))} /></label>
+        </div>
+      </div>
+    </Modal> : null}
+
+    {unavailableOpen ? <Modal open onClose={() => setUnavailableOpen(false)}
+      title={pt(t, 'members.collab.coordinator.unavailableTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setUnavailableOpen(false)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { void submitUnavailable() }}>{pt(t, 'members.collab.coordinator.markUnavailable')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.coordinator.unavailableReason')}</span>
+          <Input value={unavailableReason} maxLength={1000} onChange={event => setUnavailableReason(event.target.value)} /></label>
+      </div>
+    </Modal> : null}
+
+    {rejectTarget ? <Modal open onClose={() => setRejectTarget(undefined)} title={pt(t, 'members.collab.plan.rejectTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setRejectTarget(undefined)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { void rejectPlan() }}>{pt(t, 'members.collab.plan.rejectSubmit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.plan.rejectReason')}</span>
+          <Input value={rejectReason} maxLength={2000} onChange={event => setRejectReason(event.target.value)} /></label>
+      </div>
+    </Modal> : null}
+
+    {suggestionOpen ? <Modal open onClose={() => setSuggestionOpen(false)} title={pt(t, 'members.collab.suggestions.addTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setSuggestionOpen(false)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy || !suggestionForm.note.trim()} onClick={() => { void submitSuggestion() }}>{pt(t, 'members.collab.suggestions.submit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <div className="sa-field-grid">
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.suggestions.member')}</span>
+            <Select value={suggestionForm.instanceId} onChange={value => setSuggestionForm(current => ({ ...current, instanceId: value }))}
+              options={[{ value: '', label: pt(t, 'members.collab.suggestions.memberNone') },
+                ...members.map(member => ({ value: member.id, label: `${member.name} (${member.id})` }))]} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.suggestions.kind')}</span>
+            <Select value={suggestionForm.kind} onChange={value => setSuggestionForm(current => ({ ...current, kind: value }))}
+              options={SUGGESTION_KINDS.map(kind => ({ value: kind, label: pt(t, `members.collab.suggestion.${kind}`) }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.suggestions.note')}</span>
+            <textarea className="sa-textarea" rows={3} value={suggestionForm.note}
+              onChange={event => setSuggestionForm(current => ({ ...current, note: event.target.value }))} /></label>
+        </div>
+      </div>
+    </Modal> : null}
+
+    {messageOpen ? <Modal open onClose={() => setMessageOpen(false)} title={pt(t, 'members.collab.messages.addTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setMessageOpen(false)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy || !messageForm.body.trim()} onClick={() => { void submitMessage() }}>{pt(t, 'members.collab.messages.submit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <div className="sa-field-grid">
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.from')}</span>
+            <Select value={messageForm.fromInstanceId} onChange={value => setMessageForm(current => ({ ...current, fromInstanceId: value }))}
+              options={[{ value: '', label: pt(t, 'members.collab.messages.fromOperator') },
+                ...messageMembers.map(member => ({ value: member.id, label: `${member.name} (${member.id})` }))]} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.kind')}</span>
+            <Select value={messageForm.kind} onChange={value => setMessageForm(current => ({ ...current, kind: value }))}
+              options={['observation', 'question', 'answer', 'conflict', 'note'].map(kind => ({ value: kind,
+                label: pt(t, `members.collab.messages.${kind}`) }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.task')}</span>
+            <Select value={messageForm.taskId} onChange={value => setMessageForm(current => ({ ...current, taskId: value }))}
+              options={[{ value: '', label: pt(t, 'members.collab.messages.taskNone') },
+                ...(selected?.currentPlan?.tasks ?? []).map(task => ({ value: task.id, label: `${task.id} · ${task.title}` }))]} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.body')}</span>
+            <textarea className="sa-textarea" rows={3} value={messageForm.body}
+              onChange={event => setMessageForm(current => ({ ...current, body: event.target.value }))} /></label>
+        </div>
+      </div>
+    </Modal> : null}
+
+    {conclusionOpen ? <Modal open onClose={() => setConclusionOpen(false)} title={pt(t, 'members.collab.conclusion.submitTitle')}
+      className="sa-role-editor-modal"
+      footer={<>
+        <Button variant="ghost" onClick={() => setConclusionOpen(false)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { void submitConclusion() }}>{pt(t, 'members.collab.conclusion.submit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.summary')}</span>
+          <textarea className="sa-textarea" rows={3} value={conclusionForm.summary}
+            onChange={event => setConclusionForm(current => ({ ...current, summary: event.target.value }))} /></label>
+        <div className="sa-field-grid">
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.confirmed')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.confirmed}
+              onChange={event => setConclusionForm(current => ({ ...current, confirmed: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.counterEvidence')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.counterEvidence}
+              onChange={event => setConclusionForm(current => ({ ...current, counterEvidence: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.openQuestions')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.openQuestions}
+              onChange={event => setConclusionForm(current => ({ ...current, openQuestions: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.evidence')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.evidenceRefs}
+              onChange={event => setConclusionForm(current => ({ ...current, evidenceRefs: event.target.value }))} /></label>
+        </div>
+        {error ? <p className="sa-error" role="alert">{error}</p> : null}
+      </div>
+    </Modal> : null}
+  </>
+}

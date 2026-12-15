@@ -95,6 +95,10 @@ export function useEngineActions(call) {
     instanceDetail: id => call('GET engine/instance/:id', { id }),
     createInstance: payload => call('POST engine/instances', { body: payload }),
     instanceAction: (id, action, payload) => call('POST engine/instance/:id/action', { id, body: { action, payload: payload ?? {} } }),
+    // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）。
+    collaborations: query => call('GET engine/collaborations', { query: query ?? {} }),
+    createCollaboration: payload => call('POST engine/collaborations', { body: payload }),
+    collaborationAction: (id, action, payload) => call('POST engine/collaboration/:id/action', { id, body: { action, payload: payload ?? {} } }),
     botStats: () => call('GET engine/bots/stats'),
     botCatalog: () => call('GET engine/bots/catalog'),
     config: () => call('GET engine/config'),

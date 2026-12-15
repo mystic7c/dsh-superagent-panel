@@ -907,7 +907,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
-  createSessionOpener, openSessionMessage, MembersPage, RolesLibrary, InstancesView,
+  createSessionOpener, openSessionMessage, MembersPage, RolesLibrary, InstancesView, CollaborationsView,
   inject: pluginInject, CockpitPage } = loadClient({
   App: 'shell.js',
   translate: 'i18n.js',
@@ -982,6 +982,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   MembersPage: 'members.js',
   RolesLibrary: 'roles.js',
   InstancesView: 'roles.js',
+  CollaborationsView: 'coordination.js',
   codedFailure: 'live-ui.js',
   ticketEvidence: 'live-ui.js',
   LiveRunRows: 'live-ui.js',
@@ -4849,7 +4850,7 @@ await sleep(700)
 const memberTabs = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')]
 check('the members page opens Agent instances with role library and legacy tabs without a repeated page title',
   !rootElement.querySelector('.sa-pagebar')
-    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|旧 Bot|会话'
+    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|协同|旧 Bot|会话'
     && /Agent 实例/.test(rootElement.querySelector('.sa-main')?.textContent ?? ''),
   `${memberTabs.map(node => node.textContent).join('|')} · ${rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page'}`)
 memberTabs.find(node => (node.textContent ?? '').trim() === '旧 Bot')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -6644,6 +6645,191 @@ console.log('STEP pure projections')
   check('confirming role disable sends confirm=true',
     callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true),
     JSON.stringify(callsMade.slice(-3)))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+
+// 协同与协调者：协同单元、专职协调者、初始/修订计划采纳、事件唤醒、建议与结论包。
+{
+  t.lang = 'zh'
+  const coordinator = { id: 'A-000001', name: '协同协调者', roleId: 'role-builtin-coordinator', roleVersion: 1,
+    role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000001' }, handoff: null }
+  const planTasks = [
+    { id: 'PT-000001', title: '调查现状与约束', description: '梳理现状与约束', roleId: 'role-builtin-investigator',
+      roleName: '调查岗', roleVersion: 1, instanceId: 'A-000002', instanceTaskId: 'T-000001', instanceName: '调查员',
+      status: 'succeeded', dependsOn: [], requiredOutputs: ['调查结论'] },
+    { id: 'PT-000002', title: '实现改动', description: '实现并验证', roleId: 'R-000001',
+      roleName: '前端开发岗', roleVersion: 2, instanceId: 'A-000003', instanceTaskId: 'T-000002', instanceName: '开发员',
+      status: 'active', dependsOn: ['PT-000001'], requiredOutputs: ['改动与验证证据'] },
+    { id: 'PT-000003', title: '独立复核', description: '独立复核产物', roleId: 'role-builtin-reviewer',
+      roleName: '审阅岗', roleVersion: 1, instanceId: 'A-000004', instanceTaskId: 'T-000003', instanceName: '审阅员',
+      status: 'waiting', dependsOn: ['PT-000002'], requiredOutputs: ['复核结论'] },
+  ]
+  const currentPlan = { id: 'P-000001', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '初始团队与计划', summary: '调查→实现→独立复核', rationale: '先调查再实现，独立复核不兼任实现', tasks: planTasks }
+  const proposedPlan = { id: 'P-000002', revision: 2, status: 'proposed', changeClass: 'ordinary',
+    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查', tasks: [...planTasks,
+      { id: 'PT-000004', title: '补充风险调查', roleId: 'role-builtin-investigator', roleName: '调查岗',
+        roleVersion: 1, instanceName: null, status: 'planned', dependsOn: ['PT-000003'], requiredOutputs: ['风险清单'] }] }
+  const pendingEvent = { id: 'EV-000001', kind: 'task.succeeded', payload: { taskId: 'PT-000001', title: '调查现状与约束' },
+    status: 'pending', occurrences: 1, at: nowIso, updatedAt: nowIso }
+  const collab = { id: 'C-000001', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '前端改造协同', objective: '完成前端改造', status: 'active', coordinatorInstanceId: 'A-000001',
+    coordinator, coordinatorUnavailable: false, coordinatorNote: '', policy: { autoAdopt: [], autoWake: false }, budget: {},
+    currentPlanId: currentPlan.id, currentPlanRevision: 1, currentPlan, proposedPlans: [proposedPlan], plans: [currentPlan, proposedPlan],
+    pendingEvents: [pendingEvent], events: [pendingEvent, { id: 'EV-000002', kind: 'plan.adopted', payload: { planId: 'P-000001' },
+      status: 'done', at: nowIso, updatedAt: nowIso }],
+    wakeups: [], runningWakeup: null,
+    suggestions: [{ id: 'SG-000001', instanceId: 'A-000003', kind: 'reinforce', note: '补充测试人手', status: 'open', at: nowIso }],
+    messages: [{ id: 'M-000001', fromInstanceId: 'A-000002', kind: 'observation', taskId: 'PT-000001',
+      body: '接口返回与预期不一致', at: nowIso }],
+    conclusions: [], latestConclusion: null, createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true } }
+  const collabPayload = { collaborations: [collab],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [
+      { id: 'role-builtin-coordinator', name: '协同协调岗', source: 'builtin', workType: 'coordination', currentVersion: 1, summary: '协调' },
+      { id: 'role-builtin-investigator', name: '调查岗', source: 'builtin', workType: 'investigation', currentVersion: 1, summary: '调查' },
+      { id: 'role-builtin-reviewer', name: '审阅岗', source: 'builtin', workType: 'review', currentVersion: 1, summary: '复核' },
+      { id: 'R-000001', name: '前端开发岗', source: 'user', workType: 'development', currentVersion: 2, summary: '实现' },
+    ] }
+  const callsMade = []
+  const call = async (route, options = {}) => {
+    callsMade.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(collabPayload))
+    if (route === 'POST engine/collaboration/:id/action') return JSON.parse(JSON.stringify({ ...collab,
+      autoAdopted: false, proposedPlan, submittedConclusion: { id: 'CN-000001', status: 'submitted' },
+      runningWakeup: { id: 'WK-000001', eventIds: ['EV-000001'] } }))
+    return {}
+  }
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  root.render(React.createElement(Panel.Provider, { value: { t, call, navigate() {}, notify() {}, back() {}, openSession() {},
+    backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const text = host.textContent ?? ''
+  check('collaboration view shows coordinator, current and proposed plans, events and suggestions',
+    /协同与协调者/.test(text) && /前端改造协同/.test(text) && /协同协调岗/.test(text)
+      && /当前计划 r1/.test(text) && /实现改动/.test(text) && /开发员/.test(text)
+      && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
+      && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
+      && /成员交流/.test(text) && /接口返回与预期不一致/.test(text), text.slice(0, 360))
+  const adoptButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /采纳计划/.test(node.textContent ?? ''))
+  adoptButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('adopting a proposed plan posts plan.adopt with the plan id',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
+      && item.options?.body?.action === 'plan.adopt' && item.options?.body?.payload?.planId === 'P-000002'),
+    JSON.stringify(callsMade.slice(-3)))
+  const reviseButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /提出计划修订/.test(node.textContent ?? ''))
+  reviseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const editor = host.querySelector('.sa-modal')
+  const editorValues = [...(editor?.querySelectorAll('input') ?? [])].map(input => input.value)
+  check('plan editor prefills existing tasks with ids and dependencies',
+    /起草 \/ 修订计划/.test(editor?.textContent ?? '')
+      && editorValues.includes('调查现状与约束') && editorValues.includes('实现改动') && editorValues.includes('t1')
+      && /PT-000001/.test(editor?.textContent ?? '') && /PT-000002/.test(editor?.textContent ?? ''),
+    JSON.stringify(editorValues) + (editor?.textContent ?? '').slice(0, 160))
+  const proposeButton = [...(editor?.querySelectorAll('button') ?? [])].filter(node => /提出计划/.test(node.textContent ?? '')).at(-1)
+  proposeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('submitting a plan revision includes existing task ids and produced outputs',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'plan.propose'
+      && item.options?.body?.payload?.tasks?.length === 3
+      && item.options?.body?.payload?.tasks?.[0]?.id === 'PT-000001'
+      && item.options?.body?.payload?.tasks?.[0]?.dependsOn?.length === 0
+      && item.options?.body?.payload?.tasks?.[1]?.dependsOn?.[0] === 't1'),
+    JSON.stringify(callsMade.slice(-3)))
+  await sleep(150)
+  const reviseAgain = [...host.querySelectorAll('.sa-role-detail button')].find(node => /提出计划修订/.test(node.textContent ?? ''))
+  reviseAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const addRoleButton = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /添加新岗位草案/.test(node.textContent ?? ''))
+  addRoleButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const roleDraftText = host.querySelector('.sa-modal')?.textContent ?? ''
+  const roleDraftRow = [...(host.querySelector('.sa-modal')?.querySelectorAll('.sa-plan-editor-row') ?? [])].at(-1)
+  const roleNameInput = roleDraftRow?.querySelector('input')
+  if (roleNameInput) {
+    const key = Object.keys(roleNameInput).find(name => name.startsWith('__reactProps'))
+    roleNameInput[key].onChange({ target: { value: '验证岗' } })
+  }
+  await sleep(120)
+  check('plan editor can add a new role draft with content fields',
+    /新岗位草案/.test(roleDraftText) && /新岗位名称/.test(roleDraftText) && /添加新岗位草案/.test(roleDraftText),
+    roleDraftText.slice(-260))
+  const cancelModal = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /取消/.test(node.textContent ?? ''))
+  cancelModal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const wakeButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /唤醒协调者/.test(node.textContent ?? ''))
+  wakeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('waking the coordinator posts coordinator.wake', callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
+    && item.options?.body?.action === 'coordinator.wake'), JSON.stringify(callsMade.slice(-3)))
+  const replaceButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /替换协调者/.test(node.textContent ?? ''))
+  replaceButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const replaceModal = host.querySelector('.sa-modal')
+  const replaceSubmit = [...(replaceModal?.querySelectorAll('button') ?? [])].find(node => /确认替换/.test(node.textContent ?? ''))
+  replaceSubmit?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('replacing the coordinator posts coordinator.replace',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
+      && item.options?.body?.action === 'coordinator.replace'), JSON.stringify(callsMade.slice(-3)))
+  const suggestButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /提出建议/.test(node.textContent ?? ''))
+  suggestButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const suggestModal = host.querySelector('.sa-modal')
+  const suggestTextarea = suggestModal?.querySelector('textarea')
+  if (suggestTextarea) {
+    const key = Object.keys(suggestTextarea).find(name => name.startsWith('__reactProps'))
+    suggestTextarea[key].onChange({ target: { value: '建议增加测试人手' } })
+  }
+  await sleep(120)
+  const suggestSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /提交建议/.test(node.textContent ?? ''))
+  suggestSubmit?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('adding a member suggestion posts suggestion.add with the note',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'suggestion.add'
+      && item.options?.body?.payload?.note === '建议增加测试人手'), JSON.stringify(callsMade.slice(-3)))
+  const messageButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /发言 \/ 提问/.test(node.textContent ?? ''))
+  messageButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const messageModal = host.querySelector('.sa-modal')
+  const messageBody = messageModal?.querySelector('textarea')
+  if (messageBody) {
+    const key = Object.keys(messageBody).find(name => name.startsWith('__reactProps'))
+    messageBody[key].onChange({ target: { value: '我这边也复现了同样现象' } })
+  }
+  await sleep(120)
+  const messageSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /发送/.test(node.textContent ?? ''))
+  messageSubmit?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('sending a direct member message posts message.add without a task requirement',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'message.add'
+      && item.options?.body?.payload?.body === '我这边也复现了同样现象'), JSON.stringify(callsMade.slice(-3)))
+  const conclusionButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /提交结论包/.test(node.textContent ?? ''))
+  conclusionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const conclusionModal = host.querySelector('.sa-modal')
+  const conclusionSummary = conclusionModal?.querySelector('textarea')
+  if (conclusionSummary) {
+    const key = Object.keys(conclusionSummary).find(name => name.startsWith('__reactProps'))
+    conclusionSummary[key].onChange({ target: { value: '完成前端改造并通过独立复核' } })
+  }
+  await sleep(120)
+  const conclusionSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].filter(node => /提交结论包/.test(node.textContent ?? '')).at(-1)
+  conclusionSubmit?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('submitting a conclusion package posts conclusion.submit with the summary',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'conclusion.submit'
+      && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
   t.lang = 'zh'

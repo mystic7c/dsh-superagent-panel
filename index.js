@@ -465,6 +465,23 @@ export function apply(ctx, config = {}) {
           }
           send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {})); return
         }
+        // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）：协同/计划/事件唤醒/替换/成员建议/结论包。
+        if (method === 'GET' && second === 'collaborations') {
+          send(res, 200, engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
+          return
+        }
+        if (method === 'POST' && second === 'collaborations') {
+          send(res, 200, await engine.createCollaboration(body ?? {})); return
+        }
+        if (method === 'GET' && second === 'collaboration' && third && segments[3] === undefined) {
+          send(res, 200, engine.coordinationDetail(third)); return
+        }
+        if (method === 'POST' && second === 'collaboration' && third && segments[3] === 'action') {
+          if (typeof body?.action !== 'string' || !body.action) {
+            throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
+          }
+          send(res, 200, await engine.collaborationAction(third, body.action, body?.payload ?? {})); return
+        }
         // "核验": ask one backend whether it can take work right now instead of trusting a cached answer (§4).
         if (method === 'POST' && second === 'bots' && third === 'verify') {
           try {

@@ -7,6 +7,7 @@ import { PAGE_TEXT, pt } from "./localtext.js"
 import { BotsCard } from "./settings.js"
 import { LiveSessionsPage } from "./sessions.js"
 import { InstancesView, RolesLibrary } from "./roles.js"
+import { CollaborationsView } from "./coordination.js"
 import { React, h, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
@@ -16,7 +17,7 @@ Object.assign(PAGE_TEXT, {
   'members.count': ['{count} 名成员', '{count} members'],
 })
 
-const SUBS = ['instances', 'roles', 'bots', 'sessions']
+const SUBS = ['instances', 'roles', 'collaborations', 'bots', 'sessions']
 
 export function MembersPage({ route }) {
   const { t, navigate } = usePanel()
@@ -38,6 +39,7 @@ export function MembersPage({ route }) {
     </div>
     {sub === 'instances' ? <InstancesView route={{ ...route, id: instanceId || route.id }} />
       : sub === 'roles' ? <RolesLibrary onOpenInstance={openInstance} />
-        : sub === 'sessions' ? <LiveSessionsPage route={route} /> : <BotsCard />}
+        : sub === 'collaborations' ? <CollaborationsView route={route} />
+          : sub === 'sessions' ? <LiveSessionsPage route={route} /> : <BotsCard />}
   </div>
 }
