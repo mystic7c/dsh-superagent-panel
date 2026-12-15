@@ -727,6 +727,10 @@ const isNeeds = goal => ['needs', 'blocked'].includes(stateOf(goal))
 // A queued goal is still in flight: filtering it out of「进行中」would hide the only place it appears (§12 multi-goal queue).
 const isOpen = goal => !['stopped', 'done'].includes(stateOf(goal))
 const needsReason = goal => goal?.projection?.needsHumanReason ?? goal?.needsHumanReason ?? needKindOf(goal)
+const needsReasonI18nOf = goal => goal?.projection?.needsHumanReasonI18n ?? goal?.needsHumanReasonI18n
+const needsReasonText = (t, goal) => codedText(t, needsReason(goal), needsReasonI18nOf(goal))
+const nextActionI18nOf = goal => goal?.projection?.nextActionI18n ?? goal?.nextActionI18n
+const nextActionText = (t, goal) => codedText(t, goal?.projection?.nextAction ?? goal?.nextAction ?? '', nextActionI18nOf(goal))
 const titleOf = goal => goal?.projection?.title ?? goal?.title ?? goal?.objective ?? goal?.id
 const phaseOf = goal => {
   const raw = String(goal?.phase ?? goal?.projection?.phase ?? '').toLowerCase()
@@ -885,8 +889,8 @@ const attentionItemView = (t, goal, raw) => {
     return { ...base, title: pt(t, 'ck.needs.acUnknown.title'), label: pt(t, 'ck.needs.kind.acUnknown'),
       action: pt(t, 'ck.needs.action.openGoal'), detail: '' }
   }
-  const reason = needsReason(goal)
-  return { ...base, title: t.lang === 'zh' && reason ? reason : kind, label: pt(t, 'ck.needs.kind.generic'),
+  const reason = needsReasonText(t, goal)
+  return { ...base, title: reason || kind, label: pt(t, 'ck.needs.kind.generic'),
     action: pt(t, 'ck.needs.action.openGoal'), detail: '' }
 }
 const inboxAttentionItemView = (t, raw, ticketId, goalId, ticketTitles) => {
@@ -1127,7 +1131,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
                 <span aria-hidden="true"> · </span>{[goal?.repo, goal?.env].filter(Boolean).join(' · ')}
               </> : null}
             </span>
-            {compact ? <span className="sa-goal-rail-state"><StatePill goal={goal} /><span>{goal?.projection?.nextAction ?? goal.nextAction}</span></span> : null}
+            {compact ? <span className="sa-goal-rail-state"><StatePill goal={goal} /><span>{nextActionText(t, goal)}</span></span> : null}
             {total > 0 ? <span className="sa-ck2-ac">
               <span className="sa-ck2-ac-track" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
               <span className="sa-mono" title={progress.readProblem ? pt(t, 'ck.progress.unavailable') : undefined}>{progress.readProblem ? '—' : passed}/{total} AC</span>
@@ -1429,7 +1433,7 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
       {hasEvidenceEntry(ac.id ?? ac.acId)
         ? <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => openEvidence(ac)}>{pt(t, 'ck.evidence.action')}</Button>
         : null}
-    </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReason(goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
+    </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReasonText(t, goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
     {reviewUnavailable ? <p role="alert" className="sa-hint">{pt(t, 'ck.review.unavailable')}</p> : null}
     {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
     {evidence.length ? <div className="sa-ck-ac-evidence conf-ac-evidence">
@@ -2650,7 +2654,7 @@ function TicketDrawer({ id, goal, run, onClose }) {
 /** §5.3 bootstrapping has its own page in the prototype (`renderSpecBootBody`): the four steps, what the group is
  *  confirming, and the two things a person can do — not a one-line warning. The step states are derived from what the
  *  goal actually has: a draft ticket in the queue is step 1 done, everything after it is still ahead. */
-function SpecBootSheet({ goal, queue, busy, actions, onOpenTicket }) {
+function SpecBootSheet({ goal, queue, busy, actions }) {
   const { t } = usePanel()
   const spec = goal.specs ?? {}
   const tickets = phaseLaneTickets(goal, queue)
@@ -2686,15 +2690,7 @@ function SpecBootSheet({ goal, queue, busy, actions, onOpenTicket }) {
     <div className="spec-steps">
       {steps.map((step, index) => <div key={step.key} className={`spec-step is-${step.state}`}>
         <span className="spec-step-no">{index + 1}</span>
-        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>
-          {step.key === 'draft' && drafted
-            ? <>
-              <button type="button" className="link-btn sa-ck-boot-ticket"
-                onClick={() => onOpenTicket?.(drafted.id)}>{pt(t, 'ck.tickets.open', { id: drafted.id })}</button>
-              <span>{` · ${drafted.bot ?? pt(t, 'ck.boot.worker')}`}</span>
-            </>
-            : step.detail}
-        </small></span>
+        <span className="spec-step-body"><b>{pt(t, `ck.boot.step.${step.key}`)}</b><small>{step.detail}</small></span>
       </div>)}
     </div>
     {acs.length ? <div className="spec-ac">
@@ -2797,8 +2793,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
   // live region below, so a screen reader hears it when the sheet opens instead of being interrupted by every poll.
   const stall = stallTextOf(t, goal, 'sheet')
   const round = roundOf(goal), max = maxRoundsOf(goal)
-  const nextAction = goal?.projection?.nextAction ?? goal?.nextAction
-  const reason = needsReason(goal)
+  const nextAction = nextActionText(t, goal)
+  const reason = needsReasonText(t, goal)
   const allowed = Array.isArray(goal?.actions)
     ? new Set(goal.actions.flatMap(item => {
       const name = String(typeof item === 'string' ? item : item?.id ?? item?.action ?? item?.key ?? '')
@@ -2868,8 +2864,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')}
       hint={goal.blockedBy ? pt(t, 'ck.banner.queuedBlockedBy', { id: goal.blockedBy }) : pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
-    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions}
-      onOpenTicket={openTicket} /> : null}
+    {state === 'bootstrap' ? <SpecBootSheet goal={goal} queue={queue} busy={actions.busy} actions={actions} /> : null}
     {state === 'blocked' ? <Banner tone="warning" title={pt(t, 'ck.banner.blocked')} hint={reason} /> : null}
     {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
       title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
