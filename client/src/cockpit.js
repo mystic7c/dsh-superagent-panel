@@ -2311,9 +2311,10 @@ function ActivityBlock({ goal }) {
   return <Section title={pt(t, 'ck.activity.title')}>
     {rows.length ? <div className="sa-ck-activity">{rows.map((row, index) => {
       const at = row?.at ?? row?.updatedAt ?? row?.time
+      const text = codedText(t, row?.text ?? row?.message ?? row?.label ?? String(row), row?.textI18n)
       return <div key={row?.id ?? `${index}-${at ?? ''}`} className="sa-ck-activity-row">
         <When at={at} />
-        <span className="sa-ck-activity-text">{row?.text ?? row?.message ?? row?.label ?? String(row)}</span>
+        <span className="sa-ck-activity-text">{text}</span>
       </div>
     })}</div> : <p className="sa-hint">{pt(t, 'ck.activity.empty')}</p>}
   </Section>

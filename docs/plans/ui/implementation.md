@@ -51,7 +51,16 @@
 | UI-04 目标下一步与需要你原因 | `GET engine/goals` 的 `projection.nextAction` / `needsHumanReason` | 中文原文保持不变，新增 `nextActionI18n` / `needsHumanReasonI18n`（`{code, values}`）；覆盖完成/收口、停止、排队（含被阻塞）、仓库缺失、工作流节点等待（按 `taskRole` 细分）、规格缺失/解析失败/自举、轮次/工单/token 限额、AC 范围缺失、规格漂移、人工 AC 待确认（普通/部分漂移/多条）、等部署、无工单、AC 未知、等验收与默认轮次。values 只含数据；保持 `needsHuman` / `needsHumanKind` 口径 |
 | UI-04 客户端回退 | `client/src/cockpit.js` 的 `needsReasonText` / `nextActionText` | 使用 `codedText` 按 code 渲染当前语言；无 twin 或未知 code 时回退 Host 原文。目标表紧凑态下一步、目标工作区下一步/横幅/停止说明、人工 AC 空态与通用待办项均已接入 |
 
-`client/src/i18n.js` 的 `reason` 组新增 51 条 `goals.next.*` / `goals.reason.*` 中英词条；`scripts/check-keys.mjs` 确认 Host 554 codes / 636 静态 twin 出现与占位符一致。单元测试 `lib/live/goals-i18n.test.js` 覆盖人工 AC、规格缺失/解析、工作流节点、停止/完成/排队/限额的原文与 twin 并存；`scripts/render-check.mjs` 覆盖中文 twin、英文切换与未知 code 回退。隔离实例（`DSH_HOME=/tmp/dsh-en-home` 临时 `preference: en`，状态复制自 UI-03 样本）真实浏览器核实 G-000001 工作区英文下一步/横幅为 `Workflow node verify-acs is waiting for a human decision...`，无中文字符残留；截图在 `verification/ui-ux-2026-12-15/goal-en.png`、`needs-board-en.png`。未覆盖的 Host 活动台账 `activity[].text` 等仍按原文显示，见未完成。
+`client/src/i18n.js` 的 `reason` 组新增 51 条 `goals.next.*` / `goals.reason.*` 中英词条；`scripts/check-keys.mjs` 确认 Host 554 codes / 636 静态 twin 出现与占位符一致。单元测试 `lib/live/goals-i18n.test.js` 覆盖人工 AC、规格缺失/解析、工作流节点、停止/完成/排队/限额的原文与 twin 并存；`scripts/render-check.mjs` 覆盖中文 twin、英文切换与未知 code 回退。隔离实例（`DSH_HOME=/tmp/dsh-en-home` 临时 `preference: en`，状态复制自 UI-03 样本）真实浏览器核实 G-000001 工作区英文下一步/横幅为 `Workflow node verify-acs is waiting for a human decision...`，无中文字符残留；截图在 `verification/ui-ux-2026-12-15/goal-en.png`、`needs-board-en.png`。
+
+### 目标活动台账双语 twin（2026-12-15 续）
+
+- `lib/live/goals.js`：`addActivity` 接受并持久化 `textI18n`（仅接受 `{code, values?}` 对象，非法值丢弃但保留原文），打开/排队/手动开始/停止（自定义备注不配 twin）/规格就绪与合入/规格变化/解阻/限额/关联工单/验收/完成/自动开始等直接写入的活动都带稳定 code；`project()` 的 `activity` 投影透出 `textI18n`。
+- `lib/live/engine.js`：`spec.ask` / `spec.nudge` 节流与已发记录、起草工单、请求停止子工单、群内「收到」确认写入 `textI18n`。
+- `client/src/cockpit.js`：`ActivityBlock` 用 `codedText` 渲染 `textI18n`，未知 code 回退 Host 原文；`client/src/i18n.js` 新增 26 条 `goals.activity.*` 中英词条。
+- 验证：`lib/live/goals-i18n.test.js` 新增活动持久化、非法 twin 丢弃与默认/自定义停止备注用例（12/12）；`scripts/render-check.mjs` 报告 657 项通过、1 项既有跳过、0 失败（含活动台账中英与未知 code 回退断言）；`node scripts/check-keys.mjs`（580 Host reason codes / 662 静态 twin）；`node scripts/gates.mjs` 14/14（236.3 秒）。隔离英文实例（状态含带 `textI18n` 的活动条目）真实浏览器核实新写入的关联工单/完成活动显示英文；历史无 twin 的活动与人工纠偏原文按回退显示中文；截图在 `verification/ui-ux-2026-12-15/activity-en.png`。
+
+尚未覆盖的 Host 中文程序说明仍包括 `inbox` 标题/摘要、剩余 `goalError` 细节与部分状态投影文案，见未完成。
 
 ## 未完成与下一步
 

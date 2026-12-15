@@ -12,7 +12,7 @@
 ## 驾驶舱
 
 回答「现在这些目标推进到哪、需要我做什么」。页面本身就是一条数据：目标、阶段、完成条件与证据，全部由 Host 的
-`GET engine/goals` 投影而来，面板不自己计算进度、`nextAction` 或「是否需要你」。Host 为目标投影的 `nextAction` 与 `needsHumanReason` 下发 `<field>I18n` 稳定 code twin，界面按当前语言渲染，未知 code 回退 Host 原文。
+`GET engine/goals` 投影而来，面板不自己计算进度、`nextAction` 或「是否需要你」。Host 为目标投影的 `nextAction` 与 `needsHumanReason` 下发 `<field>I18n` 稳定 code twin，界面按当前语言渲染，未知 code 回退 Host 原文；群内动态的活动条目同样携带 `textI18n` 并按语言渲染。
 
 - **需要你工作台**（目标表上方）：把 Host 投影的逐项待办与 `GET engine/inbox` 的 blocking 工单待办放在同一处，按目标分组（未关联目标的工单单独成组）。每项显示类别、所属目标与阻塞范围（整目标受阻 / 节点等待 / 工单等待）、契约候选与修订、AC/工单标识与等待时间；点开目标类待办会进入目标工作区并把焦点移到对应的 AC 行或工作流节点，工单类待办直接打开工单抽屉。旧 Host 未下发 `attention` 时按 `needsHumanKind` 与既有投影回退，`inbox` 读取失败就地提示并可重试。已停止目标仍归「已停止」筛选，不在待办板重复出现。
 - **空态**：还没有目标时，主区按原型列三步（说清范围 / 确认完成条件 / 只在需要时介入）+ 新建目标。

@@ -4523,6 +4523,12 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     nextActionI18n: { code: 'goals.next.ac-confirm', values: { count: 1, ids: 'AC-9' } },
     needsHumanReason: '存在待人工确认的 AC：请在验收证据里点击通过或不通过。',
     needsHumanReasonI18n: { code: 'goals.reason.ac-confirm' },
+    activity: [
+      { at: Math.round(Date.now() / 1000) - 600, kind: 'open', text: '目标已创建',
+        textI18n: { code: 'goals.activity.created' } },
+      { at: Math.round(Date.now() / 1000) - 300, kind: 'ticket', text: '工单 tkt_x 已关联',
+        textI18n: { code: 'goals.activity.ticket', values: { ticket: 'tkt_x' } } },
+    ],
     progress: { ...base.projection.progress, passed: 1, total: 2,
       manualPending: [{ id: 'AC-9', title: '人工核对' }] },
     specs: { path: 'docs/specs/uc-100.md', acCount: 2, scopeAcCount: 2, state: 'ok', digest: 'abc1234',
@@ -4542,20 +4548,24 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   }
   const zhSentence = await renderSentence('zh')
   check('UI-04 goal next-action and needs reason use the Host twin in Chinese',
-    /有 1 条 AC 等待人工确认：AC-9/.test(zhSentence) && /存在待人工确认的 AC/.test(zhSentence),
+    /有 1 条 AC 等待人工确认：AC-9/.test(zhSentence) && /存在待人工确认的 AC/.test(zhSentence)
+      && /目标已创建/.test(zhSentence) && /工单 tkt_x 已关联/.test(zhSentence),
     zhSentence.slice(0, 240))
   const enSentence = await renderSentence('en')
   check('UI-04 goal next-action and needs reason follow the English UI language',
     /1 ACs are waiting for a human verdict: AC-9\./.test(enSentence)
       && /Human ACs are awaiting confirmation: pass or fail them in the acceptance evidence\./.test(enSentence)
-      && !/有 1 条 AC|存在待人工确认/.test(enSentence),
+      && /Goal created\./.test(enSentence) && /Ticket tkt_x linked\./.test(enSentence)
+      && !/有 1 条 AC|存在待人工确认|目标已创建|工单 tkt_x 已关联/.test(enSentence),
     enSentence.slice(0, 260))
   goal.projection.nextActionI18n = { code: 'goals.next.not-in-dictionary' }
   goal.projection.needsHumanReasonI18n = { code: 'goals.reason.not-in-dictionary' }
+  goal.projection.activity[0].textI18n = { code: 'goals.activity.not-in-dictionary' }
   const fallbackSentence = await renderSentence('en')
   check('UI-04 keeps the Host sentence raw for unknown goal sentence codes',
     /有 1 条 AC 等待人工确认：AC-9/.test(fallbackSentence)
-      && /存在待人工确认的 AC/.test(fallbackSentence), fallbackSentence.slice(0, 240))
+      && /存在待人工确认的 AC/.test(fallbackSentence)
+      && /目标已创建/.test(fallbackSentence), fallbackSentence.slice(0, 240))
   root.unmount()
   host.remove()
   t.lang = 'zh'

@@ -15,7 +15,7 @@
 | 方向 | 已确认进度 | 剩余条件 |
 | --- | --- | --- |
 | UI-01 / UI-02 需要你工作台 | Host 投影新增只读 `attention` 分项；`inbox` blocking 工单带 `goalId`；驾驶舱目标表上方按目标分组展示待办，点开直达 AC 行/工作流节点/工单抽屉；中英文案与 390px 隔离实例实测；已推送分支（PR #230） | 工单级 blocking 归组尚未在含真实 blocking 工单的样本上做浏览器走查；未发布 |
-| UI-04 目标句子双语 | `projection.nextAction` / `needsHumanReason` 保持中文原文并输出 `nextActionI18n` / `needsHumanReasonI18n`（554 Host codes）；驾驶舱按语言渲染，未知 code 回退；英文隔离浏览器实测 | `activity[].text`、`inbox` 标题摘要与其余 Host 中文程序说明仍待收口 |
+| UI-04 目标句子双语 | `projection.nextAction` / `needsHumanReason` 与 `activity[].textI18n` 保持中文原文并输出稳定 code twin（580 Host codes）；驾驶舱按语言渲染，未知 code 回退；英文隔离浏览器实测 | `inbox` 标题摘要与其余 Host 中文程序说明仍待收口 |
 | UI-01 / UI-04 审阅与决定 | 目标工作区、候选/契约绑定人工 AC、持久回执、结果未知核对已接线；隔离样本曾走通换版与 AC 确认。本日另在真实 C1 归档物料的隔离载体提交了候选确认，落盘与 UI 回读一致 | 这次 C1 载体缺规格，写后 AC 为 0/0；没有完成新一轮真实业务逐 AC 验收，也未验证决定回滚入口 |
 | UI-02 协作与动效 | 完整目标任务、阶段/成员分组、当前持单与历史分离已实现；多卡交叉遮挡已用 160ms 原地淡入降级，真实浏览器核实多卡零飞行副本；单卡保留 650ms 飞行 | 单卡飞行未补真实浏览器采样；岗位实例、交接方向和动态计划仍缺权威实体/事件，不能宣称完整协同通过 |
 | UI-03 读取与活动 | 读取时间/最近有效推进分开，快照变化显示「状态已更新」，缓存读取失败有可见提示与重试，中英/390px/reduced-motion 已实测 | 目标行尚未联动 Host 停滞提示；跨阶段真实事件流与大规模负载未验 |
@@ -28,6 +28,15 @@
 远端状态：上述 `0603d94` 的推送 CI 与 PR CI 均已完成，Node 22/24 全部成功（[推送 CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/49220347908)、[PR CI](https://github.com/mystic7c/dsh-superagent-panel/actions/runs/49220352453)）；auto-pr 成功。[草稿 PR #175](https://github.com/mystic7c/dsh-superagent-panel/pull/175) 仍 OPEN、base 为 `develop`，未合并。这里记录核对时的代码版本，不预先宣称后续文档提交的 CI 通过。历史各轮 gates 数字只适用于各自记录的版本；CI、本地检查、材料回放、隔离写入和真实业务验收分别记账。未发布、未安装 Desktop；59 条 AC 的汇总分类保持原台账口径。
 
 ## 已完成与待验证
+
+### 2026-12-15 目标活动台账双语 twin（UI-04 续）
+
+- 目标与范围：UI-04 双语续片，目标群内动态 `activity[].text` 保留中文原文并写入稳定 `textI18n`；历史无 twin 的活动与人工纠偏原文按回退显示。
+- 修改点：`lib/live/goals.js` 的 `addActivity` 持久化 `{code, values?}` twin，打开/排队/手动开始/停止（默认备注才有 twin）/规格就绪与合入/规格变化/解阻/限额/关联工单/验收/完成/自动开始等直接写入活动带 code，`project()` 透出 `textI18n`；`lib/live/engine.js` 的 `spec.ask`/`spec.nudge`、起草工单、请求停止子工单、群内「收到」写入 `engine.activity.*` twin；`client/src/cockpit.js` 的 `ActivityBlock` 用 `codedText` 渲染，`client/src/i18n.js` 新增 26 条 `goals.activity.*` / `engine.activity.*` 中英词条；重建 `client/index.js` 与 source map。
+- 验证：`node --test lib/live/*.test.js` 1955/1955（含 `lib/live/goals-i18n.test.js` 12 项）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 657 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs` 通过（1528 literal / 1142 shared / 2179 page-local / 580 Host reason codes，662 静态 twin 出现）；`node scripts/gates.mjs` 14/14（236.3 秒）。
+- 隔离浏览器实测：英文实例状态加入带 twin 的活动条目后，群内动态显示 `Ticket tkt_i18n linked.`、`Goal completed: accepted, and every scoped AC has passing evidence.`；旧活动（无 twin）保持原文回退中文。截图在 `verification/ui-ux-2026-12-15/activity-en.png`。
+- 未决与风险：`inbox` 标题/摘要、其余 `goalError` 与状态投影中文说明尚未接入 twin；历史活动只在写入时带 twin，旧记录不补造。
+- 下一步：继续收口 `inbox` 程序文案与设置生效预览等 UI-05 设计项。
 
 ### 2026-12-15 目标投影 nextAction / needsHumanReason 双语 twin（UI-04）
 
