@@ -346,6 +346,8 @@ Object.assign(PAGE_TEXT, {
   'ck.stop.ciValue': ['继续观察，不主动关闭', 'Still watched, never closed for you'],
   'ck.stop.kept': ['保留', 'Kept'],
   'ck.stop.note': ['叫停时范围内 {total} 条 AC 有 {passed} 条通过证据；{uncovered} 条未覆盖，不判失败，留到下一个目标。', 'When it stopped, {passed} of {total} ACs had passing evidence; {uncovered} uncovered, not judged failed — left for the next goal.'],
+  'ck.done.title': ['目标已完成', 'Goal completed'],
+  'ck.done.lede': ['范围内 AC 都有通过证据，目标已收口。想复用这份规格范围可以新建目标，原目标保持只读。', 'Every AC in scope has passing evidence, and the goal is closed. Reuse the same scope in a new goal; this one stays read-only.'],
   'ck.banner.stopped': ['已叫停：{reason}', 'Stopped: {reason}'],
   'ck.banner.stoppedAt': ['叫停于 {at}', 'Stopped {at}'],
   'ck.banner.stoppedNoReason': ['已停止，未记录理由。', 'Stopped without a recorded reason.'],
@@ -777,8 +779,24 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
   // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
     stopped: goals.filter(goal => stateOf(goal) === 'stopped').length }
-  const visible = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
+  // Newest goal first. Host projections carry `createdAt` in Unix seconds; older hosts (and fixtures) may omit it, so
+  // fall back to the last effective activity. Accept ISO strings too, because read models and older fixtures use both.
+  const stampMs = value => {
+    if (typeof value === 'number') return Number.isFinite(value) ? (Math.abs(value) < 1e12 ? value * 1000 : value) : 0
+    if (typeof value !== 'string' || !value) return 0
+    const numeric = Number(value)
+    if (Number.isFinite(numeric)) return Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric
+    const parsed = Date.parse(value)
+    return Number.isNaN(parsed) ? 0 : parsed
+  }
+  const newestFirst = (left, right) => {
+    const leftAt = stampMs(left?.createdAt) || stampMs(left?.lastActivityAt)
+    const rightAt = stampMs(right?.createdAt) || stampMs(right?.lastActivityAt)
+    return rightAt - leftAt || String(right?.id ?? '').localeCompare(String(left?.id ?? ''))
+  }
+  const matched = filter === 'needs' ? goals.filter(isNeeds) : filter === 'active' ? goals.filter(isOpen)
     : filter === 'stopped' ? goals.filter(goal => stateOf(goal) === 'stopped') : goals
+  const visible = [...matched].sort(newestFirst)
   const filters = [
     { value: 'all', label: pt(t, 'ck.filter.all'), count: counts.all },
     { value: 'active', label: pt(t, 'ck.filter.active'), count: counts.active },
@@ -2451,6 +2469,25 @@ function StoppedSheet({ goal, reason, nextAction, actions, show }) {
       ? <div className="stop-note">{pt(t, 'ck.stop.note', { total, passed, uncovered })}</div>
       : null}
     {reason ? <div className="stop-note">{reason}</div> : null}
+    {show('reuse') ? <div className="stop-actions">
+      <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button>
+    </div> : null}
+  </section>
+}
+
+/** A finished goal is closed for good; reuse lives with the terminal state, not beside the title like a live action. */
+function DoneSheet({ goal, actions, show }) {
+  const { t } = usePanel()
+  return <section className="sa-ck-stopped stop-sheet sa-ck-done" aria-label={pt(t, 'ck.done.title')}>
+    <div className="stop-head">
+      <span className="chip muted">{pt(t, 'ck.state.done')}</span>
+      <span className="stop-meta">{goal.lastActivityAt ? <When at={goal.lastActivityAt} /> : null}</span>
+    </div>
+    <h2>{pt(t, 'ck.done.title')}</h2>
+    <p>{pt(t, 'ck.done.lede')}</p>
+    {show('reuse') ? <div className="stop-actions">
+      <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button>
+    </div> : null}
   </section>
 }
 
@@ -2467,7 +2504,7 @@ function Banner({ tone = 'info', title, hint, action }) {
 }
 
 /** One goal's sheet: head + state banner + lanes + progress/conditions + Tickets + composer + activity. */
-function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
+function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
   const { t, navigate } = usePanel()
   const updatedAt = useGoalUpdateNotice(goal)
   const state = stateOf(goal)
@@ -2519,11 +2556,9 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
       <div className="sa-ck-title-row title-row">
         <h2 className="sa-ck-title page-title">{titleOf(goal)}</h2>
         <div className="sa-ck-head-actions actions">
-        {onClose ? <IconButton icon={<Icon name="close" size={14} />} label={t('close')} title={t('close')} onClick={onClose} /> : null}
         {show('augment') ? <Button variant="ghost" icon={<Icon name="message" size={14} />} onClick={() => actions.focusComposer('augment')}>{pt(t, 'ck.action.augment')}</Button> : null}
         {show('negate') ? <Button variant="ghost" icon={<Icon name="x" size={14} />} onClick={() => actions.focusComposer('negate')}>{pt(t, 'ck.action.negate')}</Button> : null}
         {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
-        {show('reuse') ? <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button> : null}
         {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
         {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
         {/* §13.10「面板队列要能看见它、开它、取消它」: `goal.open` was advertised by the projection and had no button, so a
@@ -2554,6 +2589,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, onClose, readAt }) {
     {isNeeds(goal) && state !== 'bootstrap' && state !== 'blocked' ? <Banner tone="warning"
       title={pt(t, 'ck.banner.needs')} hint={reason} /> : null}
     {state === 'stopped' ? <StoppedSheet goal={goal} reason={reason} nextAction={nextAction} actions={actions} show={show} /> : null}
+    {state === 'done' ? <DoneSheet goal={goal} actions={actions} show={show} /> : null}
     {specMissing || specParse ? <Banner tone="danger"
       title={specMissing
         ? pt(t, 'ck.banner.specMissing', { path: specError?.path ?? spec.path ?? '—' })
@@ -2806,25 +2842,24 @@ export function CockpitPage({ route }) {
   const drawerGoal = route.goal ? selected : undefined
   const closeDrawer = () => navigate({ page: 'cockpit', ...(route.queue === '1' ? { queue: '1' } : {}) })
 
-  return <div className="sa-cockpit-page">
+  return <div className="sa-cockpit-page" data-workspace={drawerGoal ? 'true' : undefined}>
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
       action={<Button size="sm" variant="outline" onClick={() => { void reloadAll() }}>{t('retry')}</Button>} /> : null}
     {recovery ? <Banner tone="warning" title={pt(t, 'ck.recovery.title')}
       hint={pt(t, recovery.kind === 'corrupt-index' ? 'ck.recovery.corrupt' : 'ck.recovery.missing')} /> : null}
-    <div className="sa-ck2-shell sa-proto" data-workspace={drawerGoal ? 'true' : undefined}>
+    <div className={`sa-ck2-shell sa-proto${drawerGoal ? ' sa-cockpit' : ''}`} data-workspace={drawerGoal ? 'true' : undefined}>
       {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
         filter={filter ?? (goals.some(isNeeds) ? 'needs' : 'active')} compact={Boolean(drawerGoal)} onFilter={changeFilter} selectedId={drawerGoal?.id} onSelect={select}
         onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
       {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
       {list.data && goals.length
         ? <aside className="sa-ck2-drawer" aria-label={pt(t, 'ck.railTitle')} hidden={!drawerGoal}>
+          {drawerGoal ? <div className="sa-goal-workspace-nav">
+            <Button size="sm" variant="ghost" icon={<Icon name="chevron-left" size={14} />} onClick={closeDrawer}>{pt(t, 'ck.workspace.back')}</Button>
+            <span className="sa-hint">{pt(t, 'ck.workspace.title')}</span>
+          </div> : null}
           <div className="sa-ck2-drawer-body">
-            {drawerGoal ? <div className="sa-goal-workspace-nav">
-              <Button size="sm" variant="ghost" icon={<Icon name="chevron-left" size={14} />} onClick={closeDrawer}>{pt(t, 'ck.workspace.back')}</Button>
-              <span className="sa-hint">{pt(t, 'ck.workspace.title')}</span>
-            </div> : null}
-            <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select}
-              onClose={drawerGoal ? closeDrawer : undefined} readAt={readAt} />
+            <GoalSheet goal={selected} route={route} queue={queue} actions={actions} onSelect={select} readAt={readAt} />
           </div>
         </aside>
         : null}
