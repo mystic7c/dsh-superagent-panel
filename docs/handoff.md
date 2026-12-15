@@ -30,6 +30,14 @@
 
 ## 已完成与待验证
 
+### 2026-12-15 协同全自动推进闭环（自动启动 → 自动组队/派单 → 实例执行 → 自动唤醒/收口）
+
+- 目标与范围：让真实项目目标在显式开启策略后可无人值守自动推进：创建协同即自动运行协调者模型生成初始计划并按显式策略采用，采纳后自动把就绪任务转成真实 Ticket 并按执行器配置派发；成员 Ticket 按实例冻结有效执行说明/后端/模型运行；工单状态回写计划任务并自动推进后继；任务事件自动唤醒并运行协调者，结论按策略自动验收关闭。默认策略仍保持人工确认（不破坏既有产品默认观察原则）。
+- 修改点：`lib/live/coordination.js` 策略新增 `autoStart`/`autoRun`/`autoDispatch`/`autoAcceptConclusion` 与 `autoAdopt:['initial']`（显式授权）；`lib/live/engine.js` createCollaboration 自动启动，proposePlan 按策略自动采用 initial/ordinary，adopt 后自动派发，`collaborationTick` 工单状态同步/自动派发/自动唤醒/自动验收，`goalTick` 与派发完成回调驱动 tick；Ticket 写入 `collaboration` 实例/计划/任务元数据与交付类型；`lib/live/executor.js` 以成员实例有效说明构造虚拟 Bot（prompt/backend/model/职责/规范/交付/数据范围进入 worker brief），执行前校协同 token 预算、执行后回写 usage；`client/src/coordination.js` 增加自动推进策略开关并重建客户端产物。
+- 验证：`node --test lib/live/*.test.js` 2004/2004（新增全自动策略 3 项与执行器虚拟 Bot/预算 2 项测试，含全自动闭环测试）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 691 项通过、1 项既有跳过、0 失败；`node scripts/check-keys.mjs`（1863 literal / 1239 shared / 2637 page-local / 677 Host reason codes）；`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、proto parity/coverage/values、check:states、check:routes、check:docs 通过；`node scripts/isolated-verify.mjs` PASS（Chrome headless，console 0 错误）；`node scripts/gates.mjs` 14/14 通过（251.3 秒）。
+- 未决与风险：全自动闭环在本机通过注入协调者 worker + 真实 Engine/执行器代码路径（fake executeTicket 回写 ticket 状态、真实 executor 虚拟 Bot 与预算测试）验证；隔离实例未配置真实模型密钥，所以**未用真实 DSH 模型跑过完整真实项目目标**。真实项目首次全自动运行需要：在目标仓库/隔离或桌面 DSH 配好可用模型、executor.enabled/autoRun/allowPush/allowMerge、Bot/闸门/GitHub 凭据与非人工 AC；人工 AC、闸门超时、预算/轮次上限、失败仍会按设计停车。虚拟 Bot 不持久化到 Bot 库，仅随 Ticket 的实例元数据生效；跨后端真实协同验收仍未关闭。
+- 下一步：在真实 DSH 桌面/隔离实例配置模型与仓库后创建全自动协同（或开启目标自主推进），观察第一轮并在停车点核对；按真实运行结果继续收口。
+
 ### 2026-12-15 协调者执行、工单桥接与采纳恢复（没把握项收口）
 
 - 目标与范围：解决上一轮复盘列出的四类不确定项：协调者只有面板/API 驱动没有 worker Run；计划任务不接真实 Ticket/Run；`roles.json` 与 `coordination.json` 跨存储采纳无事务恢复；成员交流/结论包/预算语义偏浅。不改变桌面端 profile，仍在隔离随机端口实例验证。

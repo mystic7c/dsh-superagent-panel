@@ -95,7 +95,7 @@
 
 ### E-COORD
 
-[协同台账](../lib/live/coordination.js) · [协同单测](../lib/live/coordination.test.js) · [面板协同视图](../client/src/coordination.js) · API 路由测试 `lib/live/api.test.js` · 渲染回归 `scripts/render-check.mjs`。覆盖计划 DAG/采纳与普通只读自动采用、跨存储采纳日志与幂等恢复、协调者角色隔离/不可用/替换交接、事件合并/受控唤醒/预算/暂停、成员直接交流/提问解决与建议、按需建岗草案/复用/采纳、计划任务转真实 Ticket/自动派发与结论包；协调者 worker Run 已通过注入 worker 测试，真实模型质量与跨后端验收、独立编排内核未接入。
+[协同台账](../lib/live/coordination.js) · [协同单测](../lib/live/coordination.test.js) · [面板协同视图](../client/src/coordination.js) · API 路由测试 `lib/live/api.test.js` · 渲染回归 `scripts/render-check.mjs`。覆盖计划 DAG/采纳与普通只读自动采用、跨存储采纳日志与幂等恢复、协调者角色隔离/不可用/替换交接、事件合并/受控唤醒/预算/暂停、成员直接交流/提问解决与建议、按需建岗草案/复用/采纳、计划任务转真实 Ticket/自动派发与结论包；协调者 worker Run、全自动策略（autoStart/autoRun/autoDispatch/autoAcceptConclusion）、成员 Ticket 实例虚拟 Bot 执行与协同 token 预算已通过注入 worker/执行器代码测试；真实模型质量与跨后端验收、独立编排内核未接入。
 
 ### E-CANDIDATE
 

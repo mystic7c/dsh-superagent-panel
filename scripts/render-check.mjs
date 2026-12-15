@@ -6721,6 +6721,14 @@ console.log('STEP pure projections')
       && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
       && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
+  const autoDispatchLabel = [...host.querySelectorAll('.sa-role-detail label.sa-check')]
+    .find(node => /自动把就绪任务转为工单/.test(node.textContent ?? ''))
+  autoDispatchLabel?.querySelector('input')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('collaboration autonomy policies can be toggled from the UI',
+    callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
+      && item.options?.body?.action === 'policy.set'
+      && item.options?.body?.payload?.autoDispatch === true), JSON.stringify(callsMade.slice(-3)))
   const dispatchButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /转为工单/.test(node.textContent ?? ''))
   dispatchButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(250)

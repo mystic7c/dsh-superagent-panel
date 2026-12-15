@@ -54,7 +54,12 @@ Object.assign(PAGE_TEXT, {
   'members.collab.form.coordinatorRole': ['协调岗位', 'Coordinator role'],
   'members.collab.form.coordinatorName': ['协调者实例名称（可选）', 'Coordinator instance name (optional)'],
   'members.collab.form.autoAdopt': ['允许自动采用普通只读调整（新增/移除只读任务、依赖或优先级调整）', 'Auto-adopt ordinary read-only changes (read-only task additions/removals, dependencies or priority)'],
+  'members.collab.form.autoAdoptInitial': ['自动采用初始计划（跳过人工整份采纳）', 'Auto-adopt the initial plan (skip manual whole-plan adoption)'],
+  'members.collab.form.autoStart': ['创建后立即自动运行协调者生成初始计划', 'Start the coordinator automatically after creation to draft the initial plan'],
   'members.collab.form.autoWake': ['事件到达时自动唤醒协调者（受控、单并发、受预算限制）', 'Wake the coordinator automatically on events (controlled, single-flight, within budget)'],
+  'members.collab.form.autoRun': ['唤醒时自动运行协调者模型（需配置可用模型）', 'Run the coordinator model automatically when woken (requires a configured model)'],
+  'members.collab.form.autoDispatch': ['计划采纳/依赖满足后自动把就绪任务转为工单并派发执行', 'Auto-create and dispatch Tickets for ready plan tasks after adoption or dependency completion'],
+  'members.collab.form.autoAcceptConclusion': ['结论包提交后自动验收并关闭协同', 'Auto-accept a submitted conclusion and close the collaboration'],
   'members.collab.form.maxRuns': ['协调者唤醒预算（可选，最大次数）', 'Coordinator wakeup budget (optional, max runs)'],
   'members.collab.form.chooseGoal': ['请选择目标', 'Select a goal'],
   'members.collab.form.chooseRole': ['请选择协调岗位', 'Select a coordinator role'],
@@ -398,7 +403,8 @@ export function CollaborationsView({ route }) {
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [createForm, setCreateForm] = useState({ goalId: '', title: '', objective: '',
-    coordinatorRoleId: 'role-builtin-coordinator', coordinatorName: '', autoAdopt: false, autoWake: false, maxRuns: '' })
+    coordinatorRoleId: 'role-builtin-coordinator', coordinatorName: '', autoAdopt: false, autoAdoptInitial: false,
+    autoStart: false, autoWake: false, autoRun: false, autoDispatch: false, autoAcceptConclusion: false, maxRuns: '' })
   const [planForm, setPlanForm] = useState(undefined)
   const [replaceOpen, setReplaceOpen] = useState(false)
   const [replaceForm, setReplaceForm] = useState({ roleId: 'role-builtin-coordinator', name: '', reason: '' })
@@ -446,7 +452,8 @@ export function CollaborationsView({ route }) {
     const goal = goals.find(item => item.state === 'active') ?? goals[0]
     const role = coordinatorRoles.find(item => item.id === 'role-builtin-coordinator') ?? coordinatorRoles[0]
     setCreateForm({ goalId: goal?.id ?? '', title: '', objective: '',
-      coordinatorRoleId: role?.id ?? '', coordinatorName: '', autoAdopt: false, autoWake: false, maxRuns: '' })
+      coordinatorRoleId: role?.id ?? '', coordinatorName: '', autoAdopt: false, autoAdoptInitial: false,
+      autoStart: false, autoWake: false, autoRun: false, autoDispatch: false, autoAcceptConclusion: false, maxRuns: '' })
     setError(''); setCreateOpen(true)
   }
   const createCollaboration = async () => {
@@ -459,7 +466,15 @@ export function CollaborationsView({ route }) {
         roleId: createForm.coordinatorRoleId || undefined,
         ...(createForm.coordinatorName.trim() ? { name: createForm.coordinatorName.trim() } : {}),
       },
-      policy: { autoAdopt: createForm.autoAdopt ? ['ordinary'] : [], autoWake: createForm.autoWake },
+      policy: {
+        autoAdopt: [
+          ...(createForm.autoAdopt ? ['ordinary'] : []),
+          ...(createForm.autoAdoptInitial ? ['initial'] : []),
+        ],
+        autoStart: createForm.autoStart, autoWake: createForm.autoWake,
+        autoRun: createForm.autoRun, autoDispatch: createForm.autoDispatch,
+        autoAcceptConclusion: createForm.autoAcceptConclusion,
+      },
       ...(createForm.maxRuns !== '' && Number.isFinite(Number(createForm.maxRuns))
         ? { budget: { maxRuns: Math.max(0, Number(createForm.maxRuns)) } } : {}),
     } }))
@@ -612,6 +627,10 @@ export function CollaborationsView({ route }) {
     const next = {
       autoAdopt: patch.autoAdopt ?? autoAdopt,
       autoWake: patch.autoWake ?? selected.policy?.autoWake === true,
+      autoRun: patch.autoRun ?? selected.policy?.autoRun === true,
+      autoDispatch: patch.autoDispatch ?? selected.policy?.autoDispatch === true,
+      autoAcceptConclusion: patch.autoAcceptConclusion ?? selected.policy?.autoAcceptConclusion === true,
+      autoStart: patch.autoStart ?? selected.policy?.autoStart === true,
     }
     const result = await action(selected, 'policy.set', next)
     if (result) notify(pt(t, 'members.collab.policy.saved'))
@@ -750,7 +769,11 @@ export function CollaborationsView({ route }) {
   const closed = selected?.status === 'closed'
   const unavailable = selected?.coordinatorUnavailable === true
   const autoAdoptOn = Array.isArray(selected?.policy?.autoAdopt) && selected.policy.autoAdopt.includes('ordinary')
+  const autoAdoptInitialOn = Array.isArray(selected?.policy?.autoAdopt) && selected.policy.autoAdopt.includes('initial')
   const autoWakeOn = selected?.policy?.autoWake === true
+  const autoRunOn = selected?.policy?.autoRun === true
+  const autoDispatchOn = selected?.policy?.autoDispatch === true
+  const autoAcceptConclusionOn = selected?.policy?.autoAcceptConclusion === true
   return <>
     <Section title={pt(t, 'members.collab.title')} hint={pt(t, 'members.collab.hint')}>
       <div className="sa-role-toolbar">
@@ -841,11 +864,29 @@ export function CollaborationsView({ route }) {
               </div>
               <div className="sa-check-row">
                 <label className="sa-check"><input type="checkbox" checked={autoAdoptOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoAdopt: event.target.checked ? ['ordinary'] : [] }) }} />
+                  onChange={event => { void togglePolicy({ autoAdopt: [
+                    ...(event.target.checked ? ['ordinary'] : []),
+                    ...(autoAdoptInitialOn ? ['initial'] : []),
+                  ] }) }} />
                   {pt(t, 'members.collab.form.autoAdopt')}</label>
+                <label className="sa-check"><input type="checkbox" checked={autoAdoptInitialOn} disabled={busy || closed}
+                  onChange={event => { void togglePolicy({ autoAdopt: [
+                    ...(autoAdoptOn ? ['ordinary'] : []),
+                    ...(event.target.checked ? ['initial'] : []),
+                  ] }) }} />
+                  {pt(t, 'members.collab.form.autoAdoptInitial')}</label>
                 <label className="sa-check"><input type="checkbox" checked={autoWakeOn} disabled={busy || closed}
                   onChange={event => { void togglePolicy({ autoWake: event.target.checked }) }} />
                   {pt(t, 'members.collab.form.autoWake')}</label>
+                <label className="sa-check"><input type="checkbox" checked={autoRunOn} disabled={busy || closed}
+                  onChange={event => { void togglePolicy({ autoRun: event.target.checked }) }} />
+                  {pt(t, 'members.collab.form.autoRun')}</label>
+                <label className="sa-check"><input type="checkbox" checked={autoDispatchOn} disabled={busy || closed}
+                  onChange={event => { void togglePolicy({ autoDispatch: event.target.checked }) }} />
+                  {pt(t, 'members.collab.form.autoDispatch')}</label>
+                <label className="sa-check"><input type="checkbox" checked={autoAcceptConclusionOn} disabled={busy || closed}
+                  onChange={event => { void togglePolicy({ autoAcceptConclusion: event.target.checked }) }} />
+                  {pt(t, 'members.collab.form.autoAcceptConclusion')}</label>
               </div>
             </div>
 
@@ -1056,9 +1097,24 @@ export function CollaborationsView({ route }) {
         <label className="sa-check"><input type="checkbox" checked={createForm.autoAdopt}
           onChange={event => setCreateForm(current => ({ ...current, autoAdopt: event.target.checked }))} />
           {pt(t, 'members.collab.form.autoAdopt')}</label>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoAdoptInitial}
+          onChange={event => setCreateForm(current => ({ ...current, autoAdoptInitial: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoAdoptInitial')}</label>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoStart}
+          onChange={event => setCreateForm(current => ({ ...current, autoStart: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoStart')}</label>
         <label className="sa-check"><input type="checkbox" checked={createForm.autoWake}
           onChange={event => setCreateForm(current => ({ ...current, autoWake: event.target.checked }))} />
           {pt(t, 'members.collab.form.autoWake')}</label>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoRun}
+          onChange={event => setCreateForm(current => ({ ...current, autoRun: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoRun')}</label>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoDispatch}
+          onChange={event => setCreateForm(current => ({ ...current, autoDispatch: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoDispatch')}</label>
+        <label className="sa-check"><input type="checkbox" checked={createForm.autoAcceptConclusion}
+          onChange={event => setCreateForm(current => ({ ...current, autoAcceptConclusion: event.target.checked }))} />
+          {pt(t, 'members.collab.form.autoAcceptConclusion')}</label>
       </div>
     </Modal> : null}
 
