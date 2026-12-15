@@ -85,6 +85,9 @@ export const PANEL_CSS = `
 .sa-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scroll-padding: var(--sa-sticky-top) 0 var(--sa-sp-24); overscroll-behavior: contain;
   touch-action: pan-y; padding: 0 0 var(--sa-sp-32); }
 .sa-scroll:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
+/* Goal workspace owns its own scroll panes (rail + detail); the shared page scroller must not add a second scrollbar. */
+.sa-scroll.sa-scroll-workspace { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; scrollbar-gutter: auto; }
+.sa-scroll.sa-scroll-workspace > .sa-main { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .sa-main { display: flex; flex-direction: column; gap: var(--sa-sp-24); min-width: 0; min-height: 320px;
   padding-top: var(--sa-sp-16); }
 .sa-section { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
@@ -1749,6 +1752,28 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-meta { display: none; }
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-row { grid-template-columns: minmax(0, 1fr); padding: var(--sa-sp-12); }
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-sub { white-space: normal; }
+.sa-cockpit-page[data-workspace='true'] { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.sa-ck2-shell[data-workspace='true'] { flex: 1 1 0; min-height: 0; align-items: stretch;
+  grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.sa-ck2-shell[data-workspace='true'] > .sa-ck2 { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: var(--sa-sp-8); flex: none; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-bar-title { grid-column: 1; grid-row: 1; font-size: var(--sa-fs-body);
+  font-weight: 600; color: var(--sa-ink); }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-bar > .sa-btn { grid-column: 2; grid-row: 1; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-chips { grid-column: 1 / -1; grid-row: 2; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sa-sp-4); width: 100%; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-chip { width: 100%; height: 32px; padding: 0 var(--sa-sp-8);
+  justify-content: space-between; border-radius: var(--sa-r-md); }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-meta { display: none; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-grid { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+.sa-ck2-shell[data-workspace='true'] > .sa-ck2-drawer { display: flex; flex-direction: column; min-height: 0;
+  height: 100%; overflow: hidden; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-drawer-body { flex: 1 1 auto; min-height: 0;
+  overflow-x: hidden; overflow-y: auto; }
+.sa-ck2-shell[data-workspace='true'] .sa-goal-workspace-nav { flex: none; }
+.sa-ck2-shell[data-workspace='true'] .sa-ck-main { overflow: visible; container-type: inline-size; }
+.stop-actions { display: flex; justify-content: flex-end; gap: var(--sa-sp-8); margin-top: var(--sa-sp-16); }
 .sa-goal-rail-state { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-4); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
 .sa-goal-rail-state > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-goal-workspace-nav { display: flex; align-items: center; gap: var(--sa-sp-12); margin-bottom: var(--sa-sp-16); }

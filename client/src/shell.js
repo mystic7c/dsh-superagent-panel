@@ -531,7 +531,7 @@ export function PanelShell({ location, openTab }) {
         </div>
         {/* The body is the only scroll container, and a plain overflow div is not keyboard-scrollable in Safari: make it a
             named region so it can take focus and arrow keys/page keys reach the page body. */}
-        <div ref={scroller} className="sa-scroll" tabIndex={0} role="region" aria-label={pt(t, 'shell.scrollLabel')}>
+        <div ref={scroller} className={`sa-scroll${location.route.page === 'cockpit' && location.route.goal ? ' sa-scroll-workspace' : ''}`} tabIndex={0} role="region" aria-label={pt(t, 'shell.scrollLabel')}>
           <PanelBoundary key={location.route.page}><Pages route={location.route} /></PanelBoundary>
         </div>
         <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />

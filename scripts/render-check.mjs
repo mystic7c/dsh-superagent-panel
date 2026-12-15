@@ -362,6 +362,7 @@ const goalsState = {
   items: [{
     id: 'G-000001',
     projection: {
+      createdAt: goalNow - 1000,
       title: '把报表导出的金额列补上合计行', state: 'active', stopped: false, mode: 'loop', phase: 'fixing',
       repo: primaryRepoId, env: 'uat', round: 2, maxRounds: 5, maxTickets: 8,
       // §13.1: scope entries carry the AC narrowing that a later `goal.range` must not widen.
@@ -468,6 +469,7 @@ const goalsState = {
   }, {
     id: 'G-000002',
     projection: {
+      createdAt: goalNow - 2000,
       title: '把登录页的验证码换成一次性链接', state: 'stopped', stopped: true, mode: 'delivery', phase: 'verdict',
       repo: primaryRepoId, env: 'dev', round: 3, maxRounds: 4, maxTickets: 6,
       // §13.3: this goal was cut from G-000001, and the link has to survive after the card closes.
@@ -488,6 +490,7 @@ const goalsState = {
     // the only way forward is a drafting ticket, a group nudge, or a stop.
     id: 'G-000003',
     projection: {
+      createdAt: goalNow - 3000,
       title: '把导出的合计行对齐财务口径', state: 'active', stopped: false, mode: 'delivery', phase: 'bootstrap',
       repo: primaryRepoId, env: 'uat', round: 0, maxRounds: 5, maxTickets: 8, scope: [],
       participants: [{ bot: 'generalist', role: 'worker' }],
@@ -504,6 +507,7 @@ const goalsState = {
     // sheet can say why「开」is not offered, instead of showing a button that answers 409.
     id: 'G-000004',
     projection: {
+      createdAt: goalNow - 4000,
       title: '把导出接口的金额精度补齐', state: 'queued', stopped: false, mode: 'loop', phase: '', round: 0,
       maxRounds: 5, maxTickets: 8, scope: ['UC-300'],
       participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
@@ -518,6 +522,7 @@ const goalsState = {
     // have, so the closed sheet has to offer it instead of showing nothing.
     id: 'G-000005',
     projection: {
+      createdAt: goalNow - 5000,
       title: '把导出的合计行补到另一个报表', state: 'done', stopped: false, mode: 'loop', phase: 'testing', round: 4,
       maxRounds: 5, maxTickets: 8, scope: ['UC-400'],
       participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
@@ -1388,7 +1393,8 @@ check('cockpit opens on the goal that needs you',
   check('refresh status immediately refreshes the cockpit goal data as well as the header',
     calls.filter(call => call === 'GET /superagent/api/engine/goals').length > beforeGoals
       && calls.filter(call => call === 'GET /superagent/api/engine/status').length > beforeStatus
-      && rootElement.querySelector('.sa-ck2-title')?.textContent.includes('刷新探针'), 'goal list was not refreshed')
+      && [...rootElement.querySelectorAll('.sa-ck2-row')].some(row => row.textContent.includes('刷新探针')),
+    'goal list was not refreshed')
   goalsState.items[0].projection.title = savedTitle
   rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
   await sleep(250)
@@ -1535,6 +1541,9 @@ check('cockpit opens on the goal that needs you',
       && chips.map(node => `${node.dataset.filter}:${chipText(node)}`).join('|') === 'all:全部5|active:进行中3|needs:需要你2|stopped:已停止1'
       && chips.find(node => node.dataset.filter === 'all')?.getAttribute('aria-selected') === 'true',
     `${rows.length} rows · ${chips.map(node => chipText(node)).join('|')}`)
+  check('goals are listed newest-created first, whatever order the Host returns them in',
+    rows.map(row => (row.textContent ?? '').match(/G-\d{6}/)?.[0]).join(',') === 'G-000001,G-000002,G-000003,G-000004,G-000005',
+    rows.map(row => row.textContent.slice(0, 24)).join(' | '))
   // The host sidebar can leave less than a prototype-width page. A tall goal list once flex-shrank the filter row to
   // zero height; the responsive layout must keep the filters visible and let the list itself scroll.
   check('the cockpit table adapts inside the host sidebar',
@@ -1544,6 +1553,15 @@ check('cockpit opens on the goal that needs you',
       && /@container sa-goals \(max-width: 560px\) \{[\s\S]*?\.sa-ck2-ticket, \.sa-ck2-todo,/.test(PANEL_CSS)
       && /@container \(max-width: 720px\) \{[\s\S]*?\.sa-ck2-shell \{ flex-direction: column; \}/.test(PANEL_CSS),
     'narrow hides owner/when columns; the drawer stacks under the table')
+  check('an open goal workspace scrolls the goal list and the sheet separately, not the page',
+    rootElement.querySelector('.sa-scroll')?.classList.contains('sa-scroll-workspace')
+      && /\.sa-scroll\.sa-scroll-workspace \{[^}]*display: flex; flex-direction: column; overflow: hidden;/.test(PANEL_CSS)
+      && /\.sa-scroll\.sa-scroll-workspace > \.sa-main \{[^}]*min-height: 0; overflow: hidden;/.test(PANEL_CSS)
+      && /\.sa-ck2-shell\[data-workspace='true'\] \.sa-ck2-grid \{[^}]*overflow-y: auto;/.test(PANEL_CSS)
+      && /\.sa-ck2-shell\[data-workspace='true'\] \.sa-ck2-drawer-body \{[^}]*overflow-y: auto;/.test(PANEL_CSS)
+      && !rootElement.querySelector('.sa-ck2-drawer-body .sa-goal-workspace-nav')
+      && !rootElement.querySelector('.sa-ck-head-actions button[aria-label="关闭"]'),
+    'workspace still shares the page scroller or keeps the return/close controls inside the sheet')
   check('all four pages share the same compact topbar rule',
     rootElement.querySelector('.sa-page-cockpit .sa-topbar') !== null
       && /\.sa-topbar \{[^}]*gap: var\(--sa-sp-8\); padding-top: var\(--sa-sp-16\)/.test(PANEL_CSS)
@@ -2233,6 +2251,10 @@ check('cockpit opens on the goal that needs you',
       && /已叫停/.test(stoppedSheet?.textContent ?? '') && /范围选错了/.test(stoppedText)
       && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
+  check('reuse sits in the stopped sheet, not beside the page-head verbs',
+    Boolean(stoppedSheet?.querySelector('.stop-actions button'))
+      && [...(stoppedMain?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+        .every(node => (node.textContent ?? '').trim() !== '沿用范围建新目标'), stoppedButtons.join('|'))
   // §13.3 × §13.5: a stopped goal still takes corrections (the projection advertises correction.create), so the composer
   // must stay open and say when the note applies — it used to be disabled with「不能再补充」while the group entrance kept
   // recording them.
@@ -2348,10 +2370,17 @@ check('cockpit opens on the goal that needs you',
   doneGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
   const doneMain = rootElement.querySelector('.sa-ck-main')
+  const doneSheet = doneMain?.querySelector('.sa-ck-done.stop-sheet')
   const doneButtons = [...(doneMain?.querySelectorAll('button') ?? [])].map(node => (node.textContent ?? '').trim())
   check('a finished goal offers reuse and nothing that pretends it is still running',
     doneButtons.includes('沿用范围建新目标') && !doneButtons.includes('叫停') && !doneButtons.includes('改范围')
       && !doneButtons.includes('收口归档'), doneButtons.join('|'))
+  check('the finished sheet carries its own reuse action, without a duplicate close button',
+    Boolean(doneSheet) && Boolean([...(doneSheet?.querySelectorAll('button') ?? [])]
+      .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标'))
+      && ![...(doneMain?.querySelectorAll('button') ?? [])]
+        .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标')?.closest('.sa-ck-head-actions')
+      && !rootElement.querySelector('.sa-ck-head-actions button[aria-label="关闭"]'), doneButtons.join('|'))
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -2367,6 +2396,26 @@ check('cockpit opens on the goal that needs you',
     /沿用仓库的规格范围/.test(scopeNone?.textContent ?? ''), scopeNone?.textContent ?? 'no scope hint')
   goalsState.items = savedScopeItems
   tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
+  {
+    // The fixtures arrive in newest-first order already; give the oldest goal a newer createdAt and prove the table
+    // re-sorts instead of merely preserving the Host's array order.
+    const savedCreated = goalsState.items.map(item => item.projection.createdAt)
+    goalsState.items[goalsState.items.length - 1].projection.createdAt = goalNow + 60_000
+    tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
+    rootElement.querySelector('.sa-ck2-chip[data-filter="all"]')?.click()
+    await sleep(200)
+    const resorted = [...rootElement.querySelectorAll('.sa-ck2-row')]
+      .map(row => (row.textContent ?? '').match(/G-\d{6}/)?.[0] ?? '')
+    check('a newer createdAt moves a goal to the top of the table',
+      resorted[0] === 'G-000005', resorted.join(','))
+    goalsState.items.forEach((item, index) => { item.projection.createdAt = savedCreated[index] })
+    tab('流水'); await sleep(400); tab('驾驶舱'); await sleep(800)
+    rootElement.querySelector('.sa-ck2-chip[data-filter="all"]')?.click()
+    await sleep(200)
+    ;[...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+  }
 }
 {
   // §5.3/§13.5: a self-bootstrapping goal offers the drafting ticket, the group nudge and the MR chase — and round 0,
