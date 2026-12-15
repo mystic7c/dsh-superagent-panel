@@ -1,34 +1,45 @@
-/* 成员 (§13.4): Bots and 会话 were two tabs; they are two views of the same roster. BotsCard owns its own data, the
-   Sessions page keeps its route (a session id deep link still works). Switching views drops the id: a session id is not
-   a bot.
-
-   The top-level tab already names this page. BotsCard owns the roster request; this wrapper only switches views. */
+/* 成员 (§13.4 / 产品设计 §2.3–2.5): 岗位库与 Agent 实例分开查看；旧 Bot 与会话作为迁移来源保留。
+   成员是岗位定义（版本化）与 Agent 实例的入口：实例拥有独立身份、任务、Run、交接与履历。 */
 
 import { SegmentedTabs } from "./controls.js"
 import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { BotsCard } from "./settings.js"
 import { LiveSessionsPage } from "./sessions.js"
-import { React, h } from "./react.js"
+import { InstancesView, RolesLibrary } from "./roles.js"
+import { CollaborationsView } from "./coordination.js"
+import { React, h, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
   'members.sections': ['成员分页', 'Member sections'],
-  'members.hint': ['谁在干、在干什么、记忆在哪。会话是成员的活动记录，不单独占一个栏目。',
-    'Who is working, on what, and where their memory lives. Sessions are a member’s activity log, not a tab of its own.'],
+  'members.hint': ['岗位库与 Agent 实例分开查看；旧 Bot 和会话作为迁移来源保留。',
+    'Role definitions and Agent instances are separate views; legacy Bots and sessions stay as migration sources.'],
   'members.count': ['{count} 名成员', '{count} members'],
 })
 
-const SUBS = ['bots', 'sessions']
+const SUBS = ['instances', 'roles', 'collaborations', 'bots', 'sessions']
 
 export function MembersPage({ route }) {
   const { t, navigate } = usePanel()
-  const sub = SUBS.includes(route.member) ? route.member : 'bots'
-  return <div className="sa-proto">
+  const sub = SUBS.includes(route.member) ? route.member : 'instances'
+  const [instanceId, setInstanceId] = useState(route.id ?? '')
+  const switchSub = value => {
+    setInstanceId('')
+    navigate(value === 'instances' ? { page: 'members' } : { page: 'members', member: value })
+  }
+  const openInstance = id => {
+    setInstanceId(id)
+    navigate({ page: 'members', member: 'instances', id })
+  }
+  return <div className="sa-proto sa-members">
     <div className="sa-filters">
-      <SegmentedTabs items={SUBS.map(value => ({ value, label: t(`tab.${value}`) }))} value={sub}
-        onChange={value => navigate({ page: 'members', ...(value === 'bots' ? {} : { member: value }) })}
+      <SegmentedTabs items={SUBS.map(value => ({ value, label: pt(t, `members.tab.${value}`) }))} value={sub}
+        onChange={switchSub}
         label={pt(t, 'members.sections')} />
     </div>
-    {sub === 'sessions' ? <LiveSessionsPage route={route} /> : <BotsCard />}
+    {sub === 'instances' ? <InstancesView route={{ ...route, id: instanceId || route.id }} />
+      : sub === 'roles' ? <RolesLibrary onOpenInstance={openInstance} />
+        : sub === 'collaborations' ? <CollaborationsView route={route} />
+          : sub === 'sessions' ? <LiveSessionsPage route={route} /> : <BotsCard />}
   </div>
 }
