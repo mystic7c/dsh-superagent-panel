@@ -93,6 +93,40 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.kind.stopped': ['目标已停止', 'Goal stopped'],
   'ck.needs.kind.acUnknown': ['AC 范围待核对', 'AC scope needs review'],
   'ck.needs.kind.generic': ['需要你处理', 'Needs you'],
+  'ck.needs.kind.compliance': ['方法合规缺口', 'Method compliance gap'],
+  'ck.needs.compliance.title': ['方法合规有未覆盖或缺失项', 'Method compliance has uncovered or missing items'],
+  'ck.compliance.title': ['方法合规', 'Method compliance'],
+  'ck.compliance.baseline': ['SPEC 基线', 'SPEC baseline'],
+  'ck.compliance.none': ['暂无 SPEC 基线', 'No SPEC baseline'],
+  'ck.compliance.scenarios': ['场景', 'Scenarios'],
+  'ck.compliance.scenariosCount': ['覆盖 {covered}/{total} · H {h} · E {e} · INV {inv}', 'Covered {covered}/{total} · H {h} · E {e} · INV {inv}'],
+  'ck.compliance.risk': ['风险', 'Risk'],
+  'ck.compliance.mode': ['模式', 'Mode'],
+  'ck.compliance.red': ['Red 证据', 'Red evidence'],
+  'ck.compliance.redCount': ['{count} 条', '{count} entries'],
+  'ck.compliance.review': ['四维评审', 'Four-dimension review'],
+  'ck.compliance.reviewVerdict': ['结论：{verdict}', 'Verdict: {verdict}'],
+  'ck.compliance.dimension.architecture': ['架构', 'Architecture'],
+  'ck.compliance.dimension.contract': ['契约', 'Contract'],
+  'ck.compliance.dimension.ux': ['体验', 'UX'],
+  'ck.compliance.dimension.dataEffects': ['数据影响', 'Data effects'],
+  'ck.compliance.gaps': ['未覆盖项 / 缺口', 'Uncovered / gaps'],
+  'ck.compliance.noGaps': ['没有未覆盖项', 'No gaps'],
+  'ck.compliance.shadow': ['shadow 告警：方法校验仅告警、未阻断；请补齐缺口。', 'Shadow warning: method checks warn but do not block; close the gaps.'],
+  'ck.compliance.baselineLine': ['{specId} · v{version} · {status} · 风险 {risk} · {profile}', '{specId} · v{version} · {status} · risk {risk} · {profile}'],
+  'ck.compliance.scenario.evidence': ['证据：{evidence}', 'Evidence: {evidence}'],
+  'ck.compliance.scenario.covered': ['已覆盖', 'Covered'],
+  'ck.compliance.scenario.uncovered': ['未覆盖', 'Uncovered'],
+  'ck.compliance.scenario.red': ['Red', 'Red'],
+  'ck.compliance.scenario.none': ['暂无场景', 'No scenarios'],
+  'ck.compliance.redEntry': ['{scenarios} · {command}（退出 {exitCode}）', '{scenarios} · {command} (exit {exitCode})'],
+  'ck.compliance.blocking': ['阻塞项', 'Blocking'],
+  'ck.compliance.evidenceRefs': ['证据引用', 'Evidence refs'],
+  'ck.compliance.verdict.pass': ['通过', 'Pass'],
+  'ck.compliance.verdict.fail': ['不通过', 'Fail'],
+  'ck.compliance.verdict.invalid': ['无效', 'Invalid'],
+  'ck.compliance.verdict.missing': ['未评审', 'Not reviewed'],
+  'ck.compliance.verdict.pending': ['待评审', 'Pending review'],
   'ck.needs.kind.gate': ['闸门未通过', 'Gate failed'],
   'ck.needs.kind.accept': ['等待验收', 'Awaiting acceptance'],
   'ck.needs.kind.publish': ['等待确认发布', 'Awaiting publish'],
@@ -898,6 +932,11 @@ const attentionItemView = (t, goal, raw) => {
     return { ...base, title: pt(t, 'ck.needs.ledger.title'), label: pt(t, 'ck.needs.kind.ledger'),
       action: pt(t, 'ck.needs.action.openLedger'), detail: problem }
   }
+  if (kind === 'compliance') {
+    const detail = String(raw?.detail ?? raw?.message ?? '')
+    return { ...base, title: pt(t, 'ck.needs.compliance.title'), label: pt(t, 'ck.needs.kind.compliance'),
+      action: pt(t, 'ck.needs.action.openGoal'), detail }
+  }
   if (kind === 'spec-missing' || kind === 'spec-parse-error' || kind === 'spec-incomplete') {
     const error = raw?.error ?? goal?.specs?.error
     const path = String(raw?.path ?? goal?.specs?.path ?? '')
@@ -1611,6 +1650,107 @@ function budgetText(budget) {
   return pt(t, 'ck.wf.budget', { tickets: budget.tickets ?? 0, ticketsLimit: limit('tickets'),
     runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
     + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
+}
+
+function ComplianceCard({ goal }) {
+  const { t } = usePanel()
+  const compliance = goal?.compliance
+  if (!compliance || typeof compliance !== 'object') return null
+  const baseline = compliance.baseline ?? {}
+  const scenarios = compliance.scenarios ?? {}
+  const review = compliance.review ?? {}
+  const gaps = Array.isArray(compliance.gaps) ? compliance.gaps : []
+  const scenarioItems = Array.isArray(scenarios.items) ? scenarios.items : []
+  const checks = Array.isArray(compliance.checks) ? compliance.checks : []
+  const redEntries = Array.isArray(compliance.red) ? compliance.red : []
+  const blocking = Array.isArray(review.blocking) ? review.blocking : []
+  const evidenceRefs = Array.isArray(review.evidenceRefs) ? review.evidenceRefs : []
+  const dims = ['architecture', 'contract', 'ux', 'dataEffects']
+  const verdictText = key => pt(t, `ck.compliance.verdict.${String(key ?? 'missing')}`)
+  const baselineLine = baseline.specId
+    ? pt(t, 'ck.compliance.baselineLine', { specId: baseline.specId, version: baseline.version ?? '—',
+      status: baseline.status ?? '—', risk: baseline.risk ?? '—', profile: baseline.methodProfile ?? '—' })
+    : ''
+  return <section className="sa-ck-wf sa-compliance" aria-label={pt(t, 'ck.compliance.title')}
+    data-compliance={compliance.compliant === false ? 'false' : compliance.compliant === true ? 'true' : 'unknown'}
+    data-attention-section="compliance">
+    <div className="sa-ck-manual-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.title')}</span>
+      <Tag tone={compliance.compliant === true ? 'success' : compliance.compliant === false ? 'warning' : 'quiet'}>
+        {compliance.compliant === true ? pt(t, 'ck.compliance.verdict.pass')
+          : compliance.compliant === false ? pt(t, 'ck.compliance.verdict.fail') : t('unknown')}
+      </Tag>
+      {baseline.mode ? <Tag tone="quiet">{pt(t, 'ck.compliance.mode')} · {baseline.mode}</Tag> : null}
+    </div>
+    <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.baseline')}</span>
+      {baselineLine
+        ? <span className="sa-hint sa-mono sa-wrap">{baselineLine}</span>
+        : <span className="sa-hint">{pt(t, 'ck.compliance.none')}</span>}
+    </div>
+    <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.scenarios')}</span>
+      <span className="sa-hint">{pt(t, 'ck.compliance.scenariosCount', {
+        covered: Number(scenarios.covered ?? 0), total: Number(scenarios.total ?? 0),
+        h: Number(scenarios.kinds?.H ?? 0), e: Number(scenarios.kinds?.E ?? 0), inv: Number(scenarios.kinds?.INV ?? 0) })}</span>
+      <span className="sa-hint">{pt(t, 'ck.compliance.risk')} {baseline.risk ?? '—'}</span>
+      {scenarioItems.length ? <ul className="sa-ck-list sa-wrap">{scenarioItems.map((item, index) => <li key={`${item?.id}-${index}`}>
+        <span className="sa-mono">{item?.id}</span>
+        {item?.kind ? <span className={`chip ${item.kind === 'H' ? 'info' : item.kind === 'E' ? 'warn' : 'success'}`}
+          title={pt(t, `ck.kind.${item.kind}`)}>{item.kind}</span> : null}
+        {item?.title ? ` ${item.title}` : ''}
+        {item?.evidence ? <span className="sa-hint"> · {pt(t, 'ck.compliance.scenario.evidence', { evidence: item.evidence })}</span> : null}
+        <span className={`chip ${item?.covered ? 'success' : 'warn'}`}>
+          {item?.covered ? pt(t, 'ck.compliance.scenario.covered') : pt(t, 'ck.compliance.scenario.uncovered')}</span>
+        {item?.red ? <span className="chip warn">{pt(t, 'ck.compliance.scenario.red')}</span> : null}
+      </li>)}</ul> : <span className="sa-hint">{pt(t, 'ck.compliance.scenario.none')}</span>}
+    </div>
+    {redEntries.length ? <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.red')}</span>
+      <span className="sa-hint">{pt(t, 'ck.compliance.redCount', { count: redEntries.length })}</span>
+      <ul className="sa-ck-list sa-wrap">{redEntries.map((entry, index) => <li key={`${entry?.command}-${index}`}>
+        {pt(t, 'ck.compliance.redEntry', { scenarios: (entry?.scenarioIds ?? []).join(', ') || '—',
+          command: entry?.command || '—', exitCode: entry?.exitCode ?? '—' })}
+      </li>)}</ul>
+    </div> : null}
+    <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.new.checks')}</span>
+      {checks.length
+        ? <ul className="sa-ck-list sa-wrap">{checks.map((item, index) => <li key={item?.id ?? index}>
+          <b>{item?.title || item?.id}</b>{item?.command ? <span className="sa-mono"> {item.command}</span> : null}</li>)}</ul>
+        : <span className="sa-hint">{pt(t, 'ck.new.checksNone')}</span>}
+    </div>
+    <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.review')}</span>
+      <Tag tone={review.verdict === 'pass' ? 'success' : review.verdict === 'fail' ? 'danger' : 'quiet'}>
+        {pt(t, 'ck.compliance.reviewVerdict', { verdict: verdictText(review.verdict) })}
+      </Tag>
+      {dims.map(name => <span key={name} className={`chip ${review.dimensions?.[name]?.verdict === 'fail' ? 'warn' : 'outline'}`}>
+        {pt(t, `ck.compliance.dimension.${name}`)} · {verdictText(review.dimensions?.[name]?.verdict ?? 'missing')}
+      </span>)}
+      {blocking.length ? <div className="warn-box">{blocking.map((item, index) => <div key={index} className="warn-item">
+        <Icon name="alert" size={14} /><span>{String(item)}</span></div>)}</div> : null}
+    </div>
+    {blocking.length ? <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.blocking')}</span>
+      <span className="sa-hint sa-wrap">{blocking.join('; ')}</span>
+    </div> : null}
+    {evidenceRefs.length ? <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.evidenceRefs')}</span>
+      <span className="sa-hint sa-mono sa-wrap">{evidenceRefs.join(', ')}</span>
+    </div> : null}
+    <div className="sa-ck-manual-row">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.compliance.gaps')}</span>
+      {gaps.length
+        ? <div className="warn-box">{gaps.map((gap, index) => <div key={index} className="warn-item">
+          <Icon name="alert" size={14} /><span>{typeof gap === 'string' ? gap : gap?.message ?? ''}</span></div>)}</div>
+        : <span className="sa-hint">{pt(t, 'ck.compliance.noGaps')}</span>}
+    </div>
+    {baseline.mode === 'shadow'
+      ? <div className="warn-box" role="status" data-shadow="true"><div className="warn-item">
+        <Icon name="alert" size={14} /><span>{pt(t, 'ck.compliance.shadow')}</span></div></div>
+      : null}
+  </section>
 }
 
 function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
@@ -2593,6 +2733,15 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <small>{pt(t, 'ck.new.risk', { risk: methodInfo.risk ?? draft.risk ?? 'L' })}{methodInfo.digest
             ? ` · ${pt(t, 'ck.new.methodDigest', { digest: String(methodInfo.digest).slice(0, 12) })}` : ''}{methodInfo.allowHighRisk ? ` · ${pt(t, 'ck.new.allowHighRisk')}` : ''}</small>
         </div> : null}
+        {(draft.compliance?.baseline?.specId || draft.specs?.[0]?.specId) ? <div className="wide" data-compliance-baseline="true">
+          <span>{pt(t, 'ck.compliance.baseline')}</span>
+          {(() => {
+            const base = draft.compliance?.baseline ?? draft.specs?.[0] ?? {}
+            return <code>{pt(t, 'ck.compliance.baselineLine', { specId: base.specId ?? '—', version: base.version ?? '—',
+              status: base.status ?? '—', risk: base.risk ?? methodInfo?.risk ?? draft.risk ?? '—',
+              profile: base.methodProfile ?? methodInfo?.profile ?? '—' })}</code>
+          })()}
+        </div> : null}
         {Array.isArray(draft.specs) ? <div className="wide"><span>{pt(t, 'ck.new.specs')}</span>
           {draft.specs.length
             ? <ul className="sa-ck-list">{draft.specs.map((item, index) => <li key={`${item?.specId || item?.path || 'spec'}-${index}`}>
@@ -2605,7 +2754,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             <span className="sa-mono">{item?.id}</span>
             {item?.kind ? <span className={`chip ${item.kind === 'H' ? 'info' : item.kind === 'E' ? 'warn' : 'success'}`}
               title={pt(t, `ck.kind.${item.kind}`)}>{item.kind}</span> : null}
-            {item?.title ? ` ${item.title}` : ''}</li>)}</ul>
+            {item?.title ? ` ${item.title}` : ''}
+            {item?.evidence ? <span className="sa-hint"> · {pt(t, 'ck.compliance.scenario.evidence', { evidence: item.evidence })}</span> : null}
+          </li>)}</ul>
           {draft.scenarios.length > 12
             ? <small>{pt(t, 'ck.new.scenariosMore', { count: draft.scenarios.length })}</small> : null}
         </div> : null}
@@ -2613,7 +2764,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           {draft.checks.length
             ? <ul className="sa-ck-list">{draft.checks.map((item, index) => <li key={item?.id ?? index}>
               <b>{item?.title || item?.id}</b>{item?.description ? ` · ${item.description}` : ''}
-              {item?.check ? <span className="sa-mono"> {item.check}</span> : null}</li>)}</ul>
+              {(item?.check || item?.command) ? <span className="sa-mono"> {item.check ?? item.command}</span> : null}</li>)}</ul>
             : <small>{pt(t, 'ck.new.checksNone')}</small>}
         </div> : null}
         {Array.isArray(draft.pending) ? <div className="wide"><span>{pt(t, 'ck.new.pending')}</span>
@@ -2704,7 +2855,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       {riskBlocked
         ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.riskBlocked')}</p> : null}
       {methodShadowWarn
-        ? <div className="warn-box" role="status"><div className="warn-item">
+        ? <div className="warn-box" role="status" data-shadow="true"><div className="warn-item">
           <Icon name="alert" size={14} /><span>{pt(t, 'ck.new.methodShadow')}</span></div></div> : null}
       {preflightBlocked && !methodEnforceBlocked && !riskBlocked
         ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.preflightBlocked')}</p> : null}
@@ -3053,6 +3204,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
+    <ComplianceCard goal={goal} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
       acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
