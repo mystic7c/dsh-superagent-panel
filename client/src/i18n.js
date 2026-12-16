@@ -908,7 +908,7 @@ export const TEXT = {
     "goals.next.ledger-unreadable": ["{problem}：恢复台账原件后刷新核对。", "Restore the workflow ledger original and refresh to continue: {problem}"],
     "goals.notify.unbound": ["目标未绑定通知群：群通知不会发送，请在群内绑定来源群。", "This goal has no notification chat bound: group notices will not be sent; bind a source chat from the group."],
     "goals.notify.blocked": ["目标通知群不可用：{reason}", "The goal's notification chat is unavailable: {reason}"],
-    "goals.next.done-unmet": ["目标已收口：还有 {unmet} 条完成条件没有判定，证据都留在目标里。", "The goal is closed with {unmet} completion conditions still undecided; the evidence stays in the goal."],
+    "goals.next.done-unmet": ["目标已收口：还有 {unmet} 条完成条件没有达成（{names}），证据都留在目标里。", "The goal is closed with {unmet} completion conditions still unmet ({names}); the evidence stays in the goal."],
     "goals.next.done": ["目标已完成：验收通过，范围内 AC 都有通过证据。", "Goal completed: acceptance passed and every scoped AC has passing evidence."],
     "goals.next.done-delivery": ["目标已完成：交付已验收（交付型：按合并+部署判定）。", "Goal completed: delivery accepted (delivery goal: judged by merge and deploy)."],
     "goals.next.stopped": ["目标已停止：确认后关闭，或有新范围时改范围重开。", "Goal stopped: close it after checking, or reopen it with a new range."],

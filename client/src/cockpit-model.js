@@ -50,5 +50,11 @@ export function goalMembers(goal, tickets) {
 /** Completed history remains on the board, but is not a member's current assignment. */
 export function memberTickets(tickets, bot) {
   return tickets.filter(ticket => ticket.bot === bot
-    && ['queued', 'ready', 'preparing', 'working', 'running', 'awaiting-answer', 'gate-blocked', 'waiting'].includes(ticket.state))
+    && ['queued', 'ready', 'preparing', 'working', 'running', 'awaiting-answer', 'gate-blocked', 'waiting', 'workflow-held'].includes(ticket.state))
+}
+
+/** Terminal Tickets a member carried stay in the collab history even after the active lane lets them go. */
+export function memberHistory(tickets, bot) {
+  return tickets.filter(ticket => ticket.bot === bot
+    && ['closed', 'dismissed', 'deployed', 'merged', 'accepted'].includes(ticket.state))
 }

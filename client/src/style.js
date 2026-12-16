@@ -59,7 +59,16 @@ export const PANEL_CSS = `
   --sa-danger-text: color-mix(in srgb, var(--dsw-alias-state-error-primary) 72%, var(--dsw-alias-label-primary));
   --sa-warn-text: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
   --sa-success-text: color-mix(in srgb, var(--dsw-alias-state-success-primary) 55%, var(--dsw-alias-label-primary));
-  --sa-info-text: color-mix(in srgb, var(--dsw-alias-brand-primary) 70%, var(--dsw-alias-label-primary));
+  --sa-info-text: color-mix(in srgb, var(--dsw-alias-state-info-primary) 70%, var(--dsw-alias-label-primary));
+  /* Independent state semantics (status vs brand): running is info, success is done, error is failed, waiting is warn. */
+  --sa-status-running: var(--dsw-alias-state-info-primary);
+  --sa-status-success: var(--dsw-alias-state-success-primary);
+  --sa-status-error: var(--dsw-alias-state-error-primary);
+  --sa-status-waiting: var(--dsw-alias-state-warn-primary);
+  --sa-status-running-text: var(--sa-info-text);
+  --sa-status-success-text: var(--sa-success-text);
+  --sa-status-error-text: var(--sa-danger-text);
+  --sa-status-waiting-text: var(--sa-warn-text);
 }
 
 /* The standalone prototype keeps its own variables; inside the panel both vocabularies resolve to one scale. */
@@ -342,10 +351,10 @@ export const PANEL_CSS = `
 
 /* ---------- shape-coded status ---------- */
 .sa-status-icon { flex: none; display: inline-block; vertical-align: -2px; }
-.sa-status-icon[data-state='done'] { color: var(--sa-success-text); }
-.sa-status-icon[data-state='ongoing'] { color: var(--dsw-alias-brand-primary); }
-.sa-status-icon[data-state='warning'] { color: var(--sa-warn-text); }
-.sa-status-icon[data-state='error'] { color: var(--sa-danger-text); }
+.sa-status-icon[data-state='done'] { color: var(--sa-status-success-text); }
+.sa-status-icon[data-state='ongoing'] { color: var(--sa-status-running-text); }
+.sa-status-icon[data-state='warning'] { color: var(--sa-status-waiting-text); }
+.sa-status-icon[data-state='error'] { color: var(--sa-status-error-text); }
 .sa-status-icon[data-state='idle'] { color: var(--dsw-alias-state-idle-primary, var(--dsw-alias-label-tertiary)); }
 .sa-status-icon[data-state='queued'] { color: var(--sa-label-tertiary); }
 .sa-status-text { display: inline-flex; align-items: center; gap: var(--sa-sp-4); font-size: var(--sa-fs-meta);
@@ -1618,6 +1627,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-8); min-width: 0; overflow-x: auto; }
 .sa-ck-lane { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; padding-top: var(--sa-sp-4); }
 .sa-ck-lane[data-current='true'] { border-top: 2px solid var(--dsw-alias-brand-primary); }
+.sa-ck-lane[data-tone='ongoing'] .sa-ck-lane-head { color: var(--sa-status-running-text); }
+.sa-ck-lane[data-tone='done'] .sa-ck-lane-head { color: var(--sa-status-success-text); }
+.sa-ck-lane[data-tone='error'] .sa-ck-lane-head { color: var(--sa-status-error-text); }
+.sa-ck-lane[data-tone='warning'] .sa-ck-lane-head { color: var(--sa-status-waiting-text); }
+.sa-ck-lane[data-current='true'] .sa-ck-lane-head { color: var(--dsw-alias-brand-primary); font-weight: 600; }
 .sa-ck-lane-head { display: flex; align-items: baseline; gap: var(--sa-sp-4); min-width: 0; color: var(--sa-label-tertiary);
   font-size: var(--sa-fs-meta); }
 .sa-ck-lane[data-current='true'] .sa-ck-lane-head { color: var(--dsw-alias-brand-primary); font-weight: 600; }
@@ -1715,6 +1729,29 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-ticket-title { font-size: var(--sa-fs-body); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .sa-ck-ticket-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); font-size: var(--sa-fs-caption); color: var(--sa-label-tertiary); }
+/* Status vs brand: brand marks the current/selected lane; cards and lane heads carry status borders, tints and shapes. */
+.sa-ck-ticket[data-group='working'] { border-left: 2px solid var(--sa-status-running);
+  background: color-mix(in srgb, var(--sa-status-running) 6%, transparent); }
+.sa-ck-ticket[data-group='waiting'] { border-left: 2px solid var(--sa-status-waiting);
+  background: color-mix(in srgb, var(--sa-status-waiting) 7%, transparent); }
+.sa-ck-ticket[data-group='failed'] { border-left: 2px solid var(--sa-status-error);
+  background: color-mix(in srgb, var(--sa-status-error) 7%, transparent); }
+.sa-ck-ticket[data-group='done'] { border-left: 2px solid var(--sa-status-success);
+  background: color-mix(in srgb, var(--sa-status-success) 7%, transparent); }
+.sa-ck-ticket[data-state='stopped'] { border-left: 2px dashed var(--sa-status-waiting); background: transparent; }
+.sa-ck-ticket[data-group='queued'] { border-left: 2px solid var(--sa-line); }
+.sa-ck-ticket-foot .state { display: inline-flex; align-items: center; gap: var(--sa-sp-4); }
+.sa-ck-ticket-foot .state > i { display: none; }
+.sa-ck-done { padding: var(--sa-sp-12) var(--sa-sp-12); display: flex; flex-direction: column; gap: var(--sa-sp-8); }
+.sa-proto .sa-ck-done.stop-sheet { padding: var(--sa-sp-12); }
+.sa-ck-done > p { margin: 0; }
+.sa-ck-done-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
+.sa-ck-done-round { font-size: var(--sa-fs-meta); color: var(--sa-label-tertiary); }
+.sa-ck-done .stop-actions { margin-top: 0; flex-wrap: wrap; }
+.sa-ck-autonomy[data-ended='true'] { border-style: dashed; }
+.bot-lane[data-tone='ongoing'] .bot-role, .bot-lane[data-tone='done'] .bot-role,
+.bot-lane[data-tone='error'] .bot-role, .bot-lane[data-tone='warning'] .bot-role { color: inherit; }
+.bot-history { color: var(--sa-label-tertiary); }
 
 .sa-ck-ac-source { padding: 0; font-family: var(--sa-font-mono); font-size: 11px; text-align: left; }
 .sa-ck-package-bar { display: flex; align-items: center; gap: var(--sa-sp-8); margin-bottom: var(--sa-sp-8); }

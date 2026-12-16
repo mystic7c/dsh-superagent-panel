@@ -524,6 +524,7 @@ const goalsState = {
     projection: {
       createdAt: goalNow - 5000,
       title: '把导出的合计行补到另一个报表', state: 'done', stopped: false, mode: 'loop', phase: 'testing', round: 4,
+      workflow: { legacy: false, nodes: [] },
       maxRounds: 5, maxTickets: 8, scope: ['UC-400'],
       participants: [{ bot: 'generalist', role: 'worker' }], doneWhen: [], issues: [], corrections: [],
       lastActivityAt: goalNow - 900,
@@ -2265,6 +2266,9 @@ check('cockpit opens on the goal that needs you',
     Boolean(cardState) && /[\u4e00-\u9fa5]/.test(cardState.textContent ?? '')
       && !/^[a-z-]+$/i.test((cardState.textContent ?? '').trim()),
     cardState?.textContent?.trim() ?? 'no state chip')
+  check('a running Ticket card carries its status group and an ongoing icon, not just color',
+    card?.dataset.group === 'working' && Boolean(card.querySelector('.sa-status-icon[data-state="ongoing"]')),
+    `group=${card?.dataset.group ?? 'none'} icon=${card?.querySelector('.sa-status-icon')?.getAttribute('data-state') ?? 'none'}`)
   const conditionsRow = main?.querySelector('.sa-ck-conditions')
   const evidence = main?.querySelector('.sa-ck-evidence')
   const specChip = main?.querySelector('.sa-ck-spec')
@@ -2487,6 +2491,13 @@ check('cockpit opens on the goal that needs you',
       && ![...(doneMain?.querySelectorAll('button') ?? [])]
         .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标')?.closest('.sa-ck-head-actions')
       && !rootElement.querySelector('.sa-ck-head-actions button[aria-label="关闭"]'), doneButtons.join('|'))
+  check('a finished goal states the round it completed in, not round N of M (§12)',
+    /第 4 轮完成/.test(doneSheet?.textContent ?? '') && !/第 4 \/ 5 轮/.test(doneMain?.textContent ?? ''),
+    doneSheet?.textContent?.slice(0, 200) ?? 'no done sheet')
+  check('a finished goal stops saying it is still autonomously advancing',
+    Boolean(doneMain?.querySelector('.sa-ck-autonomy[data-ended="true"]'))
+      && !/自主推进中/.test(doneMain?.textContent ?? ''),
+    doneMain?.querySelector('.sa-ck-autonomy')?.textContent?.slice(0, 120) ?? 'no autonomy strip')
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
