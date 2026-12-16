@@ -210,6 +210,7 @@ Object.assign(PAGE_TEXT, {
 
   // ---- P1-2: operation detail (trigger, handoff, worker report) -------------------------------------------------
   'detail.handoff': ['交接摘要', 'Handoff'],
+  'detail.compliance': ['方法合规与评审', 'Method compliance & review'],
   'detail.handoffNext': ['下一步：{next}', 'Next: {next}'],
 
   // ---- 任务交接卡：一个人接手前要核对的事实聚合（docs/handoff.md §面板中的任务交接）-----------------------------
@@ -2438,6 +2439,38 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         onReviewCandidate={run => openDiff(undefined, run)}
         onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
     </Section>
+
+    {data?.compliance && typeof data.compliance === 'object' ? (() => {
+      const compliance = data.compliance
+      const baseline = compliance.baseline ?? {}
+      const scenarios = compliance.scenarios ?? {}
+      const review = compliance.review ?? {}
+      const gaps = Array.isArray(compliance.gaps) ? compliance.gaps : []
+      const blocking = Array.isArray(review.blocking) ? review.blocking : []
+      const evidenceRefs = Array.isArray(review.evidenceRefs) ? review.evidenceRefs : []
+      const verdict = key => pt(t, `ck.compliance.verdict.${String(key ?? 'missing')}`)
+      const rows = [
+        [pt(t, 'ck.compliance.baseline'), baseline.specId
+          ? pt(t, 'ck.compliance.baselineLine', { specId: baseline.specId, version: baseline.version ?? '—',
+            status: baseline.status ?? '—', risk: baseline.risk ?? '—', profile: baseline.methodProfile ?? '—' })
+          : pt(t, 'ck.compliance.none')],
+        [pt(t, 'ck.compliance.scenarios'), pt(t, 'ck.compliance.scenariosCount', {
+          covered: Number(scenarios.covered ?? 0), total: Number(scenarios.total ?? 0),
+          h: Number(scenarios.kinds?.H ?? 0), e: Number(scenarios.kinds?.E ?? 0), inv: Number(scenarios.kinds?.INV ?? 0) })],
+        [pt(t, 'ck.compliance.red'), pt(t, 'ck.compliance.redCount', { count: Array.isArray(compliance.red) ? compliance.red.length : 0 })],
+        [pt(t, 'ck.compliance.review'), pt(t, 'ck.compliance.reviewVerdict', { verdict: verdict(review.verdict) })],
+        ...['architecture', 'contract', 'ux', 'dataEffects'].map(name => [
+          pt(t, `ck.compliance.dimension.${name}`), verdict(review.dimensions?.[name]?.verdict ?? 'missing')]),
+        ...(blocking.length ? [[pt(t, 'ck.compliance.blocking'), blocking.join('; ')]] : []),
+        ...(evidenceRefs.length ? [[pt(t, 'ck.compliance.evidenceRefs'), evidenceRefs.join(', ')]] : []),
+      ]
+      return <Section id="sa-ticket-compliance" title={pt(t, 'detail.compliance')}>
+        <KeyValues rows={rows} />
+        {gaps.length ? <div className="warn-box" style={{ marginTop: 'var(--sa-sp-8)' }}>
+          {gaps.map((gap, index) => <div key={index} className="warn-item">
+            <span>{typeof gap === 'string' ? gap : gap?.message ?? ''}</span></div>)}</div> : null}
+      </Section>
+    })() : null}
 
     {/* 1. What changed: repository, changed files and the worker's summary — gates stay in their section. */}
     <Section id="sa-ticket-changes" title={pt(t, 'ticket.changes')}>

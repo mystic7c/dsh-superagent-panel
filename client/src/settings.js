@@ -167,6 +167,19 @@ Object.assign(PAGE_TEXT, {
   'repos.probeLevel': ['级别 {level}', 'level {level}'],
   'repos.probeAcs': ['{count} 条 AC', '{count} ACs'],
   'repos.probeMethod': ['方法 {profile}（{mode}）· 风险 {risk} · digest {digest}', 'method {profile} ({mode}) · risk {risk} · digest {digest}'],
+  'repos.method': ['方法配置', 'Method config'],
+  'repos.methodInherited': ['继承全局默认', 'Inherits global default'],
+  'repos.methodReportSnapshot': ['快照', 'Snapshot'],
+  'repos.methodReportDiff': ['与上次探测对比', 'Diff vs previous probe'],
+  'repos.methodReportNoDiff': ['与上次探测一致', 'Unchanged since previous probe'],
+  'repos.methodReportSpecs': ['SPEC 列表', 'Specs'],
+  'repos.methodReportGaps': ['规格缺口', 'Spec gaps'],
+  'repos.methodReportChecks': ['适用检查', 'Applicable checks'],
+  'repos.methodReportChecksCount': ['{count} 项', '{count} checks'],
+  'repos.methodReportSpecLine': ['{specId} · v{version} · {status} · 风险 {risk} · {acCount} 条 AC', '{specId} · v{version} · {status} · risk {risk} · {acCount} ACs'],
+  'repos.field.method': ['方法覆盖（JSON，可选）', 'Method override (JSON, optional)'],
+  'repos.field.methodHint': ['仓库级 method 覆盖（protocol/profile/mode/paths/checks/risk/scenarios/architecture/evidence）；留空继承全局默认。', 'Repository-level method override (protocol/profile/mode/paths/checks/risk/scenarios/architecture/evidence); leave empty to inherit global default.'],
+  'repos.field.methodInvalid': ['方法覆盖必须是 JSON 对象。', 'Method override must be a JSON object.'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
   'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
@@ -1033,8 +1046,32 @@ export function repoFactRows(t, repo) {
     [pt(t, 'repos.specs'), repo.specs?.path
       ? <span className="sa-mono" translate="no">{String(repo.specs.path)}</span>
       : pt(t, 'repos.specsNone')],
+    [pt(t, 'repos.method'), repo.method && typeof repo.method === 'object'
+      ? <span className="sa-mono sa-wrap" translate="no">{JSON.stringify(repo.method)}</span>
+      : pt(t, 'repos.methodInherited')],
   ]
 }
+
+/** Merge patch from the saved repository method to the edited one: nested objects recurse, removed keys become
+    `null` so the Host deletes them instead of a partial merge restoring the old value. */
+export function methodMergePatchOf(previous, desired) {
+  const before = previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : {}
+  const after = desired && typeof desired === 'object' && !Array.isArray(desired) ? desired : {}
+  const patch = {}
+  for (const key of Object.keys(after)) {
+    const next = after[key]
+    const prev = before[key]
+    if (next && typeof next === 'object' && !Array.isArray(next) && prev && typeof prev === 'object' && !Array.isArray(prev)) {
+      const nested = methodMergePatchOf(prev, next)
+      if (Object.keys(nested).length) patch[key] = nested
+    } else if (JSON.stringify(prev) !== JSON.stringify(next)) patch[key] = next
+  }
+  for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) patch[key] = null
+  return patch
+}
+
+const methodHasNull = value => value === null
+  || (value && typeof value === 'object' && Object.values(value).some(methodHasNull))
 
 export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, tokenBusy }) {
   // R2-05: a GitHub-backed repository must not be called "GitLab project" on the same card that shows a GitHub URL.
@@ -1056,11 +1093,14 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
   const testLabel = key => pt(t, TEST_LABELS[key] ?? 'repos.check.connection')
   const [probe, setProbe] = useState({ busy: false })
   const runProbe = async () => {
-    setProbe({ busy: true })
+    setProbe(previous => ({ busy: true, ...(previous?.result ? { previous: previous.result } : {}) }))
     try {
-      setProbe({ busy: false, result: await actions.probeRepo(repo.id) })
+      const result = await actions.probeRepo(repo.id)
+      setProbe(previous => ({ busy: false, result,
+        ...(previous?.previous || previous?.result ? { previous: previous.previous ?? previous.result } : {}) }))
     } catch (error) {
-      setProbe({ busy: false, error: error instanceof Error ? error.message : String(error) })
+      setProbe(previous => ({ busy: false, error: error instanceof Error ? error.message : String(error),
+        ...(previous?.previous || previous?.result ? { previous: previous.previous ?? previous.result } : {}) }))
     }
   }
   const rows = repoFactRows(t, repo)
@@ -1105,7 +1145,7 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
     </div>
     {probe.result || probe.error
       ? <div className="sa-field" role="status" aria-live="polite" aria-atomic="true"
-        style={{ marginTop: 'var(--sa-sp-8)' }}>
+        style={{ marginTop: 'var(--sa-sp-8)' }} data-probe-report="true">
         <span className="sa-field-head">{pt(t, 'repos.probeResult')}</span>
         <Hint>{probe.error ?? [
           pt(t, 'repos.probeLevel', { level: String(probe.result?.level ?? 'none') }),
@@ -1121,6 +1161,64 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
             : null,
           probe.result?.nextAction ? String(probe.result.nextAction) : null,
         ].filter(Boolean).join(' · ')}</Hint>
+        {probe.result ? (() => {
+          const snapshot = probe.result.method ?? null
+          const previous = probe.previous ?? null
+          const prevSnapshot = previous?.method ?? null
+          const now = {
+            profile: snapshot?.profile ?? '—', mode: snapshot?.mode ?? '—', risk: snapshot?.risk ?? '—',
+            digest: String(snapshot?.digest ?? '').slice(0, 12) || '—', level: String(probe.result?.level ?? 'none'),
+            acCount: Number(probe.result?.acCount ?? 0),
+          }
+          const before = previous ? {
+            profile: prevSnapshot?.profile ?? '—', mode: prevSnapshot?.mode ?? '—', risk: prevSnapshot?.risk ?? '—',
+            digest: String(prevSnapshot?.digest ?? '').slice(0, 12) || '—', level: String(previous?.level ?? 'none'),
+            acCount: Number(previous?.acCount ?? 0),
+          } : null
+          const diffRows = before
+            ? ['profile', 'mode', 'risk', 'digest', 'level', 'acCount']
+              .filter(key => String(before[key]) !== String(now[key]))
+              .map(key => [key, String(before[key]), String(now[key])])
+            : []
+          const specs = Array.isArray(probe.result.specs) ? probe.result.specs : []
+          const gaps = Array.isArray(probe.result.gaps) ? probe.result.gaps : []
+          const checks = Array.isArray(snapshot?.checks) ? snapshot.checks : []
+          return <div className="sa-probe-report" style={{ marginTop: 'var(--sa-sp-8)' }}>
+            {snapshot ? <div className="sa-field" data-probe-snapshot="true">
+              <span className="sa-field-head">{pt(t, 'repos.methodReportSnapshot')}</span>
+              <Hint>{pt(t, 'repos.probeMethod', { profile: now.profile, mode: now.mode, risk: now.risk, digest: now.digest })}
+                {' · '}{pt(t, 'repos.probeLevel', { level: now.level })} · {pt(t, 'repos.probeAcs', { count: now.acCount })}</Hint>
+            </div> : null}
+            {previous ? <div className="sa-field" data-probe-diff="true">
+              <span className="sa-field-head">{pt(t, 'repos.methodReportDiff')}</span>
+              {diffRows.length
+                ? diffRows.map(([key, beforeValue, afterValue]) => <div key={key} className="sa-diff-row">
+                  <span className="sa-diff-label">{key}</span>
+                  <code className="sa-mono sa-diff-old" translate="no">{beforeValue}</code>
+                  <span className="sa-hint" aria-hidden="true">→</span>
+                  <code className="sa-mono sa-diff-new" translate="no">{afterValue}</code>
+                </div>)
+                : <Hint>{pt(t, 'repos.methodReportNoDiff')}</Hint>}
+            </div> : null}
+            {specs.length ? <div className="sa-field" data-probe-specs="true">
+              <span className="sa-field-head">{pt(t, 'repos.methodReportSpecs')}</span>
+              {specs.map((spec, index) => <Hint key={`${spec?.specId ?? index}`}>{pt(t, 'repos.methodReportSpecLine', {
+                specId: spec?.specId ?? '—', version: spec?.version ?? '—', status: spec?.status ?? '—',
+                risk: spec?.risk ?? '—', acCount: Number(spec?.acCount ?? 0),
+              })}</Hint>)}
+            </div> : null}
+            {gaps.length ? <div className="sa-field" data-probe-gaps="true">
+              <span className="sa-field-head">{pt(t, 'repos.methodReportGaps')}</span>
+              <div className="warn-box">{gaps.slice(0, 12).map((gap, index) => <div key={index} className="warn-item">
+                <Icon name="alert" size={14} /><span>{typeof gap === 'string' ? gap : gap?.message ?? ''}</span></div>)}</div>
+            </div> : null}
+            {checks.length ? <div className="sa-field" data-probe-checks="true">
+              <span className="sa-field-head">{pt(t, 'repos.methodReportChecks')}
+                {' · '}{pt(t, 'repos.methodReportChecksCount', { count: checks.length })}</span>
+              {checks.map(check => <Hint key={check.id}>{`${check.title ?? check.id}${check.check ? ` · ${check.check}` : ''}`}</Hint>)}
+            </div> : null}
+          </div>
+        })() : null}
       </div>
       : null}
     {test.result || test.error
@@ -2329,6 +2427,7 @@ export function LiveSettingsPage({ route }) {
       baseUrl: repo.baseUrl ?? repo.gitlab?.baseUrl ?? '', project: repo.project ?? repo.gitlab?.project ?? '',
       targetBranch: repo.targetBranch ?? repo.gitlab?.targetBranch ?? '',
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
+      methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
     })
     setRepoEditError(undefined)
   }
@@ -2350,6 +2449,14 @@ export function LiveSettingsPage({ route }) {
       return clean
     })
     if (gates.some(gate => !gate.name || !gate.command)) { setRepoEditError(pt(t, 'repos.gateFieldRequired')); return }
+    const methodRaw = String(repoEdit.methodText ?? '').trim()
+    let method = null
+    if (methodRaw) {
+      try { method = JSON.parse(methodRaw) } catch { setRepoEditError(pt(t, 'repos.field.methodInvalid')); return }
+      if (!method || typeof method !== 'object' || Array.isArray(method) || methodHasNull(method)) {
+        setRepoEditError(pt(t, 'repos.field.methodInvalid')); return
+      }
+    }
     setRepoEditBusy(true)
     setRepoEditError(undefined)
     try {
@@ -2357,10 +2464,12 @@ export function LiveSettingsPage({ route }) {
         targetBranch: repoEdit.targetBranch.trim() }
       if (repoEdit.uatUrl.trim()) gitlab.uatUrl = repoEdit.uatUrl.trim()
       if (repoEdit.healthUrl.trim()) gitlab.healthUrl = repoEdit.healthUrl.trim()
+      const methodPatch = method === null ? null
+        : methodMergePatchOf((repos.find(item => item.id === repoEdit.id) ?? {}).method, method)
       await actions.updateRepo(repoEdit.id, {
         name: repoEdit.name.trim() || repoEdit.id, repo: repoEdit.repo.trim(), gates,
         baseBranch: repoEdit.baseBranch.trim(), verifyMode: repoEdit.verifyMode, acceptance: repoEdit.acceptance,
-        bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab,
+        bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab, method: methodPatch,
       })
       await reload()
       setRepoEdit(undefined)
@@ -3587,6 +3696,19 @@ export function LiveSettingsPage({ route }) {
       ['repos.field.acceptance', current.acceptance, repoEdit.acceptance],
     ]
     for (const [key, before, after] of changed) if (String(before ?? '') !== String(after ?? '')) rows.push([pt(t, key), before ?? '', after])
+    const methodNow = current.method && typeof current.method === 'object' ? JSON.stringify(current.method) : ''
+    let methodAfter = ''
+    try {
+      const raw = String(repoEdit.methodText ?? '').trim()
+      if (!raw) methodAfter = ''
+      else {
+        const parsed = JSON.parse(raw)
+        methodAfter = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && !methodHasNull(parsed)
+          ? JSON.stringify(parsed)
+          : raw
+      }
+    } catch { methodAfter = String(repoEdit.methodText ?? '').trim() }
+    if (methodNow !== methodAfter) rows.push([pt(t, 'repos.method'), methodNow || '—', methodAfter || '—'])
     // Field-level gate diff: changing a command, cwd, timeout or failure policy must be visible, not hidden behind an
     // unchanged gate count (review P2 AC-10).
     const gatesBefore = Array.isArray(current.gates) ? current.gates : []
@@ -3716,6 +3838,13 @@ export function LiveSettingsPage({ route }) {
             options={[{ value: 'merged', label: pt(t, 'repo.acceptanceMerged') },
               { value: 'deployed', label: pt(t, 'repo.acceptanceDeployed') }]}
             onChange={value => setRepoEdit(previous => ({ ...previous, acceptance: value }))} />
+        </label>
+        <label className="sa-field" style={{ gridColumn: '1 / -1' }}>
+          <span className="sa-field-head">{pt(t, 'repos.field.method')}</span>
+          <textarea className="sa-textarea sa-mono" rows={4} spellCheck={false} value={repoEdit.methodText ?? ''}
+            aria-label={pt(t, 'repos.field.method')} placeholder={'{ "mode": "shadow" }'}
+            onChange={event => setRepoEdit(previous => ({ ...previous, methodText: event.target.value }))} />
+          <small className="sa-hint">{pt(t, 'repos.field.methodHint')}</small>
         </label>
         {botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
         <div className="sa-field" style={{ gridColumn: '1 / -1' }}>

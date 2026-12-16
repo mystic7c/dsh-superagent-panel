@@ -653,6 +653,25 @@ window.fetch = global.fetch = async (input, init = {}) => {
         report: { acCount: 0, byType: {}, manualCount: 0, ucs: [], scopeUcs: ['UC-300'], missingUcs: [] },
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('方法 shadow')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy,
+        preflight: { repoId: 'web', checks: [
+          { id: 'method-spec', state: 'warn', text: '方法预检告警（shadow）：spec-v1 规格不完整' },
+        ], blockers: [], warnings: ['method-spec'], ready: true, scope: { acCount: 1, manualCount: 0 },
+        method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'shadow', specKind: 'spec-v1',
+          probeLevel: 'draft', risk: 'M', allowHighRisk: false, gaps: ['缺少异常边界场景'], error: null,
+          checks: [] } },
+        method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'shadow', risk: 'M', allowHighRisk: false },
+        specs: [{ specId: 'UC-SH', version: '1.0.0', status: 'draft', path: 'docs/specs/uc-sh.md', risk: 'M', acCount: 1, missingSections: ['异常边界'] }],
+        scenarios: [{ id: 'UC-SH-H01', title: '正常路径', kind: 'H', evidence: '单测' }],
+        risk: 'M', checks: [{ id: 'lint', title: 'Lint 检查', command: 'npm run lint' }],
+        pending: ['缺少异常边界场景'],
+        spec: { level: 'draft', specsPath: 'docs/specs/uc-sh.md', acCount: 1, acs: [], uses: [], gaps: ['缺少异常边界场景'] },
+        acs: [], scope: [{ uc: 'UC-SH', acIds: [] }], conflicts: [],
+        doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        report: { acCount: 1, byType: { 单测: 1 }, manualCount: 0, ucs: [], scopeUcs: ['UC-SH'], missingUcs: [] },
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
@@ -661,12 +680,13 @@ window.fetch = global.fetch = async (input, init = {}) => {
       method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'enforce', risk: 'M', allowHighRisk: false },
       specs: [{ specId: 'UC-300', version: '1.0.0', status: 'approved', path: 'docs/specs/uc-300.md', risk: 'M', acCount: 5, missingSections: [] }],
       scenarios: [
-        { id: 'UC-EXP-H01', title: '合计行加在导出页末尾', kind: 'H' },
-        { id: 'UC-EXP-E01', title: '金额保留两位小数', kind: 'E' },
-        { id: 'UC-EXP-INV-01', title: '合计等于明细之和', kind: 'INV' },
+        { id: 'UC-EXP-H01', title: '合计行加在导出页末尾', kind: 'H', evidence: '单测' },
+        { id: 'UC-EXP-E01', title: '金额保留两位小数', kind: 'E', evidence: '单测' },
+        { id: 'UC-EXP-INV-01', title: '合计等于明细之和', kind: 'INV', evidence: '契约' },
       ],
       risk: 'M',
-      checks: [{ id: 'spec', title: '规格检查', description: 'SPEC 必填章节与验收表的解析与完整性', check: 'builtin:spec' }],
+      checks: [{ id: 'spec', title: '规格检查', description: 'SPEC 必填章节与验收表的解析与完整性', check: 'builtin:spec' },
+        { id: 'lint', title: 'Lint 检查', command: 'npm run lint' }],
       pending: ['1 条 AC 缺少预期结果'],
       acs: [
         { id: 'UC-EXP-H01', title: '合计行加在导出页末尾', type: '单测', kind: 'H' },
@@ -757,9 +777,10 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
   if (method === 'POST' && /^engine\/repo\/[^/]+\/probe$/.test(p)) {
     return json({ level: 'L2', gaps: [], acCount: 5, specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC',
+      specs: [{ specId: 'SPEC-100', version: '1.0.0', status: 'approved', risk: 'M', acCount: 5 }],
       method: { profile: 'sa-method@1', digest: 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
         mode: 'enforce', specKind: 'spec-v1', probeLevel: 'L2', risk: 'M', allowHighRisk: false, gaps: [], error: null,
-        checks: [{ id: 'spec', label: '规格检查', enabled: true, command: 'npm run check:spec', text: '规格检查' }] } })
+        checks: [{ id: 'spec', title: '规格检查', check: 'npm run check:spec' }] } })
   }
   // Name → uid for the operator list. The stub is what the real `bot space-members --keyword` answers for this name.
   if (method === 'GET' && p === 'engine/octo/members') {
@@ -953,10 +974,10 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   riskChangesOf, settingsImpactOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
-  ticketDismissable, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
+  ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
-  botToForm, formToBot,
+  botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage, MembersPage, RolesLibrary, InstancesView, CollaborationsView,
   inject: pluginInject, CockpitPage } = loadClient({
@@ -970,6 +991,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   PANEL_CSS: 'style.js',
   PROTOTYPE_CSS: 'prototype-css.js',
   settingsPatchOf: 'settings.js',
+  methodMergePatchOf: 'settings.js',
   // Pure projections the checks below drive directly, without a second panel mount.
   setupStateOf: 'setup.js',
   globalHealth: 'shell.js',
@@ -997,6 +1019,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   primaryActionOf: 'live-ui.js',
   ticketStatus: 'live-ui.js',
   ticketDismissable: 'ticket-detail.js',
+  TicketDetail: 'ticket-detail.js',
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
@@ -2857,8 +2880,9 @@ check('cockpit opens on the goal that needs you',
       && /digest method-ui/.test(methodCardText)
       && /SPEC 列表/.test(methodCardText) && /docs\/specs\/uc-300\.md · v1\.0\.0 · approved · 风险 M/.test(methodCardText)
       && /场景/.test(methodCardText) && /UC-EXP-INV-01/.test(methodCardText)
+      && /证据：单测/.test(methodCardText) && /证据：契约/.test(methodCardText)
       && scenarioKindTitles.includes('正常场景') && scenarioKindTitles.includes('异常边界场景') && scenarioKindTitles.includes('不变式场景')
-      && /适用检查/.test(methodCardText) && /规格检查/.test(methodCardText)
+      && /适用检查/.test(methodCardText) && /规格检查/.test(methodCardText) && /npm run lint/.test(methodCardText)
       && /未决\/缺口/.test(methodCardText) && /1 条 AC 缺少预期结果/.test(methodCardText)
       && draftModal?.querySelector('.ac-status .chip.outline')?.getAttribute('title') === '正常场景',
     methodCardText.slice(0, 500))
@@ -2923,6 +2947,33 @@ check('cockpit opens on the goal that needs you',
     riskyModal?.querySelector('.sa-error[role="alert"]')?.textContent?.includes('高风险规格（H）') === true
       && startButton?.disabled === true,
     (riskyModal?.textContent ?? '').slice(0, 300))
+  rootElement.querySelector('.sa-modal')?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+}
+{
+  // Shadow mode warns on the confirmation card without blocking starting (UC-METHOD-UI-02).
+  const openButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  openButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (key) objective[key].onChange({ target: { value: '方法 shadow 告警' } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const shadowModal = rootElement.querySelector('.sa-modal')
+  const startButton = [...(shadowModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认启动')
+  check('a shadow method warning renders in a warn-box without blocking the start button',
+    shadowModal?.querySelector('[data-shadow="true"]')?.getAttribute('role') === 'status'
+      && /shadow/.test(shadowModal?.querySelector('[data-shadow="true"]')?.textContent ?? '')
+      && /证据：单测/.test(shadowModal?.textContent ?? '') && /npm run lint/.test(shadowModal?.textContent ?? '')
+      && startButton?.disabled === false,
+    (shadowModal?.querySelector('[data-shadow="true"]')?.textContent ?? 'no shadow box').slice(0, 200))
   rootElement.querySelector('.sa-modal')?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await sleep(300)
 }
@@ -4141,10 +4192,33 @@ check('探测规格 posts repo.probe and reports the level and AC count',
     && /规格探测/.test(repoRowText()) && /级别 L2/.test(repoRowText()) && /5 条 AC/.test(repoRowText())
     && /方法 sa-method@1（enforce）/.test(repoRowText()) && /digest abcdef012345/.test(repoRowText()),
   repoRowText().slice(0, 500))
+{
+  const reportText = () => [...rootElement.querySelectorAll('[data-probe-report="true"]')]
+    .map(node => node.textContent ?? '').join(' | ')
+  check('UC-METHOD-UI-02 repository probe shows the method snapshot, specs and applicable checks',
+    Boolean(rootElement.querySelector('[data-probe-snapshot="true"]'))
+      && Boolean(rootElement.querySelector('[data-probe-specs="true"]'))
+      && Boolean(rootElement.querySelector('[data-probe-checks="true"]'))
+      && /SPEC-100 · v1\.0\.0 · approved · 风险 M · 5 条 AC/.test(reportText())
+      && /规格检查/.test(reportText()) && /1 项/.test(reportText()),
+    reportText().slice(0, 400))
+  const probeAgain = [...rootElement.querySelectorAll('.sa-main button')]
+    .find(button => (button.textContent ?? '').trim() === '探测规格')
+  probeAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('UC-METHOD-UI-02 a repeated probe renders the diff against the previous snapshot',
+    Boolean(rootElement.querySelector('[data-probe-diff="true"]'))
+      && /与上次探测一致/.test(reportText()),
+    reportText().slice(0, 400))
+}
+check('UC-METHOD-UI-02 repository card exposes its method config row',
+  /方法配置/.test(repoRowText()) && /继承全局默认|\{/.test(repoRowText()), repoRowText().slice(0, 400))
 const editRepoButton = [...rootElement.querySelectorAll('.sa-main button')]
   .find(button => (button.textContent ?? '').trim() === '编辑')
 editRepoButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(120)
+check('UC-METHOD-UI-02 repository editor exposes the method override field',
+  Boolean(rootElement.querySelector('.sa-modal textarea[aria-label="方法覆盖（JSON，可选）"]')), 'no method field')
 check('repository edit previews the diff before saving',
   text().includes('保存前差异') && text().includes('尚未修改'), text().slice(-500))
 // AC-10: gates are edited field by field (not one JSON blob) and a command/cwd/timeout/policy change must surface in
@@ -4602,6 +4676,166 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     check(`UC-UI-REASON-03 ${name} keeps legacy failureLabel and hides an empty error`,
       /A gate failed\./.test(en) && errorCount === 2, `${errorCount} error rows · ${en.slice(0, 160)}`)
   }
+}
+{
+  // UC-METHOD-UI-01/02：合规投影在目标工作区呈现基线、场景、风险、Red 证据、四维评审、缺口与 shadow 告警；
+  // 英文切换、旧 Host 无 compliance 字段时的回退，以及 390px 下不横向溢出的样式约束。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  item.projection.compliance = {
+    compliant: false,
+    baseline: { specId: 'SPEC-100', version: '1.0.0', status: 'approved', risk: 'M',
+      methodProfile: 'sa-method@1', methodDigest: 'method-ui', mode: 'shadow', specDigest: '4f2a1c9be77d',
+      path: 'docs/specs/uc-100.md' },
+    scenarios: { total: 3, covered: 1, kinds: { H: 1, E: 1, INV: 1 },
+      items: [
+        { id: 'AC-H01', kind: 'H', title: '正常下单', evidence: '单测', covered: true, red: false, state: 'passed' },
+        { id: 'AC-E01', kind: 'E', title: '库存不足', evidence: '契约', covered: false, red: true, state: 'failed' },
+        { id: 'AC-INV-01', kind: 'INV', title: '金额守恒', evidence: 'UAT', covered: false, red: false, state: 'unverified' },
+      ] },
+    red: [{ scenarioIds: ['AC-E01'], command: 'npm test', exitCode: 1, artifact: 'red.log', at: nowIso }],
+    review: { verdict: 'pass', blocking: ['契约缺口待补'], evidenceRefs: ['review.log'],
+      dimensions: { architecture: { verdict: 'pass' }, contract: { verdict: 'pass' },
+        ux: { verdict: 'pass' }, dataEffects: { verdict: 'pass' } } },
+    checks: [{ id: 'lint', title: 'Lint 检查', command: 'npm run lint' }],
+    gaps: [{ kind: 'scenario', message: 'AC-E01 缺少覆盖' }, { kind: 'red', message: 'AC-INV-01 缺少 Red 证据' }],
+  }
+  item.projection.needsHuman = true
+  item.projection.needsHumanKind = 'workflow-human'
+  item.projection.attention = [{
+    id: 'compliance:scenario:AC-E01', kind: 'compliance', scope: 'goal', gapKind: 'scenario',
+    detail: 'AC-E01 缺少覆盖',
+  }]
+  const renderCompliance = async (lang, projection) => {
+    t.lang = lang
+    const current = { id: item.id, projection, workflow: item.workflow }
+    const route = { page: 'cockpit', goal: item.id }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName) => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [current], queue: [] }
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+    return host.querySelector('.sa-compliance')?.textContent ?? ''
+  }
+  const zhCard = await renderCompliance('zh', item.projection)
+  check('UC-METHOD-UI-02 cockpit shows SPEC baseline, scenarios, risk, Red evidence, four-dimension review, gaps and shadow warning',
+    /方法合规/.test(zhCard) && /SPEC 基线/.test(zhCard)
+      && /SPEC-100 · v1\.0\.0 · approved · 风险 M · sa-method@1/.test(zhCard)
+      && /覆盖 1\/3 · H 1 · E 1 · INV 1/.test(zhCard) && /风险 M/.test(zhCard)
+      && /AC-H01/.test(zhCard) && /正常下单/.test(zhCard) && /证据：单测/.test(zhCard)
+      && /已覆盖/.test(zhCard) && /AC-E01/.test(zhCard) && /未覆盖/.test(zhCard)
+      && /证据：契约/.test(zhCard) && /Red/.test(zhCard) && /npm test/.test(zhCard)
+      && /适用检查/.test(zhCard) && /Lint 检查/.test(zhCard) && /npm run lint/.test(zhCard)
+      && /阻塞项/.test(zhCard) && /契约缺口待补/.test(zhCard) && /证据引用/.test(zhCard) && /review\.log/.test(zhCard)
+      && /Red 证据/.test(zhCard) && /1 条/.test(zhCard)
+      && /四维评审/.test(zhCard) && /结论：通过/.test(zhCard) && /架构 · 通过/.test(zhCard) && /数据影响 · 通过/.test(zhCard)
+      && /AC-E01 缺少覆盖/.test(zhCard) && /AC-INV-01 缺少 Red 证据/.test(zhCard)
+      && Boolean(host.querySelector('[data-shadow="true"]')) && /shadow 告警/.test(zhCard),
+    zhCard.slice(0, 500))
+  const enCard = await renderCompliance('en', item.projection)
+  check('UC-METHOD-UI-02 compliance card speaks English through the shared dictionary',
+    /Method compliance/.test(enCard) && /SPEC baseline/.test(enCard) && /Covered 1\/3/.test(enCard)
+      && /Evidence: 单测/.test(enCard) && /Covered/.test(enCard) && /Uncovered/.test(enCard)
+      && /Applicable checks/.test(enCard) && /npm run lint/.test(enCard)
+      && /Blocking/.test(enCard) && /契约缺口待补/.test(enCard) && /Evidence refs/.test(enCard)
+      && /Red evidence/.test(enCard) && /Four-dimension review/.test(enCard)
+      && /Shadow warning/.test(enCard) && !/方法合规|四维评审|未覆盖项/.test(enCard),
+    enCard.slice(0, 400))
+  const legacy = JSON.parse(JSON.stringify(item.projection))
+  delete legacy.compliance
+  delete legacy.attention
+  const legacyCard = await renderCompliance('zh', legacy)
+  check('UC-METHOD-UI-02 an old Host without compliance renders the goal without a compliance card or crash',
+    legacyCard === '' && Boolean(host.querySelector('.sa-ck-wf')) && !/undefined/.test(host.textContent ?? ''),
+    `card=${Boolean(host.querySelector('.sa-compliance'))} wf=${Boolean(host.querySelector('.sa-ck-wf'))}`)
+  check('UC-METHOD-UI-02 compliance and probe report styles wrap at 390px without horizontal overflow',
+    /\.sa-wrap \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/.test(PANEL_CSS)
+      && /\.sa-compliance \.sa-ck-manual-row \{ align-items: flex-start; \}/.test(PANEL_CSS)
+      && /\.sa-compliance \.sa-ck-manual-row > \.warn-box \{[^}]*flex: 1 1 100%;[^}]*min-width: 0;/.test(PANEL_CSS)
+      && /\.sa-compliance \.sa-ck-manual-row \.warn-item span \{[^}]*overflow-wrap: anywhere;/.test(PANEL_CSS)
+      && /\.sa-probe-report \.sa-diff-row \{ flex-wrap: wrap; min-width: 0; \}/.test(PANEL_CSS)
+      && !/style=\{\{[^}]*width:\s*['"]?(\d{3,})/.test(host.innerHTML ?? ''),
+    'narrow wrap rules')
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UC-METHOD-UI-02 ticket detail shows the compliance and four-dimension review summary, falls back cleanly on an
+  // old Host that sends no compliance, and follows the UI language.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const compliance = {
+    compliant: false,
+    baseline: { specId: 'SPEC-100', version: '1.0.0', status: 'approved', risk: 'H', methodProfile: 'sa-method@1' },
+    scenarios: { total: 3, covered: 1, kinds: { H: 1, E: 1, INV: 1 } },
+    red: [{ scenarioIds: ['AC-E01'], command: 'npm test', exitCode: 1 }],
+    review: { verdict: 'pass', blocking: ['契约缺口待补'], evidenceRefs: ['review.log'],
+      dimensions: { architecture: { verdict: 'pass' }, contract: { verdict: 'pass' },
+        ux: { verdict: 'pass' }, dataEffects: { verdict: 'pass' } } },
+    gaps: [{ kind: 'scenario', message: 'AC-E01 缺少覆盖' }],
+  }
+  const renderDetail = async (lang, payload) => {
+    t.lang = lang
+    const detail = {
+      ticket: { id: 'tkt_compliance', title: '合规工单', body: '需要合规投影', status: 'working',
+        repoId: primaryRepoId, goalId: 'G-000001', createdAt: nowIso, updatedAt: nowIso },
+      runs: [],
+      ...(payload === undefined ? {} : { compliance: payload }),
+    }
+    const route = { page: 'execution', id: 'tkt_compliance' }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName) => {
+      if (/engine\/ticket\//.test(String(routeName))) return detail
+      return {}
+    }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: { ...fixtures.status, actions: {} }, error: undefined,
+      reload: async () => {}, actions: {} } },
+      React.createElement(TicketDetail, { id: 'tkt_compliance' }))))
+    await sleep(300)
+    return host.querySelector('#sa-ticket-compliance')?.textContent ?? ''
+  }
+  const zhDetail = await renderDetail('zh', compliance)
+  check('UC-METHOD-UI-02 ticket detail shows compliance baseline, scenarios, Red evidence, four-dimension review and gaps',
+    /方法合规与评审/.test(zhDetail) && /SPEC 基线/.test(zhDetail)
+      && /SPEC-100 · v1\.0\.0 · approved · 风险 H · sa-method@1/.test(zhDetail)
+      && /覆盖 1\/3 · H 1 · E 1 · INV 1/.test(zhDetail) && /Red 证据/.test(zhDetail)
+      && /四维评审/.test(zhDetail) && /结论：通过/.test(zhDetail)
+      && /架构/.test(zhDetail) && /数据影响/.test(zhDetail)
+      && /阻塞项/.test(zhDetail) && /契约缺口待补/.test(zhDetail)
+      && /证据引用/.test(zhDetail) && /review\.log/.test(zhDetail)
+      && /AC-E01 缺少覆盖/.test(zhDetail),
+    zhDetail.slice(0, 400))
+  const enDetail = await renderDetail('en', compliance)
+  check('UC-METHOD-UI-02 ticket compliance summary speaks English through the shared dictionary',
+    /Method compliance & review/.test(enDetail) && /SPEC baseline/.test(enDetail)
+      && /Covered 1\/3/.test(enDetail) && /Four-dimension review/.test(enDetail)
+      && /Verdict: Pass/.test(enDetail) && /Data effects/.test(enDetail)
+      && /Blocking/.test(enDetail) && /Evidence refs/.test(enDetail)
+      && !/方法合规与评审|四维评审|数据影响/.test(enDetail),
+    enDetail.slice(0, 400))
+  const legacyDetail = await renderDetail('zh', undefined)
+  check('UC-METHOD-UI-02 an old Host without compliance renders ticket detail without a compliance section or crash',
+    legacyDetail === '' && !/undefined/.test(host.textContent ?? ''),
+    `section=${Boolean(host.querySelector('#sa-ticket-compliance'))}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UC-METHOD-CONFIG: the settings method editor sends a merge patch whose null sentinels delete removed nested keys.
+  const patch = methodMergePatchOf(
+    { mode: 'shadow', paths: { specs: 'docs/specs', evidence: 'docs/evidence' },
+      checks: { spec: 'npm run spec', docs: 'npm run docs' }, risk: { highGlobs: ['db/**'] } },
+    { mode: 'shadow', paths: { specs: 'docs/specs' }, checks: { spec: 'npm run spec' }, risk: {} })
+  check('UC-METHOD-CONFIG settings method editor emits null sentinels for deleted nested keys',
+    JSON.stringify(patch) === JSON.stringify({
+      paths: { evidence: null }, checks: { docs: null }, risk: { highGlobs: null } }),
+    JSON.stringify(patch))
 }
 {
   // UC-UI-REASON-01/02/03 on the cockpit workflow block: nodes render reasonI18n/summaryI18n in the active UI
