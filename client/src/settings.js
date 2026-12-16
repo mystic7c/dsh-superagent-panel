@@ -166,6 +166,7 @@ Object.assign(PAGE_TEXT, {
   'repos.probeResult': ['规格探测', 'Spec probe'],
   'repos.probeLevel': ['级别 {level}', 'level {level}'],
   'repos.probeAcs': ['{count} 条 AC', '{count} ACs'],
+  'repos.probeMethod': ['方法 {profile}（{mode}）· 风险 {risk} · digest {digest}', 'method {profile} ({mode}) · risk {risk} · digest {digest}'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
   'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
@@ -1110,6 +1111,14 @@ export function ReposCard({ repo, isDefault, onSaveToken, onEdit, onToggle, toke
           pt(t, 'repos.probeLevel', { level: String(probe.result?.level ?? 'none') }),
           probe.result?.acCount ? pt(t, 'repos.probeAcs', { count: probe.result.acCount }) : null,
           probe.result?.specsPath ? String(probe.result.specsPath) : null,
+          probe.result?.method
+            ? pt(t, 'repos.probeMethod', {
+              profile: probe.result.method.profile ?? '—',
+              mode: probe.result.method.mode ?? '—',
+              risk: probe.result.method.risk ?? '—',
+              digest: String(probe.result.method.digest ?? '').slice(0, 12) || '—',
+            })
+            : null,
           probe.result?.nextAction ? String(probe.result.nextAction) : null,
         ].filter(Boolean).join(' · ')}</Hint>
       </div>

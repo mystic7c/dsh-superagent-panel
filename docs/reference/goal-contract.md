@@ -20,11 +20,12 @@
 | `correction.create` | 持久补充或否定意见，生效范围与下一步读实际投影 |
 | `ac.confirm` | 在当前身份、权限与版本规则下记录 AC 决定及证据 |
 | `workflow.confirm/decide/accept/retry/resolve-finding` | 候选、例外、签收、重试及发现处理，参数与回执见快速开始 |
-| `spec.ask` / `spec.nudge` / `spec.draft` | 实际发送、催办或建立起草任务，发送成功与待处理分别报告 |
+| `spec.ask` / `spec.nudge` / `spec.draft` / `method.init` | 实际发送、催办、建立起草任务或方法初始化（Method Pack）任务；创建与幂等复用、范围修订分别报告，`method.init` 响应附带方法快照 |
 | `ticket.stop` | 工单停止请求与实际确认分开；`ticket.pause` 尚无独立路由 |
 | `notes.save` / `repo.probe` / `settings.save` | 分别使用现有笔记、仓库探测和配置动作的接口与许可 |
 
 动作说明和当前错误语义见 [快速开始](../quickstart.md)，精确候选读取、停机保护、结果未知及预算冻结按该入口实际实现核对。
+`POST engine/repo/:id/probe` 在保留 `level`、`gaps`、`acCount`、`specsPath`、`error`、`nextAction` 等旧字段的同时，返回 `method` 合规报告（`profile`、`digest`、`mode`、`specKind`、`probeLevel`、`risk`、`allowHighRisk`、`gaps`、`error`、`checks`），错误路径相对仓库根目录。
 
 ## 规格读取
 

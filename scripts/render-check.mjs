@@ -500,7 +500,7 @@ const goalsState = {
       progress: { passed: 0, total: 0, byType: {}, manualPending: [], conditions: [] },
       nextAction: '先补用例规格（AC 表）：补齐后本轮按契约判定，否则按交付型收敛。',
       needsHuman: true, needsHumanKind: 'spec-missing', needsHumanReason: '仓库里没有可解析的 AC 表',
-      actions: ['spec.ask', 'spec.nudge', 'spec.draft', 'goal.stop', 'correction.create'],
+      actions: ['spec.draft', 'method.init', 'spec.ask', 'spec.nudge', 'goal.stop', 'correction.create'],
     },
   }, {
     // §12: a second loop goal in the same repository waits. The projection names the goal it is waiting behind so the
@@ -756,7 +756,10 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
   if (method === 'POST' && /^engine\/repo\/[^/]+\/probe$/.test(p)) {
-    return json({ level: 'L2', gaps: [], acCount: 5, specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC' })
+    return json({ level: 'L2', gaps: [], acCount: 5, specsPath: 'docs/specs/uc-100.md', error: null, nextAction: '补齐 UAT AC',
+      method: { profile: 'sa-method@1', digest: 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+        mode: 'enforce', specKind: 'spec-v1', probeLevel: 'L2', risk: 'M', allowHighRisk: false, gaps: [], error: null,
+        checks: [{ id: 'spec', label: '规格检查', enabled: true, command: 'npm run check:spec', text: '规格检查' }] } })
   }
   // Name → uid for the operator list. The stub is what the real `bot space-members --keyword` answers for this name.
   if (method === 'GET' && p === 'engine/octo/members') {
@@ -2509,7 +2512,8 @@ check('cockpit opens on the goal that needs you',
   const labels = buttons.map(node => (node.textContent ?? '').trim())
   check('a self-bootstrapping goal shows round 0 and the drafting routes (§5.3)',
     /第 0 轮 · 规格自举/.test(mainText) && /规格自举/.test(mainText)
-      && labels.includes('建起草工单') && labels.includes('在群里发一次') && labels.includes('催规格 MR'),
+      && labels.includes('建起草工单') && labels.includes('方法初始化')
+      && labels.includes('在群里发一次') && labels.includes('催规格 MR'),
     labels.join('|'))
   ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '在群里发一次')
@@ -2558,6 +2562,13 @@ check('cockpit opens on the goal that needs you',
     (bootTicketDrawer?.textContent ?? '').slice(0, 120))
   bootTicketDrawer?.querySelector('.icon-btn')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
+  ;[...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '方法初始化')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('the method-init button posts method.init for the bootstrap goal',
+    lastGoalAction?.id === 'G-000003' && lastGoalAction?.action === 'method.init',
+    JSON.stringify(lastGoalAction))
   goalsState.queue = goalsState.queue.filter(row => row.ticket !== 'tkt_boot_draft')
   delete engine.state.tickets.tkt_boot_draft
   const back = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
@@ -2843,6 +2854,7 @@ check('cockpit opens on the goal that needs you',
   const scenarioKindTitles = [...(draftModal?.querySelectorAll('.sa-ck-list li .chip') ?? [])].map(node => node.getAttribute('title'))
   check('the confirmation card shows method, SPEC, risk, scenarios, checks and pending items',
     /方法/.test(methodCardText) && /sa-method@1 · enforce/.test(methodCardText) && /风险：M/.test(methodCardText)
+      && /digest method-ui/.test(methodCardText)
       && /SPEC 列表/.test(methodCardText) && /docs\/specs\/uc-300\.md · v1\.0\.0 · approved · 风险 M/.test(methodCardText)
       && /场景/.test(methodCardText) && /UC-EXP-INV-01/.test(methodCardText)
       && scenarioKindTitles.includes('正常场景') && scenarioKindTitles.includes('异常边界场景') && scenarioKindTitles.includes('不变式场景')
@@ -4126,7 +4138,8 @@ probeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(600)
 check('探测规格 posts repo.probe and reports the level and AC count',
   calls.some(call => /POST \/superagent\/api\/engine\/repo\/[^/]+\/probe$/.test(call))
-    && /规格探测/.test(repoRowText()) && /级别 L2/.test(repoRowText()) && /5 条 AC/.test(repoRowText()),
+    && /规格探测/.test(repoRowText()) && /级别 L2/.test(repoRowText()) && /5 条 AC/.test(repoRowText())
+    && /方法 sa-method@1（enforce）/.test(repoRowText()) && /digest abcdef012345/.test(repoRowText()),
   repoRowText().slice(0, 500))
 const editRepoButton = [...rootElement.querySelectorAll('.sa-main button')]
   .find(button => (button.textContent ?? '').trim() === '编辑')
