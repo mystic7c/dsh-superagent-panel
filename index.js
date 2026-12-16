@@ -14,7 +14,7 @@ import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-
 import { DELIVERABLES, enabledBackends } from './lib/live/routing.js'
 import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, verifyTicket, resumeTicket,
   resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage, ticketBusyI18n,
-  restoreTicketCandidate, PUBLISHABLE_STATUSES } from './lib/live/executor.js'
+  restoreTicketCandidate, PUBLISHABLE_STATUSES, runOf, unverifiedStartBlock } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
 
@@ -777,6 +777,18 @@ export function apply(ctx, config = {}) {
           if (!engine.state.tickets?.[third]) {
             throw new ActionError(404, '工单不存在', { errorI18n: routeI18n('routes.ticket-not-found') })
           }
+          // AC-FIX-RUNTIME-02：启动前同步预检，未核对的原运行退出同步拒绝，不再先回 202 再异步失败。
+          const ticketForRun = engine.state.tickets[third]
+          const blocked = unverifiedStartBlock(ticketForRun, await runOf(engine, ticketForRun).catch(() => undefined))
+          if (blocked) {
+            throw new ActionError(409, '原运行退出情况待核对，无法启动新运行', {
+              errorI18n: { code: 'executor.run-exit-unverified-start' },
+              code: 'run_exit_unverified',
+              runId: blocked.runId,
+              reason: blocked.reason,
+            })
+          }
+          // 预检需要 await 读取运行台账，放在 assertTicketFree 之前，避免两个并发请求同时通过空闲检查。
           assertTicketFree(third)
           const backend = typeof body?.backend === 'string' ? body.backend : undefined
           // Same rule as creating a Ticket: a run may only target a backend the operator enabled, otherwise the executor
@@ -922,6 +934,29 @@ export function apply(ctx, config = {}) {
           if (result?.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { ticket: engine.ticketView?.(third)?.ticket ?? result.ticket, stopping: result.stopping })
+          return
+        }
+        // AC-FIX-RUNTIME-02：核对已中断运行并放行启动新运行；审计记录不修改旧 run。
+        if (method === 'POST' && second === 'ticket' && third && segments[3] === 'acknowledge-run') {
+          const runId = typeof body?.runId === 'string' ? body.runId.trim() : ''
+          if (!runId) {
+            throw new ActionError(400, '缺少待核对的运行 ID',
+              { errorI18n: routeI18n('routes.acknowledge-run-id-required') })
+          }
+          const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
+          if (!reason || reason.length > 500) {
+            throw new ActionError(400, '核对原因不能为空且不超过 500 字',
+              { errorI18n: routeI18n('routes.acknowledge-reason-required') })
+          }
+          const result = await engine.acknowledgeInterruptedRun(third, { runId, reason, by: body?.by })
+          if (result?.missing) {
+            throw new ActionError(404, '工单不存在', { errorI18n: routeI18n('routes.ticket-not-found') })
+          }
+          if (result?.invalid) {
+            throw new ActionError(409, result.invalid,
+              result.invalidI18n?.code ? { errorI18n: result.invalidI18n } : {})
+          }
+          send(res, 200, { ticket: result.ticket, acknowledgement: result.acknowledgement, already: result.already === true })
           return
         }
         // P1-4: answer a worker's parked question; the Ticket re-runs with the answer in context.

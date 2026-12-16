@@ -298,7 +298,7 @@ Object.assign(PAGE_TEXT, {
   'activity.trigger': ['触发', 'Triggered'], 'activity.run': ['执行', 'Run'], 'activity.gate': ['闸门', 'Gate'],
   'activity.acceptance': ['验收', 'Acceptance'], 'activity.reply': ['回复来源', 'Replied to the Source'],
   'activity.dismiss': ['忽略', 'Dismissed'], 'activity.comment': ['评论', 'Comment'], 'activity.resume': ['恢复', 'Resumed'],
-  'activity.revision': ['追加要求', 'Revision'],
+  'activity.revision': ['追加要求', 'Revision'], 'activity.runCheck': ['核对放行', 'Run verified'],
 
   // ---- P1-4 / P1-5: parked question and interrupted resume ------------------------------------------------------
   'detail.answerTitle': ['执行在等你回答', 'The run is waiting for your answer'],
@@ -325,6 +325,17 @@ Object.assign(PAGE_TEXT, {
     'The last run was stopped by a person; its worktree and checkpoint are kept and it can resume.'],
   'detail.resumeUnverified': ['原运行是否退出仍待核对。确认前不能接手。',
     'The previous run’s exit is unverified. Takeover is blocked until verified.'],
+  'detail.ackOpen': ['核对并放行', 'Verify and unblock'],
+  'detail.ackLabel': ['核对原因（必填）', 'Verification note (required)'],
+  'detail.ackPlaceholder': ['例如：确认原 worker 已退出，工作树无未保存改动', 'e.g. confirmed the old worker exited and the worktree has no unsaved changes'],
+  'detail.ackHint': ['核对只放行启动新运行，不改写旧运行与检查点。', 'Verification only unblocks a new run; the old run and its checkpoint are not rewritten.'],
+  'detail.ackReasonRequired': ['请填写核对原因。', 'Enter a reason for the verification.'],
+  'detail.ackSubmit': ['记录核对', 'Record verification'],
+  'detail.ackBusy': ['记录中…', 'Recording…'],
+  'detail.ackCancel': ['取消', 'Cancel'],
+  'detail.ackDone': ['已记录核对，可以重新运行。', 'Verification recorded; you can run again.'],
+  'detail.ackRecorded': ['已由 {by} 于 {at} 核对放行', 'Verified by {by} at {at}'],
+  'detail.rerun': ['重新运行', 'Run again'],
   'detail.interruptedHint': ['上一次运行被插件重载或宿主重启中断，可以从检查点继续。',
     'The last run was interrupted by a plugin reload or host restart; it can resume from its checkpoint.'],
 
@@ -1100,7 +1111,8 @@ export function latestAcceptanceRound(record) {
 /** P1-7 activity row labels; an unknown kind stays raw so a new host event is never swallowed. */
 export const ACTIVITY_KIND_KEYS = { created: 'activity.created', status: 'activity.status', trigger: 'activity.trigger',
   run: 'activity.run', gate: 'activity.gate', acceptance: 'activity.acceptance', reply: 'activity.reply',
-  dismiss: 'activity.dismiss', comment: 'activity.comment', resume: 'activity.resume', revision: 'activity.revision' }
+  dismiss: 'activity.dismiss', comment: 'activity.comment', resume: 'activity.resume', revision: 'activity.revision',
+  'run-check': 'activity.runCheck' }
 export const ACTIVITY_ICON = { agent: 'robot', system: 'shield', user: 'user' }
 
 /** P1-7: the ticket's own activity stream, newest first; the page shows the latest 20 and says how many remain. */
@@ -1926,6 +1938,17 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     await act.resumeTicket(id, latestRunFor(data?.ticket ?? {}, sortRunsNewestFirst(data?.runs))?.id)
     notify(pt(t, 'detail.resumed'))
   }, { reload: refreshAll })
+  // AC-FIX-RUNTIME-02: acknowledge an unverified interrupted run; this only unblocks a new run, never rewrites the old one.
+  const acknowledge = useAction(async () => {
+    const reason = String(ackReason ?? '').trim()
+    if (!reason) { setAckError(true); return }
+    const runId = latestRunFor(data?.ticket ?? {}, sortRunsNewestFirst(data?.runs))?.id
+    await act.acknowledgeRun(id, { runId, reason })
+    setAckOpen(false)
+    setAckReason('')
+    setAckError(false)
+    notify(pt(t, 'detail.ackDone'))
+  }, { reload: refreshAll })
   // T03/N04 AC-SDLC-015: rework continues from the frozen candidate the run verified, not from whatever the worktree
   // looks like now; the button only exists while a run really froze one.
   const restoreCandidate = useAction(async () => { await act.restoreCandidate(id); notify(pt(t, 'detail.candidateRestored')) },
@@ -1940,10 +1963,14 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const [answerText, setAnswerText] = useState('')
   // A click on an empty answer explains itself inline instead of leaving a silently disabled button (audit P3).
   const [answerError, setAnswerError] = useState(false)
+  const [ackOpen, setAckOpen] = useState(false)
+  const [ackReason, setAckReason] = useState('')
+  const [ackError, setAckError] = useState(false)
   // P1-3: rejection intents are optional checkboxes next to the reject button.
   const [rejectIntents, setRejectIntents] = useState([])
   // A ticked reason belongs to the Ticket it was ticked on.
   useEffect(() => { setRejectIntents([]) }, [id])
+  useEffect(() => { setAckOpen(false); setAckReason(''); setAckError(false) }, [id])
   const answer = useAction(async () => {
     const text = String(answerText ?? '').trim()
     if (!text) { setAnswerError(true); return }
@@ -2036,6 +2063,10 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // AC-04: a stopped run keeps its checkpoint too, so the same resume action serves interrupted and stopped runs.
   const interrupted = latestRun?.status === 'interrupted' || latestRun?.status === 'stopped'
   const resumeUnverified = interrupted && latestRun?.interruption?.canResume === false
+  const runChecks = ticket.links?.runChecks && typeof ticket.links.runChecks === 'object' ? ticket.links.runChecks : {}
+  const rawAck = resumeUnverified && latestRun?.id ? runChecks[latestRun.id] : null
+  const ackEntry = rawAck && typeof rawAck === 'object' && !Array.isArray(rawAck) ? rawAck : null
+  const runUnverifiedBlocked = resumeUnverified && !ackEntry
   // A run in flight has nothing to launch: the dry-run action belongs to the ⋯ menu, not the primary slot (T3).
   const running = latestRun?.status === 'running' || ticket.status === 'working'
   const awaitingAnswer = ticket.status === 'awaiting-answer'
@@ -2046,7 +2077,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const failedRun = view.state === 'error' ? runs.find(run => run.status === 'failed') : undefined
   const failedSteps = (failedRun?.steps ?? [])
     .filter(step => step.state === 'failed' && step.name !== 'error').map(step => ticketStepLabel(t, step.name))
-  const canRun = !resumeUnverified && executorOn(config)
+  const canRun = !runUnverifiedBlocked && executorOn(config)
   // R2-10: match the server's PUBLISHABLE_STATUSES (ready/failed/pushed) — a queued Ticket has not run yet, so
   // offering "发布 MR" on it promised an action the API rejects.
   const canPush = canRun && config.executor?.allowPush === true && publishableStatusOf(ticket)
@@ -2174,8 +2205,14 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
           // P1-5: an interrupted run is resumable, so it outranks the generic dry-run action.
           : interrupted
             ? <>
-              <Button variant="primary" size="sm" disabled={resume.busy || !canRun || resumeUnverified}
-                onClick={() => { void resume.run() }}>{pt(t, resume.busy ? 'detail.resumeBusy' : 'detail.resume')}</Button>
+              {resumeUnverified
+                ? ackEntry
+                  ? <Button variant="primary" size="sm" disabled={retry.busy || !canRun}
+                    onClick={() => { void retry.run() }}>{pt(t, retry.busy ? 'detail.resumeBusy' : 'detail.rerun')}</Button>
+                  : <Button variant="primary" size="sm" icon="refresh" onClick={() => setAckOpen(true)}>
+                    {pt(t, 'detail.ackOpen')}</Button>
+                : <Button variant="primary" size="sm" disabled={resume.busy || !canRun || resumeUnverified}
+                  onClick={() => { void resume.run() }}>{pt(t, resume.busy ? 'detail.resumeBusy' : 'detail.resume')}</Button>}
               {!canRun ? <InfoTip text={pt(t, 'ticket.retryUnavailable')} warn /> : null}
             </>
             : dryRunReady
@@ -2384,12 +2421,32 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const interruptedBanner = interrupted
     ? <div className="sa-banner" style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--sa-sp-8)' }}>
       <StatusIcon state="warning" size={16} spin={false} />
-      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-4)' }}>
+      <div style={{ minWidth: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-4)' }}>
         <strong style={{ fontSize: 'var(--sa-fs-body)', lineHeight: 1.5 }}>
           {interruptedStop ? interruptedStop.label : pt(t, 'ticketState.interrupted')}
         </strong>
         <p className="sa-hint">{pt(t, resumeUnverified ? 'detail.resumeUnverified'
           : latestRun?.status === 'stopped' ? 'detail.stoppedHint' : 'detail.interruptedHint')}</p>
+        {resumeUnverified && ackEntry
+          ? <p className="sa-hint">{pt(t, 'detail.ackRecorded', { by: String(ackEntry.by ?? '—'), at: String(ackEntry.at ?? '—') })}</p>
+          : null}
+        {runUnverifiedBlocked && ackOpen
+          ? <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-4)' }}>
+            <label htmlFor="sa-ack-reason" className="sa-hint">{pt(t, 'detail.ackLabel')}</label>
+            <textarea id="sa-ack-reason" name="ack-reason" autoComplete="off" className="sa-textarea" rows={2}
+              maxLength={500} value={ackReason} placeholder={pt(t, 'detail.ackPlaceholder')}
+              aria-invalid={ackError ? true : undefined} aria-describedby="sa-ack-hint"
+              onChange={event => { setAckReason(event.target.value); setAckError(false) }} />
+            <p id="sa-ack-hint" className="sa-hint">{pt(t, 'detail.ackHint')}</p>
+            {ackError ? <p className="sa-error" role="alert">{pt(t, 'detail.ackReasonRequired')}</p> : null}
+            <div className="sa-actions" style={{ alignItems: 'center' }}>
+              <Button variant="primary" size="sm" disabled={acknowledge.busy}
+                onClick={() => { void acknowledge.run() }}>{pt(t, acknowledge.busy ? 'detail.ackBusy' : 'detail.ackSubmit')}</Button>
+              <Button variant="ghost" size="sm" disabled={acknowledge.busy}
+                onClick={() => { setAckOpen(false); setAckError(false) }}>{pt(t, 'detail.ackCancel')}</Button>
+            </div>
+          </div>
+          : null}
       </div>
     </div>
     : null

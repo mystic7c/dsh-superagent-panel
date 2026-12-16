@@ -25,6 +25,7 @@ import { React, h, useCallback, useMemo } from "./react.js"
  *   ticketDiff: (id: string, options?: any) => Promise<any>,
  *   addRevision: (id: string, text: string) => Promise<any>,
  *   resumeTicket: (id: string) => Promise<any>,
+ *   acknowledgeRun: (id: string, body: { runId: string, reason: string, by?: string }) => Promise<any>,
  *   stopTicket: (id: string, options?: any) => Promise<any>,
  *   answerTicket: (id: string, answer: any) => Promise<any>,
  *   loadSignals: (options?: any) => Promise<any>,
@@ -128,6 +129,9 @@ export function useEngineActions(call) {
     addRevision: (id, text) => call('POST engine/ticket/:id/revision', { id, body: { text } }),
     // P1 (§7): resume an interrupted run from its checkpoint (the host falls back to re-running the whole Ticket).
     resumeTicket: (id, runId) => call('POST engine/ticket/:id/resume', { id, body: runId ? { runId } : {} }),
+    // AC-FIX-RUNTIME-02: acknowledge an unverified interrupted run so a new run may start (old run is kept).
+    acknowledgeRun: (id, { runId, reason, by } = /** @type {any} */ ({})) => call('POST engine/ticket/:id/acknowledge-run',
+      { id, body: { runId, reason, ...(by ? { by } : {}) } }),
     // AC-02/03: cooperative stop. The host records the request and the executor stops at the next step boundary.
     stopTicket: (id, { note } = /** @type {any} */ ({})) => call('POST engine/ticket/:id/stop', { id, body: { ...(note ? { note } : {}) } }),
     // P1 (§6.2): answer a parked question; the host re-runs the Ticket with every previous answer in context.
