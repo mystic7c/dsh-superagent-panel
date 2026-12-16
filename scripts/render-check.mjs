@@ -5082,6 +5082,65 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   t.lang = 'zh'
 }
 {
+  // AC-FIX-RUNTIME-02: an unverified interrupted run's primary action is "核对并放行" (not Resume); recording a
+  // required reason unblocks the new-run action and shows the audit entry without rewriting the old run.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const run = { id: 'run_unverified', ticketId: 'tkt_ack', status: 'interrupted', startedAt: nowIso,
+    interruption: { canResume: false, reason: 'worker_exit_unverified' } }
+  let detail = {
+    ticket: { id: 'tkt_ack', title: '待核对退出', body: '原 worker 退出情况未知', status: 'ready',
+      repoId: primaryRepoId, createdAt: nowIso, updatedAt: nowIso, runId: run.id, links: {} },
+    runs: [run],
+  }
+  const ackCalls = []
+  const acknowledgeRun = async (ticketId, body) => {
+    ackCalls.push({ id: ticketId, body })
+    const acknowledgement = { runId: run.id, by: 'operator-a', reason: body?.reason, at: nowIso }
+    detail = { ...detail, ticket: { ...detail.ticket, links: { runChecks: { [run.id]: acknowledgement } } } }
+    return { ticket: detail.ticket, acknowledgement, already: false }
+  }
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName, params) => {
+    const name = String(routeName)
+    if (/engine\/ticket\//.test(name)) return detail
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route: { page: 'execution', id: 'tkt_ack' } } },
+  React.createElement(PanelState.Provider, { value: { data: { ...fixtures.status, actions: {} }, error: undefined,
+    reload: async () => {}, actions: { acknowledgeRun } } },
+    React.createElement(TicketDetail, { id: 'tkt_ack' }))))
+  await sleep(250)
+  const primaryLabels = () => [...host.querySelectorAll('button')].map(node => (node.textContent ?? '').trim())
+  check('UC-FIX-RUNTIME-02 unverified interrupted run offers verification, not resume',
+    primaryLabels().includes('核对并放行') && !primaryLabels().includes('继续执行')
+      && /原运行是否退出仍待核对/.test(host.textContent ?? ''),
+    primaryLabels().join(' | '))
+  ;[...host.querySelectorAll('button')].find(node => (node.textContent ?? '').trim() === '核对并放行')?.click()
+  await sleep(80)
+  const ackField = host.querySelector('textarea#sa-ack-reason')
+  check('UC-FIX-RUNTIME-02 verification form requires a reason and explains it only unblocks a new run',
+    Boolean(ackField) && /核对只放行启动新运行/.test(host.textContent ?? ''))
+  ;[...host.querySelectorAll('button')].find(node => (node.textContent ?? '').trim() === '记录核对')?.click()
+  await sleep(80)
+  check('UC-FIX-RUNTIME-02 empty reason reports inline and does not call the API',
+    /请填写核对原因/.test(host.textContent ?? '') && ackCalls.length === 0,
+    `calls=${ackCalls.length}`)
+  const field = host.querySelector('textarea#sa-ack-reason')
+  const fieldKey = field ? Object.keys(field).find(name => name.startsWith('__reactProps')) : undefined
+  fieldKey ? field[fieldKey].onChange({ target: { value: '确认原 worker 已退出' } }) : undefined
+  await sleep(60)
+  ;[...host.querySelectorAll('button')].find(node => (node.textContent ?? '').trim() === '记录核对')?.click()
+  await sleep(250)
+  check('UC-FIX-RUNTIME-02 recorded verification shows the audit entry and switches to run-again',
+    ackCalls.length === 1 && ackCalls[0]?.body?.runId === run.id && ackCalls[0]?.body?.reason === '确认原 worker 已退出'
+      && /已由 operator-a 于/.test(host.textContent ?? '') && primaryLabels().includes('重新运行')
+      && !primaryLabels().includes('核对并放行'),
+    `calls=${ackCalls.length} labels=${primaryLabels().join(' | ')}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
   // UC-METHOD-UI-02 ticket detail shows the compliance and four-dimension review summary, falls back cleanly on an
   // old Host that sends no compliance, and follows the UI language.
   const host = document.createElement('div')
