@@ -1,0 +1,33 @@
+{
+  "protocol": "sa-method/1",
+  "profile": "sa-method@1",
+  "specs": {
+    "kind": "spec-v1",
+    "dir": "docs/specs/ui",
+    "registry": "docs/specs/registry.json"
+  },
+  "scenarios": {
+    "testGlobs": ["lib/live/method-bootstrap.test.js"]
+  },
+  "risk": {
+    "highGlobs": [
+      "lib/live/live-json.js",
+      "lib/live/goal-access.js",
+      "lib/live/executor.js",
+      "lib/live/verification.js"
+    ],
+    "mediumGlobs": ["lib/live/**", "client/src/**"]
+  },
+  "checks": {
+    "spec": "builtin:spec",
+    "trace": "builtin:trace",
+    "architecture": "builtin:architecture",
+    "docs": "builtin:docs"
+  },
+  "architecture": {
+    "baseline": "docs/standards/architecture-baseline.json"
+  },
+  "evidence": {
+    "dir": "docs/evidence"
+  }
+}

@@ -74,6 +74,18 @@ CDP。因此本机需要 Chrome/Chromium，可用 `CHROME_PATH` 指定可执行�
 `no Chrome/Chromium binary found (set CHROME_PATH)`）；脚本失败时会打印 `[isolated-verify] FAIL <原因>`，闸门结果里
 能看到同样的输出。
 
+## 方法包与检查
+
+- 仓库自身的方法包入口：协议与实施切片见 `docs/plans/methodology-implementation.md`；配置见 `sa-method.json`；
+  规范见 `docs/standards/`；正式 SPEC 登记表见 `docs/specs/registry.json`（首个试点为 `docs/specs/ui/settings-impact.md`）。
+- 本地与 CI 同源检查命令：`node scripts/check-method.mjs`，依次运行 `builtin:spec`、`builtin:trace`、
+  `builtin:architecture`（有基线时）与 `builtin:docs`；`scripts/gates.mjs` 与 `.github/workflows/ci.yml` 已包含同一命令。
+- 面板运行态仍以 `live.json` 仓库项的 `method`/`specs` 解析有效方法；执行器在闸门阶段按有效方法自动并入 method 检查。
+  `sa-method.json` 由 `scripts/check-method.mjs` 读取，不会自动改写 `live.json`。
+- 既有 `ac-table` 仓库与 `docs/specs/use-cases/*` 保持兼容；切到 spec-v1 先在 `live.json` 用 `mode: "shadow"` 观察一轮
+  （告警不阻断），稳定后再切 `"enforce"`（失败阻断提交/推送/交付），切换记录随配置快照与工单/目标活动留证。
+  规范文档在 `docs/standards/`，只引用协议、不复制业务契约。
+
 ## 交付流程
 
 1. 执行器为工单开 worktree，worker 只改工作树、不提交；交付前执行器核对改动（feature 分支前缀、受保护路径，

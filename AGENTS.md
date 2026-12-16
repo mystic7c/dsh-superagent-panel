@@ -63,6 +63,7 @@ npm run check:js                               # checkJs 清单（Host 半 + 客
 node --test lib/live/*.test.js                 # Host 测试（全量）
 node --test scripts/release.test.mjs           # 发布工具单元测试
 node scripts/render-check.mjs                  # jsdom 渲染回归（固定用 test/fixtures，不读 ~/.dsh/superagent）
+node scripts/check-method.mjs                  # 方法包检查（builtin:spec/trace/architecture/docs）
 ```
 
 - 改客户端源码必须同提交 `client/index.js` 构建产物，否则闸门失败。
@@ -72,6 +73,14 @@ node scripts/render-check.mjs                  # jsdom 渲染回归（固定用 
   **不升** `package.json` 版本、**不改** `CHANGELOG.md`。提交信息 `fix(<工单号或模块>): 一句话` / `feat(...)`，不带版本号。
 - 发布只在 `release/x.y.z` 上做：`node scripts/release.mjs` 聚合碎片、按最高类型定版、同步 `package.json`/锁文件并跑 gates；
   1.x 从 1.6.0 起按批次发版，细节见 `docs/delivery.md`。
+
+## 方法包与门禁入口
+
+- 方法协议、SPEC 格式与实施切片见 `docs/plans/methodology-implementation.md`；本仓库自身方法配置见 `sa-method.json`，
+  规范见 `docs/standards/`，正式 SPEC 登记表见 `docs/specs/registry.json`（既有 `docs/specs/use-cases/*` 保持 `ac-table` 兼容）。
+- 本地与 CI 同源运行 `node scripts/check-method.mjs`（`scripts/gates.mjs` 与 `.github/workflows/ci.yml` 均已纳入），
+  依次执行 `builtin:spec`、`builtin:trace`、`builtin:architecture`（有基线时）、`builtin:docs`。
+- 运行态切换先 `shadow` 再 `enforce`，配置仍以 `live.json` 仓库项为准；这里只引用，不复制业务契约。
 
 ## 文档分层
 
