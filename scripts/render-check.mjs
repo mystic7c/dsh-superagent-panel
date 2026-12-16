@@ -5082,6 +5082,87 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   t.lang = 'zh'
 }
 {
+  // UC-COLLAB-GOAL-ATTACH: 目标工作区展示协同、协调者、实例与策略摘要；null 显示空态，undefined（旧 Host）
+  // 整块不渲染，保持旧界面；中英文切换与到协同/实例详情的跳转。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const navigations = []
+  const renderCollab = async (lang, projection) => {
+    t.lang = lang
+    const current = { id: item.id, projection, workflow: item.workflow }
+    const route = { page: 'cockpit', goal: item.id }
+    root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName) => {
+      if (/engine\/goals/.test(String(routeName))) return { goals: [current], queue: [] }
+      return {}
+    }, navigate: (target) => navigations.push(target), notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(250)
+  }
+  const collaboration = {
+    id: 'C-000007', status: 'active',
+    coordinator: { instanceId: 'A-000003', name: '协调者一号', roleId: 'role-builtin-coordinator', status: 'running' },
+    policy: { autoStart: true, autoRun: true, autoDispatch: false, autoAcceptConclusion: false, autoWake: false,
+      autoAdopt: ['ordinary'] },
+    taskCount: 3, openTaskCount: 2, instanceCount: 2,
+    latestEvent: { id: 'E-1', kind: 'plan.adopted', at: nowIso },
+    latestConclusion: null,
+  }
+  const attached = JSON.parse(JSON.stringify(item.projection))
+  attached.collaboration = collaboration
+  await renderCollab('zh', attached)
+  const section = host.querySelector('.sa-ck-goal-collab')
+  const zhText = section?.textContent ?? ''
+  check('UC-COLLAB-GOAL-ATTACH goal sheet shows collaboration status, coordinator, instance/task counts and policy chips',
+    section?.getAttribute('data-collab') === 'C-000007'
+      && /协同与协调者/.test(zhText) && /C-000007/.test(zhText) && /进行中/.test(zhText)
+      && /协调者一号/.test(zhText) && /运行中/.test(zhText)
+      && /自动启动/.test(zhText) && /自动运行/.test(zhText) && /自动采用 普通调整/.test(zhText)
+      && !/自动派单|自动验收结论|自动唤醒/.test(zhText)
+      && /任务 2\/3 未收尾 · 实例 2 个/.test(zhText)
+      && /最近事件/.test(zhText) && /plan\.adopted/.test(zhText)
+      && /暂无结论包/.test(zhText) && !/undefined/.test(host.textContent ?? ''),
+    zhText.slice(0, 400))
+  host.querySelector('.sa-ck-goal-collab-open')?.click()
+  host.querySelector('.sa-ck-goal-collab-name')?.click()
+  await sleep(30)
+  check('UC-COLLAB-GOAL-ATTACH collaboration and coordinator links open the coordination and instance views',
+    navigations.some(target => target?.page === 'members' && target?.member === 'collaborations' && target?.id === 'C-000007')
+      && navigations.some(target => target?.page === 'members' && target?.member === 'instances' && target?.id === 'A-000003'),
+    JSON.stringify(navigations))
+  await renderCollab('en', attached)
+  const enText = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COLLAB-GOAL-ATTACH goal collaboration summary follows the UI language and falls back for missing fields',
+    /Collaboration/.test(enText) && /Active/.test(enText) && /Coordinator/.test(enText)
+      && /Running/.test(enText) && /Auto-start/.test(enText) && /Auto-run/.test(enText)
+      && /Auto-adopt ordinary/.test(enText) && /2\/3 tasks open · 2 instances/.test(enText)
+      && /Latest event/.test(enText) && /No conclusion yet/.test(enText)
+      && !/协同与协调者|自动运行|暂无结论包/.test(enText),
+    enText.slice(0, 400))
+
+  const empty = JSON.parse(JSON.stringify(item.projection))
+  empty.collaboration = null
+  await renderCollab('zh', empty)
+  const emptySection = host.querySelector('.sa-ck-goal-collab')
+  check('UC-COLLAB-GOAL-ATTACH a new Host reporting null collaboration shows the empty state',
+    emptySection?.getAttribute('data-collab') === 'none' && /未接入协同/.test(emptySection?.textContent ?? '')
+      && /开启或推进目标会自动接入/.test(emptySection?.textContent ?? ''),
+    emptySection?.textContent?.slice(0, 200) ?? 'missing')
+
+  const legacy = JSON.parse(JSON.stringify(item.projection))
+  delete legacy.collaboration
+  await renderCollab('zh', legacy)
+  check('UC-COLLAB-GOAL-ATTACH an old Host without collaboration projection renders no collaboration block and no empty state',
+    !host.querySelector('.sa-ck-goal-collab') && Boolean(host.querySelector('.sa-ck-wf'))
+      && !/未接入协同/.test(host.textContent ?? '') && !/undefined/.test(host.textContent ?? ''),
+    `block=${Boolean(host.querySelector('.sa-ck-goal-collab'))} wf=${Boolean(host.querySelector('.sa-ck-wf'))}`)
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
   // AC-FIX-RUNTIME-02: an unverified interrupted run's primary action is "核对并放行" (not Resume); recording a
   // required reason unblocks the new-run action and shows the audit entry without rewriting the old run.
   const host = document.createElement('div')
