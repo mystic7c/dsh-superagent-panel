@@ -9,6 +9,7 @@
 | 3 | [UI/UX 设计规格](ui-redesign.md) | 页面结构、视觉、协作链、泳道、卡片流转、动效与异常交互 |
 | 4 | [系统需求](system-requirements.md) · [AC 台账](ac-orch-progress.md) | 系统需求、59 条验收定义、已验证范围及剩余条件 |
 | 5 | [编排详细设计](orchestration-detailed-design.md) · [A0 存储分片](plans/a0/storage-slice.md) | 接口、存储、后端适配及实际实现边界 |
+| 6 | [方法协议与执行格式设计](plans/methodology-implementation.md) | UXD/DDD/SDD/TDD 方法协议、SPEC 格式与实施切片（S0–S5） |
 
 业务行为与分期按产品设计，视觉和交互按 UI 规格。当前能力核对源码、实际契约与 AC 证据，设计和原型的演示范围在各自文档说明。
 
