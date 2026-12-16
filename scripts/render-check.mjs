@@ -370,7 +370,9 @@ const goalsState = {
       participants: [{ bot: 'generalist', role: 'worker' }], progress: { passed: 24, total: 29 },
       doneWhen: [
         { id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
-        { id: 'all_acs_verified', label: '全部 AC 已验证', state: 'unmet', detail: '24/29' },
+        { id: 'all_acs_verified', label: '全部 AC 已验证', state: 'unmet', detail: '24/29',
+          evidence: [{ type: '单测', href: '/superagent#/cockpit', acId: 'AC-1', label: 'AC-1 · 单测' },
+            { type: 'UAT', href: 'https://uat.example.test/runs/7', acId: 'AC-1', label: 'AC-1 · UAT 走查' }] },
       ],
       issues: [{ fingerprint: 'fp_demo_running', acIds: ['AC-1', 'AC-2'], ticket: 'tkt_demo_running', state: 'working' }],
       corrections: [{ at: goalNow - 600, kind: 'negate', text: '范围选错了，先停一下' }, { at: goalNow - 7200, kind: 'augment', text: '把导出页也算进来' }], lastActivityAt: goalNow - 120,
@@ -389,7 +391,9 @@ const goalsState = {
         manualPending: [{ id: 'ac_manual_1', title: '财务同事核对合计行' }],
         conditions: [
           { id: 'uat_deployed_ok', state: 'waiting', label: 'UAT 部署成功', evidence: [{ type: 'uat', href: 'https://uat.example.test/runs/7' }] },
-          { id: 'all_acs_verified', state: 'unmet', label: '全部 AC 已验证', detail: '24/29' },
+          { id: 'all_acs_verified', state: 'unmet', label: '全部 AC 已验证', detail: '24/29',
+            evidence: [{ type: '单测', href: '/superagent#/cockpit', acId: 'AC-1', label: 'AC-1 · 单测' },
+              { type: 'UAT', href: 'https://uat.example.test/runs/7', acId: 'AC-1', label: 'AC-1 · UAT 走查' }] },
         ],
       },
       nextAction: '等待 #91 部署完成，再复验关联 AC',
@@ -977,6 +981,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
+  TicketHandoffCard,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -1021,6 +1026,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   ticketStatus: 'live-ui.js',
   ticketDismissable: 'ticket-detail.js',
   TicketDetail: 'ticket-detail.js',
+  TicketHandoffCard: 'ticket-detail.js',
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
@@ -2215,6 +2221,69 @@ check('cockpit opens on the goal that needs you',
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(400)
   }
+  // AC-FIX-LEDGER-01: 契约范围与候选版本分组、来源兜底、节点/AC 语义化表头与长总结折叠。
+  {
+    const wfNow = main?.querySelector('.sa-ck-wf')
+    const scopeFact = wfNow?.querySelector('.sa-ck-wf-fact[data-field="scope"]')
+    const candidateFact = wfNow?.querySelector('.sa-ck-wf-fact[data-field="candidate"]')
+    check('AC-FIX-LEDGER-01 契约范围与候选版本分开展示，确认按钮紧邻候选字段并说明非验收通过',
+      /契约范围/.test(scopeFact?.textContent ?? '') && /已确认/.test(scopeFact?.textContent ?? '')
+        && /修订 2/.test(scopeFact?.textContent ?? '') && /uat/.test(scopeFact?.textContent ?? '')
+        && /候选版本/.test(candidateFact?.textContent ?? '') && /abc1234/.test(candidateFact?.textContent ?? '')
+        && Boolean(candidateFact?.querySelector('button')) && /不代表验收通过/.test(candidateFact?.textContent ?? ''),
+      `${scopeFact?.textContent ?? 'no scope'} | ${candidateFact?.textContent ?? 'no candidate'}`)
+    const nodeHeaders = [...(wfNow?.querySelectorAll('.sa-ck-node-table thead th') ?? [])].map(node => (node.textContent ?? '').trim())
+    const acHeaders = [...(wfNow?.querySelectorAll('.sa-ck-ac-table thead th') ?? [])].map(node => (node.textContent ?? '').trim())
+    check('AC-FIX-LEDGER-01 节点与 AC 清单是带固定表头的语义化表格',
+      ['阶段', '角色与类型', '摘要', '状态', '执行者来源', '操作'].every(label => nodeHeaders.includes(label))
+        && ['编号', '标题', '证据', '状态', '备注与人工请求', '操作'].every(label => acHeaders.includes(label))
+        && Boolean(wfNow?.querySelector('.sa-ck-node-table caption')),
+      `${nodeHeaders.join('|')} / ${acHeaders.join('|')}`)
+    const longSummary = `${'长总结内容'.repeat(40)}结尾标记`
+    const originalWorkflow = goalsState.items[0].workflow
+    goalsState.items[0].workflow = { ...originalWorkflow, nodes: [
+      ...(originalWorkflow.nodes ?? []).map(node => node.id === 'review'
+        ? { ...node, botId: 'generalist', selection: { source: 'pick' } } : node),
+      { id: 'long-node', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-code', status: 'running',
+        summary: longSummary, botId: 'reviewer', selection: { source: 'unexpected-source' } },
+    ] }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const pickRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:review"]')
+    const oddRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:long-node"]')
+    check('AC-FIX-LEDGER-01 来源 pick 有翻译、未知来源回落 other 不出现原始 key',
+      /人工选择/.test(pickRow?.textContent ?? '') && /其他来源/.test(oddRow?.textContent ?? '')
+        && !/ck\.wf\.node\.source\./.test(main?.querySelector('.sa-ck-wf')?.textContent ?? ''),
+      `${pickRow?.textContent ?? 'no pick'} | ${oddRow?.textContent ?? 'no odd'}`)
+    const longCell = oddRow?.querySelector('.sa-ck-node-summary')
+    const expandNode = longCell?.querySelector('button.sa-ck-expand')
+    const collapsedText = longCell?.querySelector('.sa-ck-node-summary-text')?.textContent ?? ''
+    check('AC-FIX-LEDGER-01 长节点总结默认折叠可展开',
+      Boolean(expandNode) && expandNode?.getAttribute('aria-expanded') === 'false'
+        && collapsedText.length < longSummary.length && !collapsedText.includes('结尾标记')
+        && expandNode?.getAttribute('aria-controls') === longCell?.querySelector('.sa-ck-node-summary-text')?.id,
+      `expanded=${expandNode?.getAttribute('aria-expanded')} len=${collapsedText.length}`)
+    expandNode?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(150)
+    const expandedRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:long-node"]')
+    check('AC-FIX-LEDGER-01 展开后显示完整长总结并可再次收起',
+      /结尾标记/.test(expandedRow?.textContent ?? '')
+        && expandedRow?.querySelector('button.sa-ck-expand')?.getAttribute('aria-expanded') === 'true',
+      (expandedRow?.textContent ?? '').slice(0, 120))
+    goalsState.items[0].workflow = { ...originalWorkflow,
+      contract: { ...(originalWorkflow.contract ?? {}), target: '', confirmedAt: nowIso } }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const emptyTargetWf = main?.querySelector('.sa-ck-wf')
+    check('AC-FIX-LEDGER-01 已确认契约但未绑定候选时两组文案不互相矛盾',
+      /已确认/.test(emptyTargetWf?.querySelector('.sa-ck-wf-fact[data-field="scope"]')?.textContent ?? '')
+        && /尚未绑定候选版本/.test(emptyTargetWf?.querySelector('.sa-ck-wf-fact[data-field="candidate"]')?.textContent ?? '')
+        && !/未确认候选版本/.test(emptyTargetWf?.textContent ?? ''),
+      emptyTargetWf?.querySelector('.sa-ck-wf-contract')?.textContent ?? 'no contract')
+    goalsState.items[0].workflow = originalWorkflow
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+  }
   const conditions = [...(main?.querySelectorAll('.sa-ck-condition') ?? [])]
   const conditionStates = conditions.map(node => node.getAttribute('data-state')).join('|')
   check('done-when conditions state the backend verdict and its detail',
@@ -2288,6 +2357,54 @@ check('cockpit opens on the goal that needs you',
       // §13.2: the digest is in the projection, so the bar can name the revision being judged.
       && /v4f2a1c9/.test(specChip?.textContent ?? ''),
     `${conditionsRow?.children.length ?? 0} conditions · spec=${specChip?.textContent?.trim() ?? 'none'}`)
+  // AC-FIX-LEDGER-02: 完成条件区标题/只读、单 UC 条件去重、证据类型聚合 tooltip 与内部 AC 钻取。
+  {
+    check('AC-FIX-LEDGER-02 完成条件区有可见标题、只读标识与说明',
+      Boolean(conditionsRow?.querySelector('.sa-ck-conditions-head #sa-ck-conditions-title'))
+        && /完成条件/.test(conditionsRow?.querySelector('.sa-ck-conditions-head')?.textContent ?? '')
+        && /只读/.test(conditionsRow?.querySelector('.sa-ck-conditions-head')?.textContent ?? '')
+        && conditionsRow?.getAttribute('aria-labelledby') === 'sa-ck-conditions-title'
+        && Boolean(conditionsRow?.querySelector('.sa-ck-conditions-head .sa-hint')),
+      conditionsRow?.querySelector('.sa-ck-conditions-head')?.textContent ?? 'no head')
+    const groups = [...(conditionsRow?.querySelectorAll('.sa-ck-condition .sa-ck-evidence-group') ?? [])]
+    const unitChip = groups.find(group => /单测 × 1/.test(group.textContent ?? ''))
+    const uatChip = groups.find(group => /UAT × 1/.test(group.textContent ?? ''))
+    check('AC-FIX-LEDGER-02 证据按类型聚合并带完整 tooltip',
+      Boolean(unitChip) && Boolean(uatChip)
+        && /AC-1 · 单测/.test(unitChip?.querySelector('.sa-ck-evidence-chip')?.getAttribute('title') ?? '')
+        && /AC-1 · UAT 走查/.test(uatChip?.querySelector('.sa-ck-evidence-chip')?.getAttribute('title') ?? ''),
+      `${groups.length} groups: ${groups.map(group => (group.textContent ?? '').trim()).join(' | ')}`)
+    const drill = [...(conditionsRow?.querySelectorAll('.sa-ck-condition .link-btn') ?? [])]
+      .find(button => /AC-1 · 单测/.test(button.textContent ?? ''))
+    drill?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(150)
+    const ledgerRow = main?.querySelector('.sa-ck-ac-ledger tr[data-ac-id="AC-1"]')
+    check('AC-FIX-LEDGER-02 完成条件证据可内部钻取并高亮对应 AC 台账行',
+      Boolean(drill) && Boolean(ledgerRow) && ledgerRow?.classList.contains('is-highlighted'),
+      `drill=${drill?.textContent ?? 'none'} row=${ledgerRow ? [...ledgerRow.classList].join(' ') : 'none'}`)
+    // Single-UC duplicate: global all_acs_verified and uc:UC-100 share the same state/progress.
+    const originalConditions = goalsState.items[0].projection.progress.conditions
+    const savedWorkflow = goalsState.items[0].workflow
+    const allAcs = originalConditions.find(item => item.id === 'all_acs_verified')
+    const ucMirror = { ...allAcs, id: 'uc:UC-100', label: 'UC-100 全部 AC 已验证',
+      evidence: [...(allAcs?.evidence ?? []), { type: 'UAT', href: 'https://uat.example.test/runs/7', acId: 'AC-1', label: 'AC-1 · UAT 走查' }] }
+    goalsState.items[0].projection.progress.conditions = [...originalConditions, ucMirror]
+    goalsState.items[0].workflow = { ...savedWorkflow, acs: [...(savedWorkflow.acs ?? [])] }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const dedupedRow = main?.querySelector('.sa-ck-conditions')
+    const dedupedConditions = [...(dedupedRow?.querySelectorAll(':scope > .conditions > .sa-ck-condition') ?? [])]
+    check('AC-FIX-LEDGER-02 单 UC 的重复全局/UC 条件合并为一张卡且证据去重',
+      dedupedConditions.length === 2
+        && !dedupedConditions.some(card => /UC-100 全部 AC 已验证/.test(card.textContent ?? ''))
+        && [...(dedupedRow?.querySelectorAll('.sa-ck-condition .sa-ck-evidence-group') ?? [])]
+          .filter(group => /UAT × 1/.test(group.textContent ?? '')).length === 1,
+      dedupedConditions.map(card => (card.querySelector('.sa-ck-condition-label')?.textContent ?? '')).join('|'))
+    goalsState.items[0].projection.progress.conditions = originalConditions
+    goalsState.items[0].workflow = savedWorkflow
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+  }
   check('group activity lists what landed instead of an empty state',
     /把导出页也算进来/.test(mainText) && !/还没有动态/.test(mainText), mainText.slice(0, 160))
   chips.find(node => node.dataset.filter === 'needs')
@@ -2498,6 +2615,10 @@ check('cockpit opens on the goal that needs you',
     Boolean(doneMain?.querySelector('.sa-ck-autonomy[data-ended="true"]'))
       && !/自主推进中/.test(doneMain?.textContent ?? ''),
     doneMain?.querySelector('.sa-ck-autonomy')?.textContent?.slice(0, 120) ?? 'no autonomy strip')
+  check('AC-FIX-LEDGER-02 已完成目标不再重复渲染验收证据条、待人工确认空态与独立规格条',
+    !doneMain?.querySelector('.sa-ck-evidence') && !doneMain?.querySelector('.sa-ck-spec')
+      && !/待人工确认/.test(doneMain?.textContent ?? ''),
+    `evidence=${Boolean(doneMain?.querySelector('.sa-ck-evidence'))} spec=${Boolean(doneMain?.querySelector('.sa-ck-spec'))}`)
   const backToGoal = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000001/.test(node.textContent ?? ''))
   backToGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
@@ -2788,29 +2909,45 @@ check('cockpit opens on the goal that needs you',
   await sleep(400)
   const pkg = rootElement.querySelector('.sa-modal')
   const pkgText = pkg?.textContent ?? ''
-  check('the deliverable package reads as three columns with the projection numbers',
-    ['要求', '达成', '证据'].every(label => pkgText.includes(label))
+  const pkgRows = [...(pkg?.querySelectorAll('.sa-ck-package-table tbody tr[data-ac-id]') ?? [])]
+  const pkgHeaders = [...(pkg?.querySelectorAll('.sa-ck-package-table thead th') ?? [])].map(node => (node.textContent ?? '').trim())
+  check('the deliverable package is an AC checklist with scope, verdict and evidence columns',
+    ['编号', '要求', '结论', '证据'].every(label => pkgHeaders.includes(label))
+      && pkgRows.length >= 2 && /成果包范围：UC-100/.test(pkgText)
       && /AC 24 \/ 29/.test(pkgText) && /第 2 \/ 5 轮/.test(pkgText)
+      && Boolean(pkg?.querySelector('.sa-copy-btn'))
       && Boolean(pkg?.querySelector('a[href="https://uat.example.test/runs/7"]')), pkgText.slice(0, 240))
-  // §13.6/prototype: 要求 reads as `report` rows (requirement left, verdict chip right, detail under), not a plain list.
-  check('the package lists each requirement as a prototype report row',
-    (pkg?.querySelectorAll('.report .report-row .report-top .report-req').length ?? 0) >= 2,
-    pkgText.slice(0, 200))
-  // §5.4: each AC's verdict carries its evidence — a Ticket (opens it) or the person and what they checked.
-  check('the package says what carried each AC: a ticket or a person',
-    (pkg?.querySelectorAll('.sa-ck-ac-source').length ?? 0) >= 1
-      && /AC-1 · 工单 tkt_demo_running/.test(pkgText) && /对着导出文件核过合计行/.test(pkgText), pkgText.slice(0, 240))
-  // §13.1 budgetTokens: the projection now reports what the workers measured, so the package can say what the goal spent.
-  check('the package reports the tokens the goal burned, against the cap when one is set (§13.1 budget)',
-    /预算：本轮已用 2,000 tokens/.test(pkgText) && /2 次执行上报/.test(pkgText) && /上限 30,000/.test(pkgText),
-    pkgText.slice(0, 240))
-  // §13.6/prototype: evidence reads as `evidence-group` blocks (type on the left, count on the right), not a flat list.
-  check('the package groups its evidence by type (evidence-group / evidence-group-head)',
-    Boolean(pkg?.querySelector('.detail-section .evidence-group .evidence-group-head b'))
-      && (pkg?.querySelectorAll('.evidence-group').length ?? 0) >= 1, pkgText.slice(0, 200))
+  // §5.4: each AC's evidence carries the backend label (a Ticket that opens it, or what the person checked).
+  check('the package puts each AC on one row and keeps the backend evidence labels',
+    new Set(pkgRows.map(row => row.dataset.acId)).size === pkgRows.length
+      && /tkt_demo_running/.test(pkg?.querySelector('tr[data-ac-id="AC-1"]')?.textContent ?? '')
+      && [...(pkg?.querySelectorAll('tr[data-ac-id="AC-1"] .sa-ck-package-open') ?? [])]
+        .some(node => (node.textContent ?? '').trim() === 'tkt_demo_running')
+      && [...(pkg?.querySelectorAll('tr[data-ac-id="AC-1"] .sa-ck-package-open') ?? [])]
+        .some(node => (node.textContent ?? '').trim() === 'AC-1 · 单测')
+      && pkg?.querySelector('tr[data-ac-id="AC-1"] a[href="https://uat.example.test/runs/7"]')
+      && pkg?.querySelector('tr[data-ac-id="ac_manual_1"] .sa-ck-package-open')?.textContent === '对着导出文件核过合计行',
+    `${pkgRows.map(row => row.dataset.acId).join(',')} · ${[...(pkg?.querySelectorAll('tr[data-ac-id="AC-1"] .sa-ck-package-open') ?? [])].map(node => node.textContent).join('|')} · ${pkg?.querySelector('tr[data-ac-id="ac_manual_1"] .sa-ck-package-open')?.textContent ?? 'no-manual'}`)
+  check('the package keeps process numbers in a collapsed meta section',
+    Boolean(pkg?.querySelector('details.sa-ck-package-meta'))
+      && !pkg?.querySelector('details.sa-ck-package-meta')?.hasAttribute('open'),
+    pkg?.querySelector('details.sa-ck-package-meta')?.outerHTML?.slice(0, 120) ?? 'no meta')
   rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await sleep(200)
   check('the deliverable package closes with Escape', !rootElement.querySelector('.sa-modal'), 'still open')
+  // AC-FIX-LEDGER-03: an internal AC link closes the modal and drills into the AC ledger row (visible outside the dialog).
+  const reopened = [...rootElement.querySelectorAll('.sa-main button')]
+    .find(node => (node.textContent ?? '').trim() === '成果包')
+  reopened?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const manualLink = rootElement.querySelector('.sa-modal tr[data-ac-id="ac_manual_1"] .sa-ck-package-open')
+  manualLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  const focusedAcRow = rootElement.querySelector('.sa-ck-ac-ledger [data-ac-id="ac_manual_1"]')
+  check('the package internal AC link closes the dialog and highlights the ledger row',
+    !rootElement.querySelector('.sa-modal') && Boolean(manualLink)
+      && focusedAcRow?.classList.contains('is-highlighted') === true,
+    focusedAcRow?.className ?? 'no ledger row')
 }
 {
   const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
@@ -3079,12 +3216,24 @@ rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { ke
     .find(node => (node.textContent ?? '').trim() === 'run_demo_failed')
   check('the handover card links back to the previous run', Boolean(previous),
     rootElement.querySelector('#sa-ticket-handoff')?.textContent?.slice(-240) ?? 'no handover card')
+  const backLabelBefore = rootElement.querySelector('.sa-page-head button')?.textContent?.trim() ?? ''
   previous?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(400)
+  await sleep(600)
   let remembered = null
   try { remembered = JSON.parse(window.sessionStorage.getItem('superagent-panel/route') ?? 'null') } catch { /* ignore */ }
   check('the previous run link pins that run in the route',
     remembered?.route?.run === 'run_demo_failed', JSON.stringify(remembered))
+  const backLabelAfter = rootElement.querySelector('.sa-page-head button')?.textContent?.trim() ?? ''
+  check('AC-FIX-LEDGER-06 run 链接不把工单路由压入历史栈',
+    Boolean(backLabelBefore) && backLabelBefore === backLabelAfter
+      && !/演示：失败的工单/.test(backLabelAfter),
+    `before=${backLabelBefore} after=${backLabelAfter}`)
+  check('AC-FIX-LEDGER-06 缺失的 run 给出可见提示并展开运行记录',
+    /未找到运行记录 run_demo_failed/.test(rootElement.textContent ?? '')
+      && (rootElement.querySelector('#sa-ticket-runs .sa-section-toggle') === null
+        || rootElement.querySelector('#sa-ticket-runs .sa-section-toggle')?.getAttribute('aria-expanded') === 'true')
+      && rootElement.querySelector('#sa-ticket-runs-body')?.hidden !== true,
+    rootElement.querySelector('#sa-ticket-runs [role="status"]')?.textContent ?? 'no status')
 }
 {
   // T03/N04 AC-SDLC-015: only a run that froze a candidate offers "back to the candidate", and the click sends the restore.
@@ -3163,6 +3312,62 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
       handoffButtons.join(' | '))
     check('waiting-for-sign-off stays plain text in the handover card',
       /待你验收/.test(handoffText) && /审阅证据并验收/.test(handoffText), handoffText.slice(-240))
+  }
+  // AC-FIX-LEDGER-04: 正文摘要前置、技术追溯默认折叠，目标显示标题，长摘要可展开，报告型不显示缺候选。
+  {
+    const card = rootElement.querySelector('#sa-ticket-handoff')
+    const summaryNode = card?.querySelector('p.sa-event-text')
+    const technical = card?.querySelector('details.sa-folded')
+    check('AC-FIX-LEDGER-04 交接摘要前置、机器元数据默认折叠',
+      Boolean(summaryNode) && Boolean(technical) && !technical.open
+        && summaryNode.compareDocumentPosition(technical) === window.Node.DOCUMENT_POSITION_FOLLOWING
+        && /契约/.test(technical.textContent ?? '') && /运行/.test(technical.textContent ?? ''),
+      `summaryFirst=${Boolean(summaryNode)} folded=${Boolean(technical)} open=${technical?.open}`)
+    const handoffHost = document.createElement('div')
+    document.body.appendChild(handoffHost)
+    const handoffRoot = ReactDOM.createRoot(handoffHost)
+    const longSummary = `${'上一棒完成了验收流程修复并补齐回归测试。'.repeat(12)}末尾总结标记`
+    const longRun = { id: 'run_long', ticketId: 'tkt_long', status: 'done', startedAt: nowIso, completedAt: nowIso,
+      handoff: { summary: longSummary, changedPaths: ['a.js', 'b.js'], nextAction: '合并 MR' },
+      gates: [{ name: 'standards', exitCode: 0 }] }
+    const mountHandoff = (ticket, runs, routeSelection) => handoffRoot.render(React.createElement(Panel.Provider,
+      { value: { t, call: async () => ({}), navigate() {}, notify() {}, openSession() {}, terminalView: null,
+        currentSessionId: null, route: { page: 'execution' }, refreshPanel() {}, registerReload() { return () => {} } } },
+      React.createElement(TicketHandoffCard, { ticket, runs, decision: {}, routeSelection })))
+    mountHandoff({ id: 'tkt_long', title: '长交接', status: 'delivered', goalId: 'G-000042',
+      goalTitle: '把报表导出的金额列补上合计行', scope: 'UC-LONG', links: {} }, [longRun])
+    await sleep(120)
+    const longHostText = handoffHost.textContent ?? ''
+    const longButton = [...handoffHost.querySelectorAll('button')]
+      .find(node => (node.textContent ?? '').trim() === '展开完整摘要')
+    const longTechnical = handoffHost.querySelector('details.sa-folded')
+    check('AC-FIX-LEDGER-04 长交接摘要不截断在 240 字且可展开',
+      Boolean(longButton) && !longHostText.includes('末尾总结标记')
+        && longHostText.includes('上一棒完成了验收流程修复') && longButton.getAttribute('aria-expanded') === 'false',
+      `len=${longHostText.length} button=${Boolean(longButton)}`)
+    check('AC-FIX-LEDGER-04 目标显示标题而非仅编号且技术信息默认折叠',
+      /把报表导出的金额列补上合计行/.test(longTechnical?.textContent ?? '')
+        && /G-000042/.test(longTechnical?.textContent ?? '') && !longTechnical?.open,
+      longTechnical?.textContent?.slice(0, 160) ?? 'no technical')
+    longButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    check('AC-FIX-LEDGER-04 展开后显示完整长摘要',
+      /末尾总结标记/.test(handoffHost.textContent ?? '')
+        && [...handoffHost.querySelectorAll('button')].some(node => (node.textContent ?? '').trim() === '收起'),
+      (handoffHost.textContent ?? '').slice(-120))
+    const reportRun = { id: 'run_report', ticketId: 'tkt_report', status: 'dry-run', dryRun: true,
+      startedAt: nowIso, completedAt: nowIso, handoff: { summary: '调研结论已整理。', changedPaths: [], nextAction: '' } }
+    mountHandoff({ id: 'tkt_report', title: '报告工单', status: 'ready', scope: 'UC-REPORT', links: {} },
+      [reportRun], { deliverable: 'report' })
+    await sleep(120)
+    const reportText = handoffHost.textContent ?? ''
+    check('AC-FIX-LEDGER-04 报告型节点不显示还没有冻结候选且说明本次未改动文件',
+      /报告交付 · 无冻结候选/.test(reportText) && !/还没有冻结候选/.test(reportText)
+        && /本次未改动文件/.test(reportText)
+        && /报告已交付：审阅结论并验收/.test(reportText),
+      reportText.slice(0, 260))
+    handoffRoot.unmount()
+    handoffHost.remove()
   }
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
@@ -3673,6 +3878,59 @@ check('ticket id is copyable from the detail head', Boolean(rootElement.querySel
   await sleep(300)
   check('timeline can collapse again', recentEvents() === collapsedEvents && moreEvents()?.hidden === true,
     `back=${recentEvents()} hidden=${moreEvents()?.hidden}`)
+  // AC-FIX-LEDGER-05: 改动内容不再重复仓库配置，仓库名只在页头出现一次。
+  {
+    const changesText = rootElement.querySelector('#sa-ticket-changes')?.textContent ?? ''
+    const headText = rootElement.querySelector('.sa-page-head')?.textContent ?? ''
+    const repoName = /仓库：\s*([^\s·]+)/.exec(headText)?.[1] ?? ''
+    const pageText = rootElement.textContent ?? ''
+    const repoMentions = repoName ? (pageText.match(new RegExp(repoName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length : 0
+    check('AC-FIX-LEDGER-05 改动内容移除仓库配置五项',
+      Boolean(changesText) && !/仓库名称|本地路径|分支：|工作树：|验证方式|验收方式/.test(changesText)
+        && !/worktree-demo|feature\/tkt_demo_accept/.test(changesText),
+      changesText.slice(0, 260))
+    check('AC-FIX-LEDGER-05 仓库名只在页面头部出现一次',
+      Boolean(repoName) && /仓库：/.test(headText)
+        && (pageText.match(/仓库：/g) ?? []).length === 1
+        && !new RegExp(repoName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(changesText),
+      `repo=${repoName} mentions=${repoMentions} labels=${(pageText.match(/仓库：/g) ?? []).length}`)
+  }
+  // AC-FIX-LEDGER-06: 交接 run 链接展开运行记录、定位高亮目标行，并用 replace 保留返回路径。
+  {
+    const backBefore = rootElement.querySelector('.sa-page-head button')?.textContent?.trim() ?? ''
+    const runsToggle = rootElement.querySelector('#sa-ticket-runs .sa-section-toggle')
+    const runLink = [...rootElement.querySelectorAll('#sa-ticket-handoff details.sa-folded button[title]')]
+      .find(node => /^run_demo/.test(node.getAttribute('title') ?? ''))
+    const targetRun = runLink?.getAttribute('title') ?? ''
+    check('AC-FIX-LEDGER-06 交接卡提供可点击的运行链接',
+      Boolean(runLink) && Boolean(targetRun) && runsToggle?.getAttribute('aria-expanded') === 'false',
+      `run=${targetRun} expanded=${runsToggle?.getAttribute('aria-expanded')}`)
+    runLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(500)
+    const targetRow = targetRun ? rootElement.querySelector(`#sa-run-${targetRun}`) : null
+    const backAfter = rootElement.querySelector('.sa-page-head button')?.textContent?.trim() ?? ''
+    check('AC-FIX-LEDGER-06 点击 run 链接展开运行记录并高亮定位目标行',
+      rootElement.querySelector('#sa-ticket-runs .sa-section-toggle')?.getAttribute('aria-expanded') === 'true'
+        && rootElement.querySelector('#sa-ticket-runs-body')?.hidden === false
+        && targetRow?.getAttribute('data-run-focused') === 'true'
+        && targetRow?.classList.contains('sa-row-focus'),
+      `expanded=${rootElement.querySelector('#sa-ticket-runs .sa-section-toggle')?.getAttribute('aria-expanded')} focused=${targetRow?.getAttribute('data-run-focused')}`)
+    check('AC-FIX-LEDGER-06 点击 run 链接后返回标签仍是驾驶舱',
+      Boolean(backBefore) && backBefore === backAfter && !/演示：验收按钮流程/.test(backAfter),
+      `before=${backBefore} after=${backAfter}`)
+  }
+  // AC-FIX-LEDGER-06: 带 run 参数深链（hash 变更）同样展开并定位。
+  {
+    window.location.hash = `#sa=${encodeURIComponent(JSON.stringify({ page: 'execution', id: 'tkt_demo_accept', run: 'run_demo_old' }))}`
+    window.dispatchEvent(new window.HashChangeEvent('hashchange'))
+    await sleep(600)
+    const deepRow = rootElement.querySelector('#sa-run-run_demo_old')
+    check('AC-FIX-LEDGER-06 带 run 参数深链展开并高亮目标运行',
+      rootElement.querySelector('#sa-ticket-runs .sa-section-toggle')?.getAttribute('aria-expanded') === 'true'
+        && rootElement.querySelector('#sa-ticket-runs-body')?.hidden === false
+        && deepRow?.getAttribute('data-run-focused') === 'true',
+      `focused=${deepRow?.getAttribute('data-run-focused')} expanded=${rootElement.querySelector('#sa-ticket-runs .sa-section-toggle')?.getAttribute('aria-expanded')}`)
+  }
   writeFileSync('/tmp/render-detail.txt', detailText)
 }
 check('detail shows the acceptance card', text().includes('验收'), text().slice(0, 200))

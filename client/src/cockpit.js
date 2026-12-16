@@ -7,7 +7,8 @@
 
 import { useBoardMotion } from "./board-motion.js"
 import { recallPageState, rememberPageState } from "./router.js"
-import { goalTickets, goalMembers, memberHistory, memberTickets, matchesAcReceipt } from "./cockpit-model.js"
+import { goalTickets, goalMembers, memberHistory, memberTickets, matchesAcReceipt,
+  dedupeConditionRows, dedupeEvidence, evidenceTypeGroups, packageAcRows } from "./cockpit-model.js"
 import { Icon, hhmm, safeHttpUrl } from "./util.js"
 import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
@@ -367,6 +368,8 @@ Object.assign(PAGE_TEXT, {
   // Conditions
   'ck.conditions.title': ['完成条件', 'Done when'],
   'ck.conditions.empty': ['后端还没有给出完成条件。', 'The backend has not proposed done-when conditions yet.'],
+  'ck.conditions.readonly': ['只读', 'Read-only'],
+  'ck.conditions.hint': ['由后端判定；点开证据可查看对应 AC 台账或工单。', 'Decided by the backend; open evidence to inspect the AC ledger or Ticket.'],
   'ck.condition.met': ['已达成', 'Met'],
   'ck.condition.waiting': ['进行中', 'In progress'],
   'ck.condition.unmet': ['未达成', 'Not met'],
@@ -383,7 +386,7 @@ Object.assign(PAGE_TEXT, {
   'ck.composer.hint': ['默认继续 · 有异议再说', 'Continue by default; speak up if it is wrong'],
   'ck.composer.channel': ['群内通道', 'Group channel'],
   'ck.package.open': ['成果包', 'Deliverable package'],
-  'ck.package.hint': ['要求、达成、证据三列，复制给人验收。', 'Requirements, what is met, and the evidence — for a person to accept.'],
+  'ck.package.hint': ['按 AC 逐行列要求、结论与证据，可复制给人验收。', 'Requirements, verdict and evidence per AC — copy it for a person to accept.'],
   'ck.package.title': ['成果包', 'Deliverable package'],
   'ck.package.want': ['要求', 'Requirements'],
   'ck.package.done': ['达成', 'Met'],
@@ -401,6 +404,20 @@ Object.assign(PAGE_TEXT, {
   'ck.package.sourceTicket': ['{ac} · 工单 {ticket}', '{ac} · Ticket {ticket}'],
   'ck.package.sourceTicketFailed': ['{ac} · 工单 {ticket}（未通过）', '{ac} · Ticket {ticket} (failed)'],
   'ck.package.sourceManual': ['{ac} · 人工确认', '{ac} · Confirmed by a person'],
+  'ck.package.checklist': ['逐 AC 验收清单', 'Per-AC acceptance checklist'],
+  'ck.package.ac': ['编号', 'AC'],
+  'ck.package.requirement': ['要求', 'Requirement'],
+  'ck.package.verdict': ['结论', 'Verdict'],
+  'ck.package.evidenceCol': ['证据', 'Evidence'],
+  'ck.package.copy': ['复制验收清单', 'Copy checklist'],
+  'ck.package.meta': ['过程信息（轮次与预算）', 'Process details (rounds & budget)'],
+  'ck.package.openAc': ['打开 {ac} 台账', 'Open {ac} ledger'],
+  'ck.package.openTicket': ['打开工单 {ticket}', 'Open Ticket {ticket}'],
+  'ck.package.state.met': ['已达成', 'Met'],
+  'ck.package.state.unmet': ['未达成', 'Not met'],
+  'ck.package.state.waiting': ['待达成', 'Waiting'],
+  'ck.package.state.unknown': ['待核对', 'Needs review'],
+  'ck.package.noAcs': ['当前范围没有可列出的 AC。', 'No ACs in the current scope.'],
   'ck.composer.title': ['给目标补充意见', 'Add a note to the goal'],
   'ck.composer.augment': ['补充', 'Add'],
   'ck.composer.negate': ['否定', 'Negate'],
@@ -599,7 +616,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.unavailable': ['验证台账暂不可用。恢复台账原件后刷新核对；当前不能确认候选或签收报告。', 'The verification ledger is unavailable. Restore the original ledger and refresh to review it before confirming a candidate or signing the report.'],
   'ck.progress.unavailable': ['台账待恢复，验收进度暂不可核对。', 'Restore the ledger before reviewing acceptance progress.'],
   'ck.wf.legacy': ['这是旧口径目标：只按工单验收记录，不生成逐 AC 实测记录。', 'This goal predates per-AC verification: only the Ticket acceptance is recorded; no per-AC evidence is invented.'],
-  'ck.wf.noTarget': ['未确认候选版本', 'No candidate confirmed'],
+  'ck.wf.noTarget': ['尚未绑定候选版本', 'No candidate bound'],
   'ck.wf.target': ['{target} · 修订 {revision}', '{target} · r{revision}'],
   'ck.wf.confirmed': ['已确认 {target}（{env}）· {at}', 'Confirmed {target} ({env}) · {at}'],
   'ck.wf.never': ['未确认', 'Not confirmed'],
@@ -654,6 +671,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.state.waitingexternal': ['等外部状态', 'Waiting on an external state'],
   'ck.wf.state.stale': ['过期', 'Stale'],
   'ck.wf.state.stopped': ['已停止', 'Stopped'],
+  'ck.wf.state.other': ['未知状态', 'Unknown state'],
   'ck.wf.validity.stale': ['记录已过期', 'Record is stale'],
   'ck.wf.validity.unbound': ['未绑定版本', 'Not bound to a version'],
   'ck.wf.validity.missingevidence': ['缺证据引用', 'Missing evidence'],
@@ -666,8 +684,38 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.node.source.node': ['（节点指定）', ' (node)'],
   'ck.wf.node.source.stage': ['（阶段分配）', ' (stage)'],
   'ck.wf.node.source.default': ['（默认）', ' (default)'],
+  'ck.wf.node.source.pick': ['（人工选择）', ' (picked)'],
+  'ck.wf.node.source.explicit-repo': ['（仓库指定）', ' (repo)'],
+  'ck.wf.node.source.explicit-ticket': ['（工单指定）', ' (ticket)'],
+  'ck.wf.node.source.explicit-text': ['（文本指定）', ' (text)'],
+  'ck.wf.node.source.inherit': ['（继承）', ' (inherited)'],
+  'ck.wf.node.source.other': ['（其他来源）', ' (other source)'],
   'ck.wf.node.retry': ['重试节点', 'Retry node'],
   'ck.wf.node.retriedToast': ['已把 {id} 放回待派', 'Node {id} is pending again'],
+  'ck.wf.range': ['契约范围', 'Contract scope'],
+  'ck.wf.range.confirmed': ['已确认 · 修订 {revision} · {env} · {at}', 'Confirmed · r{revision} · {env} · {at}'],
+  'ck.wf.range.never': ['契约范围尚未确认', 'Contract scope not confirmed'],
+  'ck.wf.candidate': ['候选版本', 'Candidate'],
+  'ck.wf.confirmScopeHint': ['只绑定本次被测版本，不代表验收通过；确认后绑定旧版本的证据会标为过期。',
+    'Binds the version under test only — it does not mean acceptance; evidence bound to an older version becomes stale.'],
+  'ck.wf.nodes.col.stage': ['阶段', 'Stage'],
+  'ck.wf.nodes.col.role': ['角色与类型', 'Role & kind'],
+  'ck.wf.nodes.col.summary': ['摘要', 'Summary'],
+  'ck.wf.nodes.col.state': ['状态', 'State'],
+  'ck.wf.nodes.col.source': ['执行者来源', 'Executor source'],
+  'ck.wf.nodes.col.actions': ['操作', 'Actions'],
+  'ck.wf.node.expand': ['展开摘要', 'Show summary'],
+  'ck.wf.node.collapse': ['收起摘要', 'Hide summary'],
+  'ck.wf.acs': ['逐 AC 验证台账', 'Per-AC verification ledger'],
+  'ck.wf.acs.col.id': ['编号', 'ID'],
+  'ck.wf.acs.col.title': ['标题', 'Title'],
+  'ck.wf.acs.col.evidence': ['证据', 'Evidence'],
+  'ck.wf.acs.col.state': ['状态', 'State'],
+  'ck.wf.acs.col.notes': ['备注与人工请求', 'Notes & human requests'],
+  'ck.wf.acs.col.actions': ['操作', 'Actions'],
+  'ck.wf.validity.other': ['记录状态待核对', 'Record needs review'],
+  'ck.wf.finding.category.other': ['其他发现', 'Other finding'],
+  'ck.wf.finding.state.other': ['待处理', 'Open'],
   // T07：收敛发现——稳定 id、类别与状态；非代码故障由人处理并留结论，代码缺陷只走修复与复验。
   'ck.wf.findings': ['收敛发现', 'Findings'],
   'ck.wf.findings.counts': ['未修复 {open} · 已验证 {verified}/{total}', 'Open {open} · Verified {verified}/{total}'],
@@ -723,6 +771,33 @@ const BOARD_PHASES = PHASES.filter(phase => phase !== 'bootstrap')
 const PHASE_ALIASES = { deploy: 'waiting-deploy', deploying: 'waiting-deploy', deployment: 'waiting-deploy', fix: 'fixing', verify: 'verifying', triageing: 'triage' }
 const DONE_STATES = new Set(['done', 'completed', 'archived'])
 const OPEN_STATES = new Set(['active', 'bootstrap', 'blocked', 'queued'])
+const WF_SOURCES = new Set(['node', 'stage', 'default', 'pick', 'explicit-repo', 'explicit-ticket', 'explicit-text', 'inherit', 'other'])
+const WF_STATES = new Set(['passed', 'failed', 'blocked', 'notrun', 'conflict', 'unverified', 'pending', 'ready',
+  'dispatching', 'running', 'evaluating', 'succeeded', 'waitinghuman', 'waitingexternal', 'stale', 'stopped', 'other'])
+const sourceText = (t, source) => {
+  const value = String(source ?? '')
+  return value ? pt(t, `ck.wf.node.source.${WF_SOURCES.has(value) ? value : 'other'}`) : ''
+}
+const wfStateText = (t, state) => {
+  const normalized = String(state ?? 'unverified').replace(/-/g, '')
+  return pt(t, `ck.wf.state.${WF_STATES.has(normalized) ? normalized : 'other'}`)
+}
+const wfFindingCategory = (t, category) => {
+  const key = `ck.wf.finding.category.${String(category ?? 'codedefect').replace(/-/g, '')}`
+  const label = pt(t, key)
+  return label === key ? pt(t, 'ck.wf.finding.category.other') : label
+}
+const wfFindingState = (t, state) => {
+  const key = `ck.wf.finding.state.${String(state ?? 'open')}`
+  const label = pt(t, key)
+  return label === key ? pt(t, 'ck.wf.finding.state.other') : label
+}
+const wfValidityText = (t, validity) => {
+  const normalized = String(validity ?? '').replace(/-/g, '')
+  const key = `ck.wf.validity.${normalized}`
+  const label = pt(t, key)
+  return label === key ? pt(t, 'ck.wf.validity.other') : label
+}
 
 // §13.2: `needsHuman` is the boolean, `needsHumanKind` the stable reason code (`none` when there is nothing to do).
 // An older host sent the code in `needsHuman` itself, so both shapes are read and the code wins.
@@ -1782,13 +1857,14 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, retryNode, resolveFinding, onOpenTicket, busy, disabled }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
   const [waiver, setWaiver] = useState(undefined)
+  const [expandedNodes, setExpandedNodes] = useState({})
   const waiverInFlight = useRef(false)
   useEffect(() => {
     setWaiver(current => current && current.goalId === goal?.id ? current : undefined)
@@ -1919,7 +1995,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     && (acceptNode.dependsOn ?? []).every(id => (wf.nodes ?? []).find(node => node.id === id)?.status === 'succeeded')
     && ['passed', 'accepted-with-exceptions'].includes(wf.outcome) && !contract.specDrift && wf.acceptanceDigest
   return <section className="sa-ck-wf" aria-label={pt(t, 'ck.wf.title')} data-attention-section="workflow">
-    <div className="sa-ck-manual-head">
+    <div className="sa-ck-manual-head sa-ck-wf-head">
       <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.title')}</span>
       <Tag tone={outcome === 'passed' ? 'success' : outcome === 'failed' ? 'danger' : 'warning'}>{pt(t, `ck.wf.outcome.${outcome}`)}</Tag>
       {endpointLabel
@@ -1927,19 +2003,28 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
             {pt(t, 'ck.wf.endpoint.label', { endpoint: endpointLabel })}
           </Tag>
         : null}
-      <span className="sa-hint sa-mono">
-        {contract.target
-          ? pt(t, 'ck.wf.target', { target: contract.target, revision: contract.revision ?? 1 })
-          : pt(t, 'ck.wf.noTarget')}
-      </span>
-      {contract.specDrift ? <Tag tone="warning">{pt(t, 'ck.wf.drift')}</Tag> : null}
-      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open('confirm')}>{pt(t, 'ck.wf.confirm')}</Button>
     </div>
-    <p className="sa-hint">
-      {contract.confirmedAt
-        ? pt(t, 'ck.wf.confirmed', { target: contract.target, env: contract.environment ?? '—', at: contract.confirmedAt })
-        : pt(t, 'ck.wf.never')}
-    </p>
+    <div className="sa-ck-wf-contract">
+      <div className="sa-ck-wf-fact" data-field="scope">
+        <span className="sa-ck-wf-fact-label">{pt(t, 'ck.wf.range')}</span>
+        <span className={`sa-ck-wf-fact-value${contract.confirmedAt ? '' : ' sa-hint'}`}>
+          {contract.confirmedAt
+            ? pt(t, 'ck.wf.range.confirmed', { revision: contract.revision ?? 1,
+              env: contract.environment ?? goal.env ?? '—', at: contract.confirmedAt })
+            : pt(t, 'ck.wf.range.never')}
+        </span>
+      </div>
+      <div className="sa-ck-wf-fact" data-field="candidate">
+        <span className="sa-ck-wf-fact-label">{pt(t, 'ck.wf.candidate')}</span>
+        {contract.target
+          ? <span className="sa-ck-wf-fact-value sa-mono">{pt(t, 'ck.wf.target', { target: contract.target,
+            revision: contract.revision ?? 1 })}</span>
+          : <span className="sa-ck-wf-fact-value sa-hint">{pt(t, 'ck.wf.noTarget')}</span>}
+        {contract.specDrift ? <Tag tone="warning">{pt(t, 'ck.wf.drift')}</Tag> : null}
+        <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open('confirm')}>{pt(t, 'ck.wf.confirm')}</Button>
+        <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
+      </div>
+    </div>
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
@@ -1964,37 +2049,70 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>
-      {wf.nodes.map(node => {
-        const linked = node.ticketId ? goalTickets(goal).find(ticket => ticket.id === node.ticketId) : null
-        const failedClose = stateOf(goal) === 'stopped'
-          || Boolean(linked && ['failed', 'ci-failed', 'deploy-failed'].includes(String(linked.state ?? '')))
-        const nodeTone = node.status === 'succeeded' ? (failedClose ? 'danger' : 'success')
-          : node.status === 'failed' || node.status === 'blocked' || failedClose ? 'danger'
-            : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'
-        return <div key={node.id} className="sa-ck-manual-row" data-state={node.status}
-        data-attention-id={`node:${node.id}`}>
-        <span className="sa-mono">{node.lifecycleStage || node.id}</span>
-        <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
-        {/* lastError 是 {class, reason} 对象；直接渲染对象会触发 React #31（1.5.327）。 */}
-        {(() => {
-          const nodeText = node.summary
-            ? codedText(t, node.summary, node.summaryI18n)
-            : typeof node.lastError === 'string'
-              ? node.lastError
-              : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)
-          return nodeText ? <span className="sa-hint">{nodeText}</span> : null
-        })()}
-        <Tag tone={nodeTone}>
-          {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
-        </Tag>
-        {node.botId ? <span className="sa-hint sa-mono">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
-          source: node.selection?.source ? pt(t, `ck.wf.node.source.${node.selection.source}`) : '' })}</span> : null}
-        {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
-          {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
-        {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
-          ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
-          : null}
-      </div>})}
+      <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.wf.nodes')} tabIndex={0}>
+        <table className="sa-ck-table sa-ck-node-table">
+          <caption className="sa-sr-only">{pt(t, 'ck.wf.nodes')}</caption>
+          <thead><tr>
+            <th scope="col">{pt(t, 'ck.wf.nodes.col.stage')}</th>
+            <th scope="col">{pt(t, 'ck.wf.nodes.col.role')}</th>
+            <th scope="col">{pt(t, 'ck.wf.nodes.col.summary')}</th>
+            <th scope="col">{pt(t, 'ck.wf.nodes.col.state')}</th>
+            <th scope="col">{pt(t, 'ck.wf.nodes.col.source')}</th>
+            <th scope="col">{pt(t, 'ck.wf.nodes.col.actions')}</th>
+          </tr></thead>
+          <tbody>{wf.nodes.map(node => {
+            const linked = node.ticketId ? goalTickets(goal).find(ticket => ticket.id === node.ticketId) : null
+            const failedClose = stateOf(goal) === 'stopped'
+              || Boolean(linked && ['failed', 'ci-failed', 'deploy-failed'].includes(String(linked.state ?? '')))
+            const nodeTone = node.status === 'succeeded' ? (failedClose ? 'danger' : 'success')
+              : node.status === 'failed' || node.status === 'blocked' || failedClose ? 'danger'
+                : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'
+            const nodeText = node.summary
+              ? codedText(t, node.summary, node.summaryI18n)
+              : typeof node.lastError === 'string'
+                ? node.lastError
+                : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)
+            const text = String(nodeText ?? '')
+            const longSummary = text.length > 160
+            const expanded = Boolean(expandedNodes[node.id])
+            const summaryId = `sa-node-summary-${node.id}`
+            return <tr key={node.id} className="sa-ck-manual-row sa-ck-node-row" data-state={node.status}
+              data-attention-id={`node:${node.id}`}>
+              <td className="sa-mono">{node.lifecycleStage || node.id}</td>
+              <td className="sa-ck-manual-title">{node.taskRole || node.kind || '—'}</td>
+              <td className="sa-ck-node-summary">
+                {text ? (longSummary
+                  ? <span>
+                    <span id={summaryId} className="sa-ck-node-summary-text">
+                      {expanded ? text : `${text.slice(0, 160)}…`}
+                    </span>{' '}
+                    <button type="button" className="link-btn sa-ck-expand" aria-expanded={expanded}
+                      aria-controls={summaryId}
+                      onClick={() => setExpandedNodes(current => ({ ...current, [node.id]: !current[node.id] }))}>
+                      {pt(t, expanded ? 'ck.wf.node.collapse' : 'ck.wf.node.expand')}
+                    </button>
+                  </span>
+                  : <span className="sa-hint">{text}</span>) : '—'}
+              </td>
+              <td><Tag tone={nodeTone}>{wfStateText(t, node.status)}</Tag></td>
+              <td className="sa-ck-node-source">
+                {node.botId
+                  ? <span className="sa-hint sa-mono">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
+                    source: sourceText(t, node.selection?.source) })}</span>
+                  : '—'}
+              </td>
+              <td><div className="sa-ck-row-actions">
+                {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
+                  {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
+                {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
+                  ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
+                  : null}
+                {!node.ticketId && !['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status) ? '—' : null}
+              </div></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>
     </div> : null}
     {findings.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.findings')}</span>
@@ -2002,14 +2120,14 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
           verified: Number(wf.findings?.counts?.verified ?? 0), total: Number(wf.findings?.counts?.total ?? findings.length) })}</span></div>
       {findings.map(finding => <div key={finding.id} className="sa-ck-manual-row" data-state={finding.state}>
         <span className="sa-mono">{finding.id}</span>
-        <span className="sa-ck-manual-title">{pt(t, `ck.wf.finding.category.${String(finding.category ?? 'codedefect').replace(/-/g, '')}`)}</span>
+        <span className="sa-ck-manual-title">{wfFindingCategory(t, finding.category)}</span>
         <span className="sa-hint">{finding.summary}</span>
         {finding.resolutionProblem ? <span className="sa-hint sa-info-warn">
           {pt(t, 'ck.wf.finding.receiptMissing')} {finding.resolutionProblem}
         </span> : null}
         {(finding.acIds ?? []).length ? <span className="sa-hint sa-mono">{(finding.acIds ?? []).join(' ')}</span> : null}
         <Tag tone={finding.state === 'verified' ? 'success' : finding.state === 'fixed' ? 'info' : 'warning'}>
-          {pt(t, `ck.wf.finding.state.${String(finding.state ?? 'open')}`)}
+          {wfFindingState(t, finding.state)}
         </Tag>
         {finding.state === 'open' && finding.category !== 'code-defect'
           ? finding.digest && finding.target && finding.target === contract.target
@@ -2019,36 +2137,58 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
           : null}
       </div>)}
     </div> : null}
-    <div className="sa-ck-wf-rows">
-      {acs.map(ac => <div key={ac.id} className="sa-ck-manual-row" data-state={ac.state}>
-        <span className="sa-mono">{ac.id}</span>
-        <span className="sa-ck-manual-title">{ac.title || ''}</span>
-        <span className="sa-hint">{ac.evidence}</span>
-        <Tag tone={ac.excepted ? 'warning' : ac.state === 'passed' ? 'success' : ac.state === 'failed' ? 'danger' : 'quiet'}>
-          {ac.excepted
-            ? pt(t, 'ck.wf.exceptedTag')
-            : pt(t, `ck.wf.state.${String(ac.state ?? 'unverified').replace(/-/g, '')}`)}
-        </Tag>
-        {ac.validity && ac.validity !== 'current'
-          ? <span className="sa-hint">{pt(t, `ck.wf.validity.${String(ac.validity).replace(/-/g, '')}`)}</span>
-          : null}
-        {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{codedText(t, ac.reason, ac.reasonI18n)}</span> : null}
-        {ac.evidenceRequest && typeof ac.evidenceRequest === 'object'
-          ? <div className="sa-ck-wf-evidence-request">
-            <span className="sa-hint">{pt(t, 'ck.evidence.latestLabel')}</span>
-            {typeof ac.evidenceRequest.note === 'string' && ac.evidenceRequest.note
-              ? <span>{ac.evidenceRequest.note}</span> : null}
-            {typeof ac.evidenceRequest.actor?.id === 'string' && ac.evidenceRequest.actor.id
-              ? <span className="sa-hint">{pt(t, 'ck.evidence.actor', { actor: ac.evidenceRequest.actor.id })}</span> : null}
-            {ac.evidenceRequest.at ? <When at={ac.evidenceRequest.at} /> : null}
-          </div> : null}
-        {ac.reviewRun?.ticketId && ac.reviewRun?.runId
-          ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
-            {pt(t, 'ck.wf.reviewRun')}</Button> : null}
-        {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
-          ? <Button size="sm" variant="ghost" disabled={busy || disabled || !ac.failureDigest} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
-          : null}
-      </div>)}
+    <div className="sa-ck-wf-rows sa-ck-ac-ledger">
+      <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.acs')}</span>
+        <span className="sa-hint">{acs.length}</span></div>
+      <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.wf.acs')} tabIndex={0}>
+        <table className="sa-ck-table sa-ck-ac-table">
+          <caption className="sa-sr-only">{pt(t, 'ck.wf.acs')}</caption>
+          <thead><tr>
+            <th scope="col">{pt(t, 'ck.wf.acs.col.id')}</th>
+            <th scope="col">{pt(t, 'ck.wf.acs.col.title')}</th>
+            <th scope="col">{pt(t, 'ck.wf.acs.col.evidence')}</th>
+            <th scope="col">{pt(t, 'ck.wf.acs.col.state')}</th>
+            <th scope="col">{pt(t, 'ck.wf.acs.col.notes')}</th>
+            <th scope="col">{pt(t, 'ck.wf.acs.col.actions')}</th>
+          </tr></thead>
+          <tbody>{acs.map(ac => {
+            const highlighted = highlightAcId === ac.id
+            return <tr key={ac.id} className={`sa-ck-manual-row sa-ck-ac-row${highlighted ? ' is-highlighted' : ''}`}
+              data-state={ac.state} data-ac-id={ac.id} data-highlighted={highlighted ? 'true' : undefined} tabIndex={-1}>
+              <td className="sa-mono">{ac.id}</td>
+              <td className="sa-ck-manual-title">{ac.title || ''}</td>
+              <td className="sa-hint">{ac.evidence || '—'}</td>
+              <td><Tag tone={ac.excepted ? 'warning' : ac.state === 'passed' ? 'success' : ac.state === 'failed' ? 'danger' : 'quiet'}>
+                {ac.excepted ? pt(t, 'ck.wf.exceptedTag') : wfStateText(t, ac.state)}
+              </Tag></td>
+              <td className="sa-ck-ac-notes">
+                {ac.validity && ac.validity !== 'current'
+                  ? <span className="sa-hint">{wfValidityText(t, ac.validity)}</span> : null}
+                {ac.reason ? <span className="sa-hint sa-ck-wf-reason">{codedText(t, ac.reason, ac.reasonI18n)}</span> : null}
+                {ac.evidenceRequest && typeof ac.evidenceRequest === 'object'
+                  ? <div className="sa-ck-wf-evidence-request">
+                    <span className="sa-hint">{pt(t, 'ck.evidence.latestLabel')}</span>
+                    {typeof ac.evidenceRequest.note === 'string' && ac.evidenceRequest.note
+                      ? <span>{ac.evidenceRequest.note}</span> : null}
+                    {typeof ac.evidenceRequest.actor?.id === 'string' && ac.evidenceRequest.actor.id
+                      ? <span className="sa-hint">{pt(t, 'ck.evidence.actor', { actor: ac.evidenceRequest.actor.id })}</span> : null}
+                    {ac.evidenceRequest.at ? <When at={ac.evidenceRequest.at} /> : null}
+                  </div> : null}
+                {!ac.validity || ac.validity === 'current' ? (ac.reason || ac.evidenceRequest ? null : '—') : null}
+              </td>
+              <td><div className="sa-ck-row-actions">
+                {ac.reviewRun?.ticketId && ac.reviewRun?.runId
+                  ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
+                    {pt(t, 'ck.wf.reviewRun')}</Button> : null}
+                {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
+                  ? <Button size="sm" variant="ghost" disabled={busy || disabled || !ac.failureDigest} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
+                  : null}
+                {!ac.reviewRun?.ticketId && !(ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted) ? '—' : null}
+              </div></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>
     </div>
     {canAccept ? <Button size="sm" variant="outline" disabled={busy || disabled}
       onClick={() => open('accept')}>{pt(t, 'ck.wf.accept')}</Button> : null}
@@ -2166,16 +2306,51 @@ function EvidenceBlock({ goal, confirm, requestEvidence, refresh, busy, disabled
 
 const CONDITION_STATES = { met: 'done', waiting: 'ongoing', unmet: 'warning', unknown: 'idle' }
 
-function ConditionsBlock({ goal }) {
+function ConditionsBlock({ goal, onOpenAc, onOpenTicket }) {
   const { t } = usePanel()
   // §13.2: `progress.conditions` is the backend's verdict (labels included); `doneWhen` is the goal's own contract.
   // The projection is authoritative when it speaks, otherwise the sheet still shows the contract it will be judged by.
   const projected = Array.isArray(goal?.progress?.conditions) ? goal.progress.conditions.filter(Boolean) : []
   const raw = Array.isArray(goal?.doneWhen) ? goal.doneWhen : Array.isArray(goal?.conditions) ? goal.conditions : []
   const byId = new Map(raw.map(condition => [String(condition?.id ?? condition?.label ?? ''), condition]))
-  const rows = projected.length ? projected : raw
+  const rows = dedupeConditionRows(projected.length ? projected : raw)
   const toneOf = state => ({ met: 'success', waiting: 'info', unmet: 'warn', unknown: 'muted' }[state] ?? 'muted')
-  return <section className="sa-ck-conditions cond-wrap" aria-label={pt(t, 'ck.conditions.title')}>
+  const evidenceText = item => item.label || item.type || item.acId || item.ticket || pt(t, 'ck.package.other')
+  const renderEvidenceItem = (item, index) => {
+    const label = evidenceText(item)
+    const href = safeHttpUrl(item.href)
+    const internal = typeof item.href === 'string' && item.href.startsWith('/superagent')
+    const key = `${item.acId}|${item.type}|${item.ticket}|${item.href}|${index}`
+    if (href) {
+      return <ExternalLink key={key} href={href}>{label}</ExternalLink>
+    }
+    if (internal) {
+      return <span key={key} className="sa-ck-evidence-item">
+        {item.ticket && !item.manual
+          ? <button type="button" className="link-btn" title={item.text || label}
+            onClick={() => { onOpenTicket?.(item.ticket) }}>{label}</button>
+          : item.acId
+            ? <button type="button" className="link-btn" title={item.text || label}
+              onClick={() => { onOpenAc?.(item.acId) }}>{label}</button>
+            : <span>{label}</span>}
+        {item.ticket && item.acId && !item.manual
+          ? <button type="button" className="link-btn sa-ck-evidence-ac"
+            aria-label={pt(t, 'ck.package.openAc', { ac: item.acId })}
+            onClick={() => { onOpenAc?.(item.acId) }}>{item.acId}</button> : null}
+      </span>
+    }
+    if (item.acId) {
+      return <button key={key} type="button" className="link-btn" title={item.text || label}
+        onClick={() => { onOpenAc?.(item.acId) }}>{label}</button>
+    }
+    return <span key={key} className="sa-hint" title={item.text || label}>{label}</span>
+  }
+  return <section className="sa-ck-conditions cond-wrap" aria-labelledby="sa-ck-conditions-title">
+    <div className="sa-ck-conditions-head">
+      <h3 id="sa-ck-conditions-title" className="sa-ck-evidence-title">{pt(t, 'ck.conditions.title')}</h3>
+      <Tag tone="quiet">{pt(t, 'ck.conditions.readonly')}</Tag>
+      <span className="sa-hint">{pt(t, 'ck.conditions.hint')}</span>
+    </div>
     <div className="conditions">
     {rows.length ? rows.map(condition => {
       const id = String(condition?.id ?? condition?.label ?? '')
@@ -2185,7 +2360,9 @@ function ConditionsBlock({ goal }) {
       const detail = condition?.detail ?? contract.detail
       const label = condition?.label ?? contract.label ?? id
       const evidence = Array.isArray(condition?.evidence) ? condition.evidence : Array.isArray(contract.evidence) ? contract.evidence : []
+      const groups = evidenceTypeGroups(evidence)
       const tone = toneOf(state)
+      const fullEvidence = groups.map(group => `${group.type || pt(t, 'ck.package.other')} × ${group.items.length}: ${group.items.map(evidenceText).join('、')}`).join('\n')
       return <div key={id} className={`sa-ck-condition cond cond-${tone} ${tone}`} data-state={state}>
         <span className={`cond-icon ${tone}`}><StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} /></span>
         <div className="sa-ck-condition-main cond-body">
@@ -2196,9 +2373,17 @@ function ConditionsBlock({ goal }) {
           <span className="cond-detail">{detail ?? ''}</span>
         </div>
         <div className="sa-ck-condition-evidence cond-link">
-          {evidence.map((item, index) => safeHttpUrl(item?.href)
-            ? <ExternalLink key={`${item.href}-${index}`} href={item.href}>{item.type ?? item.label ?? item.href}</ExternalLink>
-            : <span key={`${item?.type ?? index}`} className="sa-hint">{item?.type ?? item?.label ?? ''}</span>)}
+          {groups.map(group => <div key={group.type || '__other__'} className="sa-ck-evidence-group evidence-group">
+            <span className="sa-ck-evidence-head evidence-group-head">
+              <span className="chip muted sa-ck-evidence-chip" title={fullEvidence}
+                aria-label={`${group.type || pt(t, 'ck.package.other')} × ${group.items.length} ${group.items.map(evidenceText).join('、')}`}>
+                {group.type || pt(t, 'ck.package.other')} × {group.items.length}
+              </span>
+            </span>
+            <span className="sa-ck-evidence-items">
+              {group.items.map((item, index) => renderEvidenceItem(item, index))}
+            </span>
+          </div>)}
         </div>
       </div>
     }) : <p className="sa-hint">{pt(t, 'ck.conditions.empty')}</p>}
@@ -2367,90 +2552,103 @@ function MembersDrawer({ goal, queue, open, onClose }) {
  * scope promises), 达成 (what the projection says is met, never recomputed here), 证据 (the links the conditions carry).
  * No endpoint of its own: everything is already on the projection.
  */
-function DeliverablePackage({ goal, open, onClose, onOpenTicket }) {
+function DeliverablePackage({ goal, open, onClose, onOpenTicket, onOpenAc }) {
   const { t } = usePanel()
   if (!goal) return null
   const progress = progressOf(goal)
-  const rows = (Array.isArray(goal.progress?.conditions) ? goal.progress.conditions : Array.isArray(goal.doneWhen) ? goal.doneWhen : [])
+  const rows = packageAcRows(goal)
   const met = rows.filter(row => row?.state === 'met')
-  // §13.1: each AC's verdict carries the evidence that produced it (a Ticket, or a human confirming with what they checked).
-  const sources = Array.isArray(goal.acSources) ? goal.acSources : []
-  // Evidence groups by type — the prototype's `evidence-group` + `evidence-group-head` (type on the left, count right).
-  const evidence = (() => {
-    const byType = new Map()
-    for (const row of rows) {
-      for (const item of (Array.isArray(row?.evidence) ? row.evidence : [])) {
-        const type = item?.type ?? pt(t, 'ck.package.other')
-        if (!byType.has(type)) byType.set(type, [])
-        byType.get(type).push({ href: safeHttpUrl(item?.href), label: item?.type ?? (typeof item === 'string' ? item : String(item?.href ?? '')) })
-      }
-    }
-    return [...byType].map(([type, items]) => ({ type, items }))
-  })()
   const scope = (Array.isArray(goal.scope) ? goal.scope : []).map(item => typeof item === 'string' ? item
     : [item?.uc, ...(Array.isArray(item?.acIds) ? item.acIds : [])].filter(Boolean).join(' · ')).filter(Boolean)
+  const stateLabel = state => pt(t, `ck.package.state.${['met', 'unmet', 'waiting'].includes(state) ? state : 'unknown'}`)
+  const evidenceText = item => item.label || item.type || item.acId || item.ticket || pt(t, 'ck.package.other')
+  const renderEvidence = (item, index) => {
+    const label = evidenceText(item)
+    const href = safeHttpUrl(item.href)
+    const internal = typeof item.href === 'string' && item.href.startsWith('/superagent')
+    const key = `${item.acId}|${item.type}|${item.ticket}|${item.href}|${index}`
+    if (href) return <ExternalLink key={key} href={href}>{label}</ExternalLink>
+    if (item.ticket && !item.manual) {
+      return <button key={key} type="button" className="link-btn sa-ck-package-open"
+        aria-label={pt(t, 'ck.package.openTicket', { ticket: item.ticket })}
+        onClick={() => { onClose?.(); onOpenTicket?.(item.ticket) }}>{label}</button>
+    }
+    if (item.acId && (internal || item.manual || item.type === '人工')) {
+      return <button key={key} type="button" className="link-btn sa-ck-package-open"
+        aria-label={pt(t, 'ck.package.openAc', { ac: item.acId })}
+        onClick={() => { onClose?.(); onOpenAc?.(item.acId) }}>{label}</button>
+    }
+    if (item.acId) {
+      return <button key={key} type="button" className="link-btn sa-ck-package-open"
+        aria-label={pt(t, 'ck.package.openAc', { ac: item.acId })}
+        onClick={() => { onClose?.(); onOpenAc?.(item.acId) }}>{label}</button>
+    }
+    if (item.ticket) {
+      return <button key={key} type="button" className="link-btn sa-ck-package-open"
+        aria-label={pt(t, 'ck.package.openTicket', { ticket: item.ticket })}
+        onClick={() => { onClose?.(); onOpenTicket?.(item.ticket) }}>{label}</button>
+    }
+    return <span key={key} className="sa-hint">{label}</span>
+  }
+  const exportText = rows.map(row => [
+    row.id,
+    row.title || '—',
+    stateLabel(row.state),
+    row.evidence.map(item => `${item.type || pt(t, 'ck.package.other')}: ${evidenceText(item)}${item.ticket ? ` (${item.ticket})` : ''}`).join('; ') || pt(t, 'ck.package.noEvidence'),
+  ].join('\t')).join('\n')
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.package.title')} closeLabel={t('cancel')}>
-    <div className="sa-ck-package">
-      <div className="detail-section">
-        <h3>{pt(t, 'ck.package.want')}</h3>
-        {/* The prototype's 成果包 lists each requirement as a `report-row` (requirement left, verdict chip right, detail
-            under it) — the same three columns as the package, in the shape the prototype draws them. */}
-        <div className="report">
-          {rows.map(row => <div key={row?.id ?? row?.label} className="report-row">
-            <div className="report-top">
-              <div className="report-req">{row?.label ?? row?.id}</div>
-              <span className={`chip ${row?.state === 'met' ? 'success' : row?.state === 'unmet' ? 'warn' : 'muted'}`}>
-                {pt(t, `ck.state.${row?.state === 'met' ? 'done' : row?.state === 'unmet' ? 'needs' : 'active'}`)}
-              </span>
-            </div>
-            {row?.detail ? <div className="report-ev">{row.detail}</div> : null}
-          </div>)}
-          {scope.length ? <div className="report-row">
-            <div className="report-top"><div className="report-req">{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</div></div>
-          </div> : null}
+    <div className="sa-ck-package detail-section">
+      <div className="sa-ck-package-head">
+        <div className="sa-ck-package-scope">
+          {scope.length ? <span className="chip outline">{pt(t, 'ck.package.scope', { scope: scope.join('、') })}</span> : null}
+          {progress.readProblem ? <span className="sa-hint sa-info-warn">{pt(t, 'ck.progress.unavailable')}</span> : null}
         </div>
+        <CopyButton value={exportText} label={pt(t, 'ck.package.copy')} />
       </div>
-      <div className="detail-section">
-        <h3>{pt(t, 'ck.package.done')}</h3>
-        <ul><li>{progress.readProblem ? pt(t, 'ck.progress.unavailable') : pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
+      <h3>{pt(t, 'ck.package.checklist')}</h3>
+      {rows.length ? <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.package.checklist')} tabIndex={0}>
+        <table className="sa-ck-table sa-ck-package-table">
+          <caption className="sa-sr-only">{pt(t, 'ck.package.checklist')}</caption>
+          <thead><tr>
+            <th scope="col">{pt(t, 'ck.package.ac')}</th>
+            <th scope="col">{pt(t, 'ck.package.requirement')}</th>
+            <th scope="col">{pt(t, 'ck.package.verdict')}</th>
+            <th scope="col">{pt(t, 'ck.package.evidenceCol')}</th>
+          </tr></thead>
+          <tbody>{rows.map(row => <tr key={row.id} data-ac-id={row.id} data-state={row.state}>
+            <td className="sa-mono">{row.id}</td>
+            <td>{row.title || '—'}{row.type ? <span className="sa-hint"> · {row.type}</span> : null}</td>
+            <td><span className={`chip ${row.state === 'met' ? 'success' : row.state === 'unmet' ? 'warn' : 'muted'}`}>
+              {stateLabel(row.state)}
+            </span></td>
+            <td>{row.evidence.length
+              ? <ul className="sa-ck-package-evidence">{row.evidence.map((item, index) => <li key={`${row.id}-${index}`}>
+                {renderEvidence(item, index)}</li>)}</ul>
+              : <span className="sa-hint">{pt(t, 'ck.package.noEvidence')}</span>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <p className="sa-hint">{pt(t, 'ck.package.noAcs')}</p>}
+      <details className="sa-ck-package-meta">
+        <summary>{pt(t, 'ck.package.meta')}</summary>
+        <ul>
+          <li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
           <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
-      {/* §13.1 budgetTokens had no reader; the worker's own usage is the only measurement, so report what it saw. A
-          budget that is set but that no run has reported against must say so: showing nothing reads as "no budget". */}
-      {Number(goal.budget?.budgetTokens ?? 0) > 0
-        ? <li>{Number(goal.budget?.usedTokens ?? 0) > 0
-          ? pt(t, 'ck.package.budgetUsed', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'),
-            runs: Number(goal.budget.reportedRuns ?? 0), limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })
-          : pt(t, 'ck.package.budgetUnreported', { limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })}</li>
-        : Number(goal.budget?.usedTokens ?? 0) > 0
-          ? <li>{pt(t, 'ck.package.usedTokens', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'), runs: Number(goal.budget.reportedRuns ?? 0) })}</li>
-          : null}
-          {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}</ul>
-      </div>
-      <div className="detail-section">
-        <h3>{pt(t, 'ck.package.evidence')}</h3>
-        {sources.length ? <div className="evidence-group">
-          <div className="evidence-group-head"><b>{pt(t, 'ck.package.sources')}</b><span>{sources.length}</span></div>
-          <ul>{sources.map(item => <li key={item.acId} className="report-ev">
-            {item.kind === 'ticket'
-              ? <button type="button" className="link-btn sa-ck-ac-source" onClick={() => onOpenTicket?.(item.ticket)}>
-                {pt(t, item.result === 'failed' ? 'ck.package.sourceTicketFailed' : 'ck.package.sourceTicket', { ac: item.acId, ticket: item.ticket })}</button>
-              : <span>{pt(t, 'ck.package.sourceManual', { ac: item.acId })}{item.text ? ` · ${item.text}` : ''}</span>}
-          </li>)}</ul>
-        </div> : null}
-        {evidence.length
-          ? evidence.map(group => <div key={group.type} className="evidence-group">
-            <div className="evidence-group-head"><b>{group.type}</b><span>{group.items.length}</span></div>
-            <ul>{group.items.map((item, index) => <li key={index} className="report-ev">{item.href
-              ? <ExternalLink href={item.href}>{item.label}</ExternalLink>
-              : <span>{item.label}</span>}</li>)}</ul>
-          </div>)
-          : <p className="sa-hint">{pt(t, 'ck.package.noEvidence')}</p>}
-      </div>
+          {Number(goal.budget?.budgetTokens ?? 0) > 0
+            ? <li>{Number(goal.budget?.usedTokens ?? 0) > 0
+              ? pt(t, 'ck.package.budgetUsed', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'),
+                runs: Number(goal.budget.reportedRuns ?? 0), limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })
+              : pt(t, 'ck.package.budgetUnreported', { limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })}</li>
+            : Number(goal.budget?.usedTokens ?? 0) > 0
+              ? <li>{pt(t, 'ck.package.usedTokens', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'), runs: Number(goal.budget.reportedRuns ?? 0) })}</li>
+              : null}
+          {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}
+        </ul>
+      </details>
     </div>
   </Modal>
 }
 
-function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, setKind, onOpenTicket }) {
+function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, setKind, onOpenTicket, onOpenAc }) {
   const { t } = usePanel()
   const [text, setText] = useState('')
   const [pkgOpen, setPkgOpen] = useState(false)
@@ -2517,7 +2715,7 @@ function Composer({ goal, disabled, stopped, onSubmit, busy, inputRef, kind, set
         onClick={() => { void send() }}>{pt(t, 'ck.composer.send')}</Button>
     </div>
     <DeliverablePackage goal={goal} open={pkgOpen} onClose={() => setPkgOpen(false)}
-      onOpenTicket={onOpenTicket} />
+      onOpenTicket={onOpenTicket} onOpenAc={onOpenAc} />
     {/* The bar is a flex row; a hint appended as a sibling was squeezed into whatever width was left (42px at 1440,
         CJK one character per line). Give the hints their own full-width row instead. */}
     {disabled || stopped
@@ -3153,6 +3351,36 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
   const updatedAt = useGoalUpdateNotice(goal)
   const state = stateOf(goal)
   const phase = phaseOf(goal)
+  const rootRef = useRef(null)
+  const [focusAc, setFocusAc] = useState(undefined)
+  const openAc = useCallback(acId => {
+    if (!acId) return
+    setFocusAc({ id: String(acId), nonce: Date.now() })
+  }, [])
+  useEffect(() => { setFocusAc(undefined) }, [goal?.id])
+  useEffect(() => {
+    if (!focusAc?.id) return undefined
+    let frame
+    let attempts = 0
+    const focusRow = () => {
+      const root = rootRef.current
+      const row = [...(root?.querySelectorAll?.('[data-ac-id]') ?? [])]
+        .find(node => node.getAttribute('data-ac-id') === focusAc.id && node.closest?.('.sa-ck-ac-ledger'))
+      if (!row) {
+        attempts += 1
+        if (attempts < 30 && typeof window.requestAnimationFrame === 'function') {
+          frame = window.requestAnimationFrame(focusRow)
+        }
+        return
+      }
+      row.scrollIntoView?.({ block: 'center' })
+      if (!row.hasAttribute?.('tabindex')) row.setAttribute?.('tabindex', '-1')
+      row.focus?.({ preventScroll: true })
+    }
+    if (typeof window.requestAnimationFrame === 'function') frame = window.requestAnimationFrame(focusRow)
+    else focusRow()
+    return () => { if (frame && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frame) }
+  }, [focusAc, goal?.id, goal?.workflow?.acs?.length, goal?.workflow?.acs])
   // UI-03: stalled is a clock state, not an update announcement — it sits beside「最后活动」, not in the `role=status`
   // live region below, so a screen reader hears it when the sheet opens instead of being interrupted by every poll.
   const stall = stallTextOf(t, goal, 'sheet')
@@ -3175,7 +3403,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
   const specParse = spec.state === 'parse-error'
   const specError = spec
   const notify = goal?.notify
-  return <div className="sa-ck-main main">
+  return <div className="sa-ck-main main" ref={rootRef}>
     <div className="sa-ck-head page-head">
       <div className="sa-ck-idline crumb">
         <span className="sa-mono">{goal.id}</span>
@@ -3251,11 +3479,11 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
     {goal.workflow?.legacy === false ? <AutonomyStrip goal={goal} actions={actions} /> : null}
 
-    <ConditionsBlock goal={goal} />
+    <ConditionsBlock goal={goal} onOpenAc={openAc} onOpenTicket={openTicket} />
     <IssuesBlock goal={goal} onOpen={openTicket} />
-    <EvidenceBlock goal={goal} confirm={actions.confirmAc} requestEvidence={actions.requestEvidence}
-      refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />
-    <SpecBar goal={goal} />
+    {state === 'done' ? null : <EvidenceBlock goal={goal} confirm={actions.confirmAc} requestEvidence={actions.requestEvidence}
+      refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />}
+    {state === 'done' ? null : <SpecBar goal={goal} />}
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
@@ -3263,10 +3491,11 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
       acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
-      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket} />
+      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
+      highlightAcId={focusAc?.id} />
     <Composer goal={goal} disabled={state === 'done'} stopped={state === 'stopped'} onSubmit={actions.correction}
       busy={actions.busy} inputRef={actions.composerRef} kind={actions.kind} setKind={actions.setKind}
-      onOpenTicket={openTicket} />
+      onOpenTicket={openTicket} onOpenAc={openAc} />
     <ActivityBlock goal={goal} />
   </div>
 }
