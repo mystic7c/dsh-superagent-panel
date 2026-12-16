@@ -21,8 +21,9 @@ import { TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
 import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
-/** Escape closes a modal drawer and hands focus back to whatever opened it. The mask alone only serves the pointer. */
-function useDialogKeys(open, onClose, panelRef) {
+/** Escape closes a modal drawer and hands focus back to whatever opened it. The mask alone only serves the pointer.
+ *  `fallbackSelector` names the control to focus when the opener is gone or was never focused (a deep-linked drawer). */
+function useDialogKeys(open, onClose, panelRef, fallbackSelector, shouldRestore) {
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
@@ -45,9 +46,13 @@ function useDialogKeys(open, onClose, panelRef) {
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
-      if (previous && typeof previous.focus === 'function') previous.focus()
+      if (shouldRestore && !shouldRestore()) return
+      const restore = previous && previous !== document.body && previous.isConnected
+        ? previous
+        : fallbackSelector ? document.querySelector(fallbackSelector) : null
+      if (restore && typeof restore.focus === 'function') restore.focus()
     }
-  }, [open, panelRef])
+  }, [open, panelRef, fallbackSelector, shouldRestore])
 }
 
 Object.assign(PAGE_TEXT, {
@@ -3137,12 +3142,20 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
 /** ApiError already carries a translated message; a locally built validation Error does not. */
 const errorTextOf = error => String(error?.message ?? error ?? '')
 
-function QueueDrawer({ route, onClose }) {
+/** AC-FIX-LAYOUT-02: the queue drawer is a shell-level overlay hosted by PanelShell, so opening it from any tab
+ *  leaves the page route untouched. It owns focus/Esc handling and returns focus to the header trigger on close. */
+export function QueueDrawer({ route, onClose }) {
   const { t } = usePanel()
-  // fixed overlay, but rendered inside `.sa-main`: the execution queue keeps its contract markup where it has always been.
+  const panelRef = useRef(undefined)
+  // Navigating to a Ticket (route.id) unmounts the overlay: focus belongs to the destination, not the trigger.
+  const routeRef = useRef(route)
+  routeRef.current = route
+  const shouldRestore = useCallback(() => !routeRef.current?.id, [])
+  useDialogKeys(true, onClose, panelRef, '.sa-head-tools button[aria-pressed]', shouldRestore)
   return <div className="sa-ck-drawer sa-proto" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
-    <div className="sa-ck-drawer-panel sa-queue-drawer" role="dialog" aria-modal="true" aria-label={pt(t, 'ck.queue.title')}>
+    <div ref={panelRef} tabIndex={-1} className="sa-ck-drawer-panel sa-queue-drawer" role="dialog" aria-modal="true"
+      aria-label={pt(t, 'ck.queue.title')}>
       <div className="sa-ck-drawer-head drawer-head">
         <h2 className="sa-section-title drawer-title">{pt(t, 'ck.queue.title')}</h2>
         <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.queue.close')} onClick={onClose} />
@@ -3161,7 +3174,7 @@ function TicketDrawer({ id, goal, run, onClose }) {
         <span className="sa-mono drawer-title">{id}</span>
         <IconButton className="icon-btn" icon={<Icon name="close" size={16} />} label={pt(t, 'ck.ticket.close')} onClick={onClose} />
       </div>
-      <div className="sa-ck-drawer-body drawer-body"><TicketDetail id={id} page="cockpit" focusRun={run} /></div>
+      <div className="sa-ck-drawer-body drawer-body"><TicketDetail key={id} id={id} page="cockpit" focusRun={run} /></div>
     </div>
   </div>
 }
@@ -3427,8 +3440,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
           {updatedAt ? <Tag tone="info">{pt(t, 'ck.stateUpdated')} · <When at={updatedAt} /></Tag> : null}
         </span>
       </div>
-      {/* §13.9: the prototype keeps the title and its actions on one line (title left, actions right). Stacking them
-          pushed the meta row and the next step a full row further down the page than the prototype. */}
+      {/* AC-FIX-LAYOUT-01: the title owns the full workspace width and the actions sit on their own row below, so a
+          long multi-line goal title is never squeezed by the three verb buttons. */}
       <div className="sa-ck-title-row title-row">
         <h2 className="sa-ck-title page-title">{titleOf(goal)}</h2>
         <div className="sa-ck-head-actions actions">
@@ -3539,7 +3552,7 @@ export function CockpitPage({ route }) {
   const attentionGroups = buildAttentionGroups({ t, goals, inboxItems, ticketTitles })
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
-  const select = useCallback(id => navigate({ page: 'cockpit', goal: id, ...(route.queue === '1' ? { queue: '1' } : {}) }), [navigate, route.queue])
+  const select = useCallback(id => navigate({ page: 'cockpit', goal: id }), [navigate])
   const reload = list.reload
   // The top bar's「需要你处理 N 件」comes from its own `engine/status` poll (30s). A goal action just changed that
   // number, so refresh both or the panel argues with itself for half a minute.
@@ -3749,17 +3762,15 @@ export function CockpitPage({ route }) {
 
   // Ticket detail replaces the goal sheet's focus but keeps the rail; it is a drawer, not a page.
   const openTicket = route.id
-  const closeTicket = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}), ...(route.queue === '1' ? { queue: '1' } : {}) })
-  const closeQueue = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}) })
+  const closeTicket = () => navigate({ page: 'cockpit', ...(route.goal ? { goal: route.goal } : {}) })
 
   useEffect(() => {
-    if (!(openTicket || route.queue === '1' || route.goal)) return undefined
+    if (!(openTicket || route.goal)) return undefined
     const onKeyDown = event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (event.target !== window && event.target !== document && !surface.current?.contains(event.target)) return
       event.stopPropagation()
       if (openTicket) closeTicket()
-      else if (route.queue === '1') closeQueue()
       else navigate({ page: 'cockpit' })
     }
     window.addEventListener('keydown', onKeyDown)
@@ -3801,7 +3812,7 @@ export function CockpitPage({ route }) {
   </div>
   // 没有数据/未支持时保留整页状态；正常时表是主视图，详情进右侧抽屉（route.goal 决定抽屉是否打开）。
   const drawerGoal = route.goal ? selected : undefined
-  const closeDrawer = () => navigate({ page: 'cockpit', ...(route.queue === '1' ? { queue: '1' } : {}) })
+  const closeDrawer = () => navigate({ page: 'cockpit' })
 
   return <div className="sa-cockpit-page" ref={pageRef} data-workspace={drawerGoal ? 'true' : undefined}>
     {offline ? <Banner tone="danger" title={pt(t, 'ck.banner.offline')} hint={undefined}
@@ -3827,7 +3838,6 @@ export function CockpitPage({ route }) {
         </aside>
         : null}
     </div>
-    {route.queue === '1' && !openTicket ? <QueueDrawer route={route} onClose={closeQueue} /> : null}
     {openTicket ? <TicketDrawer id={route.id} goal={route.goal} run={route.run} onClose={closeTicket} /> : null}
     <NewGoalModal open={newOpen} goal={reuseGoal} onClose={() => { setNewOpen(false); setReuseGoal(undefined) }}
       onStarted={id => { void reload(); if (id) navigate({ page: 'cockpit', goal: id }) }} />

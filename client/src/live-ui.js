@@ -253,6 +253,8 @@ Object.assign(PAGE_TEXT, {
   // One name per action across the panel (critique 2026-11-05 #3/#20).
   actions: {
     checkNow: ['检查新消息', 'Check for new messages'],
+    checking: ['检查中…', 'Checking…'],
+    checkDone: ['已检查', 'Checked'],
     refreshStatus: ['刷新状态', 'Refresh status'],
     openExecution: ['全部工单', 'All tickets'],
     openSource: ['打开来源页', 'Open Source'],
@@ -320,7 +322,8 @@ Object.assign(PAGE_TEXT, {
       'Publish started; a failing gate is repaired by the worker and retried'],
     publishDone: ['已发布 MR #{iid}', 'Published MR #{iid}'],
     publishPushed: ['已推送分支。', 'Branch pushed.'],
-    pollDone: ['检查完成：可接单 {accepted} · 忽略 {ignored}（干跑，未写入）', 'Check finished: {accepted} acceptable · {ignored} ignored (dry run, nothing written)'],
+    pollDone: ['检查完成：可处理 {accepted} 条，忽略 {ignored} 条（仅检查，未执行）',
+      'Check finished: {accepted} to process, {ignored} ignored (check only, nothing run)'],
     pauseDone: ['已暂停处理。', 'Processing paused.'],
     resumeDone: ['已恢复处理。', 'Processing resumed.'],
     configReloaded: ['配置已重载。', 'Configuration reloaded.'],

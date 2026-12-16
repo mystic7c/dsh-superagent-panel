@@ -179,6 +179,7 @@ export const PANEL_CSS = `
   gap: var(--sa-sp-8) var(--sa-sp-16); min-width: 0; }
 .sa-list-stage { min-width: 0; flex: 1 1 auto; }
 .sa-viewbar { display: flex; align-items: center; gap: var(--sa-sp-8); flex: none; }
+.sa-list-actions { display: flex; align-items: center; gap: var(--sa-sp-8); flex: none; margin-left: auto; }
 .sa-control-divider { width: 0.5px; height: var(--sa-sp-16); background: var(--sa-line); flex: none; }
 .sa-switch-field { display: flex; align-items: center; gap: var(--sa-sp-8); min-width: 0; }
 .sa-switch-label { font-size: var(--sa-fs-meta); line-height: 1.4; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
@@ -843,13 +844,19 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-input:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
 .sa-input:focus-within { border-color: var(--dsw-alias-brand-primary); outline: var(--sa-focus); outline-offset: -1px; }
 .sa-input-full { width: 100%; }
-.sa-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary);
-  font: inherit; font-size: var(--sa-fs-body); align-self: stretch; }
+.sa-input input { flex: 1; min-width: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: transparent;
+  color: var(--dsw-alias-label-primary); font: inherit; font-size: var(--sa-fs-body); align-self: stretch; }
+.sa-input input:hover, .sa-input input:focus { border: 0; outline: 0; box-shadow: none; }
+/* Keep the prototype's narrow numeric field inside the wrapper (the old .text-input[type=number] rule is gone). */
+.sa-input input[type="number"] { flex: 0 0 96px; width: 96px; text-align: right; font-family: var(--sa-font-mono);
+  font-variant-numeric: tabular-nums; }
 .sa-input-icon { display: inline-flex; color: var(--sa-label-tertiary); }
-.sa-select { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 var(--sa-sp-8);
+.sa-select { box-sizing: border-box; width: 200px; max-width: 100%; min-width: 0; height: 32px; padding: 0 var(--sa-sp-8);
   border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-sm); font: inherit; font-size: var(--sa-fs-body);
   color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1, transparent); }
-.sa-select:focus-visible { outline: var(--sa-focus); outline-offset: 1px; }
+.sa-select:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
+.sa-select:focus-visible { border-color: var(--dsw-alias-brand-primary); outline: var(--sa-focus); outline-offset: 1px; }
+.sa-select.sa-input-full { width: 100%; }
 .sa-textarea { box-sizing: border-box; width: 100%; min-width: 0; border: 0.5px solid var(--sa-line);
   border-radius: var(--sa-r-sm); padding: var(--sa-sp-8) var(--sa-sp-12); font: inherit; font-size: var(--sa-fs-body);
   line-height: 1.5; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1, transparent); resize: vertical; }
@@ -1113,7 +1120,6 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-modal-description { margin: 0; font-size: var(--sa-fs-body); line-height: 1.5; color: var(--dsw-alias-label-secondary); }
 .sa-modal-body { margin-top: 0; }
 .sa-modal-footer { margin-top: 0; display: flex; justify-content: flex-end; gap: var(--sa-sp-8); flex-wrap: wrap; }
-.sa-toast-error { color: var(--sa-danger-text, var(--dsw-alias-state-error-primary)); }
 /* The Claude Code TUI the panel hosts itself. It floats over the page so a run row stays readable next to it; the
    screen is xterm's own canvas, so only the frame around it follows the panel's tokens. */
 .sa-terminal { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; width: 100%; height: 100%;
@@ -1199,10 +1205,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-chat-body { max-height: 60vh; }
 }
 .sa-toast { position: fixed; left: 50%; bottom: var(--sa-sp-24, 24px); transform: translateX(-50%); z-index: 1200;
+  display: flex; align-items: center; gap: var(--sa-sp-8, 8px); pointer-events: none;
   max-width: min(560px, calc(100vw - var(--sa-sp-32, 32px) * 2)); padding: var(--sa-sp-8, 8px) var(--sa-sp-16, 16px);
-  border-radius: var(--sa-r-md, 8px); background: var(--dsw-alias-toast-bg, var(--dsw-alias-bg-overlay));
-  color: var(--dsw-alias-toast-label, var(--dsw-alias-label-primary-foreground)); box-shadow: var(--dsw-elevation-prominent);
+  border-radius: var(--sa-r-md, 8px);
+  /* One paired inverse surface: dark ink on the light base (and light ink on the dark base) stays AA in both themes. */
+  background: var(--dsw-alias-toast-bg, var(--dsw-alias-label-primary));
+  color: var(--dsw-alias-toast-label, var(--dsw-alias-bg-base)); box-shadow: var(--dsw-elevation-prominent);
   font-size: var(--sa-fs-body, 13px); line-height: 1.5; overflow-wrap: anywhere; }
+.sa-toast svg { flex: none; }
 .sa-info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0;
   border: 0; background: none; color: var(--sa-label-tertiary); cursor: help; }
 /* Same trick as the chip remove: 16px icon, 24px target. */
@@ -1314,6 +1324,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 }
 @container (max-width: 560px) {
   .sa-list-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sa-sp-8); }
+  .sa-list-actions { margin-left: 0; justify-content: flex-start; }
   /* Phones: the two view switches share a row and the include-ended switch takes the row under them. */
   .sa-viewbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--sa-sp-8) var(--sa-sp-12); width: 100%; }
@@ -1544,8 +1555,6 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-proto.sa-proto .bot-mini,
   .sa-proto.sa-proto .spec-step.is-done .spec-step-no,
   .sa-proto.sa-proto .spec-step.is-doing .spec-step-no { color: var(--dsw-alias-bg-base); }
-  /* The toast paints ink with hard-coded white text, and it is outside the page subtree: scope it and out-rank it. */
-  .sa-proto.sa-proto .toast.is-open { color: var(--dsw-alias-bg-base); }
 
 .sa-cockpit { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0; align-items: start; min-width: 0; }
 /* The prototype narrows its rail below 1360/1180 (its app grid); the cockpit has its own grid, so mirror the numbers. */
@@ -1595,12 +1604,13 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-last { margin-left: auto; color: var(--sa-label-tertiary); font-size: var(--sa-fs-caption); }
 /* UI-03: stalled is a warning state, not another timestamp — it has to stand beside「最后活动」/「读取于」. */
 .sa-ck-stall { color: var(--sa-warn-text); font-size: var(--sa-fs-caption); }
-.sa-ck-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sa-sp-12); flex-wrap: wrap; }
+.sa-ck-title-row { display: flex; flex-direction: column; align-items: stretch; gap: var(--sa-sp-8); }
 .sa-ck-title-row .sa-ck-head-actions { margin-top: 0; }
-.sa-ck-title { margin: 0; font-size: var(--sa-fs-page); line-height: 1.3; font-weight: 600; word-break: break-word; }
+.sa-ck-title { margin: 0; min-width: 0; width: 100%; font-size: var(--sa-fs-page); line-height: 1.3; font-weight: 600;
+  overflow-wrap: anywhere; }
 /* Specificity, not order: prototype-css ships .sa-proto .page-title{flex:1;min-width:0} after this file and the heading
-   carries both classes, which squeezed the title to one character per line at 1024 and let the verbs keep the row. */
-.sa-proto .sa-ck-title-row .sa-ck-title { flex: 1 1 260px; min-width: min(100%, 260px); }
+   carries both classes. The title now owns the full row and the actions sit on their own row below (AC-FIX-LAYOUT-01). */
+.sa-proto .sa-ck-title-row .sa-ck-title { flex: 0 0 auto; min-width: 0; width: 100%; }
 .sa-ck-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
 .sa-ck-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
 .sa-ck-next { display: flex; align-items: baseline; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12);
@@ -1837,10 +1847,6 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-ck-condition-evidence { grid-column: 2; justify-content: flex-start; }
   .sa-ck-conditions .sa-ck-condition .cond-label { white-space: normal; overflow-wrap: anywhere; }
 }
-/* The Input wrapper already draws the field border; the prototype's .text-input drew a second one inside it, which
-   read as a doubled line in dark mode. */
-.sa-proto .sa-input .text-input { width: 100%; height: auto; border: 0; border-radius: 0; background: transparent; padding: 0; }
-.sa-proto .sa-input .text-input:hover, .sa-proto .sa-input .text-input:focus { border: 0; }
 
 /* Fixed overlays, still inside the page subtree so the execution queue keeps its contract markup. */
 .sa-ck-drawer { position: fixed; inset: 0; z-index: 60; }
@@ -1852,7 +1858,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8);
   padding: var(--sa-sp-12) var(--sa-sp-16); border-bottom: 0.5px solid var(--sa-line); }
 .sa-ck-drawer-head .sa-section-title { margin: 0; }
-.sa-ck-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sa-sp-16) var(--sa-sp-24) var(--sa-sp-32); }
+.sa-ck-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--sa-sp-24) var(--sa-sp-32); }
+/* The scroll container has no top padding so the sticky detail nav pins flush to its top edge; the 16px breathing room
+   moves onto the first content node and scrolls away with it (AC-FIX-LAYOUT-04). */
+.sa-ck-drawer-body > :first-child { margin-top: var(--sa-sp-16); }
+.sa-ck-drawer-body .sa-section { scroll-margin-top: 0; }
 
 /* 来源行上的目标 chip：可点的 chip，点了回驾驶舱对应目标（§13.4 事实入口） */
 .sa-signal-goal { padding: var(--sa-sp-4) var(--sa-sp-8); border-radius: var(--sa-r-md); border: 0.5px solid var(--sa-line); background: transparent;
@@ -1927,8 +1937,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-proto.sa-cockpit .sa-ck-goals { grid-row: 3; }
   .sa-proto.sa-cockpit .rail-note { display: none; }
   .sa-proto.sa-cockpit .rail-new { grid-column: 2; }
-  .sa-proto.sa-cockpit .sa-ck-title-row { display: block; }
-  .sa-proto.sa-cockpit .sa-ck-head-actions { margin-top: var(--sa-sp-8); }
+  .sa-proto.sa-cockpit .sa-ck-title-row { display: flex; }
 }
 
 /* UI-01: candidate and evidence stay beside the decision, then the actual server receipt. */

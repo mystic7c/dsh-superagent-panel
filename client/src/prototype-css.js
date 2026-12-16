@@ -562,13 +562,7 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .popover-actions{display:flex;justify-content:flex-end;gap:var(--sp-4)}
 .sa-proto .btn-danger{background:var(--error);color:#fff;border-color:var(--error)}
 .sa-proto .btn-danger:hover{background:color-mix(in srgb,var(--error) 86%,#000)}
-.sa-proto .toast{
-  position:fixed;left:50%;bottom:24px;transform:translate(-50%,var(--sp-8));opacity:0;pointer-events:none;
-  z-index:90;display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-8) var(--sp-12);border-radius:var(--r-md);
-  background:var(--ink);color:#fff;font-size:12px;line-height:1.4;max-width:min(520px,calc(100vw - 40px));
-  box-shadow:0 12px 32px rgba(15,23,42,.22);transition:opacity .18s ease,transform .18s ease;
-}
-.sa-proto .toast.is-open{opacity:1;transform:translate(-50%,0)}
+/* Toast surface, colour and motion live in the panel's single .sa-toast rule; only tone icons are adjusted here. */
 .sa-proto .toast svg{flex:none}
 .sa-proto .toast.success svg{color:#5fd39b}
 .sa-proto .toast.warn svg{color:#f1c06a}
@@ -711,13 +705,7 @@ export const PROTOTYPE_CSS = String.raw`
 .sa-proto .field-label b,.sa-proto .sa-field-label b,.sa-proto .sa-field-head b{font-size:12px;font-weight:500;line-height:1.45}
 .sa-proto .field-label small,.sa-proto .sa-field-label small,.sa-proto .sa-field-head small{font-size:11px;line-height:1.5;color:var(--text-3)}
 .sa-proto .field-control,.sa-proto .sa-field-control{display:flex;justify-content:flex-end;align-items:center;gap:var(--sp-8);min-width:0}
-.sa-proto .text-input,.sa-proto .select-input{
-  height:var(--size-md);width:200px;max-width:100%;border:.5px solid var(--line-strong);border-radius:var(--r-sm);
-  background:var(--bg);padding:0 var(--sp-8);font-size:12px;color:var(--text);transition:border-color .15s;
-}
-.sa-proto .text-input[type="number"]{width:96px;text-align:right;font-family:var(--mono)}
-.sa-proto .text-input:hover,.sa-proto .select-input:hover{border-color:var(--text-3)}
-.sa-proto .text-input:focus,.sa-proto .select-input:focus{outline:2px solid color-mix(in srgb,var(--focus) 55%,transparent);outline-offset:1px;border-color:var(--info)}
+/* Field controls are styled by the panel's .sa-input / .sa-select rules only (AC-FIX-LAYOUT-03). */
 .sa-proto .switch{
   --inset:var(--sp-4);
   --outer-radius:calc(var(--size-sm) / 2);
