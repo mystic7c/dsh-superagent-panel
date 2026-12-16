@@ -189,12 +189,11 @@ export function ExecutionQueuePage({ route }) {
   const recentRunTone = recentRunFailed ? 'danger' : recentRunWaiting ? 'warning' : ticketStatus(recentRun ?? {}).tone
   const recentRunLabel = recentRunFailed ? pt(t, 'ex.recentFailed')
     : recentRunWaiting ? pt(t, 'ex.recentWaiting') : recentView?.label
-  const counts = list.data?.counts ?? {}
-  // The host counts lifecycle stages; `dismissed` is a slice of the ended history, so its count comes from the rows.
-  const countOf = group => group === 'dismissed'
-    ? tickets.filter(ticket => ticket.status === 'dismissed').length
-    : Number.isFinite(counts[group]) ? counts[group]
-      : group === 'all' ? tickets.length : tickets.filter(ticket => ticketStatus(ticket).group === group).length
+  // Every count comes from the same rows and the same status mapping as the list below it: the header, the filter
+  // chips and the groups can never quote two different numbers for one stage.
+  const countOf = group => group === 'all' ? tickets.length
+    : group === 'dismissed' ? tickets.filter(ticket => ticket.status === 'dismissed').length
+      : tickets.filter(ticket => ticketStatus(ticket).group === group).length
   const EXEC_STAGE_LABEL = { queued: 'ex.stageQueued', working: 'ex.stageWorking', waiting: 'ex.stageWaiting',
     failed: 'ex.stageFailed', done: 'ex.stageDone', dismissed: 'ex.stageDismissed' }
   // Each chip carries its own count: the filter row is the one place that answers "how much of the queue is in this

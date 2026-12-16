@@ -240,7 +240,7 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffOpenGate': ['闸门待决定', 'A gate is waiting for a decision'],
   'detail.handoffOpenFailed': ['失败待处理', 'Failed, needs handling'],
   'detail.handoffOpenUnknownExit': ['无法直接恢复（未知退出）', 'Cannot resume (unknown exit)'],
-  'detail.handoffOpenHeld': ['目标额度冻结，不能新派发', 'Goal budget frozen: no new dispatch'],
+  'detail.handoffOpenHeld': ['闸门已通过，等待独立复核与交付许可', 'Gates passed; awaiting independent review and delivery approval'],
   'detail.handoffNextWait': ['等这一轮跑完', 'Wait for this run to finish'],
   'detail.handoffNextAnswer': ['回答后以新运行继续', 'Answer to continue as a new run'],
   'detail.handoffNextGate': ['选择放行、重试或停止', 'Release, retry or stop the gate'],

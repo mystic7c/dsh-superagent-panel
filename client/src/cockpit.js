@@ -7,7 +7,7 @@
 
 import { useBoardMotion } from "./board-motion.js"
 import { recallPageState, rememberPageState } from "./router.js"
-import { goalTickets, goalMembers, memberTickets, matchesAcReceipt } from "./cockpit-model.js"
+import { goalTickets, goalMembers, memberHistory, memberTickets, matchesAcReceipt } from "./cockpit-model.js"
 import { Icon, hhmm, safeHttpUrl } from "./util.js"
 import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
@@ -15,7 +15,7 @@ import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./wid
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { codedText } from "./i18n.js"
 import { useLiveResource } from "./live-model.js"
-import { panelDefaultRepo, panelRepos } from "./live-ui.js"
+import { panelDefaultRepo, panelRepos, ticketBaseView, ticketStatus } from "./live-ui.js"
 import { TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
 import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
@@ -196,6 +196,7 @@ Object.assign(PAGE_TEXT, {
   // reported beside the round instead of pretending the round was rewound.
   'ck.roundCapped': ['第 {round} 轮 · 上限 {max}', 'Round {round} · cap {max}'],
   'ck.roundOnly': ['第 {round} 轮', 'Round {round}'],
+  'ck.roundDone': ['第 {round} 轮完成', 'Completed in round {round}'],
   'ck.roundQueued': ['还没开始', 'Not started yet'],
   'ck.ticketsThisRound': ['本轮 {count} 单', '{count} this round'],
   'ck.next': ['下一步', 'Next'],
@@ -227,6 +228,7 @@ Object.assign(PAGE_TEXT, {
   'ck.board.phase': ['按阶段', 'By phase'],
   'ck.board.member': ['按成员', 'By member'],
   'ck.board.memberItems': ['{count} 项', '{count} items'],
+  'ck.board.memberHistory': ['已完成 {count} 单', '{count} completed'],
   'ck.board.byMember': ['按成员 · {count} 人', 'By member · {count} people'],
   'ck.board.activity': ['动态 {count}', '{count} events'],
   // Actions
@@ -355,6 +357,8 @@ Object.assign(PAGE_TEXT, {
   'ck.collab.working': ['在跑 {id}', 'running {id}'],
   'ck.collab.held': ['持 {count} 单', 'holding {count}'],
   'ck.collab.idle': ['待命', 'idle'],
+  'ck.collab.heldHistory': ['持 {count} 单 · 已完成 {history} 单', 'holding {count} · {history} completed'],
+  'ck.collab.idleHistory': ['待命 · 已完成 {history} 单', 'idle · {history} completed'],
   'ck.collab.open': ['看看这个成员在干什么', 'See what this member is doing'],
   'ck.members.title': ['协作成员', 'Collaborators'],
   'ck.members.hint': ['这些成员参与了这个目标；点开是为了看它手里有什么，不是切换身份。', 'These members take part in this goal; opening this is about what they hold, not switching identity.'],
@@ -585,6 +589,7 @@ Object.assign(PAGE_TEXT, {
   'ck.autonomy.waiting': ['等待：{node}', 'Waiting: {node}'],
   'ck.autonomy.enable': ['开启自主推进', 'Enable autonomous run'],
   'ck.autonomy.disable': ['暂停自主推进', 'Pause autonomous run'],
+  'ck.autonomy.ended': ['自主推进已结束', 'Autonomous run ended'],
   'ck.autonomy.paused': ['已暂停自主推进，现场保留。', 'Autonomous run paused; work is preserved.'],
   'ck.autonomy.resumed': ['已开启自主推进。', 'Autonomous run enabled.'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
@@ -797,6 +802,7 @@ const roundTextOf = (t, goal) => {
   if (state === 'bootstrap') return pt(t, 'ck.roundBootstrap')
   if (state === 'queued') return pt(t, 'ck.roundQueued')
   const round = roundOf(goal)
+  if (state === 'done') return pt(t, 'ck.roundDone', { round })
   const max = maxRoundsOf(goal)
   if (!(max > 0)) return pt(t, 'ck.roundOnly', { round })
   // The ledger round is the truth; a cap lowered under it is stated beside the round, never by rewinding the number.
@@ -1254,11 +1260,13 @@ function TicketCard({ ticket, onOpen, showPhase = false, goalId }) {
   // put `merged` / `awaiting-answer` on a Chinese card.
   const shared = state ? pt(t, `ticketState.${state}`) : ''
   const stateLabel = shared && shared !== `ticketState.${state}` ? shared : state
-  const tone = ['failed', 'ci-failed', 'deploy-failed', 'stopped', 'blocked'].includes(state) ? 'error'
-    : ['waiting', 'awaiting-answer', 'gate-blocked'].includes(state) ? 'warn'
-    : ['working', 'running', 'ci-pending', 'pushed', 'ready'].includes(state) ? 'info'
-    : ['done', 'deployed', 'merged', 'accepted'].includes(state) ? 'success' : ''
-  return <button type="button" data-ticket-id={ticket.id} className="sa-ck-ticket card" onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
+  const base = ticketBaseView({ status: state })
+  const view = ticketStatus({ status: state })
+  const tone = view.tone || ''
+  const iconState = state === 'stopped' ? 'warning' : base.state
+  return <button type="button" data-ticket-id={ticket.id} className="sa-ck-ticket card"
+    data-group={view.group} data-tone={tone} data-state={base.key}
+    onClick={() => onOpen(ticket.id)} title={pt(t, 'ck.tickets.open', { id: ticket.id })}>
     <span className="sa-ck-ticket-top card-top">
       <span className="sa-mono card-id">{ticket.id}</span>
       {showPhase && state ? <span className={`phase-chip ${tone}`}>{stateLabel}</span> : null}
@@ -1273,7 +1281,7 @@ function TicketCard({ ticket, onOpen, showPhase = false, goalId }) {
       {ticket.candidate ? <span className="sa-mono" title={ticket.candidate}>{String(ticket.candidate).slice(0, 12)}</span> : null}
     </span>
     <span className="sa-ck-ticket-foot card-foot">
-      {state ? <span className={`state ${tone}`}><i aria-hidden="true" />{stateLabel}</span> : null}
+      {state ? <span className={`state ${tone}`}><i aria-hidden="true" /><StatusIcon state={iconState} size={13} />{stateLabel}</span> : null}
       {ticket.updatedAt ? <span className="card-age"><When at={ticket.updatedAt} /></span> : null}
     </span>
   </button>
@@ -1312,13 +1320,27 @@ function PhaseLanes({ goal, queue, onOpen }) {
     if (['failed', 'deploy-failed', 'stopped'].includes(status)) return 'fixing'
     return current || 'fixing'
   }
+  const laneStatusOf = items => {
+    if (!items.length) return null
+    const states = items.map(ticket => String(ticket?.state ?? ticket?.status ?? ''))
+    if (states.some(state => ['failed', 'ci-failed', 'deploy-failed'].includes(state))) return 'error'
+    if (states.some(state => ['workflow-held', 'gate-blocked', 'awaiting-answer', 'ci-passed', 'mr-open', 'merged',
+      'deployed', 'merge-blocked', 'waiting'].includes(state))) return 'warning'
+    if (states.some(state => ['working', 'running', 'preparing', 'pushed', 'ci-pending', 'deploy-pending', 'merge-pending'].includes(state))) return 'ongoing'
+    if (states.some(state => ['queued', 'ready'].includes(state))) return 'queued'
+    if (states.every(state => ['closed', 'dismissed', 'accepted', 'done'].includes(state))) return 'done'
+    return 'idle'
+  }
   const lanes = group === 'phase'
     ? stages.map((phase, index) => ({ key: phase, no: String(index + 1).padStart(2, '0'),
       label: stageLabel(phase), tickets: tickets.filter(ticket => laneOf(ticket) === phase),
+      history: 0,
       current: explicitStages ? (goal.workflow?.nodes ?? []).some(node => node.lifecycleStage === phase
         && ['running', 'dispatching', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)) : phase === current }))
+      .map(lane => ({ ...lane, tone: laneStatusOf(lane.tickets) }))
     : bots.map((bot, index) => ({ key: bot, no: String(index + 1).padStart(2, '0'), label: bot || pt(t, 'ck.board.unassigned'),
-      tickets: tickets.filter(ticket => (ticket.bot || '') === bot), current: false }))
+      tickets: tickets.filter(ticket => (ticket.bot || '') === bot), history: bot ? memberHistory(tickets, bot).length : 0, current: false }))
+      .map(lane => ({ ...lane, tone: laneStatusOf(lane.tickets) }))
   const headNote = group === 'phase'
     ? pt(t, 'ck.board.byPhase', { count: tickets.length }) : pt(t, 'ck.board.byMember', { count: lanes.length })
   return <section {...motion} className="sa-ck-board board" aria-label={pt(t, 'ck.board.title')}>
@@ -1337,12 +1359,14 @@ function PhaseLanes({ goal, queue, onOpen }) {
     </div>
     {group === 'member'
       ? <div className="bot-lanes">
-          {lanes.map(lane => <div key={lane.key} className="bot-lane">
+          {lanes.map(lane => <div key={lane.key} className="bot-lane" data-tone={lane.tone ?? undefined} data-history={lane.history ? 'true' : undefined}>
             <div className="bot-lane-label">
               <span className="node-avatar" aria-hidden="true">{String(lane.label).slice(0, 2)}</span>
+              {lane.tone ? <StatusIcon state={lane.tone} size={13} /> : null}
               <span className="bot-label-body">
                 <span className="bot-name">{lane.label}</span>
-                <span className="bot-role">{pt(t, 'ck.board.memberItems', { count: lane.tickets.length })}</span>
+                <span className="bot-role">{pt(t, 'ck.board.memberItems', { count: lane.tickets.length })}
+                  {lane.history ? <span className="bot-history"> · {pt(t, 'ck.board.memberHistory', { count: lane.history })}</span> : null}</span>
               </span>
             </div>
             <div className="bot-lane-track">
@@ -1355,9 +1379,12 @@ function PhaseLanes({ goal, queue, onOpen }) {
       : <div className="sa-ck-lanes lanes" data-group={group} style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(224px, 1fr))` }}>
           {lanes.map(lane => <div key={lane.key} className={`sa-ck-lane lane${lane.current ? ' is-hot' : ''}`}
             data-current={lane.current ? 'true' : undefined}
+            data-group={group}
+            data-tone={lane.tone ?? undefined}
             aria-current={lane.current ? 'step' : undefined}>
             <div className="sa-ck-lane-head lane-head">
               <span className="sa-ck-lane-no lane-no">{lane.no}</span>
+              {lane.tone ? <StatusIcon state={lane.tone} size={13} /> : null}
               <span className="sa-ck-lane-label lane-name">{lane.label}</span>
               {lane.tickets.length ? <span className="sa-count sa-ck-lane-count lane-count">{lane.tickets.length}</span> : null}
             </div>
@@ -1937,7 +1964,14 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}</span></div>
-      {wf.nodes.map(node => <div key={node.id} className="sa-ck-manual-row" data-state={node.status}
+      {wf.nodes.map(node => {
+        const linked = node.ticketId ? goalTickets(goal).find(ticket => ticket.id === node.ticketId) : null
+        const failedClose = stateOf(goal) === 'stopped'
+          || Boolean(linked && ['failed', 'ci-failed', 'deploy-failed'].includes(String(linked.state ?? '')))
+        const nodeTone = node.status === 'succeeded' ? (failedClose ? 'danger' : 'success')
+          : node.status === 'failed' || node.status === 'blocked' || failedClose ? 'danger'
+            : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'
+        return <div key={node.id} className="sa-ck-manual-row" data-state={node.status}
         data-attention-id={`node:${node.id}`}>
         <span className="sa-mono">{node.lifecycleStage || node.id}</span>
         <span className="sa-ck-manual-title">{node.taskRole || node.kind}</span>
@@ -1950,7 +1984,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
               : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)
           return nodeText ? <span className="sa-hint">{nodeText}</span> : null
         })()}
-        <Tag tone={node.status === 'succeeded' ? 'success' : node.status === 'failed' || node.status === 'blocked' ? 'danger' : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'}>
+        <Tag tone={nodeTone}>
           {pt(t, `ck.wf.state.${String(node.status ?? 'unverified').replace(/-/g, '')}`)}
         </Tag>
         {node.botId ? <span className="sa-hint sa-mono">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
@@ -1960,7 +1994,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
         {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
           ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
           : null}
-      </div>)}
+      </div>})}
     </div> : null}
     {findings.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.findings')}</span>
@@ -2266,6 +2300,7 @@ function CollabStrip({ goal, queue, onOpenMembers }) {
         const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
         if (!bot) return null
         const held = memberTickets(tickets, bot)
+        const history = memberHistory(tickets, bot).length
         const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
         return <React.Fragment key={`${bot}-${index}`}>
 
@@ -2276,7 +2311,8 @@ function CollabStrip({ goal, queue, onOpenMembers }) {
             <span className="node-top"><span className="sa-ck-collab-name node-name">{bot}</span></span>
             <span className="sa-ck-collab-work node-work">{working
               ? pt(t, 'ck.collab.working', { id: working.id })
-              : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle')}</span>
+              : held.length ? pt(t, history ? 'ck.collab.heldHistory' : 'ck.collab.held', { count: held.length, history })
+                : history ? pt(t, 'ck.collab.idleHistory', { history }) : pt(t, 'ck.collab.idle')}</span>
           </span>
         </button>
         </React.Fragment>
@@ -2298,10 +2334,12 @@ function MembersDrawer({ goal, queue, open, onClose }) {
     const bot = typeof item === 'string' ? item : item?.bot ?? item?.id ?? ''
     const role = typeof item === 'string' ? '' : item?.role ?? ''
     const held = bot ? memberTickets(tickets, bot) : []
+    const history = bot ? memberHistory(tickets, bot).length : 0
     const working = held.find(ticket => ticket.state === 'working' || ticket.state === 'running')
     return { bot, role, work: working
       ? pt(t, 'ck.collab.working', { id: working.id })
-      : held.length ? pt(t, 'ck.collab.held', { count: held.length }) : pt(t, 'ck.collab.idle') }
+      : held.length ? pt(t, history ? 'ck.collab.heldHistory' : 'ck.collab.held', { count: held.length, history })
+        : history ? pt(t, 'ck.collab.idleHistory', { history }) : pt(t, 'ck.collab.idle') }
   }).filter(row => row.bot)
   return <div className="sa-ck-drawer sa-proto" role="presentation">
     <div className="sa-ck-drawer-mask" aria-hidden="true" onClick={onClose} />
@@ -3048,11 +3086,11 @@ function StoppedSheet({ goal, reason, nextAction, actions, show }) {
 function DoneSheet({ goal, actions, show }) {
   const { t } = usePanel()
   return <section className="sa-ck-stopped stop-sheet sa-ck-done" aria-label={pt(t, 'ck.done.title')}>
-    <div className="stop-head">
+    <div className="stop-head sa-ck-done-head">
       <span className="chip muted">{pt(t, 'ck.state.done')}</span>
+      <span className="sa-ck-done-round">{roundTextOf(t, goal)}</span>
       <span className="stop-meta">{goal.lastActivityAt ? <When at={goal.lastActivityAt} /> : null}</span>
     </div>
-    <h2>{pt(t, 'ck.done.title')}</h2>
     <p>{pt(t, 'ck.done.lede')}</p>
     {show('reuse') ? <div className="stop-actions">
       <Button variant="outline" onClick={actions.openReuse}>{pt(t, 'ck.action.reuse')}</Button>
@@ -3084,6 +3122,14 @@ function AutonomyStrip({ goal, actions }) {
   const current = active ?? waiting ?? pending
   const currentLabel = current ? String(current.lifecycleStage || current.id || '') : ''
   const state = stateOf(goal)
+  if (state === 'done') return <section className="sa-ck-autonomy" data-autonomy={enabled ? 'on' : 'off'} data-ended="true"
+    aria-label={pt(t, 'ck.autonomy.title')}>
+    <div className="sa-ck-autonomy-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.autonomy.title')}</span>
+      <Tag tone="quiet">{pt(t, 'ck.autonomy.ended')}</Tag>
+      {nodes.length ? <span className="sa-hint">{pt(t, 'ck.autonomy.progress', { done, total: nodes.length })}</span> : null}
+    </div>
+  </section>
   const canToggle = !['done', 'stopped'].includes(state)
   return <section className="sa-ck-autonomy" data-autonomy={enabled ? 'on' : 'off'}
     aria-label={pt(t, 'ck.autonomy.title')}>

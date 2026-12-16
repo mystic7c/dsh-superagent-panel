@@ -16,6 +16,7 @@ import { TicketStamp, ticketGateLabel } from "./ticket-detail.js"
 import { ROUTE_BACKENDS } from "./settings.js"
 import { openSessionMessage } from "./session-open.js"
 import { Fragment, React, h, useCallback, useEffect, useState } from "./react.js"
+import { stageOfStatus } from "../../lib/ticket-status.js"
 Object.assign(PAGE_TEXT, {
   // ---- legacy dictionaries kept for `PilotStatusTag` compatibility (labels are Chinese; keys are unchanged) ----
   pilotPhase: { disabled: ['未启用', 'Disabled'], starting: ['启动中', 'Starting'], idle: ['空闲', 'Idle'],
@@ -50,6 +51,7 @@ Object.assign(PAGE_TEXT, {
     'awaiting-answer': ['等待回答', 'Awaiting your answer'],
     // Auto-merge is on: a green MR waits for the merge API, and a refused merge becomes a reason a person can act on.
     'merge-pending': ['合并中', 'Merging'], 'merge-blocked': ['合并被阻塞', 'Merge blocked'],
+    'workflow-held': ['闸门已通过，等待许可', 'Gates passed, awaiting approval'],
     waiting_for_human: ['等你处理', 'Waiting on you'], interrupted: ['已中断', 'Interrupted'],
     accepted: ['已验收', 'Accepted'],
   },
@@ -494,6 +496,7 @@ export const TICKET_VIEW = {
   // Auto-merge refused: this needs a person — the detail page explains the reason and offers the repair (conflict) or
   // the MR link (policy). The row opens the detail rather than pretending another automatic pass would help.
   'merge-blocked': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'mergeRepair' },
+  'workflow-held': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'none' },
   // Run-level statuses (runs never reach the waiting/failed ticket groups; they only borrow the label and shape).
   waiting_for_human: { state: 'warning', tone: 'warning', group: 'working', needsHuman: false, primary: 'none' },
   interrupted: { state: 'warning', tone: 'warning', group: 'failed', needsHuman: false, primary: 'none' },
@@ -518,7 +521,8 @@ export function ticketBaseView(ticket) {
     return { key: 'merged', state: 'idle', tone: 'success', group: 'waiting', needsHuman: true, primary: 'accept',
       labelKey: 'ticketState.merged' }
   }
-  const view = TICKET_VIEW[key] ? { key, ...TICKET_VIEW[key] } : { key: 'unknown', ...TICKET_VIEW.queued, state: 'idle', group: 'queued', primary: 'none' }
+  const view = TICKET_VIEW[key] ? { key, ...TICKET_VIEW[key] }
+    : { key: 'unknown', ...TICKET_VIEW.queued, state: 'idle', group: stageOfStatus(key), primary: 'none' }
   view.labelKey = `ticketState.${view.key}`
   return view
 }
