@@ -6,7 +6,7 @@ import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyV
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { routeLabel } from "./router.js"
 import { useLiveResource } from "./live-model.js"
-import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, codedFailure, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, repoAcceptanceText, repoVerifyModeText, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
+import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, codedFailure, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
 import { ThreadRuleRows } from "./thread-detail.js"
 import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
@@ -251,8 +251,15 @@ Object.assign(PAGE_TEXT, {
   'detail.handoffNextAccept': ['审阅证据并验收', 'Review the evidence and sign off'],
   'detail.handoffNextGo': ['去处理', 'Go'],
   'detail.handoffNextAccepted': ['已验收，无待办', 'Accepted; nothing is waiting'],
-  'detail.handoffNextEnded': ['工单已结束', 'The Ticket is closed'],
+  'detail.handoffNextEnded': ['工单已结束，无需操作', 'The Ticket is closed; nothing to do'],
   'detail.handoffNextIdle': ['没有待办动作', 'Nothing to do'],
+  'detail.handoffNextReportReady': ['报告已交付：审阅结论并验收', 'Report delivered: review the findings and sign off'],
+  'detail.handoffTechnical': ['技术信息', 'Technical details'],
+  'detail.handoffSummaryExpand': ['展开完整摘要', 'Show full summary'],
+  'detail.handoffSummaryCollapse': ['收起', 'Collapse'],
+  'detail.handoffChangedFiles': ['改动文件（{count}）', 'Changed files ({count})'],
+  'detail.handoffNoChangedReport': ['本次未改动文件', 'No files were changed in this run'],
+  'detail.handoffReportDelivery': ['报告交付 · 无冻结候选', 'Report delivery · no frozen candidate'],
   'detail.report': ['执行报告', 'Worker report'],
   'detail.reportProgress': ['进度（{count}）', 'Progress ({count})'],
   'detail.reportArtifacts': ['产物（{count}）', 'Artifacts ({count})'],
@@ -623,9 +630,19 @@ export function RunHandoff({ run }) {
  * What the person taking over this Ticket can do next, derived only from what the Ticket and its latest run recorded —
  * never an action the page does not offer. A run's own `nextAction` wins when it left one (`TicketHandoffCard`); this is
  * the fallback for a Ticket whose last run left no handover at all.
+ */
+export function handoffIsReport(ticket, latest, routeSelection) {
+  const deliverableOf = value => value && typeof value === 'object' ? value.deliverable : undefined
+  return deliverableOf(ticket?.route) === 'report'
+    || deliverableOf(ticket?.routeSelection) === 'report'
+    || deliverableOf(latest?.route) === 'report'
+    || deliverableOf(routeSelection) === 'report'
+}
+
+/**
  * @param {any} t @param {any} ticket @param {any} latest
  */
-export function handoffNextStep(t, ticket, latest) {
+export function handoffNextStep(t, ticket, latest, routeSelection) {
   const status = typeof ticket?.status === 'string' ? ticket.status : ''
   if (['queued', 'preparing', 'working'].includes(status)) return pt(t, 'detail.handoffNextWait')
   if (status === 'awaiting-answer') return pt(t, 'detail.handoffNextAnswer')
@@ -633,7 +650,9 @@ export function handoffNextStep(t, ticket, latest) {
   const interrupted = latest?.status === 'interrupted' || latest?.status === 'stopped'
   if (interrupted) return pt(t, latest?.interruption?.canResume === false ? 'detail.handoffNextRerun' : 'detail.handoffNextResume')
   if (status === 'failed') return pt(t, 'detail.handoffNextRetry')
-  if (['ready', 'gates-passed'].includes(status)) return pt(t, 'detail.handoffNextPublish')
+  if (['ready', 'gates-passed'].includes(status)) {
+    return pt(t, handoffIsReport(ticket, latest, routeSelection) ? 'detail.handoffNextReportReady' : 'detail.handoffNextPublish')
+  }
   const acceptance = ticketAcceptanceOf(ticket)
   if (acceptance.state === 'pending') return pt(t, 'detail.handoffNextAccept')
   if (acceptance.state === 'accepted') return pt(t, 'detail.handoffNextAccepted')
@@ -696,16 +715,19 @@ export function handoffExcerpt(text) {
  * composes facts the page already loaded — the goal served, the contract it was dispatched under, the run chain, the
  * frozen candidate, what the latest run finished, what is still open and what can be done next — and each fact keeps the
  * link that proves it. Nothing is invented: an absent fact reads as a stated gap, never as a guess.
- * @param {{ ticket: any, runs?: any[], decision?: any, onOpenRun?: (runId: string) => void,
+ * @param {{ ticket: any, runs?: any[], decision?: any, routeSelection?: any, onOpenRun?: (runId: string) => void,
  *   onReviewCandidate?: (run: any) => void, onJump?: (id: string) => void }} props
  */
-export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewCandidate, onJump }) {
+export function TicketHandoffCard({ ticket, runs, decision, routeSelection, onOpenRun, onReviewCandidate, onJump }) {
   const { t, navigate } = usePanel()
+  const [summaryExpanded, setSummaryExpanded] = useState(false)
+  const [changedExpanded, setChangedExpanded] = useState(false)
   const latest = latestRunFor(ticket, runs)
   const handoff = latest?.handoff && typeof latest.handoff === 'object' ? latest.handoff : undefined
   const summary = typeof handoff?.summary === 'string' ? handoff.summary.trim() : ''
   const recordedNext = typeof handoff?.nextAction === 'string' ? handoff.nextAction.trim() : ''
   const changed = Array.isArray(handoff?.changedPaths) ? handoff.changedPaths.filter(path => typeof path === 'string') : []
+  const report = handoffIsReport(ticket, latest, routeSelection)
   const candidate = latest?.candidate?.commit && !latest.candidate.error ? latest.candidate : undefined
   const previous = latest?.previousRunId && latest.previousRunId !== latest.id ? String(latest.previousRunId) : ''
   const open = handoffOpenItems(t, ticket, latest)
@@ -717,8 +739,13 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
   const gates = gateView.gates
   const rows = []
   if (ticket?.goalId) {
-    rows.push([pt(t, 'ticket.goalTitle'), <Button variant="ghost" size="sm"
-      onClick={() => navigate({ page: 'cockpit', goal: ticket.goalId })}>{String(ticket.goalId)}</Button>])
+    rows.push([pt(t, 'ticket.goalTitle'), <>
+      <Button variant="ghost" size="sm" title={String(ticket.goalId)}
+        onClick={() => navigate({ page: 'cockpit', goal: ticket.goalId })}>
+        {String(ticket.goalTitle || ticket.goalId)}
+      </Button>
+      {ticket.goalTitle ? <> <span className="sa-hint sa-mono">{String(ticket.goalId)}</span></> : null}
+    </>])
   }
   const contract = [ticket?.scope, decision?.policyVersion, decision?.strength ? pt(t, `strength.${decision.strength}`) : '']
     .filter(Boolean)
@@ -736,8 +763,8 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
       {stop ? <> <span className="sa-hint">{stop.label}</span></> : null}
     </>])
   }
-  rows.push([pt(t, 'detail.handoffCandidate'), candidate
-    ? <>
+  if (candidate) {
+    rows.push([pt(t, 'detail.handoffCandidate'), <>
       {onReviewCandidate
         // The same exact-candidate diff the run row opens: the card names the frozen candidate, so it must reach it
         // without making the reader find the run again (docs/handoff.md §面板中的任务交接).
@@ -745,8 +772,12 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
           onClick={() => onReviewCandidate(latest)}>{liveShortId(candidate.commit, 10)}</button>
         : <span className="sa-mono">{liveShortId(candidate.commit, 10)}</span>}
       {candidate.files != null ? <> <span className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(candidate.files) })}</span></> : null}
-    </>
-    : pt(t, 'detail.handoffNoCandidate')])
+    </>])
+  } else if (report) {
+    rows.push([pt(t, 'detail.handoffDelivery'), pt(t, 'detail.handoffReportDelivery')])
+  } else {
+    rows.push([pt(t, 'detail.handoffCandidate'), pt(t, 'detail.handoffNoCandidate')])
+  }
   if (parkedGate || gates.length) {
     const passed = gates.filter(gate => gate.exitCode === 0 && !gate.timedOut).length
     const failed = gates.length - passed
@@ -780,31 +811,53 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
   const mrLabel = mr?.iid ? `MR #${mr.iid}` : ''
   if (mrLabel) rows.push([pt(t, 'detail.handoffDelivery'),
     mrUrl ? <ExternalLink href={mrUrl}>{mrLabel}</ExternalLink> : <span className="sa-mono">{mrLabel}</span>])
+  if (previous) {
+    rows.push([pt(t, 'detail.handoffPrevRunLabel'), onOpenRun
+      ? <button type="button" className="sa-textlink sa-mono" title={previous}
+        onClick={() => onOpenRun(previous)}>{previous}</button>
+      : <span className="sa-mono">{previous}</span>])
+  }
   // A finished Ticket's next step is "nothing is waiting", not the sentence its last run left behind: the run recorded
   // that line when it handed off, and the Ticket has moved on since (folded handoff on the run keeps the original).
   const settled = ['accepted', 'merged', 'deployed', 'dismissed', 'closed'].includes(String(ticket?.status ?? ''))
     || ticketAcceptanceOf(ticket).state === 'accepted'
-  const nextText = (!settled && recordedNext) || handoffNextStep(t, ticket, latest)
+  const reportReady = report && ['ready', 'gates-passed'].includes(String(ticket?.status ?? ''))
+  const nextText = (!settled && !reportReady && recordedNext) || handoffNextStep(t, ticket, latest, routeSelection)
+  const excerpt = handoffExcerpt(summary)
+  const longSummary = summary.length > HANDOFF_SUMMARY_LENGTH || excerpt.length > HANDOFF_SUMMARY_LENGTH
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-12)' }}>
-    <KeyValues rows={rows} />
     <div>
       <p className="sa-hint">{pt(t, 'detail.handoffCompleted')}</p>
       {summary
-        ? <p className="sa-event-text">{(() => {
-          const excerpt = handoffExcerpt(summary)
-          return excerpt.length > HANDOFF_SUMMARY_LENGTH ? `${excerpt.slice(0, HANDOFF_SUMMARY_LENGTH)}…` : excerpt
-        })()}</p>
+        ? <>
+          {longSummary && summaryExpanded
+            ? <div id="sa-handoff-summary-full" className="sa-event-text"><MarkdownLite text={summary} /></div>
+            : <p id="sa-handoff-summary" className="sa-event-text">
+              {longSummary
+                ? `${excerpt.slice(0, HANDOFF_SUMMARY_LENGTH)}${excerpt.length > HANDOFF_SUMMARY_LENGTH ? '…' : ''}`
+                : excerpt}
+            </p>}
+          {longSummary ? <Button variant="ghost" size="sm" aria-expanded={summaryExpanded}
+            aria-controls={summaryExpanded ? 'sa-handoff-summary-full' : 'sa-handoff-summary'}
+            onClick={() => setSummaryExpanded(value => !value)}>
+            {pt(t, summaryExpanded ? 'detail.handoffSummaryCollapse' : 'detail.handoffSummaryExpand')}
+          </Button> : null}
+        </>
         : <p className="sa-hint">{pt(t, 'detail.handoffNoSummary')}</p>}
       {changed.length
-        ? <p className="sa-hint">{pt(t, 'detail.handoffFiles', { count: String(changed.length) })}</p>
-        : null}
-      {previous
-        ? <p className="sa-hint">{pt(t, 'detail.handoffPrevRunLabel')}{' '}
-          {onOpenRun
-            ? <button type="button" className="sa-textlink sa-mono" title={previous}
-              onClick={() => onOpenRun(previous)}>{previous}</button>
-            : <span className="sa-mono">{previous}</span>}</p>
-        : null}
+        ? <>
+          <Button variant="ghost" size="sm" aria-expanded={changedExpanded} aria-controls="sa-handoff-changed-paths"
+            onClick={() => setChangedExpanded(value => !value)}>
+            {pt(t, 'detail.handoffChangedFiles', { count: String(changed.length) })}
+          </Button>
+          {changedExpanded
+            ? <ul id="sa-handoff-changed-paths" className="sa-list">{changed.map((path, index) => <li
+              key={`${path}-${index}`} className="sa-row">
+              <span className="sa-mono">{path}</span>
+            </li>)}</ul>
+            : null}
+        </>
+        : report ? <p className="sa-hint">{pt(t, 'detail.handoffNoChangedReport')}</p> : null}
     </div>
     <div>
       <p className="sa-hint">{pt(t, 'detail.handoffOpen')}</p>
@@ -825,6 +878,9 @@ export function TicketHandoffCard({ ticket, runs, decision, onOpenRun, onReviewC
           {pt(t, 'detail.handoffNextGo')}</button></>
         : null}</p>
     </div>
+    <Folded summary={pt(t, 'detail.handoffTechnical')}>
+      <KeyValues rows={rows} />
+    </Folded>
   </div>
 }
 
@@ -1164,7 +1220,7 @@ export function RunWorkerChat({ run }) {
 
 /** Run records, newest first: status, stop reason, start time, branch/commit and the failure cause in plain words (the raw
     text is on hover; gates live in their own section; a worker trace folds out under its run). */
-export function TicketRunRows({ runs, choices = [], onRerun, onReviewCandidate, onOpenRun }) {
+export function TicketRunRows({ runs, choices = [], focusedRunId, onRerun, onReviewCandidate, onOpenRun }) {
   const { t } = usePanel()
   return <ul className="sa-list">{runs.map(run => {
     const view = runView(t, run)
@@ -1174,11 +1230,14 @@ export function TicketRunRows({ runs, choices = [], onRerun, onReviewCandidate, 
     const repairStatus = String(repair?.status ?? '')
     const commit = typeof run.commit === 'string' ? run.commit : run.commit?.sha
     const failureCause = codedFailure(t, run.error, run.errorI18n)
-    return <li key={run.id} id={`sa-run-${run.id}`} className="sa-row">
+    const focused = focusedRunId === run.id
+    return <li key={run.id} id={`sa-run-${run.id}`} className={focused ? 'sa-row sa-row-focus' : 'sa-row'}
+      data-run-focused={focused ? 'true' : undefined} aria-current={focused ? 'true' : undefined}>
       <div className="sa-row-main">
         <div className="sa-row-title">
           <StatusIcon state={view.state} size={14} />
           <span>{view.label}</span>
+          {focused ? <Tag tone="outline">{pt(t, 'ticket.runFocused')}</Tag> : null}
           {/* U-09: "恢复" read like a button. The quiet tone plus the trigger label makes it a fact, not a control. */}
           {trigger ? <Tag tone="quiet" title={pt(t, 'runTrigger.hint')}>{trigger}</Tag> : null}
           {runRouteTag(t, run)}
@@ -1658,7 +1717,7 @@ export function requestIsTitle(ticket) {
 }
 
 export function TicketDetail({ id, page = 'execution', focusRun }) {
-  const { t, navigate, notify, back } = usePanel()
+  const { t, navigate, notify, back, route } = usePanel()
   const model = usePanelData()
   const { data, error, loading, reload } = useLiveResource('engine/ticket/:id', { id }, 10000)
   // The nav now has an at-rest state: the first section is where the page opens, so it is the current one before
@@ -1669,6 +1728,13 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const [foldedSections, setFoldedSections] = useState({})
   const sectionOpen = (sectionId, defaultOpen) => foldedSections[sectionId] ?? defaultOpen
   const setSectionOpen = (sectionId, next) => setFoldedSections(current => ({ ...current, [sectionId]: next }))
+  const [focusRunTick, setFocusRunTick] = useState(0)
+  const [focusedRunId, setFocusedRunId] = useState('')
+  const [missingFocusRun, setMissingFocusRun] = useState('')
+  const focusRequestRef = useRef('')
+  const dataRuns = Array.isArray(data?.runs) ? data.runs : []
+  const dataReady = Boolean(data?.ticket)
+  const runsSignature = dataRuns.map(run => `${run?.id ?? ''}:${run?.status ?? ''}`).join('|')
   const FOLDABLE_SECTIONS = ['sa-ticket-runs', 'sa-ticket-timeline']
   const jumpsRef = useRef(null)
   // The jump row is a horizontal scroller on a phone (8 destinations do not fit 353 px). Scrolling the page must keep
@@ -1691,13 +1757,54 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const [diffOpen, setDiffOpen] = useState(false)
   const [diff, setDiff] = useState({})
   useEffect(() => { setDiff({}); setDiffOpen(false) }, [id, focusRun])
-  // AC-07: an Eval/source record's run link opens this page pinned to that run; scroll to it once the ledger loads.
-  const focusedRun = useRef(null)
+  // AC-FIX-LEDGER-06: a run link / deep link expands the run ledger, scrolls to the row, highlights it and retries while
+  // the page is still loading. An absent run leaves a visible status message instead of a silent no-op.
   useEffect(() => {
-    if (!focusRun || focusedRun.current === focusRun) return
-    const node = document.getElementById(`sa-run-${focusRun}`)
-    if (node) { focusedRun.current = focusRun; scrollPanelTo(node, { align: 'center', behavior: ticketReduceMotion() ? 'auto' : 'smooth' }) }
-  }, [focusRun, data?.runs?.length])
+    if (!focusRun) {
+      focusRequestRef.current = ''
+      setFocusedRunId('')
+      setMissingFocusRun('')
+      return undefined
+    }
+    const requestKey = `${focusRun}#${focusRunTick}`
+    if (focusRequestRef.current !== requestKey) {
+      focusRequestRef.current = requestKey
+      setSectionOpen('sa-ticket-runs', true)
+    }
+    let cancelled = false
+    let retryTimer = 0
+    let clearTimer = 0
+    let attempts = 0
+    const locate = () => {
+      if (cancelled) return
+      const node = document.getElementById(`sa-run-${focusRun}`)
+      if (node) {
+        setMissingFocusRun('')
+        setFocusedRunId(focusRun)
+        if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1')
+        if (typeof node.focus === 'function') node.focus({ preventScroll: true })
+        scrollPanelTo(node, { align: 'center', behavior: ticketReduceMotion() ? 'auto' : 'smooth' })
+        clearTimer = window.setTimeout(() => {
+          if (!cancelled) setFocusedRunId(current => current === focusRun ? '' : current)
+        }, 5000)
+        return
+      }
+      if (!dataReady && attempts < 20) {
+        attempts += 1
+        retryTimer = window.setTimeout(locate, 100)
+        return
+      }
+      if (!dataReady) return
+      setFocusedRunId('')
+      setMissingFocusRun(focusRun)
+    }
+    locate()
+    return () => {
+      cancelled = true
+      window.clearTimeout(retryTimer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [focusRun, focusRunTick, dataReady, runsSignature])
   // "Add a requirement and rerun": the box stays local until submitted; the host appends the revision and starts
   // the dry run, so the page only clears it and lets the existing poll show the new run.
   const [revisionText, setRevisionText] = useState('')
@@ -1895,7 +2002,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   if (error && !data) return <ErrorState error={error} onRetry={reload} />
   if (loading) return <Skeleton rows={5} />
 
-  const ticket = data?.ticket ?? {}
+  const ticket = data?.ticket
+    ? { ...data.ticket, ...(data.goalTitle ? { goalTitle: data.goalTitle } : {}) }
+    : {}
   // The host returns runs oldest-first; every helper below reads the list as newest-first (latest gate, latest summary).
   const runs = sortRunsNewestFirst(data?.runs)
   const trigger = data?.trigger
@@ -1920,6 +2029,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     || (Array.isArray(acceptanceChecks) && acceptanceChecks.length > 0)
   // P1: the newest operation decides whether the run can be resumed; the parked question decides the answer banner.
   const latestRun = latestRunFor(ticket, runs)
+  const reportTicket = handoffIsReport(ticket, latestRun, data?.routeSelection)
+    || data?.routePreview?.deliverable === 'report'
   const frozenCandidate = latestRun?.candidate?.commit && !latestRun.candidate.error ? latestRun.candidate : undefined
   // AC-04: a stopped run keeps its checkpoint too, so the same resume action serves interrupted and stopped runs.
   const interrupted = latestRun?.status === 'interrupted' || latestRun?.status === 'stopped'
@@ -1952,20 +2063,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const repo = repos.find(entry => entry && entry.id === repoId)
   const repoName = ticket.repoName ?? repo?.name ?? repoId
   const repoVerifyMode = ticket.repoVerifyMode ?? repo?.verifyMode
-  const repoAcceptance = ticket.repoAcceptance ?? repo?.acceptance
-  const repoBase = repo?.baseBranch ?? config.baseBranch
-  const repoTarget = repo?.targetBranch ?? config.gitlab?.targetBranch
-  // One "仓库" row: the name, plus the id only when the two differ (critique #17).
-  const repoRows = []
-  if (repoName) {
-    const repoLabel = String(repoName)
-    const repoIdText = repoId ? String(repoId) : ''
-    repoRows.push([pt(t, 'repo.label'), repoIdText && repoIdText !== repoLabel ? `${repoLabel}（${repoIdText}）` : repoLabel])
-  }
-  if (repo?.repo) repoRows.push([pt(t, 'repo.localPath'), <span className="sa-mono">{String(repo.repo)}</span>])
-  if (repoBase || repoTarget) repoRows.push([pt(t, 'repo.branches'), `${repoBase ?? '—'} → ${repoTarget ?? '—'}`])
-  if (repoVerifyMode) repoRows.push([pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repoVerifyMode)])
-  if (repoAcceptance) repoRows.push([pt(t, 'repo.acceptance'), repoAcceptanceText(t, repoAcceptance)])
   const rules = Array.isArray(decision?.rules) ? decision.rules : []
   const authRows = [
     [pt(t, 'ticket.scope'), ticket.scope ?? '—'],
@@ -2349,6 +2446,14 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     if (FOLDABLE_SECTIONS.includes(id)) window.requestAnimationFrame(() => window.requestAnimationFrame(scroll))
     else scroll()
   }
+  // AC-FIX-LEDGER-06: opening a run expands the ledger and replaces the route so the ticket page is not pushed onto the
+  // history stack a second time (back from a cockpit -> ticket -> run link still returns to the cockpit).
+  const openRun = runId => {
+    if (!runId) return
+    setSectionOpen('sa-ticket-runs', true)
+    setFocusRunTick(tick => tick + 1)
+    navigate({ ...route, page, id, run: String(runId), ...(ticket.goalId ? { goal: ticket.goalId } : {}) }, true)
+  }
 
   // P0 §3.6.6: the person's sign-off is a fact of the Ticket, so it never hides behind a scroll. It now rides on the
   // title row (right of the title, left of the actions) instead of owning a full-width line under the head; the jump
@@ -2435,9 +2540,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
 
     {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
     <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
-      <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} onJump={jumpTo}
+      <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} routeSelection={data?.routeSelection} onJump={jumpTo}
         onReviewCandidate={run => openDiff(undefined, run)}
-        onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
+        onOpenRun={openRun} />
     </Section>
 
     {data?.compliance && typeof data.compliance === 'object' ? (() => {
@@ -2474,16 +2579,13 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
 
     {/* 1. What changed: repository, changed files and the worker's summary — gates stay in their section. */}
     <Section id="sa-ticket-changes" title={pt(t, 'ticket.changes')}>
-      {repoRows.length
-        ? <div style={{ marginBottom: 'var(--sa-sp-8)' }}><KeyValues rows={repoRows} /></div>
-        : null}
       {/* On a wide panel the section splits the way it is read: the worker's summary (a 72ch reading column) on the
           left, and the evidence it talks about on the right — the changed files and the original request. On a narrow
           panel the grid collapses and the left column leads; the request stays folded so a long SQL paste cannot push
           the actual changes below the first screen (critique C24). */}
       {!changes.worker && !changes.files.length
         // Nothing to show at all: one sentence, not two empty columns.
-        ? <Hint>{pt(t, 'ticket.noChanges')}</Hint>
+        ? <Hint>{pt(t, reportTicket ? 'ticket.noChangesReport' : 'ticket.noChanges')}</Hint>
         : <div className="sa-changes-grid">
           <div className="sa-changes-main">
             <p className="sa-hint">
@@ -2492,7 +2594,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
             </p>
             {changes.worker
               ? <MarkdownLite text={String(changes.worker)} />
-              : <Hint>{pt(t, 'ticket.noChanges')}</Hint>}
+              : <Hint>{pt(t, reportTicket ? 'ticket.noChangesReport' : 'ticket.noChanges')}</Hint>}
           </div>
           <div className="sa-changes-side">
             <div className="sa-actions">
@@ -2534,7 +2636,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
                   </div>
                   : null}
               </>
-              : <Hint>{pt(t, 'ticket.noChangedFiles')}</Hint>}
+              : <Hint>{pt(t, reportTicket ? 'ticket.noChangesReport' : 'ticket.noChangedFiles')}</Hint>}
             <div className="sa-revision" style={{ marginTop: 'var(--sa-sp-8)' }}>
               <div className="sa-actions">
                 <label htmlFor="sa-revision-input" className="sa-hint">{pt(t, 'ticket.revisionTitle')}</label>
@@ -2648,10 +2750,13 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     <Section id="sa-ticket-runs" title={pt(t, 'ticket.runs')} count={runs.length}
       collapsible={runs.length > RUNS_FOLD_AFTER} open={sectionOpen('sa-ticket-runs', runs.length <= RUNS_FOLD_AFTER)}
       onToggle={next => setSectionOpen('sa-ticket-runs', next)}>
+      {missingFocusRun
+        ? <p className="sa-hint" role="status">{pt(t, 'ticket.runFocusMissing', { run: missingFocusRun })}</p>
+        : null}
       {runs.length
         ? <TicketRunRows runs={runs} choices={Array.isArray(data?.botChoices) ? data.botChoices : []}
-          onRerun={rerunBot.run} onReviewCandidate={run => openDiff(undefined, run)}
-          onOpenRun={runId => navigate({ page, id, run: runId, ...(ticket.goalId ? { goal: ticket.goalId } : {}) })} />
+          focusedRunId={focusedRunId} onRerun={rerunBot.run} onReviewCandidate={run => openDiff(undefined, run)}
+          onOpenRun={openRun} />
         : <Hint>{pt(t, 'ticket.noRuns')}</Hint>}
     </Section>
     {/* P1-7: the host's own activity stream rides inside the timeline as a fold instead of being a second, identical-
