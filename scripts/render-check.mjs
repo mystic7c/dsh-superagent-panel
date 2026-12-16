@@ -605,6 +605,8 @@ window.fetch = global.fetch = async (input, init = {}) => {
       { id: 'executor', state: 'ok', text: '执行器自动执行/推送/合入已开启' },
       { id: 'spec', state: autonomy ? 'warn' : 'ok',
         text: autonomy ? '规格可解析：5 条 AC，其中 1 条人工 AC 将在验证阶段停下等你确认' : '规格可解析：5 条 AC' },
+      { id: 'method-spec', state: 'ok', text: '方法 sa-method@1：spec-v1 规格完整' },
+      { id: 'method-risk', state: 'ok', text: '规格风险等级 M' },
     ], blockers: [], warnings: autonomy ? ['spec'] : [], ready: true, scope: { acCount: 5, manualCount: 1 } }
     // §13.6: a goal whose repo has no AC table gets the bootstrap card, which must say what follows the drafting ticket.
     if (String(lastGoalDraftRequest.objective ?? '').includes('没写')) {
@@ -615,14 +617,60 @@ window.fetch = global.fetch = async (input, init = {}) => {
         report: { acCount: 0, byType: {}, manualCount: 0, ucs: [{ uc: 'UC-BOOT', acCount: 0 }], scopeUcs: ['UC-BOOT'], missingUcs: ['UC-BOOT'] },
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('高风险自主') && autonomy) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy: true,
+        preflight: { repoId: 'web', checks: [
+          { id: 'method-spec', state: 'ok', text: '方法 sa-method@1：spec-v1 规格完整' },
+          { id: 'method-risk', state: 'block', text: '高风险规格（H）：自主推进默认需要 allowHighRisk=true' },
+        ], blockers: ['method-risk'], warnings: [], ready: false, scope: { acCount: 0, manualCount: 0 },
+        method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'enforce', specKind: 'spec-v1',
+          probeLevel: 'complete', risk: 'H', allowHighRisk: false, gaps: [], error: null, checks: [] } },
+        method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'enforce', risk: 'H', allowHighRisk: false },
+        specs: [], scenarios: [], risk: 'H', checks: [], pending: [],
+        spec: { level: 'complete', specsPath: 'docs/specs/uc-300.md', acCount: 5, acs: [], uses: [], gaps: [] },
+        acs: [], scope: [{ uc: 'UC-300', acIds: [] }], conflicts: [],
+        doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        report: { acCount: 0, byType: {}, manualCount: 0, ucs: [], scopeUcs: ['UC-300'], missingUcs: [] },
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('方法阻断')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy,
+        preflight: { repoId: 'web', checks: [
+          { id: 'method-spec', state: 'block', text: '方法预检未通过（enforce）：spec-v1 规格不完整：缺少异常边界场景' },
+          { id: 'method-risk', state: 'ok', text: '规格风险等级 M' },
+        ], blockers: ['method-spec'], warnings: [], ready: false, scope: { acCount: 0, manualCount: 0 },
+        method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'enforce', specKind: 'spec-v1',
+          probeLevel: 'draft', risk: 'M', allowHighRisk: false, gaps: ['缺少章节：异常边界'], error: null,
+          checks: [{ id: 'spec', title: '规格检查', description: 'SPEC 必填章节与验收表的解析与完整性', check: 'builtin:spec' }] } },
+        method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'enforce', risk: 'M', allowHighRisk: false },
+        specs: [{ specId: 'UC-300', version: '1.0.0', status: 'draft', path: 'docs/specs/uc-300.md', risk: 'M', acCount: 0, missingSections: ['异常边界'] }],
+        scenarios: [], risk: 'M',
+        checks: [{ id: 'spec', title: '规格检查', description: 'SPEC 必填章节与验收表的解析与完整性', check: 'builtin:spec' }],
+        pending: ['缺少章节：异常边界'],
+        spec: { level: 'draft', specsPath: 'docs/specs/uc-300.md', acCount: 0, acs: [], uses: [], gaps: ['缺少章节：异常边界'] },
+        acs: [], scope: [{ uc: 'UC-300', acIds: [] }], conflicts: [],
+        doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        report: { acCount: 0, byType: {}, manualCount: 0, ucs: [], scopeUcs: ['UC-300'], missingUcs: [] },
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
       // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
       spec: { level: 'complete', specsPath: 'docs/specs/uc-300.md', acCount: 5 },
+      method: { profile: 'sa-method@1', digest: 'method-ui', mode: 'enforce', risk: 'M', allowHighRisk: false },
+      specs: [{ specId: 'UC-300', version: '1.0.0', status: 'approved', path: 'docs/specs/uc-300.md', risk: 'M', acCount: 5, missingSections: [] }],
+      scenarios: [
+        { id: 'UC-EXP-H01', title: '合计行加在导出页末尾', kind: 'H' },
+        { id: 'UC-EXP-E01', title: '金额保留两位小数', kind: 'E' },
+        { id: 'UC-EXP-INV-01', title: '合计等于明细之和', kind: 'INV' },
+      ],
+      risk: 'M',
+      checks: [{ id: 'spec', title: '规格检查', description: 'SPEC 必填章节与验收表的解析与完整性', check: 'builtin:spec' }],
+      pending: ['1 条 AC 缺少预期结果'],
       acs: [
-        { id: 'AC-EXP-001', title: '合计行加在导出页末尾', type: '单测' },
-        { id: 'AC-EXP-002', title: '金额保留两位小数', type: '单测' },
+        { id: 'UC-EXP-H01', title: '合计行加在导出页末尾', type: '单测', kind: 'H' },
+        { id: 'UC-EXP-E01', title: '金额保留两位小数', type: '单测', kind: 'E' },
         { id: 'AC-EXP-003', title: '接口返回合计字段', type: '契约' },
         { id: 'AC-EXP-004', title: 'UAT 导出与页面一致', type: 'UAT' },
         { id: 'AC-EXP-005', title: '财务确认合计', type: '人工' },
@@ -2791,6 +2839,17 @@ check('cockpit opens on the goal that needs you',
       && /自主推进预检/.test(draftModal?.querySelector('.sa-preflight')?.textContent ?? '')
       && /人工 AC 将在验证阶段停下/.test(draftModal?.textContent ?? ''),
     (draftModal?.querySelector('.sa-preflight')?.textContent ?? '').slice(0, 200))
+  const methodCardText = draftModal?.textContent ?? ''
+  const scenarioKindTitles = [...(draftModal?.querySelectorAll('.sa-ck-list li .chip') ?? [])].map(node => node.getAttribute('title'))
+  check('the confirmation card shows method, SPEC, risk, scenarios, checks and pending items',
+    /方法/.test(methodCardText) && /sa-method@1 · enforce/.test(methodCardText) && /风险：M/.test(methodCardText)
+      && /SPEC 列表/.test(methodCardText) && /docs\/specs\/uc-300\.md · v1\.0\.0 · approved · 风险 M/.test(methodCardText)
+      && /场景/.test(methodCardText) && /UC-EXP-INV-01/.test(methodCardText)
+      && scenarioKindTitles.includes('正常场景') && scenarioKindTitles.includes('异常边界场景') && scenarioKindTitles.includes('不变式场景')
+      && /适用检查/.test(methodCardText) && /规格检查/.test(methodCardText)
+      && /未决\/缺口/.test(methodCardText) && /1 条 AC 缺少预期结果/.test(methodCardText)
+      && draftModal?.querySelector('.ac-status .chip.outline')?.getAttribute('title') === '正常场景',
+    methodCardText.slice(0, 500))
   const startButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
     .find(node => (node.textContent ?? '').trim() === '确认启动')
   startButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -2799,6 +2858,61 @@ check('cockpit opens on the goal that needs you',
     Boolean(lastGoalStartRequest?.draft) && lastGoalStartRequest?.draft?.autonomy === true
       && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
+}
+{
+  // Method preflight (UC-METHOD-CONTRACT): enforce + incomplete spec-v1 blocks starting; shadow only warns.
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (key) objective[key].onChange({ target: { value: '方法阻断的目标' } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const blockedModal = rootElement.querySelector('.sa-modal')
+  const startButton = [...(blockedModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认启动')
+  check('an enforce method blocker disables starting and explains how to proceed',
+    blockedModal?.querySelector('.sa-error[role="alert"]')?.textContent?.includes('方法预检阻断') === true
+      && startButton?.disabled === true
+      && /合规|规格不完整/.test(blockedModal?.textContent ?? ''),
+    (blockedModal?.textContent ?? '').slice(0, 300))
+  rootElement.querySelector('.sa-modal')?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
+}
+{
+  // High-risk spec + autonomy (UC-METHOD-CONTRACT): riskBlocked shows the allowHighRisk alert and disables starting.
+  const openButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  openButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (key) objective[key].onChange({ target: { value: '高风险自主推进' } })
+  await sleep(150)
+  const box = modal?.querySelector('input[type="checkbox"]')
+  const boxKey = box && Object.keys(box).find(name => name.startsWith('__reactProps'))
+  if (box) box[boxKey].onChange({ target: { checked: true } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const riskyModal = rootElement.querySelector('.sa-modal')
+  const startButton = [...(riskyModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认启动')
+  check('a high-risk spec with autonomy disables starting and explains allowHighRisk',
+    riskyModal?.querySelector('.sa-error[role="alert"]')?.textContent?.includes('高风险规格（H）') === true
+      && startButton?.disabled === true,
+    (riskyModal?.textContent ?? '').slice(0, 300))
+  rootElement.querySelector('.sa-modal')?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(300)
 }
 {
   // §13.6: the bootstrap card is not just「规格待补」— it names the drafting step, the first 12 ACs to confirm, and that
