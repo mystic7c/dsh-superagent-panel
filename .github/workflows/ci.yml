@@ -65,3 +65,5 @@ jobs:
         run: npm run check:routes
       - name: Docs still match the panel
         run: npm run check:docs
+      - name: Method checks (spec / trace / architecture / docs)
+        run: node scripts/check-method.mjs

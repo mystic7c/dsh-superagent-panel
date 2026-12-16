@@ -1,0 +1,13 @@
+{
+  "protocol": "sa-method/1",
+  "specs": [
+    {
+      "spec_id": "UI-IMPACT",
+      "path": "docs/specs/ui/settings-impact.md",
+      "version": "v1.0",
+      "status": "Draft",
+      "ownership": "ui.settings-impact",
+      "supersedes": []
+    }
+  ]
+}

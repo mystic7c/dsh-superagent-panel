@@ -13,6 +13,13 @@
 
 业务行为与分期按产品设计，视觉和交互按 UI 规格。当前能力核对源码、实际契约与 AC 证据，设计和原型的演示范围在各自文档说明。
 
+## 方法包入口
+
+- 协议与实施切片：`docs/plans/methodology-implementation.md`（[方法协议与执行格式设计](plans/methodology-implementation.md)）。
+- 仓库自身方法配置：`sa-method.json`；规范文档见 `docs/standards/`（方法、架构、测试、文档）；证据目录见 `docs/evidence/`。
+- 正式 SPEC 登记表：`docs/specs/registry.json`；首个 spec-v1 SPEC：[设置生效预览](specs/ui/settings-impact.md)。
+- 本地与 CI 同源方法检查：`node scripts/check-method.mjs`（已纳入 `scripts/gates.mjs` 与 CI）。
+
 ## 原型与前端实施
 
 - [C1 交互原型](prototypes/c1-review/index.html)及[原型说明](prototypes/c1-review/README.md)覆盖协作流转、阻塞、候选审阅和 AC 回执。
