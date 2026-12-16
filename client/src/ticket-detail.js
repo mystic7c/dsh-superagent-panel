@@ -1737,6 +1737,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   const runsSignature = dataRuns.map(run => `${run?.id ?? ''}:${run?.status ?? ''}`).join('|')
   const FOLDABLE_SECTIONS = ['sa-ticket-runs', 'sa-ticket-timeline']
   const jumpsRef = useRef(null)
+  const navRef = useRef(null)
   // The jump row is a horizontal scroller on a phone (8 destinations do not fit 353 px). Scrolling the page must keep
   // the current destination visible inside it, or the nav silently hides where you are (ui review P1-2).
   useEffect(() => {
@@ -2442,7 +2443,13 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     setActiveJump(id)
     // Opening the target first: scrolling to a collapsed section would land on a heading with nothing under it.
     if (FOLDABLE_SECTIONS.includes(id)) setSectionOpen(id, true)
-    const scroll = () => scrollPanelTo(id, { behavior: ticketReduceMotion() ? 'auto' : 'smooth' })
+    // Inside the cockpit drawer the sticky section nav sits at the top of the scroll pane; its real height (it can
+    // wrap) is the offset a jumped section must clear, on top of the usual 12px gap (AC-FIX-LAYOUT-04).
+    const scroll = () => {
+      const inDrawer = page === 'cockpit' || Boolean(navRef.current?.closest?.('.sa-ck-drawer-body'))
+      const navHeight = inDrawer ? Math.max(0, Number(navRef.current?.offsetHeight) || 0) : 0
+      scrollPanelTo(id, { behavior: ticketReduceMotion() ? 'auto' : 'smooth', gap: navHeight + 12 })
+    }
     if (FOLDABLE_SECTIONS.includes(id)) window.requestAnimationFrame(() => window.requestAnimationFrame(scroll))
     else scroll()
   }
@@ -2515,7 +2522,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     {mergeBanner}
     {confirmDialog}
     {diffDialog}
-    <nav className="sa-detail-nav" aria-label={pt(t, 'ticket.sectionNav')}>
+    <nav ref={navRef} className="sa-detail-nav" aria-label={pt(t, 'ticket.sectionNav')}>
       {headStuck ? <div className="sa-detail-context">
         <span className="sa-detail-context-title" title={ticket.title ?? ticket.id}>
           {ticket.title ?? pt(t, 'ticket.loading')}

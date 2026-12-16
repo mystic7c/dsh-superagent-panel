@@ -1732,12 +1732,20 @@ check('cockpit opens on the goal that needs you',
     /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
       && headActions.includes('叫停') && headActions.length <= 3 && !headActions.includes('改范围')
       && !headActions.includes('去验收'), headActions.join('|'))
-  // §13.9: 标题与动作同一行（原型 title-row），不是上下两行。
+  // AC-FIX-LAYOUT-01: 标题独占整行，三个操作按钮另起一行；长标题不再被按钮挤压，按钮允许换行。
   const titleRow = main?.querySelector('.sa-ck-title-row')
-  check('the title row carries the goal title and its actions together',
-    Boolean(titleRow?.querySelector('.sa-ck-title')) && Boolean(titleRow?.querySelector('.sa-ck-head-actions'))
-      && /补充意见/.test(titleRow?.querySelector('.sa-ck-head-actions')?.textContent ?? ''),
-    titleRow?.textContent?.slice(0, 120) ?? 'no title row')
+  const goalTitle = titleRow?.querySelector('.sa-ck-title')
+  const titleActions = titleRow?.querySelector('.sa-ck-head-actions')
+  const titleText = (goalTitle?.textContent ?? '').trim()
+  check('the goal title owns its row and the three actions sit on their own row (AC-FIX-LAYOUT-01)',
+    Boolean(titleRow) && Boolean(goalTitle) && Boolean(titleActions)
+      && titleRow.children[0] === goalTitle && titleRow.children[1] === titleActions
+      && titleText.length >= 10
+      && /补充意见/.test(titleActions?.textContent ?? '') && /叫停/.test(titleActions?.textContent ?? '')
+      && /\.sa-ck-title-row\s*\{[^}]*flex-direction:\s*column/.test(PANEL_CSS)
+      && /\.sa-proto\s+\.sa-ck-title-row\s+\.sa-ck-title\s*\{[^}]*flex:\s*0\s+0\s+auto/.test(PANEL_CSS)
+      && /\.sa-ck-head-actions\s*\{[^}]*flex-wrap:\s*wrap/.test(PANEL_CSS),
+    `${titleText.slice(0, 60)} | ${titleActions?.textContent?.trim() ?? 'no actions'}`)
   const lanes = [...(main?.querySelectorAll('.sa-ck-lane') ?? [])]
   const currentLane = main?.querySelector('.sa-ck-lane[data-current="true"]')
   check('the phase lanes mark exactly the current phase',
@@ -3167,10 +3175,98 @@ await sleep(1400)
 check('the queue drawer opens over the cockpit',
   Boolean(rootElement.querySelector('.sa-ck-drawer-panel.sa-queue-drawer[role="dialog"]'))
     && /执行队列/.test(rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? ''), 'no drawer')
-check('the drawer keeps the ledger, its seven stage chips and the executor band',
+check('the drawer keeps the ledger and seven stage chips without the executor band (AC-FIX-LAYOUT-05)',
   Boolean(rootElement.querySelector('.sa-exec-queue'))
-    && rootElement.querySelectorAll('.sa-list-bar .sa-segment').length === 7
-    && /最近一次执行/.test(rootElement.querySelector('.sa-ck-drawer-body')?.textContent ?? ''), 'drawer body missing')
+    && rootElement.querySelectorAll('.sa-queue-drawer .sa-list-bar .sa-segment').length === 7
+    && !rootElement.querySelector('.sa-queue-drawer .sa-executor-band')
+    && !/最近一次执行/.test(rootElement.querySelector('.sa-ck-drawer-body')?.textContent ?? ''), 'drawer body missing')
+
+{
+  // AC-FIX-LAYOUT-02: the queue drawer is a shell overlay; it never navigates or pushes history,
+  // marks the underlying shell inert/aria-hidden, moves focus inside and restores it to the trigger.
+  const storedRoute = () => {
+    try { return JSON.parse(window.sessionStorage.getItem('superagent-panel/route') ?? 'null')?.route }
+    catch { return undefined }
+  }
+  const queueToggle = () => rootElement.querySelector('.sa-head-tools button[aria-pressed]')
+  const queueClose = () => rootElement.querySelector('.sa-queue-drawer .drawer-head button')
+
+  queueClose()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('closing the queue drawer keeps the cockpit route (AC-FIX-LAYOUT-02)',
+    !rootElement.querySelector('.sa-queue-drawer') && storedRoute()?.page === 'cockpit',
+    JSON.stringify(storedRoute()))
+
+  tab('流水')
+  await sleep(600)
+  const flowRoute = storedRoute()
+  const historyBefore = window.history.length
+  queueToggle()?.focus()
+  queueToggle()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('opening the queue over another tab does not navigate (AC-FIX-LAYOUT-02)',
+    Boolean(rootElement.querySelector('.sa-queue-drawer')) && flowRoute?.page === 'flow'
+      && JSON.stringify(storedRoute()) === JSON.stringify(flowRoute)
+      && window.history.length === historyBefore,
+    `${JSON.stringify(flowRoute)} -> ${JSON.stringify(storedRoute())} history ${historyBefore}/${window.history.length}`)
+  check('opening the queue marks the shell inert, hides it and moves focus inside (AC-FIX-LAYOUT-02)',
+    Boolean(rootElement.querySelector('.sa-column')?.hasAttribute('inert'))
+      && rootElement.querySelector('.sa-column')?.getAttribute('aria-hidden') === 'true'
+      && Boolean(document.activeElement?.closest?.('.sa-queue-drawer')),
+    `inert=${rootElement.querySelector('.sa-column')?.hasAttribute('inert')} hidden=${rootElement.querySelector('.sa-column')?.getAttribute('aria-hidden')} active=${document.activeElement?.className ?? document.activeElement?.tagName}`)
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(400)
+  check('Escape closes only the queue drawer and restores focus to the trigger (AC-FIX-LAYOUT-02)',
+    !rootElement.querySelector('.sa-queue-drawer') && !rootElement.querySelector('.sa-modal')
+      && storedRoute()?.page === 'flow' && document.activeElement === queueToggle(),
+    `route=${JSON.stringify(storedRoute())} active=${document.activeElement?.className ?? document.activeElement?.tagName}`)
+
+  queueToggle()?.focus()
+  queueToggle()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  rootElement.querySelector('.sa-ck-drawer-mask')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  check('the mask closes the queue drawer and restores focus to the trigger (AC-FIX-LAYOUT-02)',
+    !rootElement.querySelector('.sa-queue-drawer') && storedRoute()?.page === 'flow'
+      && document.activeElement === queueToggle(),
+    `route=${JSON.stringify(storedRoute())} active=${document.activeElement?.className ?? document.activeElement?.tagName}`)
+
+  window.location.hash = `#sa=${encodeURIComponent(JSON.stringify({ page: 'cockpit', goal: 'G-000001' }))}`
+  window.dispatchEvent(new window.HashChangeEvent('hashchange'))
+  await sleep(700)
+  const goalBefore = storedRoute()
+  queueToggle()?.focus()
+  queueToggle()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  queueClose()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const goalAfter = storedRoute()
+  check('opening and closing the queue keeps the current goal route (AC-FIX-LAYOUT-02)',
+    goalBefore?.page === 'cockpit' && goalBefore?.goal === 'G-000001'
+      && goalAfter?.page === 'cockpit' && goalAfter?.goal === 'G-000001' && goalAfter?.queue == null
+      && !rootElement.querySelector('.sa-queue-drawer'),
+    `${JSON.stringify(goalBefore)} -> ${JSON.stringify(goalAfter)}`)
+
+  window.location.hash = `#sa=${encodeURIComponent(JSON.stringify({ page: 'execution' }))}`
+  window.dispatchEvent(new window.HashChangeEvent('hashchange'))
+  await sleep(600)
+  const legacyRoute = storedRoute()
+  check('the legacy execution deep link still opens the queue drawer (AC-FIX-LAYOUT-02)',
+    Boolean(rootElement.querySelector('.sa-queue-drawer')) && legacyRoute?.page === 'cockpit' && legacyRoute?.queue === '1',
+    JSON.stringify(legacyRoute))
+  queueClose()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  const legacyClosed = storedRoute()
+  check('closing a deep-linked queue clears only the queue flag (AC-FIX-LAYOUT-02)',
+    !rootElement.querySelector('.sa-queue-drawer') && legacyClosed?.page === 'cockpit' && legacyClosed?.queue == null,
+    JSON.stringify(legacyClosed))
+
+  tab('驾驶舱')
+  await sleep(500)
+  openQueue()
+  await sleep(600)
+}
 // N2-03: a failed Ticket is cleaned up from its detail, and the drawer is the way in from the queue.
 const failedRow = [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
   .find(row => /演示：失败的工单/.test(row.textContent ?? ''))
@@ -3979,7 +4075,17 @@ const pollButton = [...rootElement.querySelectorAll('button')]
   .find(node => (node.getAttribute('aria-label') ?? '') === '检查新消息')
 pollButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(800)
-check('header poll action reports a dry-run check', /检查完成/.test(text()) && /干跑/.test(text()), text().slice(-220))
+const pollToast = rootElement.querySelector('.sa-toast')?.textContent ?? ''
+check('header poll action reports a check in user language without internal jargon (AC-FIX-LAYOUT-06)',
+  /检查完成/.test(pollToast) && /仅检查，未执行/.test(pollToast) && !/干跑|可接单/.test(pollToast),
+  pollToast.slice(0, 220))
+const checkedButton = [...rootElement.querySelectorAll('button')]
+  .find(node => (node.getAttribute('aria-label') ?? '') === '已检查')
+check('header check button has checking and done states (AC-FIX-LAYOUT-06)',
+  checkedButton?.getAttribute('data-check-state') === 'done' && checkedButton?.getAttribute('aria-label') === '已检查'
+    && checkedButton?.getAttribute('title') === '已检查'
+    && t('actions.checking') === '检查中…' && t('actions.checkDone') === '已检查',
+  `${checkedButton?.getAttribute('data-check-state')} ${checkedButton?.getAttribute('aria-label')} | ${t('actions.checking')} | ${t('actions.checkDone')}`)
 
 // Multi-repository UI: the source page groups IM vs code; repository facts/tokens moved to their own Repositories tab,
 // while Settings keeps only the link and the manual-ticket repository picker.
@@ -4607,15 +4713,15 @@ check('execution column header leads the ledger, above the group titles',
     && (queueHead.nextElementSibling?.classList.contains('sa-section')
       || queueHead.nextElementSibling?.nextElementSibling?.classList.contains('sa-section')),
   queueHead?.parentElement?.className ?? 'no header')
-const loadLegend = rootElement.querySelector('.sa-loadbar-meta')
-check('executor load bar carries the stage legend', Boolean(loadLegend) &&
-  ['执行中', '排队', '等你处理', '失败'].every(label => (loadLegend.textContent ?? '').includes(label)),
-  loadLegend?.textContent ?? 'no legend')
-check('executor band shows the last run', /最近一次执行/.test(execText), execText.slice(0, 400))
+check('the queue drops the executor band, load bar and last-run row (AC-FIX-LAYOUT-05)',
+  !rootElement.querySelector('.sa-queue-drawer .sa-executor-band')
+    && !rootElement.querySelector('.sa-queue-drawer .sa-loadbar-meta')
+    && !/最近一次执行/.test(rootElement.querySelector('.sa-queue-drawer')?.textContent ?? ''),
+  rootElement.querySelector('.sa-queue-drawer .sa-queue-head')?.textContent ?? 'no queue head')
 // The queue's control row: stage chips carry the counts, and grouping/ordering are labelled pickers (not a second
 // filter row) with the current choice spelled out on the button.
 const stageWords = /全部|等你处理|失败|执行中|排队|已结束|已忽略/
-const stageButtons = [...rootElement.querySelectorAll('.sa-main .sa-list-bar .sa-segment')]
+const stageButtons = [...rootElement.querySelectorAll('.sa-queue-drawer .sa-list-bar .sa-segment')]
   .filter(button => stageWords.test(button.textContent ?? ''))
 check('execution offers seven stage chips with counts (the dismissed slice included)',
   stageButtons.length === 7 && /全部/.test(stageButtons[0]?.textContent ?? ''),
@@ -4628,24 +4734,27 @@ dismissedChip?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(300)
 check('the dismissed chip filters the ended history and stays selected',
   dismissedChip?.getAttribute('aria-checked') === 'true'
-  && /失败后由人放弃的工单/.test(rootElement.querySelector('.sa-main')?.textContent ?? ''),
-  `${dismissedChip?.getAttribute('aria-checked')} · ${rootElement.querySelector('.sa-main')?.textContent?.slice(0, 120)}`)
-rootElement.querySelector('.sa-main .sa-list-bar .sa-segment')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  && /失败后由人放弃的工单/.test(rootElement.querySelector('.sa-queue-drawer')?.textContent ?? ''),
+  `${dismissedChip?.getAttribute('aria-checked')} · ${rootElement.querySelector('.sa-queue-drawer')?.textContent?.slice(0, 120)}`)
+rootElement.querySelector('.sa-queue-drawer .sa-list-bar .sa-segment')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(200)
-const viewPickers = [...rootElement.querySelectorAll('.sa-main .sa-list-bar .sa-menu-picker')]
+const viewPickers = [...rootElement.querySelectorAll('.sa-queue-drawer .sa-list-bar .sa-menu-picker')]
 const viewText = viewPickers.map(node => (node.textContent ?? '').replace(/\s+/g, '')).join(' ')
 check('view bar states grouping and ordering as labelled pickers',
   viewPickers.length === 2 && /分组按阶段/.test(viewText) && /排序最近更新/.test(viewText), viewText)
-check('view bar keeps the include-ended switch', Boolean(rootElement.querySelector('.sa-main .sa-list-bar .sa-switch')), '')
+check('view bar keeps the include-ended switch', Boolean(rootElement.querySelector('.sa-queue-drawer .sa-list-bar .sa-switch')), '')
 // The ended history had three reveals (a switch, a 展开已结束 button, and a 查看全部 cap button); the switch is now the
 // only include-control and the cap reveal says what it adds (review A, round 1.2.2).
 check('the include-ended switch is the only ended reveal',
-  /显示已结束/.test(rootElement.querySelector('.sa-main .sa-list-bar')?.textContent ?? '')
-  && ![...rootElement.querySelectorAll('.sa-main button')].some(node => /展开已结束|查看全部（/.test(node.textContent ?? '')),
-  rootElement.querySelector('.sa-main .sa-list-bar')?.textContent?.slice(0, 120) ?? 'no view bar')
-check('manual ticket entry sits in the executor header, not in a row of its own',
-  Boolean([...rootElement.querySelectorAll('.sa-main .sa-section-action button')]
-    .find(node => (node.textContent ?? '').trim() === '手工建单')), '')
+  /显示已结束/.test(rootElement.querySelector('.sa-queue-drawer .sa-list-bar')?.textContent ?? '')
+  && ![...rootElement.querySelectorAll('.sa-queue-drawer button')].some(node => /展开已结束|查看全部（/.test(node.textContent ?? '')),
+  rootElement.querySelector('.sa-queue-drawer .sa-list-bar')?.textContent?.slice(0, 120) ?? 'no view bar')
+const queueToolbar = rootElement.querySelector('.sa-queue-drawer .sa-list-bar')
+check('the queue toolbar keeps refresh and pause/resume and offers no manual create (AC-FIX-LAYOUT-05)',
+  [...(queueToolbar?.querySelectorAll('button') ?? [])].some(node => (node.getAttribute('aria-label') ?? '') === '刷新工单')
+    && [...(queueToolbar?.querySelectorAll('button') ?? [])].some(node => /暂停处理|恢复处理/.test(node.textContent ?? ''))
+    && ![...rootElement.querySelectorAll('.sa-queue-drawer button')].some(node => /手工建单/.test(node.textContent ?? '')),
+  queueToolbar?.textContent?.slice(0, 160) ?? 'no queue toolbar')
 check('view pickers open a menu with the other choice', viewPickers.every(node => node.getAttribute('aria-haspopup') === 'menu'),
   JSON.stringify(viewPickers.map(node => node.getAttribute('aria-haspopup'))))
 const doneBadge = [...rootElement.querySelectorAll('.sa-exec-queue .sa-section-title .sa-hint')]
@@ -4667,6 +4776,8 @@ check('a finished dry run makes 发布 MR the primary action', readyPrimary.incl
 // detail, so the previous Ticket's drafts came back on a Ticket they were never written for.
 {
   const openRow = async (title) => {
+    openQueue()
+    await sleep(400)
     const row = [...rootElement.querySelectorAll('.sa-exec-queue .sa-row-openable')]
       .find(node => (node.textContent ?? '').includes(title))
     row?.querySelector('.sa-row-open')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -4720,80 +4831,17 @@ check('the rerun stays available in the ··· menu', readyMenu.includes('干跑
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await sleep(300)
 openQueue()
-await sleep(1000)
-clickByText('手工建单')
-await sleep(800)
-const manualModal = rootElement.querySelector('.sa-modal')
-{
-  const described = manualModal?.getAttribute('aria-describedby')
-  const sentence = described ? rootElement.querySelector(`#${described}`) : null
-  check('a dialog announces its consequence sentence (U-01)',
-    Boolean(described) && Boolean(sentence) && (sentence.textContent ?? '').trim().length > 0,
-    JSON.stringify({ described, sentence: sentence?.textContent?.slice(0, 80) ?? null }))
-  check('an open dialog locks the page scroll behind it (U-01)', rootElement.querySelector('.sa-scroll')?.style.overflow === 'hidden' && document.body.style.overflow === '',
-    `panel=${rootElement.querySelector('.sa-scroll')?.style.overflow}; host=${document.body.style.overflow}`)
-}
-check('manual Ticket opens in place, without leaving Execution', Boolean(manualModal)
-  && Boolean(manualModal.querySelector('input')) && /建单/.test(manualModal.textContent ?? ''), (manualModal?.textContent ?? '').slice(0, 160))
-// AC-01: the form previews the automatic judgement and saves a manual override; the two dimensions are separate.
-const routeSelects = [...(manualModal?.querySelectorAll('select') ?? [])]
-const deliverableSelect = routeSelects.find(select => [...select.options].some(option => option.value === 'report'))
-const backendSelect = routeSelects.find(select => [...select.options].some(option => option.value === 'codex'))
-check('manual Ticket form separates deliverable and backend', Boolean(deliverableSelect) && Boolean(backendSelect),
-  routeSelects.map(select => [...select.options].map(option => option.value).join(',')).join(' | '))
-{
-  // U-04: a `select` with only an `aria-label` looks like an unlabelled box on screen. Both controls need a visible
-  // label, and the accessible name has to stay the same (screen readers and the checks above rely on it).
-  const fieldLabels = [...(manualModal?.querySelectorAll('.sa-route-field .sa-field-head') ?? [])]
-    .map(node => (node.textContent ?? '').trim())
-  check('manual Ticket form labels both selects visibly (U-04)',
-    fieldLabels.includes('交付目标') && fieldLabels.includes('执行后端')
-    && deliverableSelect?.getAttribute('aria-label') === '交付目标'
-    && backendSelect?.getAttribute('aria-label') === '执行后端',
-    JSON.stringify({ fields: fieldLabels, deliverable: deliverableSelect?.getAttribute('aria-label'),
-      backend: backendSelect?.getAttribute('aria-label') }))
-}
-if (manualModal && deliverableSelect && backendSelect) {
-  const titleInput = manualModal.querySelector('input')
-  // The dialog is a React portal, so a DOM-dispatched input event does not reach the root's delegated listener.
-  // Drive the controlled prop directly instead: this is what a real keystroke calls.
-  const setControlled = (node, value) => {
-    node.value = value
-    const key = Object.keys(node).find(name => name.startsWith('__reactProps'))
-    node[key].onChange({ target: { value } })
-  }
-  setControlled(titleInput, '修复网页登录失败并补测试')
-  await sleep(1200)
-  const previewText = manualModal.textContent ?? ''
-  check('creating a Ticket previews deliverable, capabilities and backend',
-    /自动判断/.test(previewText) && /代码改动/.test(previewText) && /改文件/.test(previewText) && /dsh/.test(previewText),
-    previewText.slice(-260))
-  setControlled(deliverableSelect, 'report')
-  await sleep(900)
-  const overridden = manualModal.textContent ?? ''
-  // 1.5.33: analysis reports and UAT test reports are the same deliverable — a document.
-  check('a manual deliverable is previewed as a document', /文档交付/.test(overridden) && !/只读报告/.test(overridden),
-    overridden.slice(-260))
-  setControlled(backendSelect, 'codex')
-  await sleep(900)
-  check('the override selection reaches the preview request',
-    calls.some(entry => /engine\/route/.test(entry)), calls.filter(entry => /engine\/route/.test(entry)).join(' | '))
-  // AC-01: previewing is not saving — submit the form and assert the manual override actually travels with the create.
-  const createButton = [...manualModal.querySelectorAll('button')].find(button => (button.textContent ?? '').trim() === '建单')
-  createButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(900)
-  check('submitting the manual form sends the chosen deliverable and backend',
-    lastCreateRequest?.route?.deliverable === 'report' && lastCreateRequest?.route?.backend === 'codex',
-    JSON.stringify(lastCreateRequest))
-  check('a created Ticket closes the in-place manual form', !rootElement.querySelector('.sa-modal'), 'modal still open')
-}
-if (!rootElement.querySelector('.sa-modal')) { clickByText('手工建单'); await sleep(800) }
+await sleep(700)
+check('the queue drawer has no manual-ticket entry or form (AC-FIX-LAYOUT-05)',
+  !rootElement.querySelector('.sa-modal')
+    && ![...rootElement.querySelectorAll('.sa-queue-drawer button')].some(node => /手工建单/.test(node.textContent ?? ''))
+    && !/手工建单/.test(rootElement.querySelector('.sa-queue-drawer')?.textContent ?? ''),
+  rootElement.querySelector('.sa-queue-drawer .sa-ck-drawer-head')?.textContent ?? 'no drawer')
 rootElement.ownerDocument.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await sleep(500)
-check('manual Ticket modal closes with Escape', !rootElement.querySelector('.sa-modal'), 'modal still open')
-check('closing the last dialog releases the page scroll (U-01)', rootElement.querySelector('.sa-scroll')?.style.overflow === '' && document.body.style.overflow === '',
-  `panel=${rootElement.querySelector('.sa-scroll')?.style.overflow}; host=${document.body.style.overflow}`)
-
+check('Escape closes the queue drawer without opening a form (AC-FIX-LAYOUT-05)',
+  !rootElement.querySelector('.sa-queue-drawer') && !rootElement.querySelector('.sa-modal'),
+  'drawer or modal still open')
 // AC-03: while a run is active the stop entry sits in the header, states "正在停止" only after the request is recorded,
 // and never pretends the worker has already finished.
 console.log('STEP stop a running Ticket')
@@ -6080,8 +6128,31 @@ console.log('STEP pure projections')
     `${failedToast?.className} role=${failedToast?.getAttribute('role')}`)
   toastRoot.unmount()
   toastHost.remove()
-  check('the error toast has its own rule so the colour is not a class with no style (P3)',
-    /\.sa-toast-error\s*\{[^}]*--sa-danger-text/.test(PANEL_CSS), PANEL_CSS.includes('.sa-toast-error'))
+  check('the toast uses one paired high-contrast token rule instead of a dark-on-dark override (AC-FIX-LAYOUT-06)',
+    /\.sa-toast\s*\{[^}]*background:\s*var\(--dsw-alias-toast-bg,\s*var\(--dsw-alias-label-primary\)\)[^}]*color:\s*var\(--dsw-alias-toast-label,\s*var\(--dsw-alias-bg-base\)\)/.test(PANEL_CSS)
+      && !/\.sa-toast-error\s*\{/.test(PANEL_CSS)
+      && !/\.sa-proto\.sa-proto\s+\.toast\.is-open[^{]*\{[^}]*color:\s*var\(--dsw-alias-bg-base\)/.test(PANEL_CSS)
+      && !/干跑|可接单/.test(t('toast.pollDone', { accepted: 2, ignored: 1 }) ?? ''),
+    t('toast.pollDone', { accepted: 2, ignored: 1 }))
+
+  // AC-FIX-LAYOUT-03: one focus ring on the wrapper; the inner input/select reset border, outline and shadow.
+  check('inputs and selects let the wrapper draw the only focus ring (AC-FIX-LAYOUT-03)',
+    /\.sa-input:focus-within\s*\{[^}]*outline:\s*var\(--sa-focus\)/.test(PANEL_CSS)
+      && /\.sa-input input\s*\{[^}]*border:\s*0;[^}]*outline:\s*0;[^}]*box-shadow:\s*none/.test(PANEL_CSS)
+      && /\.sa-input input:hover,\s*\.sa-input input:focus\s*\{[^}]*outline:\s*0;[^}]*box-shadow:\s*none/.test(PANEL_CSS)
+      && /\.sa-select:focus-visible\s*\{[^}]*outline:\s*var\(--sa-focus\)/.test(PANEL_CSS)
+      && !/\.sa-proto\s+\.(text-input|select-input)[^{]*\{[^}]*outline:/.test(PROTOTYPE_CSS)
+      && !/\.sa-proto\s+\.(text-input|select-input)\b/.test(PROTOTYPE_CSS),
+    PANEL_CSS.match(/\.sa-input input\s*\{[^}]*\}/)?.[0] ?? 'no input rule')
+
+  // AC-FIX-LAYOUT-04: the drawer body scrolls from its top edge so the sticky nav pins flush; the 16px breathing room
+  // sits on the first content node instead of in the scroller.
+  check('the ticket drawer pins its nav without a top gap (AC-FIX-LAYOUT-04)',
+    /\.sa-detail-nav\s*\{[^}]*position:\s*sticky;\s*top:\s*0;/.test(PANEL_CSS)
+      && /\.sa-ck-drawer-body\s*\{[^}]*padding:\s*0\s+var\(--sa-sp-24\)\s+var\(--sa-sp-32\)/.test(PANEL_CSS)
+      && /\.sa-ck-drawer-body\s*>\s*:first-child\s*\{[^}]*margin-top:\s*var\(--sa-sp-16\)/.test(PANEL_CSS)
+      && /\.sa-ck-drawer-body\s+\.sa-section\s*\{[^}]*scroll-margin-top:\s*0/.test(PANEL_CSS),
+    PANEL_CSS.match(/\.sa-ck-drawer-body\s*\{[^}]*\}/)?.[0] ?? 'no drawer body rule')
 
   // R2-12: credentials are 令牌/未配置, chats are 群 ID — one vocabulary across settings, sources and tickets.
   check('credentials and chats use one vocabulary (R2-12)',
