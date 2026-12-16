@@ -1678,6 +1678,20 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-wf > .sa-ck-manual-head > .sa-btn { flex: none; }
 .sa-ck-wf > .sa-ck-manual-head > .sa-mono { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .sa-ck-wf > p { overflow-wrap: anywhere; }
+/* §7.7 S4：合规卡与探测报告里的长基线/缺口/JSON 在窄屏（390px）换行，不撑出横向滚动。 */
+.sa-wrap { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.sa-compliance .sa-ck-manual-row { align-items: flex-start; }
+.sa-compliance .sa-ck-manual-row > .sa-hint { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.sa-compliance .sa-ck-manual-row > .warn-box { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.sa-compliance .sa-ck-manual-row .warn-item span { min-width: 0; overflow-wrap: anywhere; }
+.sa-compliance .chip { max-width: 100%; }
+.sa-probe-report { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
+.sa-probe-report .sa-field { min-width: 0; }
+.sa-probe-report .sa-diff-row { flex-wrap: wrap; min-width: 0; }
+.sa-probe-report .sa-diff-row .sa-mono { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.sa-probe-report .warn-box { min-width: 0; max-width: 100%; }
+.sa-probe-report .warn-item span { min-width: 0; overflow-wrap: anywhere; }
+.sa-probe-report .sa-textarea, .sa-modal .sa-textarea.sa-mono { width: 100%; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .sa-ck-manual-row { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; padding: var(--sa-sp-4) 0;
   font-size: var(--sa-fs-meta); }
 .sa-ck-manual-title { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
