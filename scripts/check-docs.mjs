@@ -71,6 +71,16 @@ const progressAudit = auditOrchestrationProgress({
 })
 missing.push(...progressAudit.errors.map(error => `AC progress: ${error}`))
 
+// Method package entry points: each doc must keep pointing at the plan, the repo method config and the SPEC registry.
+const METHOD_ENTRY_FILES = ['AGENTS.md', 'docs/README.md', 'docs/self-development.md']
+const METHOD_ENTRY_REFS = ['docs/plans/methodology-implementation.md', 'sa-method.json', 'docs/specs/registry.json']
+for (const rel of METHOD_ENTRY_FILES) {
+  const text = readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  for (const ref of METHOD_ENTRY_REFS) {
+    if (!text.includes(ref)) missing.push(`${rel} no longer references ${ref}`)
+  }
+}
+
 if (missing.length) {
   for (const line of missing) console.error(`STALE ${line}`)
   process.exit(1)
