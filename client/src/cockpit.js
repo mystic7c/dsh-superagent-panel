@@ -366,6 +366,40 @@ Object.assign(PAGE_TEXT, {
   'ck.collab.heldHistory': ['持 {count} 单 · 已完成 {history} 单', 'holding {count} · {history} completed'],
   'ck.collab.idleHistory': ['待命 · 已完成 {history} 单', 'idle · {history} completed'],
   'ck.collab.open': ['看看这个成员在干什么', 'See what this member is doing'],
+  'ck.goalCollab.title': ['协同与协调者', 'Collaboration'],
+  'ck.goalCollab.noneTitle': ['未接入协同', 'No collaboration attached'],
+  'ck.goalCollab.noneHint': ['这个目标还没有协同与协调者。仓库启用协同后，开启或推进目标会自动接入。', 'This goal has no collaboration or coordinator yet. Once the repo enables coordination, opening or advancing the goal attaches one automatically.'],
+  'ck.goalCollab.open': ['查看协同', 'Open collaboration'],
+  'ck.goalCollab.coordinator': ['协调者', 'Coordinator'],
+  'ck.goalCollab.noCoordinator': ['未绑定协调者', 'No coordinator bound'],
+  'ck.goalCollab.openInstance': ['查看实例', 'Open instance'],
+  'ck.goalCollab.policy': ['策略', 'Policy'],
+  'ck.goalCollab.policyNone': ['策略全关', 'All policies off'],
+  'ck.goalCollab.policy.autoStart': ['自动启动', 'Auto-start'],
+  'ck.goalCollab.policy.autoRun': ['自动运行', 'Auto-run'],
+  'ck.goalCollab.policy.autoDispatch': ['自动派单', 'Auto-dispatch'],
+  'ck.goalCollab.policy.autoAcceptConclusion': ['自动验收结论', 'Auto-accept conclusion'],
+  'ck.goalCollab.policy.autoWake': ['自动唤醒', 'Auto-wake'],
+  'ck.goalCollab.policy.autoAdopt': ['自动采用 {scope}', 'Auto-adopt {scope}'],
+  'ck.goalCollab.adopt.ordinary': ['普通调整', 'ordinary'],
+  'ck.goalCollab.adopt.initial': ['初始计划', 'initial'],
+  'ck.goalCollab.counts': ['任务 {open}/{total} 未收尾 · 实例 {instances} 个', '{open}/{total} tasks open · {instances} instances'],
+  'ck.goalCollab.latestEvent': ['最近事件', 'Latest event'],
+  'ck.goalCollab.latestConclusion': ['最近结论', 'Latest conclusion'],
+  'ck.goalCollab.noEvents': ['暂无事件', 'No events yet'],
+  'ck.goalCollab.noConclusion': ['暂无结论包', 'No conclusion yet'],
+  'ck.goalCollab.status.preparing': ['组队中', 'Preparing'],
+  'ck.goalCollab.status.active': ['进行中', 'Active'],
+  'ck.goalCollab.status.paused': ['已暂停', 'Paused'],
+  'ck.goalCollab.status.closed': ['已关闭', 'Closed'],
+  'ck.goalCollab.instance.planned': ['待激活', 'Planned'],
+  'ck.goalCollab.instance.idle': ['待命', 'Idle'],
+  'ck.goalCollab.instance.running': ['运行中', 'Running'],
+  'ck.goalCollab.instance.waiting': ['等待中', 'Waiting'],
+  'ck.goalCollab.instance.handoff': ['交接中', 'Handoff'],
+  'ck.goalCollab.instance.exited': ['已退出', 'Exited'],
+  'ck.goalCollab.instance.needs-reassignment': ['待改派', 'Needs reassignment'],
+  'ck.goalCollab.instance.missing': ['实例缺失', 'Missing'],
   'ck.members.title': ['协作成员', 'Collaborators'],
   'ck.members.hint': ['这些成员参与了这个目标；点开是为了看它手里有什么，不是切换身份。', 'These members take part in this goal; opening this is about what they hold, not switching identity.'],
   'ck.members.close': ['关闭成员列表', 'Close the member list'],
@@ -2511,6 +2545,122 @@ function CollabStrip({ goal, queue, onOpenMembers }) {
   </div>
 }
 
+const GOAL_COLLAB_STATUS_TONE = { preparing: 'info', active: 'outline', paused: 'warning', closed: 'quiet' }
+const GOAL_COLLAB_STATUS_KEYS = {
+  preparing: 'ck.goalCollab.status.preparing',
+  active: 'ck.goalCollab.status.active',
+  paused: 'ck.goalCollab.status.paused',
+  closed: 'ck.goalCollab.status.closed',
+}
+const GOAL_COLLAB_INSTANCE_KEYS = {
+  planned: 'ck.goalCollab.instance.planned',
+  idle: 'ck.goalCollab.instance.idle',
+  running: 'ck.goalCollab.instance.running',
+  waiting: 'ck.goalCollab.instance.waiting',
+  handoff: 'ck.goalCollab.instance.handoff',
+  exited: 'ck.goalCollab.instance.exited',
+  'needs-reassignment': 'ck.goalCollab.instance.needs-reassignment',
+  missing: 'ck.goalCollab.instance.missing',
+}
+const GOAL_COLLAB_POLICY_FLAGS = [
+  ['autoStart', 'ck.goalCollab.policy.autoStart'],
+  ['autoRun', 'ck.goalCollab.policy.autoRun'],
+  ['autoDispatch', 'ck.goalCollab.policy.autoDispatch'],
+  ['autoAcceptConclusion', 'ck.goalCollab.policy.autoAcceptConclusion'],
+  ['autoWake', 'ck.goalCollab.policy.autoWake'],
+]
+
+/** Goal-sheet coordination summary. `null` means a new Host with no collaboration (empty state); an `undefined`
+ *  collaboration means an older Host without the projection field — render nothing and keep the legacy sheet. */
+function GoalCollabSummary({ collaboration }) {
+  const { t, navigate } = usePanel()
+  if (collaboration === undefined) return null
+  if (collaboration === null) {
+    return <section className="sa-ck-goal-collab" data-collab="none" aria-label={pt(t, 'ck.goalCollab.title')}>
+      <div className="sa-ck-goal-collab-head">
+        <span className="sa-ck-goal-collab-title">{pt(t, 'ck.goalCollab.title')}</span>
+        <span className="sa-hint">{pt(t, 'ck.goalCollab.noneTitle')}</span>
+      </div>
+      <p className="sa-hint sa-ck-goal-collab-hint">{pt(t, 'ck.goalCollab.noneHint')}</p>
+    </section>
+  }
+  const policy = collaboration.policy ?? {}
+  const policyChips = GOAL_COLLAB_POLICY_FLAGS.filter(([key]) => policy[key] === true).map(([key, labelKey]) => (
+    <Tag key={key} tone="outline">{pt(t, labelKey)}</Tag>))
+  const adopt = Array.isArray(policy.autoAdopt) ? policy.autoAdopt : []
+  if (adopt.length) {
+    const scope = adopt.map(item => item === 'ordinary' ? pt(t, 'ck.goalCollab.adopt.ordinary')
+      : item === 'initial' ? pt(t, 'ck.goalCollab.adopt.initial') : String(item)).join(' / ')
+    policyChips.push(<Tag key="autoAdopt" tone="outline">{pt(t, 'ck.goalCollab.policy.autoAdopt', { scope })}</Tag>)
+  }
+  const coordinator = collaboration.coordinator
+  const coordinatorStatus = coordinator?.status ? (GOAL_COLLAB_INSTANCE_KEYS[coordinator.status] ?? null) : null
+  const event = collaboration.latestEvent
+  const conclusion = collaboration.latestConclusion
+  return <section className="sa-ck-goal-collab" data-collab={collaboration.id ?? 'active'}
+    aria-label={pt(t, 'ck.goalCollab.title')}>
+    <div className="sa-ck-goal-collab-head">
+      <span className="sa-ck-goal-collab-title">{pt(t, 'ck.goalCollab.title')}</span>
+      <Tag tone={GOAL_COLLAB_STATUS_TONE[collaboration.status] ?? 'quiet'}>
+        {pt(t, GOAL_COLLAB_STATUS_KEYS[collaboration.status] ?? 'ck.goalCollab.status.active')}
+      </Tag>
+      <span className="sa-mono sa-ck-goal-collab-id">{collaboration.id}</span>
+      <button type="button" className="sa-link-button sa-ck-goal-collab-open"
+        onClick={() => navigate({ page: 'members', member: 'collaborations', id: collaboration.id })}>
+        {pt(t, 'ck.goalCollab.open')}
+      </button>
+    </div>
+    <dl className="sa-ck-goal-collab-grid">
+      <div className="sa-ck-goal-collab-item">
+        <dt>{pt(t, 'ck.goalCollab.coordinator')}</dt>
+        <dd>
+          {coordinator
+            ? <>
+              <button type="button" className="sa-link-button sa-ck-goal-collab-name"
+                title={pt(t, 'ck.goalCollab.openInstance')}
+                onClick={() => navigate({ page: 'members', member: 'instances', id: coordinator.instanceId })}>
+                {coordinator.name || coordinator.instanceId}
+              </button>
+              {coordinator.status
+                ? <Tag tone={coordinator.status === 'active' || coordinator.status === 'running' ? 'outline' : 'quiet'}>
+                  {coordinatorStatus ? pt(t, coordinatorStatus) : String(coordinator.status)}
+                </Tag>
+                : null}
+            </>
+            : <span className="sa-hint">{pt(t, 'ck.goalCollab.noCoordinator')}</span>}
+        </dd>
+      </div>
+      <div className="sa-ck-goal-collab-item">
+        <dt>{pt(t, 'ck.goalCollab.policy')}</dt>
+        <dd className="sa-ck-goal-collab-chips">
+          {policyChips.length ? policyChips : <span className="sa-hint">{pt(t, 'ck.goalCollab.policyNone')}</span>}
+        </dd>
+      </div>
+      <div className="sa-ck-goal-collab-item">
+        <dt>{pt(t, 'ck.goalCollab.counts', {
+          open: Number(collaboration.openTaskCount ?? 0),
+          total: Number(collaboration.taskCount ?? 0),
+          instances: Number(collaboration.instanceCount ?? 0),
+        })}</dt>
+        <dd className="sa-ck-goal-collab-times">
+          <span>
+            {pt(t, 'ck.goalCollab.latestEvent')}：
+            {event
+              ? <><span className="sa-mono">{event.kind ?? event.id ?? '—'}</span>{event.at ? <> · <When at={event.at} /></> : null}</>
+              : <span className="sa-hint">{pt(t, 'ck.goalCollab.noEvents')}</span>}
+          </span>
+          <span>
+            {pt(t, 'ck.goalCollab.latestConclusion')}：
+            {conclusion
+              ? <><span>{conclusion.status ?? '—'}</span>{conclusion.at ? <> · <When at={conclusion.at} /></> : null}</>
+              : <span className="sa-hint">{pt(t, 'ck.goalCollab.noConclusion')}</span>}
+          </span>
+        </dd>
+      </div>
+    </dl>
+  </section>
+}
+
 /** §13.9/prototype: the collab chain opens a drawer that lists each participant as a `member-row` — who it is, what it
  *  is holding right now, and its role — instead of leaving the chain as a non-interactive strip. */
 function MembersDrawer({ goal, queue, open, onClose }) {
@@ -3497,6 +3647,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'done' ? null : <EvidenceBlock goal={goal} confirm={actions.confirmAc} requestEvidence={actions.requestEvidence}
       refresh={actions.refresh} busy={actions.busy} disabled={['stopped', 'done'].includes(state)} />}
     {state === 'done' ? null : <SpecBar goal={goal} />}
+    <GoalCollabSummary collaboration={goal?.collaboration} />
     <CollabStrip goal={goal} queue={queue} onOpenMembers={actions.openMembers} />
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}

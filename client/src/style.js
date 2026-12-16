@@ -1690,6 +1690,25 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-collab-node { display: inline-flex; align-items: center; gap: var(--sa-sp-4); }
 .sa-ck-collab-avatar { display: inline-flex; align-items: center; justify-content: center; width: var(--sa-size-24); height: var(--sa-size-24);
   border-radius: 50%; background: color-mix(in srgb, currentColor 12%, transparent); font-size: 9px; }
+.sa-ck-goal-collab { display: flex; flex-direction: column; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12); min-width: 0;
+  border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
+.sa-ck-goal-collab-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); min-width: 0; }
+.sa-ck-goal-collab-title { font-weight: 600; color: var(--sa-label-secondary); }
+.sa-ck-goal-collab-id { color: var(--sa-label-tertiary); overflow-wrap: anywhere; }
+.sa-ck-goal-collab-open { margin-inline-start: auto; }
+.sa-ck-goal-collab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: var(--sa-sp-8) var(--sa-sp-12); margin: 0; min-width: 0; }
+.sa-ck-goal-collab-item { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck-goal-collab-item dt { color: var(--sa-label-tertiary); font-size: var(--sa-fs-sm); }
+.sa-ck-goal-collab-item dd { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  min-width: 0; overflow-wrap: anywhere; }
+.sa-ck-goal-collab-name { overflow-wrap: anywhere; }
+.sa-ck-goal-collab-chips { gap: var(--sa-sp-4); }
+.sa-ck-goal-collab-times { flex-direction: column; align-items: flex-start; gap: var(--sa-sp-4);
+  font-size: var(--sa-fs-sm); color: var(--dsw-alias-text-tertiary); }
+.sa-ck-goal-collab-times > span { min-width: 0; overflow-wrap: anywhere; }
+.sa-ck-goal-collab-hint { margin: 0; overflow-wrap: anywhere; }
+.sa-ck-goal-collab .sa-link-button:focus-visible { outline: 2px solid var(--sa-link-text); outline-offset: 2px; border-radius: var(--sa-r-sm); }
 .sa-ck-wf { display: flex; flex-direction: column; gap: var(--sa-sp-8); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-12); }
 .sa-ck-wf-rows { display: flex; flex-direction: column; gap: 0; }
 .sa-ck-wf-reason { flex: 1 1 200px; min-width: 0; }
