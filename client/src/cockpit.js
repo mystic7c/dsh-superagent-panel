@@ -512,6 +512,26 @@ Object.assign(PAGE_TEXT, {
   'ck.new.autonomyHint': ['开启后自动确认契约范围、绑定候选、写入复核/闸门 AC 证据并自动合并验收；达到上限、业务歧义、环境故障或人工 AC 仍会停下。', 'Confirms the contract scope, binds candidates, records review/gate AC evidence, and auto-merges and accepts; caps, business ambiguity, environment failures and manual ACs still stop.'],
   'ck.new.preflight': ['自主推进预检', 'Autonomy preflight'],
   'ck.new.preflightBlocked': ['预检有阻断项：先按提示修复配置，或取消「自主推进」后再启动。', 'Preflight has blockers: fix the reported configuration, or turn off Autonomous run before starting.'],
+  'ck.new.method': ['方法', 'Method'],
+  'ck.new.methodModeEnforce': ['enforce（强制）', 'enforce (blocking)'],
+  'ck.new.methodModeShadow': ['shadow（仅告警）', 'shadow (warn only)'],
+  'ck.new.risk': ['风险：{risk}', 'Risk: {risk}'],
+  'ck.new.allowHighRisk': ['允许高风险自主推进', 'high-risk autonomy allowed'],
+  'ck.new.specs': ['SPEC 列表', 'SPEC list'],
+  'ck.new.specsNone': ['legacy ac-table：无 SPEC 列表', 'Legacy ac-table: no SPEC list'],
+  'ck.new.specRow': ['{path} · v{version} · {status} · 风险 {risk}', '{path} · v{version} · {status} · risk {risk}'],
+  'ck.new.scenarios': ['场景', 'Scenarios'],
+  'ck.new.scenariosMore': ['共 {count} 个场景，卡片列出前 12 个', '{count} scenarios in all; the card lists the first 12'],
+  'ck.new.checks': ['适用检查', 'Applicable checks'],
+  'ck.new.checksNone': ['未配置文件检查', 'No method checks configured'],
+  'ck.new.pending': ['未决/缺口', 'Pending / gaps'],
+  'ck.new.pendingNone': ['无未决项', 'No pending items'],
+  'ck.new.methodBlocked': ['方法预检阻断：当前 spec-v1 规格不完整，enforce 模式下不能开启工作流目标；请先补齐规格，或切到 delivery（自举）模式。', 'Blocked by method preflight: the spec-v1 spec is incomplete and enforce mode cannot open a workflow goal; complete the spec or switch to delivery (bootstrap) mode.'],
+  'ck.new.methodShadow': ['方法预检告警（shadow）：当前 spec-v1 规格不完整，仍可开启；建议先补齐缺口。', 'Method preflight warning (shadow): the spec-v1 spec is incomplete; you can still start, but consider closing the gaps.'],
+  'ck.new.riskBlocked': ['高风险规格（H）：当前方法不允许高风险自主推进（allowHighRisk=false），请关闭「自主推进」后再启动。', 'High-risk spec (H): this method does not allow autonomous high-risk runs (allowHighRisk=false); turn off Autonomous run to start.'],
+  'ck.kind.H': ['正常场景', 'Normal (happy path)'],
+  'ck.kind.E': ['异常边界场景', 'Error / edge case'],
+  'ck.kind.INV': ['不变式场景', 'Invariant'],
   'ck.autonomy.title': ['自主推进', 'Autonomous run'],
   'ck.autonomy.on': ['自主推进中', 'Autonomous run on'],
   'ck.autonomy.off': ['自主推进未开启', 'Autonomous run off'],
@@ -2508,7 +2528,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     return true
   })
   const preflight = draft?.preflight
-  const preflightBlocked = Boolean(draft?.autonomy && Array.isArray(preflight?.blockers) && preflight.blockers.length)
+  const methodInfo = draft?.method
+  const preflightBlockers = Array.isArray(preflight?.blockers) ? preflight.blockers : []
+  const methodEnforceBlocked = Boolean(draft?.mode !== 'delivery' && methodInfo?.mode === 'enforce'
+    && preflightBlockers.includes('method-spec'))
+  const riskBlocked = Boolean(draft?.autonomy && preflightBlockers.includes('method-risk'))
+  const methodShadowWarn = (preflight?.checks ?? []).some(check => check.id === 'method-spec' && check.state === 'warn')
+  const preflightBlocked = Boolean((draft?.autonomy && preflightBlockers.length) || methodEnforceBlocked)
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.new.title')}
     description={pt(t, 'ck.new.kicker')}
     footer={draft ? <>
@@ -2547,6 +2573,39 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
             : <small>{pt(t, 'ck.new.specNone')}</small>}
         </div>
+        {methodInfo ? <div><span>{pt(t, 'ck.new.method')}</span>
+          <b>{methodInfo.profile} · {pt(t, methodInfo.mode === 'shadow' ? 'ck.new.methodModeShadow' : 'ck.new.methodModeEnforce')}</b>
+          <small>{pt(t, 'ck.new.risk', { risk: methodInfo.risk ?? draft.risk ?? 'L' })}{methodInfo.allowHighRisk ? ` · ${pt(t, 'ck.new.allowHighRisk')}` : ''}</small>
+        </div> : null}
+        {Array.isArray(draft.specs) ? <div className="wide"><span>{pt(t, 'ck.new.specs')}</span>
+          {draft.specs.length
+            ? <ul className="sa-ck-list">{draft.specs.map((item, index) => <li key={`${item?.specId || item?.path || 'spec'}-${index}`}>
+              {pt(t, 'ck.new.specRow', { path: item?.path || item?.specId || '—', version: item?.version || '—',
+                status: item?.status || '—', risk: item?.risk || 'L' })}</li>)}</ul>
+            : <small>{pt(t, 'ck.new.specsNone')}</small>}
+        </div> : null}
+        {Array.isArray(draft.scenarios) && draft.scenarios.length ? <div className="wide"><span>{pt(t, 'ck.new.scenarios')}</span>
+          <ul className="sa-ck-list">{draft.scenarios.slice(0, 12).map((item, index) => <li key={`${item?.id}-${index}`}>
+            <span className="sa-mono">{item?.id}</span>
+            {item?.kind ? <span className={`chip ${item.kind === 'H' ? 'info' : item.kind === 'E' ? 'warn' : 'success'}`}
+              title={pt(t, `ck.kind.${item.kind}`)}>{item.kind}</span> : null}
+            {item?.title ? ` ${item.title}` : ''}</li>)}</ul>
+          {draft.scenarios.length > 12
+            ? <small>{pt(t, 'ck.new.scenariosMore', { count: draft.scenarios.length })}</small> : null}
+        </div> : null}
+        {Array.isArray(draft.checks) ? <div className="wide"><span>{pt(t, 'ck.new.checks')}</span>
+          {draft.checks.length
+            ? <ul className="sa-ck-list">{draft.checks.map((item, index) => <li key={item?.id ?? index}>
+              <b>{item?.title || item?.id}</b>{item?.description ? ` · ${item.description}` : ''}
+              {item?.check ? <span className="sa-mono"> {item.check}</span> : null}</li>)}</ul>
+            : <small>{pt(t, 'ck.new.checksNone')}</small>}
+        </div> : null}
+        {Array.isArray(draft.pending) ? <div className="wide"><span>{pt(t, 'ck.new.pending')}</span>
+          {draft.pending.length
+            ? <div className="warn-box">{draft.pending.map((item, index) => <div key={index} className="warn-item">
+              <Icon name="alert" size={14} /><span>{String(item)}</span></div>)}</div>
+            : <small>{pt(t, 'ck.new.pendingNone')}</small>}
+        </div> : null}
         {/* §13.6: the card must carry the completion conditions — the group confirms what "done" means before work starts,
             not just the caps. The draft already froze them (`doneWhen`), so the card reads them instead of re-deriving. */}
         {Array.isArray(draft.doneWhen) && draft.doneWhen.length
@@ -2591,7 +2650,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
                 {rows.map(ac => <div key={ac.id} className="ac-row">
                   <span className="ac-id">{ac.id}</span>
                   <span className="ac-main"><span className="ac-title">{ac.title}</span></span>
-                  <span className="ac-status"><span className="chip muted">{type}</span>
+                  <span className="ac-status">{ac.kind ? <span className="chip outline"
+                    title={pt(t, `ck.kind.${ac.kind}`)}>{ac.kind}</span> : null}
+                    <span className="chip muted">{type}</span>
                     <span className={`chip ${ac.inScope ? 'outline' : 'muted'}`}
                       title={pt(t, ac.inScope ? 'ck.new.acInScope' : 'ck.new.acOutScope')}>{pt(t, ac.inScope ? 'ck.new.acInScope' : 'ck.new.acOutScope')}</span></span>
                 </div>)}
@@ -2616,13 +2677,21 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Tag tone={draft.autonomy ? 'info' : 'quiet'}>{pt(t, draft.autonomy ? 'ck.autonomy.on' : 'ck.autonomy.off')}</Tag>
         <span className="sa-hint">{pt(t, draft.autonomy ? 'ck.autonomy.hintOn' : 'ck.autonomy.hintOff')}</span>
       </div>
-      {preflight && draft.autonomy ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
+      {preflight && (draft.autonomy || methodInfo) ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
         <span className="sa-ck-evidence-title">{pt(t, 'ck.new.preflight')}</span>
         {(preflight.checks ?? []).map(check => <div key={check.id} className={`sa-preflight-row is-${check.state}`} data-state={check.state}>
           <Icon name={check.state === 'ok' ? 'check' : 'alert'} size={14} /><span>{check.text}</span>
         </div>)}
       </div> : null}
-      {preflightBlocked ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.preflightBlocked')}</p> : null}
+      {methodEnforceBlocked && draft?.mode !== 'delivery'
+        ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.methodBlocked')}</p> : null}
+      {riskBlocked
+        ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.riskBlocked')}</p> : null}
+      {methodShadowWarn
+        ? <div className="warn-box" role="status"><div className="warn-item">
+          <Icon name="alert" size={14} /><span>{pt(t, 'ck.new.methodShadow')}</span></div></div> : null}
+      {preflightBlocked && !methodEnforceBlocked && !riskBlocked
+        ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.preflightBlocked')}</p> : null}
       {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
       <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
       {draft.auto

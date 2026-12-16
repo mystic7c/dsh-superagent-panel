@@ -989,6 +989,7 @@ export const TEXT = {
     "engine.activity.stop-requested": ["已请求停止 {count} 张在跑的工单（worktree 与 PR 保留）", "Requested stop for {count} running tickets (worktrees and PRs kept)."],
     "engine.activity.ack": ["群里已确认收到", "Acknowledged in the group."],
     "engine.autonomy-preflight-blocked": ["自主推进预检未通过：{detail}", "Autonomy preflight failed: {detail}"],
+    "engine.method-preflight-blocked": ["方法预检未通过（enforce）：{detail}", "Method preflight failed (enforce): {detail}"],
     "roles.role-unknown": ["未知岗位：{id}", "Unknown role: {id}"],
     "roles.instance-unknown": ["未知 Agent 实例：{id}", "Unknown Agent instance: {id}"],
     "roles.task-unknown": ["未知任务：{id}", "Unknown task: {id}"],
