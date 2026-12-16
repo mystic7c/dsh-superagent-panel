@@ -268,6 +268,10 @@ Object.assign(PAGE_TEXT, {
   'ck.action.specDrafted': ['已建起草工单，等它合入', 'Drafting ticket opened; waiting for the merge'],
   'ck.action.specDraftedReused': ['起草工单已经在队列里了', 'The drafting ticket is already in the queue'],
   'ck.action.specDraftedRevised': ['起草工单已在队列里：范围变更已追加给它', 'Drafting ticket already queued; the new range went to it as a revision'],
+  'ck.action.methodInit': ['方法初始化', 'Initialize method pack'],
+  'ck.action.methodInitCreated': ['已建方法初始化工单，等它合入', 'Method-initialization ticket opened; waiting for the merge'],
+  'ck.action.methodInitReused': ['方法初始化工单已经在队列里了', 'The method-initialization ticket is already in the queue'],
+  'ck.action.methodInitRevised': ['方法初始化工单已在队列里：范围变更已追加给它', 'Method-initialization ticket already queued; the new range went to it as a revision'],
   'ck.action.specAsked': ['已在群里发一次。', 'Posted to the group.'],
   // The same dialog carries the bootstrap note and the spec-MR nudge, so its title cannot name one of them.
   'ck.ask.title': ['复制到群里', 'Copy into the group'],
@@ -450,6 +454,8 @@ Object.assign(PAGE_TEXT, {
   'ck.probe.level': ['规格级别：{level}', 'Spec level: {level}'],
   'ck.probe.gaps': ['缺口', 'Gaps'],
   'ck.probe.next': ['下一步：{next}', 'Next: {next}'],
+  'ck.probe.method': ['方法：{profile}（{mode}）· 风险 {risk} · digest {digest}', 'Method: {profile} ({mode}) · risk {risk} · digest {digest}'],
+  'ck.probe.methodGaps': ['方法缺口 {count} 条', '{count} method gap(s)'],
   // Queue drawer
   'ck.queue.title': ['执行队列', 'Execution queue'],
   'ck.queue.close': ['关闭队列', 'Close queue'],
@@ -515,6 +521,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.method': ['方法', 'Method'],
   'ck.new.methodModeEnforce': ['enforce（强制）', 'enforce (blocking)'],
   'ck.new.methodModeShadow': ['shadow（仅告警）', 'shadow (warn only)'],
+  'ck.new.methodDigest': ['digest {digest}', 'digest {digest}'],
   'ck.new.risk': ['风险：{risk}', 'Risk: {risk}'],
   'ck.new.allowHighRisk': ['允许高风险自主推进', 'high-risk autonomy allowed'],
   'ck.new.specs': ['SPEC 列表', 'SPEC list'],
@@ -1256,7 +1263,7 @@ function PhaseLanes({ goal, queue, onOpen }) {
   const laneOf = ticket => {
     if (explicitStages) return ticket.lifecycleStage || 'unknown-stage'
     const status = String(ticket?.state ?? ticket?.status ?? '')
-    if (goal.phase === 'bootstrap' && /起草用例规格/.test(String(ticket?.title ?? ''))) return 'bootstrap'
+    if (goal.phase === 'bootstrap' && /起草用例规格|方法初始化/.test(String(ticket?.title ?? ''))) return 'bootstrap'
     if (['merged', 'ci-pending', 'ci-failed', 'deploy-pending', 'pushed'].includes(status)) return 'waiting-deploy'
     if (status === 'deployed') return 'verifying'
     if (status === 'accepted') return 'verdict'
@@ -2373,6 +2380,14 @@ function RepoProbe({ goal, onDone }) {
       <Button size="sm" variant="outline" disabled={run.busy || !goal.repo} onClick={() => { void run.run() }}>{pt(t, 'ck.probe.run')}</Button>
       {probe ? <>
         <div className="sa-hint">{pt(t, 'ck.probe.level', { level: probe.level ?? '—' })}</div>
+        {probe.method ? <div className="sa-hint">{pt(t, 'ck.probe.method', {
+          profile: probe.method.profile ?? '—',
+          mode: probe.method.mode === 'shadow' ? pt(t, 'ck.new.methodModeShadow') : pt(t, 'ck.new.methodModeEnforce'),
+          risk: probe.method.risk ?? '—',
+          digest: String(probe.method.digest ?? '').slice(0, 12) || '—',
+        })}{Array.isArray(probe.method.gaps) && probe.method.gaps.length
+          ? ` · ${pt(t, 'ck.probe.methodGaps', { count: probe.method.gaps.length })}` : ''}</div> : null}
+        {probe.method?.error ? <div className="sa-hint">{probe.method.error.file}:{probe.method.error.line} {probe.method.error.message}</div> : null}
         {Array.isArray(probe.gaps) && probe.gaps.length
           ? <div className="warn-box">{probe.gaps.map(gap => <div key={gap} className="warn-item">
             <Icon name="alert" size={14} /><span>{gap}</span>
@@ -2575,7 +2590,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         </div>
         {methodInfo ? <div><span>{pt(t, 'ck.new.method')}</span>
           <b>{methodInfo.profile} · {pt(t, methodInfo.mode === 'shadow' ? 'ck.new.methodModeShadow' : 'ck.new.methodModeEnforce')}</b>
-          <small>{pt(t, 'ck.new.risk', { risk: methodInfo.risk ?? draft.risk ?? 'L' })}{methodInfo.allowHighRisk ? ` · ${pt(t, 'ck.new.allowHighRisk')}` : ''}</small>
+          <small>{pt(t, 'ck.new.risk', { risk: methodInfo.risk ?? draft.risk ?? 'L' })}{methodInfo.digest
+            ? ` · ${pt(t, 'ck.new.methodDigest', { digest: String(methodInfo.digest).slice(0, 12) })}` : ''}{methodInfo.allowHighRisk ? ` · ${pt(t, 'ck.new.allowHighRisk')}` : ''}</small>
         </div> : null}
         {Array.isArray(draft.specs) ? <div className="wide"><span>{pt(t, 'ck.new.specs')}</span>
           {draft.specs.length
@@ -2768,7 +2784,7 @@ function SpecBootSheet({ goal, queue, busy, actions, onOpenTicket }) {
   const { t } = usePanel()
   const spec = goal.specs ?? {}
   const tickets = phaseLaneTickets(goal, queue)
-  const drafted = tickets.find(ticket => /起草用例规格/.test(ticket.title ?? ''))
+  const drafted = tickets.find(ticket => /起草用例规格|方法初始化/.test(ticket.title ?? ''))
   // The scope usually names a UC and lets the table supply the AC; only a hand-written AC range fills the ids directly.
   const scopeIds = Array.isArray(goal.scope) ? goal.scope.flatMap(item => item?.acIds ?? []) : []
   const tableAcs = Array.isArray(goal.specs?.acs) ? goal.specs.acs : []
@@ -2825,6 +2841,7 @@ function SpecBootSheet({ goal, queue, busy, actions, onOpenTicket }) {
       <span className="spec-foot-note">{pt(t, 'ck.boot.foot')}</span>
       <div className="spec-actions sa-ck-boot-actions">
         <Button variant="primary" disabled={busy} onClick={() => { void actions.specDraft() }}>{pt(t, 'ck.action.specDraft')}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { void actions.methodInit() }}>{pt(t, 'ck.action.methodInit')}</Button>
         <Button variant="outline" disabled={busy} onClick={() => { void actions.specAsk() }}>{pt(t, 'ck.action.specAsk')}</Button>
         <Button variant="ghost" disabled={busy} onClick={() => { void actions.specNudge() }}>{pt(t, 'ck.action.specNudge')}</Button>
       </div>
@@ -3277,6 +3294,16 @@ export function CockpitPage({ route }) {
         // The server hands back the drafting ticket already in the queue instead of opening a second one.
         notify(pt(t, data?.revised ? 'ck.action.specDraftedRevised'
           : data?.reused ? 'ck.action.specDraftedReused' : 'ck.action.specDrafted'))
+        await reloadAll()
+        await panel.reload?.()
+      } catch (error) { notifyError(error) }
+    },
+    // §7.7: the Method Pack bootstrap is a ticket too; both enforce and shadow may start it because it is the repair path.
+    methodInit: async () => {
+      try {
+        const data = await act('method.init')
+        notify(pt(t, data?.revised ? 'ck.action.methodInitRevised'
+          : data?.reused ? 'ck.action.methodInitReused' : 'ck.action.methodInitCreated'))
         await reloadAll()
         await panel.reload?.()
       } catch (error) { notifyError(error) }

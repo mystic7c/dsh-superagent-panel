@@ -986,6 +986,8 @@ export const TEXT = {
     "engine.activity.nudge-sent": ["已在群里催规格 MR", "Nudged the group for the spec MR."],
     "engine.activity.nudge-recorded": ["已记下：催规格 MR（请在群里实际发一次）", "Recorded: nudge for the spec MR (post it in the group yourself)."],
     "engine.activity.draft-ticket": ["已建起草工单 {ticket}", "Drafting Ticket {ticket} created."],
+    "engine.activity.method-init-ticket": ["已建方法初始化工单 {ticket}（{mode}）", "Method-initialization Ticket {ticket} created ({mode})."],
+    "engine.activity.method-init-revised": ["方法初始化工单 {ticket} 已追加范围修订", "Method-initialization Ticket {ticket} received the new range as a revision."],
     "engine.activity.stop-requested": ["已请求停止 {count} 张在跑的工单（worktree 与 PR 保留）", "Requested stop for {count} running tickets (worktrees and PRs kept)."],
     "engine.activity.ack": ["群里已确认收到", "Acknowledged in the group."],
     "engine.autonomy-preflight-blocked": ["自主推进预检未通过：{detail}", "Autonomy preflight failed: {detail}"],
