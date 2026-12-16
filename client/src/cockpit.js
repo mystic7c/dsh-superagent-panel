@@ -199,6 +199,8 @@ Object.assign(PAGE_TEXT, {
   'ck.roundQueued': ['还没开始', 'Not started yet'],
   'ck.ticketsThisRound': ['本轮 {count} 单', '{count} this round'],
   'ck.next': ['下一步', 'Next'],
+  'ck.notify.unbound': ['未绑定通知群', 'No notification chat bound'],
+  'ck.notify.blocked': ['通知群不可用', 'Notification chat unavailable'],
   // Phases
   'ck.phase.bootstrap': ['自举', 'Bootstrap'],
   'ck.phase.testing': ['测试', 'Testing'],
@@ -3126,12 +3128,16 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
   const specMissing = spec.state === 'missing'
   const specParse = spec.state === 'parse-error'
   const specError = spec
+  const notify = goal?.notify
   return <div className="sa-ck-main main">
     <div className="sa-ck-head page-head">
       <div className="sa-ck-idline crumb">
         <span className="sa-mono">{goal.id}</span>
         <Tag tone="quiet">{pt(t, goal?.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</Tag>
         <span className="sa-hint">{[goal.repo, goal.env].filter(Boolean).join(' · ') || '—'}</span>
+        {notify && notify.status !== 'bound'
+          ? <Tag tone="warning">{pt(t, notify.status === 'unbound' ? 'ck.notify.unbound' : 'ck.notify.blocked')}</Tag>
+          : null}
         {/* §13.3: a goal cut from another one keeps that link visible — the origin's evidence is what justifies the range. */}
         {originOf(goal)
           ? <button type="button" className="sa-ck-from" onClick={() => onSelect?.(originOf(goal))}>
@@ -3177,6 +3183,9 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
       </div>
     </div>
     {nextAction ? <div className="sa-ck-next next-action"><b>{pt(t, 'ck.next')}</b><span>{nextAction}</span></div> : null}
+    {notify && notify.status !== 'bound' ? <Banner tone="warning"
+      title={pt(t, notify.status === 'unbound' ? 'ck.notify.unbound' : 'ck.notify.blocked')}
+      hint={codedText(t, notify.reason ?? '', notify.reasonI18n)} /> : null}
     {state === 'queued' ? <Banner title={pt(t, 'ck.banner.queued')}
       hint={goal.blockedBy ? pt(t, 'ck.banner.queuedBlockedBy', { id: goal.blockedBy }) : pt(t, 'ck.banner.queuedHint')}
       action={show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null} /> : null}
