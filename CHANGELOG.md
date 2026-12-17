@@ -3,6 +3,45 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.4] — 2026-12-17
+
+### 完成条件证据链接只滚动目标抽屉，不再顶起整个 DSH 面板
+
+背景：点击完成条件卡片里的契约/AC 证据链接时，`GoalSheet` 的 `openAc` 用 `row.scrollIntoView({ block: 'center' })`
+定位到「逐 AC 验证台账」行。`scrollIntoView` 会滚动所有可滚动祖先，连带把 DSH 宿主外框一起上推，顶部栏/侧栏移出
+视口、面板底部出现一大片空白。
+
+修改点：`client/src/cockpit.js` 的 `openAc` 与同类的待办定位（`openAttention`/`pendingAttention`）改用
+`scrollPanelTo(target, { align: 'center' })`，只操作面板自己的滚动容器（目标工作区里是 `.sa-ck2-drawer-body`），
+保留行高亮与键盘聚焦。顺带替换 `client/src/widgets.js` 的文档内锚点跳转和 `client/src/shell.js` 命令面板选项
+导航里残留的 `scrollIntoView`，统一走 `scrollPanelTo`。`scripts/render-check.mjs` 增加两条回归：完成条件证据链接
+能定位并高亮对应 AC 台账行；带宿主 frame 监控与抽屉几何桩时，AC 证据链接只调用抽屉的 `scrollTo`，不调用
+`scrollIntoView`、不改宿主 `scrollTop`。
+
+验证：`node scripts/build-client.mjs`、`node scripts/build-client.mjs --check`、`node --check index.js`、
+`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs` 通过；
+`node --test lib/live/*.test.js` 2181/2181；`node --test scripts/release.test.mjs` 12/12；
+`node scripts/render-check.mjs` 773/773（另 1 项既有 skip）；`proto:parity` 155/155、`proto:coverage`、
+`proto:values` 通过。`client/src` 中除注释外已无 `scrollIntoView` 调用。
+
+### 完成条件的卡片文字不再与证据链接重叠
+
+背景：目标工作区的「完成条件」卡片同时挂了原型通用的 `cond` / `cond-body` / `cond-label` / `cond-value` /
+`cond-detail` / `cond-link` 类名。`prototype-css` 中的 `.sa-proto .cond{display:flex}` 优先级高于面板自己的
+`.sa-ck-condition{display:grid}`，把两行网格压成一行图标+文字+链接；较长的条件名被截断，状态「已达成」与右侧证据
+链接挤在一起甚至重叠。
+
+修改点：`client/src/cockpit.js` 的完成条件卡片改用独立的 `sa-ck-condition-*` 类名（图标、标题、状态、详情、
+证据区），`client/src/style.js` 补齐对应网格、换行、状态配色与证据区样式，不再复用原型 `.cond` 系列规则。
+`scripts/render-check.mjs` 新增回归断言，确保卡片元素不再带 `cond-*` 类名且标题/状态/详情/证据结构完整；
+`scripts/proto-parity.mjs`、`proto-coverage.mjs`、`proto-pixel.mjs` 同步把条件卡片标记为面板自有形态。
+
+验证：`node scripts/build-client.mjs`、`node --check index.js`、`node scripts/check-keys.mjs`、`npm run types`、
+`npm run check:js`、`node scripts/check-method.mjs` 通过；`node --test lib/live/*.test.js`（2181/2181）、
+`node --test scripts/release.test.mjs`（12/12）、`node scripts/render-check.mjs`（771/771，另 1 项既有 skip）、
+`npm run -s proto:parity`（155/155）、`proto:coverage`、`proto:values` 通过。另用真实 Chrome 对 560px 宽卡片做
+computed-style 冒烟：`display:grid`、两行区域 `"icon main" "evidence evidence"`，标签/状态/证据互不重叠。
+
 ## [1.8.3] — 2026-12-17
 
 ### 收口目标时按工单顶层 goalId 清理遗留的 workflow-held 工单

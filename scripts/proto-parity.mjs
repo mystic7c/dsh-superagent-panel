@@ -21,7 +21,9 @@ const sources = ['cockpit', 'flow', 'members', 'settings', 'shell', 'widgets', '
 // Collaboration connectors require real handoff records (UI-02); member order alone carries no direction.
 const BLOCKS = {
   cockpit: ['page-head', 'crumb', 'title-row', 'page-title', 'actions', 'meta-row', 'chip', 'next-action',
-    'cond', 'cond-body', 'cond-label', 'cond-value', 'cond-detail', 'cond-link',
+    // Completion-condition cards render under sa-ck-condition-*: the prototype's .cond is a flex row with one inline
+    // link, while the panel card needs a two-row grid with full-width evidence. Reusing cond-* made .sa-proto .cond
+    // override the grid and stack 已达成 on top of the evidence links.
     'evidence', 'evidence-head', 'ev-legend', 'ev-bar', 'ev-seg',
     'scope-bar', 'collab', 'collab-flow', 'node', 'node-name',
     'board', 'board-head', 'board-title', 'board-tools', 'seg', 'lanes', 'lane', 'lane-head', 'lane-no',

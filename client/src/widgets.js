@@ -4,7 +4,7 @@
 
    Written in JSX (compiled to the same `h` binding the build prelude defines). */
 
-import { Icon, cx, hhmmss, isExternal, safeHttpUrl } from "./util.js"
+import { Icon, cx, hhmmss, isExternal, safeHttpUrl, scrollPanelTo } from "./util.js"
 import { GLOSSARY, GLOSSARY_VALUES, errorText, fullTime, readableMarkers, translate, when } from "./i18n.js"
 import { inlines, markdownBlocks } from "./markdown.js"
 import { Button, CopyButton, IconButton, InfoTip, Modal, STATUS_STATES, StatusIcon, StatusText, Tag, controlIcon } from "./controls.js"
@@ -88,7 +88,7 @@ function scrollToAnchor(url) {
   try {
     const id = decodeURIComponent(String(url).slice(1))
     const target = typeof document === 'undefined' ? null : document.getElementById(id)
-    if (target) target.scrollIntoView({ block: 'start' })
+    if (target) scrollPanelTo(target, { behavior: 'auto', gap: 0 })
   } catch { /* a malformed fragment is a no-op, not a crash */ }
 }
 
