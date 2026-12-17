@@ -3423,17 +3423,10 @@ export function LiveSettingsPage({ route }) {
     const draft = drafts.run ?? {}
     const field = (key, fallback) => key in draft ? draft[key] : fallback
     const frozen = savingGroup === 'run'
-    const gates = Array.isArray(executor.gates) ? executor.gates : []
-    const gateText = gates.length ? gates.map(gate => settingsGateLabel(t, gate)).join(t('listSeparator')) : t('empty')
     const timeout = Number(executor.timeoutMs)
     const timeoutMinutes = Number.isFinite(timeout) ? Math.round(timeout / 60000) : 25
     // The gate auto-repair budget (0..6, default 2).
     const repairBudget = Number.isFinite(Number(executor.maxRepairRounds)) ? Number(executor.maxRepairRounds) : 2
-    const rows = [
-      [pt(t, 'st.gates'), gateText],
-      [pt(t, 'st.repo'), config.repo ? <span className="sa-mono" translate="no">{config.repo}</span> : t('empty')],
-      [pt(t, 'st.worktreeRoot'), config.worktreeRoot ? <span className="sa-mono" translate="no">{config.worktreeRoot}</span> : t('empty')],
-    ]
     const switchRow = (key, labelKey, hintKey, initial) => <SettingsSwitchRow
       label={pt(t, labelKey)} hint={pt(t, hintKey)} checked={Boolean(field(key, initial))}
       disabled={frozen}
@@ -3488,7 +3481,6 @@ export function LiveSettingsPage({ route }) {
         <p className="sa-hint" id="sa-field-repair-hint">{pt(t, 'st.repairBudgetHint')}</p>
         {fieldErrorMessage('run', 'repair')}
       </div>
-      <KeyValues rows={rows} />
       {saveBarFor('run')}
     </div>
   }

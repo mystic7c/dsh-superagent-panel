@@ -645,6 +645,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-role-diff-head { color: var(--sa-ink-3); border-top: 0; }
 .sa-role-editor-modal { width: min(920px, 100%); }
 .sa-instance-filters { margin-bottom: var(--sa-sp-8); }
+.sa-field-grid.sa-instance-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sa-instance-section { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding-top: var(--sa-sp-8);
   border-top: 0.5px solid var(--sa-line); }
 .sa-instance-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sa-sp-8); }
@@ -822,6 +823,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-field-grid .sa-field .sa-field-head,
 .sa-form-grid .sa-field .sa-field-head { display: block; min-width: 0; }
 @container (max-width: 620px) { .sa-field-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 620px) { .sa-field-grid.sa-instance-filters { grid-template-columns: minmax(0, 1fr); } }
 .sa-settings-stack { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
 .sa-route-controls { display: flex; flex-wrap: wrap; gap: var(--sa-sp-8); }
 /* Each manual-route choice is a labelled field (U-04): the visible text sits above its select, not only in aria-label. */
@@ -2068,6 +2070,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   padding: var(--sa-sp-8) 0; border-bottom: 0; }
 .sa-proto .sa-kv.sa-kv-inline dt { width: auto; flex: none; }
 .sa-proto .sa-kv.sa-kv-inline dd { min-width: 0; }
+/* Thread facts are short label/value pairs: hug content so all five sit in one tight strip instead of a sparse 3+2 grid. */
+.sa-kv.sa-kv-inline.sa-kv-compact .kv-row,
+.sa-proto .sa-kv.sa-kv-inline.sa-kv-compact .kv-row { flex: 0 1 auto; }
 
 /* Bot list: name and presence share one line, the store id gets its own line, and the description follows. */
 .sa-proto .sa-bot-row .sa-row-main.mn-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column;

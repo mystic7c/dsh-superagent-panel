@@ -4191,6 +4191,10 @@ const settingsTitles = [...rootElement.querySelectorAll('.sa-main .sa-settings-t
 check('settings groups carry an H2 heading that mirrors the navigation label',
   settingsTitles.length === 1 && settingsTitles[0] === '运行', JSON.stringify(settingsTitles))
 check('run group no longer carries the repository list', !settingsText.includes('本地路径') && !settingsText.includes('前往仓库页管理'), settingsText.slice(0, 260))
+check('run group no longer repeats read-only gates, repository and worktree rows at the bottom',
+  !settingsText.includes('工作树根目录') && !settingsText.includes('规范、后端')
+    && !rootElement.querySelector('.sa-main .sa-kv'),
+  settingsText.slice(-260))
 // The worker backend and its capability matrix were moved out of the run group into their own Worker group, so the
 // run group no longer competes with them for the operator's attention.
 check('run group no longer carries the worker backend or capability matrix',
@@ -5745,6 +5749,13 @@ if (threadReady) {
   check('thread detail no longer repeats a separate decision section',
     !threadSections.includes('决定') && !threadSections.includes('评估过程') && threadSections.includes('线程信息') &&
       threadSections.includes('消息时间线'), JSON.stringify(threadSections))
+  {
+    const threadFacts = rootElement.querySelector('.sa-main .sa-kv.sa-kv-compact')
+    check('thread facts hug their content instead of spreading across the pane',
+      Boolean(threadFacts) && threadFacts.querySelectorAll('.kv-row').length === 5
+        && /\.sa-proto \.sa-kv\.sa-kv-inline\.sa-kv-compact \.kv-row \{[^}]*flex: 0 1 auto/.test(PANEL_CSS),
+      `${threadFacts?.querySelectorAll('.kv-row').length ?? 0} facts · ${threadFacts?.className ?? 'no facts strip'}`)
+  }
   check('thread detail links to the Eval ledger instead of copying it', /查看评估记录/.test(triggerText), triggerText.slice(0, 400))
   check('thread detail keeps the ticket jump in the evaluation flow', /打开工单/.test(triggerText), triggerText.slice(0, 400))
   // The produced-Tickets list said the same thing as the messages, so the jump moved onto the message row itself.
@@ -7545,6 +7556,14 @@ console.log('STEP pure projections')
     /Agent 实例/.test(instancesText) && /成员 A/.test(instancesText) && /审阅岗 · v1/.test(instancesText)
       && /复核候选/.test(instancesText) && /run_1/.test(instancesText) && /创建实例/.test(instancesText),
     instancesText.slice(0, 300))
+  {
+    const filterGrid = host.querySelector('.sa-instance-filters')
+    const filterSelects = filterGrid?.querySelectorAll('select') ?? []
+    check('instance filters place the three selects on one row',
+      Boolean(filterGrid?.classList.contains('sa-field-grid')) && filterSelects.length === 3
+        && /\.sa-field-grid\.sa-instance-filters \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(PANEL_CSS),
+      `${filterSelects.length} selects · ${filterGrid?.className ?? 'no filter grid'}`)
+  }
   const briefButton = [...host.querySelectorAll('button')].find(node => /查看有效执行说明/.test(node.textContent ?? ''))
   briefButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
@@ -7582,6 +7601,11 @@ console.log('STEP pure projections')
     /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
       && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
       && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+  const roleRows = [...host.querySelectorAll('.sa-bot-nav .sa-bot-row')].map(node => node.textContent ?? '')
+  check('role library rows omit the redundant active-instance count from the usage line',
+    roleRows.length > 0 && roleRows.every(line => !line.includes('在用'))
+      && roleRows.some(line => /个实例/.test(line) && /在飞任务/.test(line)),
+    roleRows.slice(0, 2).join(' | '))
   const editButton = [...host.querySelectorAll('button')].find(node => /编辑 \/ 新版本/.test(node.textContent ?? ''))
   editButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
