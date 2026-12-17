@@ -3075,6 +3075,7 @@ check('cockpit opens on the goal that needs you',
   const modal = rootElement.querySelector('.sa-modal')
   const objective = modal?.querySelector('textarea')
   const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  check('autonomy shows a workflow-dependent endpoint', /交付终点见确认卡/.test(modal?.textContent ?? ''))
   if (key) objective[key].onChange({ target: { value: '方法阻断的目标' } })
   await sleep(150)
   const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]

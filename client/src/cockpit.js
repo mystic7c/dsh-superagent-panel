@@ -615,6 +615,8 @@ Object.assign(PAGE_TEXT, {
   'ck.new.autoMergeOff': ['人工合并', 'merged by a person'],
   'ck.new.autoDeployed': ['部署 UAT 后算过', 'deployed to UAT'],
   'ck.new.autoMerged': ['合入即算过', 'merged'],
+  'ck.new.mrReady': ['MR 必需检查通过后停止', 'Stop after required MR checks pass'],
+  'ck.new.tokens': ['目标预算 {tokens} tokens', 'Goal budget {tokens} tokens'],
   'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
   'ck.new.reportTitle': ['合格线材料（够不够由你判断）', 'Material to judge (the call is yours)'],
@@ -638,8 +640,8 @@ Object.assign(PAGE_TEXT, {
   'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；也可以留空，先交给规格自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it; leave empty to bootstrap the spec.'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
-  'ck.new.autonomy': ['自主推进（无人值守到合入）', 'Autonomous run (unattended through merge)'],
-  'ck.new.autonomyHint': ['开启后自动确认契约范围、绑定候选、写入复核/闸门 AC 证据并自动合并验收；达到上限、业务歧义、环境故障或人工 AC 仍会停下。', 'Confirms the contract scope, binds candidates, records review/gate AC evidence, and auto-merges and accepts; caps, business ambiguity, environment failures and manual ACs still stop.'],
+  'ck.new.autonomy': ['自主推进', 'Autonomous run'],
+  'ck.new.autonomyHint': ['自动确认范围、绑定候选并记录复核和闸门证据。交付终点见确认卡。遇到额度上限、业务歧义、环境故障或人工 AC 时暂停。', 'Confirms scope, binds candidates and records evidence. See the confirmation card for the delivery endpoint. Limits, ambiguity, environment failures and manual ACs pause progress.'],
   'ck.new.preflight': ['自主推进预检', 'Autonomy preflight'],
   'ck.new.preflightBlocked': ['预检有阻断项：先按提示修复配置，或取消「自主推进」后再启动。', 'Preflight has blockers: fix the reported configuration, or turn off Autonomous run before starting.'],
   'ck.new.method': ['方法', 'Method'],
@@ -666,7 +668,7 @@ Object.assign(PAGE_TEXT, {
   'ck.autonomy.title': ['自主推进', 'Autonomous run'],
   'ck.autonomy.on': ['自主推进中', 'Autonomous run on'],
   'ck.autonomy.off': ['自主推进未开启', 'Autonomous run off'],
-  'ck.autonomy.hintOn': ['自动处理契约确认、候选绑定、复核/闸门 AC 证据、合入与验收；人工节点仍会停下等你。', 'Handles contract confirmation, candidate binding, review/gate AC evidence, merge and acceptance automatically; manual nodes still stop for you.'],
+  'ck.autonomy.hintOn': ['自动处理契约确认、候选绑定和复核证据，按工作流约定交付。人工节点仍会暂停。', 'Confirms scope, binds candidates and records evidence up to the workflow endpoint. Manual steps still pause.'],
   'ck.autonomy.hintOff': ['人工节点与验收会停下等人；开启后按当前配置继续，预检不通过会拒绝。', 'Human nodes and acceptance wait for a person; enabling resumes under current config and is refused if preflight fails.'],
   'ck.autonomy.progress': ['{done}/{total} 个节点完成', '{done}/{total} nodes done'],
   'ck.autonomy.current': ['当前：{node}', 'Current: {node}'],
@@ -3352,11 +3354,15 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       {preflightBlocked && !methodEnforceBlocked && !riskBlocked
         ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.preflightBlocked')}</p> : null}
       {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
-      <div className="confirm-foot">{pt(t, 'ck.new.caps', { rounds: draft.maxRounds ?? 5, tickets: draft.maxTickets ?? 8 })}</div>
+      <div className="confirm-foot">{pt(t, 'ck.new.caps', {
+        rounds: Math.min(draft.maxRounds ?? 5, draft.auto?.plan?.maxRounds ?? Infinity),
+        tickets: Math.min(draft.maxTickets ?? 8, draft.auto?.plan?.maxTickets ?? Infinity) })}
+        {draft.auto?.plan?.budgetTokens ? ' · ' + pt(t, 'ck.new.tokens', {
+          tokens: Math.min(draft.budgetTokens || Infinity, draft.auto.plan.budgetTokens) }) : null}</div>
       {draft.auto
         ? <div className="confirm-auto sa-hint">{pt(t, 'ck.new.auto', {
           merge: pt(t, draft.auto.merge ? 'ck.new.autoMergeOn' : 'ck.new.autoMergeOff'),
-          acceptance: pt(t, draft.auto.acceptance === 'merged' ? 'ck.new.autoMerged' : 'ck.new.autoDeployed') })}</div>
+          acceptance: pt(t, draft.auto.acceptance === 'pr-ready' ? 'ck.new.mrReady' : draft.auto.acceptance === 'merged' ? 'ck.new.autoMerged' : 'ck.new.autoDeployed') })}</div>
         : null}
     </div> : <div className="sa-field-grid">
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.objective')}</span>
