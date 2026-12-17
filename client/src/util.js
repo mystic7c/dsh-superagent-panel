@@ -241,3 +241,45 @@ export function writeHashState(prefix, value) {
 export const repoHost = repo => hostOfUrl(repo?.gitlab?.baseUrl ?? repo?.baseUrl)
 export const hostOfUrl = url => /github\.com/i.test(String(url ?? '')) ? 'github' : 'gitlab'
 export const hostName = host => host === 'github' ? 'GitHub' : 'GitLab'
+
+/* Structured worker reports: agents sometimes answer with a bare JSON object or a ```json fence. Parsing it lets the
+   UI show a readable summary and field view instead of a raw code block. */
+export function parseStructuredReport(text) {
+  const raw = String(text ?? '').trim()
+  if (!raw) return null
+  const candidates = []
+  if (raw.startsWith('{') || raw.startsWith('[')) candidates.push(raw)
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
+  if (fence) candidates.push(fence[1].trim())
+  for (const candidate of candidates) {
+    try {
+      const value = JSON.parse(candidate)
+      if (value && typeof value === 'object') return value
+    } catch { /* not JSON */ }
+  }
+  return null
+}
+
+/** One-line human summary of a parsed structured report. */
+export function structuredSummaryText(value, max = 240) {
+  const clip = text => {
+    const line = String(text ?? '').replace(/\s+/g, ' ').trim()
+    return line.length > max ? `${line.slice(0, max - 1)}…` : line
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+  for (const key of ['scope', 'summary', 'title', 'conclusion', 'objective', 'nextAction', 'next']) {
+    if (typeof value[key] === 'string' && value[key].trim()) return clip(value[key])
+  }
+  const parts = []
+  if (Array.isArray(value.acIds) || Array.isArray(value.acs)) parts.push(`AC ${(value.acIds ?? value.acs).length} 条`)
+  if (Array.isArray(value.flows)) parts.push(`流程 ${value.flows.length} 步`)
+  if (Array.isArray(value.states)) parts.push(`状态 ${value.states.length} 项`)
+  if (Array.isArray(value.copy)) parts.push(`文案 ${value.copy.length} 条`)
+  if (Array.isArray(value.accessibility)) parts.push(`无障碍 ${value.accessibility.length} 条`)
+  const files = value.changedFiles ?? value.changedPaths
+  if (Array.isArray(files)) parts.push(`改动文件 ${files.length} 个`)
+  if (Array.isArray(value.risks ?? value.findings)) parts.push(`风险 ${(value.risks ?? value.findings).length} 项`)
+  if (parts.length) return clip(`结构化报告：${parts.join('，')}`)
+  const keys = Object.keys(value)
+  return clip(keys.length ? `结构化报告（${keys.length} 项：${keys.slice(0, 4).join('、')}${keys.length > 4 ? '…' : ''}）` : '结构化报告')
+}
