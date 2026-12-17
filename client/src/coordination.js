@@ -202,6 +202,21 @@ Object.assign(PAGE_TEXT, {
   'members.collab.event.collaboration.active': ['协同进行中', 'Collaboration resumed'],
   'members.collab.event.collaboration.closed': ['关闭协同', 'Collaboration closed'],
   'members.collab.event.collaboration.preparing': ['协同准备中', 'Collaboration preparing'],
+  'members.collab.event.workflow.node.succeeded': ['工作流节点完成', 'Workflow node succeeded'],
+  'members.collab.event.workflow.node.failed': ['工作流节点失败', 'Workflow node failed'],
+  'members.collab.event.workflow.node.waiting-human': ['工作流节点需人决定', 'Workflow node waiting for human'],
+  'members.collab.event.workflow.node.waiting-external': ['工作流节点等待外部', 'Workflow node waiting externally'],
+  'members.collab.event.workflow.delivery': ['工作流交付', 'Workflow delivery'],
+  'members.collab.event.workflow.goal.completed': ['目标完成', 'Goal completed'],
+  'members.collab.run.title': ['协调者运行与用量', 'Coordinator runs & usage'],
+  'members.collab.run.none': ['还没有协调者运行记录', 'No coordinator runs yet'],
+  'members.collab.run.running': ['运行中', 'Running'],
+  'members.collab.run.succeeded': ['已完成', 'Succeeded'],
+  'members.collab.run.failed': ['失败', 'Failed'],
+  'members.collab.run.tokens': ['{tokens} tokens', '{tokens} tokens'],
+  'members.collab.budget.line': ['预算：token {tokens}{maxTokens} · 运行 {runs}{maxRuns}', 'Budget: {tokens}{maxTokens} tokens · {runs}{maxRuns} runs'],
+  'members.collab.budget.unknown': ['未设置', 'not set'],
+  'members.collab.task.instanceTask': ['实例任务 {id}', 'Instance task {id}'],
   'members.collab.suggestions.title': ['成员建议', 'Member suggestions'],
   'members.collab.messages.title': ['成员交流', 'Member communication'],
   'members.collab.messages.none': ['还没有交流记录；成员可直接观察、提问、回答或报告冲突，不经过协调者转发', 'No messages yet; members can share observations, questions, answers or conflicts directly without the coordinator forwarding'],
@@ -271,7 +286,9 @@ const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinat
   'task.succeeded', 'task.failed', 'task.stopped', 'member.message', 'member.suggestion', 'member.suggestion-resolved', 'coordinator.woke',
   'coordinator.wakeup-done', 'conclusion.submitted', 'conclusion.accepted', 'conclusion.rejected',
   'collaboration.preparing', 'collaboration.active', 'collaboration.paused', 'collaboration.closed',
-  'member.message-resolved', 'plan.adoption-cleared', 'coordinator.run.requested', 'coordinator.run-failed']
+  'member.message-resolved', 'plan.adoption-cleared', 'coordinator.run.requested', 'coordinator.run-failed',
+  'workflow.node.succeeded', 'workflow.node.failed', 'workflow.node.waiting-human', 'workflow.node.waiting-external',
+  'workflow.delivery', 'workflow.goal.completed']
 
 const listOf = value => String(value ?? '').split(/[\n,，、]+/).map(item => item.trim()).filter(Boolean)
 const depList = value => String(value ?? '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean)
@@ -279,6 +296,13 @@ const errText = error => error instanceof Error ? error.message : String(error ?
 const collabStatusKey = status => `members.collab.status.${status}`
 const taskStatusKey = status => `members.collab.task.${status in TASK_STATUS_TONE ? status : 'planned'}`
 const eventKindKey = kind => EVENT_KINDS.includes(kind) ? `members.collab.event.${kind}` : 'members.collab.event.unknown'
+const RUN_STATUS_KEYS = {
+  running: 'members.collab.run.running',
+  succeeded: 'members.collab.run.succeeded',
+  failed: 'members.collab.run.failed',
+}
+const runStatusKey = status => RUN_STATUS_KEYS[status] ?? null
+const MODEL_ACTIONS = ['plan', 'note', 'conclusion', 'invalid', 'failed']
 
 function PlanTaskCard({ t, task }) {
   return <div className="sa-plan-task">
@@ -750,6 +774,9 @@ export function CollaborationsView({ route }) {
   }
   const eventSummary = event => {
     const p = event.payload ?? {}
+    if (p.nodeId) return `${p.nodeId}${p.status ? ` · ${p.status}` : ''}${p.iteration ? ` · i${p.iteration}.a${p.attempt ?? 0}` : ''}`
+    if (p.endpoint) return `${p.endpoint}${p.implementTicketId ? ` · ${p.implementTicketId}` : ''}`
+    if (p.goalId && p.state) return `${p.goalId} · ${p.state}`
     if (p.taskId && p.title) return `${p.taskId} · ${p.title}`
     if (p.messageId) return `${p.messageId}${p.kind ? ` · ${p.kind}` : ''}`
     if (p.taskId) return p.taskId
@@ -774,6 +801,16 @@ export function CollaborationsView({ route }) {
   const autoRunOn = selected?.policy?.autoRun === true
   const autoDispatchOn = selected?.policy?.autoDispatch === true
   const autoAcceptConclusionOn = selected?.policy?.autoAcceptConclusion === true
+  const collabBudget = selected?.budget && typeof selected.budget === 'object' ? selected.budget : {}
+  const usedTokens = Math.max(0, Number(collabBudget.usedTokens) || 0)
+  const usedRuns = Math.max(0, Number(collabBudget.usedRuns) || 0)
+  const budgetText = pt(t, 'members.collab.budget.line', {
+    tokens: usedTokens,
+    maxTokens: Number(collabBudget.maxTokens) > 0 ? ` / ${collabBudget.maxTokens}` : '',
+    runs: usedRuns,
+    maxRuns: Number(collabBudget.maxRuns) > 0 ? ` / ${collabBudget.maxRuns}` : '',
+  })
+  const coordinatorRuns = Array.isArray(selected?.coordinator?.runs) ? selected.coordinator.runs.slice(-5).reverse() : []
   return <>
     <Section title={pt(t, 'members.collab.title')} hint={pt(t, 'members.collab.hint')}>
       <div className="sa-role-toolbar">
@@ -855,7 +892,24 @@ export function CollaborationsView({ route }) {
                   status: selected.coordinator.role?.status ?? selected.coordinator.roleStatus ?? '' })}</span>
                 {selected.coordinator.handoff ? <span className="sa-hint">{pt(t, 'members.collab.coordinator.handoff', {
                   from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span> : null}
-              </div> : <p className="sa-hint">{pt(t, 'members.collab.coordinator.none')}</p>}
+                <span className="sa-hint sa-mono">{budgetText}</span>
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.run.title')}</span>
+                {coordinatorRuns.length ? <ul className="sa-list">{coordinatorRuns.map((run, index) => {
+                  const statusKey = runStatusKey(run.status)
+                  const tokens = Math.max(0, Number(run.usage?.total_tokens ?? run.usage?.tokens) || 0)
+                  const actionKey = run.action ? `members.collab.events.modelAction.${run.action}` : ''
+                  return <li key={run.id ?? `run-${index}`} className="sa-instance-event">
+                    <span className="sa-mono">{run.id ?? '—'}</span>
+                    <Tag tone={run.status === 'failed' ? 'warning' : run.status === 'succeeded' ? 'outline' : 'info'}>
+                      {statusKey ? pt(t, statusKey) : String(run.status ?? '—')}
+                    </Tag>
+                    {run.action ? <span>{MODEL_ACTIONS.includes(run.action) ? pt(t, actionKey) : run.action}</span> : null}
+                    <span className="sa-hint">{pt(t, 'members.collab.run.tokens', { tokens })}</span>
+                    <When at={run.finishedAt ?? run.startedAt} />
+                  </li>
+                })}</ul> : <span className="sa-hint">{pt(t, 'members.collab.run.none')}</span>}
+              </div> : <><p className="sa-hint">{pt(t, 'members.collab.coordinator.none')}</p>
+                <span className="sa-hint sa-mono">{budgetText}</span></>}
             </div>
 
             <div className="sa-instance-section">
@@ -924,6 +978,7 @@ export function CollaborationsView({ route }) {
                       {task.dependsOn?.length ? ` · ${pt(t, 'members.collab.task.deps', { deps: task.dependsOn.join(', ') })}` : ''}
                       {task.instanceId ? <> · <button type="button" className="sa-link-button"
                         onClick={() => navigate({ page: 'members', member: 'instances', id: task.instanceId })}>{pt(t, 'members.collab.coordinator.openInstance')}</button></> : null}
+                      {task.instanceTaskId ? <> · <span className="sa-hint sa-mono">{pt(t, 'members.collab.task.instanceTask', { id: task.instanceTaskId })}</span></> : null}
                       {task.ticketId ? <> · <span className="sa-mono">{task.ticketId}</span>{task.ticket ? ` · ${task.ticket.status}` : ''} · <button type="button" className="sa-link-button"
                         onClick={() => navigate({ page: 'execution', id: task.ticketId })}>{pt(t, 'members.collab.task.openTicket')}</button></> : null}
                     </div>
