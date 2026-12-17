@@ -2293,6 +2293,19 @@ check('cockpit opens on the goal that needs you',
       /结尾标记/.test(expandedRow?.textContent ?? '')
         && expandedRow?.querySelector('button.sa-ck-expand')?.getAttribute('aria-expanded') === 'true',
       (expandedRow?.textContent ?? '').slice(0, 120))
+    const legacyReport = '```json\n{\n  "scope": "旧版截断报告的设计结论仍应可读（未结束'
+    goalsState.items[0].workflow = { ...originalWorkflow, nodes: [
+      ...(originalWorkflow.nodes ?? []),
+      { id: 'legacy-json', kind: 'bot', lifecycleStage: 'design', taskRole: 'design-solution', status: 'succeeded',
+        summary: legacyReport },
+    ] }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const legacyCell = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:legacy-json"] .sa-ck-node-summary')
+    check('历史截断的结构化节点摘要显示可读结论，不把 JSON 代码围栏当正文',
+      /旧版截断报告的设计结论仍应可读/.test(legacyCell?.textContent ?? '')
+        && !/```json/.test(legacyCell?.textContent ?? '') && !/\{\s*"scope"/.test(legacyCell?.textContent ?? ''),
+      (legacyCell?.textContent ?? '').slice(0, 160))
     goalsState.items[0].workflow = { ...originalWorkflow,
       contract: { ...(originalWorkflow.contract ?? {}), target: '', confirmedAt: nowIso } }
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
@@ -3522,6 +3535,18 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
         && /JSON 原始尾部 x{100}/.test(handoffHost.querySelector('.sa-report-raw')?.textContent ?? '')
         && !/^\s*\{/.test((handoffHost.querySelector('#sa-ticket-handoff .sa-event-text')?.textContent ?? '').trim()),
       jsonText.slice(0, 240))
+    mountHandoff({ id: 'tkt_json_legacy', title: '旧版截断报告工单', status: 'delivered', scope: 'UC-JSON', links: {} },
+      [{ id: 'run_json_legacy', ticketId: 'tkt_json_legacy', status: 'done', startedAt: nowIso, completedAt: nowIso,
+        handoff: { summary: '```json\n{\n  "scope": "旧版截断交接摘要仍应可读（未结束', changedPaths: [], nextAction: '' } }])
+    await sleep(120)
+    const legacySummary = handoffHost.querySelector('#sa-handoff-summary')?.textContent ?? ''
+    const legacyRawFold = handoffHost.querySelector('.sa-report-raw')?.closest('details')
+    check('旧版截断的 JSON 交接摘要显示可读结论，而不是 json 或代码围栏',
+      /旧版截断交接摘要仍应可读/.test(legacySummary)
+        && !/```json/.test(legacySummary) && !/^\s*\{\s*"scope"/.test(legacySummary)
+        && /本次范围/.test(handoffHost.textContent ?? '')
+        && Boolean(legacyRawFold) && !legacyRawFold.open,
+      legacySummary.slice(0, 200))
     handoffRoot.unmount()
     handoffHost.remove()
   }
@@ -7277,7 +7302,7 @@ console.log('STEP pure projections')
     !/\.sa-open::after/.test(PANEL_CSS) && !/\.sa-open:focus-visible\s*\{[^}]*outline:\s*none/.test(PANEL_CSS)
       && /\.sa-row-open\s*\{[^}]*align-items:\s*stretch/.test(PANEL_CSS),
     'sa-open::after / focus outline:none / align-items still shipped')
-  // U-05: brand colour is the tab underline's alone — the switch and the settings rail use a neutral active fill.
+  // U-05: brand colour is the tab underline's alone — the switch uses its own green/black colours, the settings rail a neutral fill.
   // The checked switch now draws from the prototype's own rule (`--ink`), which ships in prototype-css.js.
   const switchRule = PANEL_CSS.match(/\.sa-switch-input:checked \+ \.sa-switch-track \{[^}]*\}/)?.[0] ?? ''
   const protoSwitchRule = PROTOTYPE_CSS.match(/\.sa-proto \.switch input:checked \+ span\s*\{[^}]*\}/)?.[0] ?? ''
@@ -7286,6 +7311,13 @@ console.log('STEP pure projections')
     Boolean(protoSwitchRule) && Boolean(railRule) && !/brand-primary/.test(protoSwitchRule)
       && !/brand-primary/.test(railRule) && !/brand-primary/.test(switchRule),
     JSON.stringify({ protoSwitchRule, railRule }))
+  const switchOffRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-track \{([^}]*)\}/)?.[1] ?? ''
+  const switchOnRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-input:checked \+ \.sa-switch-track \{([^}]*)\}/)?.[1] ?? ''
+  const switchKnobRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-track::after \{([^}]*)\}/)?.[1] ?? ''
+  check('switches are green when on, black when off, with a white knob',
+    /background:\s*#18865a/.test(switchOnRule) && /background:\s*#111(?:111)?\b/.test(switchOffRule)
+      && /background:\s*#fff(?:fff)?\b/.test(switchKnobRule),
+    JSON.stringify({ switchOnRule, switchOffRule, switchKnobRule }))
   const disabledRules = PANEL_CSS.match(/[^{}]+:disabled[^{]*\{[^}]*opacity:\s*[^;}]+/g) ?? []
   check('disabled controls share one opacity (U-06)',
     /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS)

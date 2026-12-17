@@ -155,8 +155,8 @@ CSS Modules 或组件库。token 定义在 `.sa-page` / `.sa-main` / `.sa-toast`
 **The Raised Text Rule.** 11–12px 的文本不许直接用 tertiary / link / state 原值，必须用对应的 `--sa-*` 抬升变体；形状与填充不受此限。
 
 **The One Accent Rule.** 品牌色只用于：主操作、当前选中、焦点环。屏幕上同时出现的品牌色块不超过一个。
-开关的选中态、设置左栏的当前项不算「当前选中」的展示位：它们用 `--dsw-alias-interactive-bg-active` 的中性底色，
-把唯一的品牌色块留给当前页签的下划线。
+开关不占用品牌色：打开态轨道为绿色 `#18865a`、关闭态为黑色 `#111`，圆钮始终为白色 `#fff`。
+设置左栏的当前项仍用 `--dsw-alias-interactive-bg-active` 的中性底色，把唯一的品牌色块留给当前页签的下划线。
 
 ## Typography
 
