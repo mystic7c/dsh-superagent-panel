@@ -3,6 +3,48 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.3] — 2026-12-17
+
+### 收口目标时按工单顶层 goalId 清理遗留的 workflow-held 工单
+
+背景：已收口目标的实施工单会停在 workflow-held 并留在执行队列。真实的 workflow 工单把目标关联放在顶层 `ticket.goalId`，`workflow.goalId` 并不存在，但 `retireHeldTickets` 只认后者；工作流返工查找上一轮候选时也只认后者。
+
+修改点：`lib/live/workflow-run.js` 的 `retireHeldTickets` 与返工候选查找统一按 `ticket.workflow?.goalId ?? ticket.goalId` 匹配目标，兼容旧数据与真实工单。补测试覆盖顶层 goalId 的清理范围（同目标当前尝试、其他节点、其他目标、非 hold 工单不受影响）及返工候选读取。
+
+验证：`node --test lib/live/report-format.test.js lib/live/workflow-run.test.js` 103/103；全量 `node --test lib/live/*.test.js` 2180/2180；`node --test scripts/release.test.mjs` 12/12。
+
+### 历史截断的结构化报告在验证台账与任务交接中显示可读摘要
+
+背景：早期工作流节点与运行交接只保存了报告的前 200/300 字，截断后的 JSON 代码围栏无法解析，验证台账和
+任务交接直接把原始 JSON 当成正文展示（「json」「结构化报告」无法阅读）。
+
+修改点：`client/src/util.js` 的 `parseStructuredReport` 在完整 JSON 解析失败后，从截断的围栏/裸 JSON 中提取已知顶层
+摘要字段（scope、verdict 等），`structuredSummaryText` 支持评审结论。两类历史数据都继续走原有可读结构化视图，
+原始 JSON 只在默认折叠的「查看原始数据」中保留。`scripts/render-check.mjs` 新增截断节点摘要和截断交接摘要回归断言。
+
+验证：`node --test lib/live/*.test.js`（2179/2179）、`node --test scripts/release.test.mjs`（12/12）、
+`node scripts/render-check.mjs`（768/768，另 1 项既有 skip）；`node --check index.js`、`node scripts/build-client.mjs --check`、
+`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs` 通过。
+
+### 规格漂移只比较契约冻结的 AC，无关新增规格文件不再让历史验收失效
+
+背景：规格摘要按整个 use-cases 目录计算。目标自己合入一个新增 UC 文件后，已完成目标的契约摘要与最新探测不一致，
+所有验证记录被判为「规格已变，待确认」，完成条件也从已达成退回未达成。
+
+修改点：`lib/live/goals.js` 的漂移判定改为只比较契约冻结的 AC 定义（摘要、证据类型、场景类型）；契约外新增文件或 AC
+不再触发漂移。确认契约时，若冻结 AC 未变则保留原 specDigest 与修订号，旧记录继续有效；真正修改范围内 AC 时仍判漂移并重建摘要。
+
+验证：`node --test lib/live/*.test.js`（Host 2181/2181），`node --test scripts/release.test.mjs` 12/12，
+`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 通过；新增回归测试覆盖新增无关 UC 不漂移、旧记录保持通过、范围内 AC 修改仍漂移。
+
+### 开关配色改为打开绿色、关闭黑色、圆钮白色
+
+背景：面板开关沿用原型的浅灰关闭态与深色打开态，用户要求所有开关统一为打开绿色、关闭黑色，圆钮保持白色。
+
+修改点：`client/src/style.js` 覆盖 `.sa-proto .sa-switch` 轨道与圆钮颜色（打开 `#18865a`、关闭 `#111`、圆钮 `#fff`），对设置页与工单详情共用的 Switch 组件生效；`DESIGN.md` 同步配色约定；重建 `client/index.js` 与 source map。
+
+验证：`node scripts/build-client.mjs --check` 通过（34 modules）；`node scripts/render-check.mjs` 767 项通过、1 项既有跳过、0 失败（新增开关三色断言）；`node scripts/check-keys.mjs`、`node --check index.js`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs` 通过。
+
 ## [1.8.2] — 2026-12-17
 
 ### 工作流任务说明使用持久契约的验收项
