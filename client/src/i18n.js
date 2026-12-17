@@ -1077,6 +1077,8 @@ export const TEXT = {
     "coordination.token-budget-exhausted": ["协调者 token 预算用尽（{used}/{max}）：停止新运行", "Coordinator token budget exhausted ({used}/{max}); new runs are stopped"],
     "coordination.worker-unavailable": ["协调者 worker 不可用：宿主 agents 服务未就绪", "The coordinator worker is unavailable: the host agents service is not ready"],
     "coordination.executor-budget-exhausted": ["协同 token 预算用尽（{used}/{max}）：不能再启动成员运行", "Collaboration token budget exhausted ({used}/{max}); new member runs are stopped"],
+    "coordination.executor-runs-exhausted": ["协同运行次数预算用尽（{used}/{max}）：不能再启动成员运行", "Collaboration run budget exhausted ({used}/{max}); new member runs are stopped"],
+    "coordination.task-workflow-managed": ["计划任务 {task} 由工作流节点派单管理，不能单独创建工单", "Plan task {task} is managed by a workflow node dispatch and cannot create a Ticket on its own"],
     "coordination.no-running-wakeup": ["没有可用的协调者唤醒任务", "No running coordinator wakeup is available"],
     "coordination.budget-exhausted": ["协调者启动预算用尽（{used}/{max}）：停止新唤醒", "Coordinator wakeup budget exhausted ({used}/{max}); new wakeups are stopped"],
     "coordination.no-pending-events": ["协调者没有待处理事件：空闲时不空转唤醒", "The coordinator has no pending events; idle wakeups are not started"],
