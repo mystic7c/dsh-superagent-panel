@@ -303,6 +303,30 @@ export function apply(ctx, config = {}) {
           send(res, 200, await engine.notifyView?.() ?? { enabled: false, counts: { pending: 0, sent: 0 }, items: [] })
           return
         }
+        // Operator bulk cleanup of pending historical notifications: backup + audit, idempotent, sent/failed untouched.
+        if (method === 'POST' && second === 'notifications' && third === 'clear-pending') {
+          const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+          let reason
+          if (input.reason !== undefined) {
+            if (typeof input.reason !== 'string') {
+              throw new ActionError(400, 'reason 必须是字符串', { errorI18n: routeI18n('routes.notification-clear-reason-invalid') })
+            }
+            reason = input.reason.trim().slice(0, 500) || undefined
+          }
+          let ids
+          if (input.ids !== undefined) {
+            if (!Array.isArray(input.ids) || input.ids.length > 500
+              || input.ids.some(id => typeof id !== 'string' || !id.trim())) {
+              throw new ActionError(400, 'ids 必须是最多 500 个非空字符串',
+                { errorI18n: routeI18n('routes.notification-clear-ids-invalid') })
+            }
+            ids = [...new Set(input.ids.map(id => id.trim()))]
+          }
+          // Operator comes from the authenticated peer only, never from the request body.
+          const result = await engine.clearPendingNotifications?.({ reason, ids, operator: peer?.id ?? null })
+          send(res, 200, { ok: true, ...(result ?? {}) })
+          return
+        }
         // Manual re-send of one failed/unknown post; the only path that retries, because a duplicate in the group
         // cannot be taken back. Returns 404 for an unknown id and 409 for a row that is not resendable.
         if (method === 'POST' && second === 'notification' && third && segments[3] === 'resend') {

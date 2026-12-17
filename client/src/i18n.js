@@ -1094,6 +1094,8 @@ export const TEXT = {
     "routes.inbox-blocking": ["这是必须由动作解决的待办：请处理对应闸门或验收", "This inbox item can only be resolved by its action: handle the corresponding gate or acceptance"],
     "routes.notification-unknown": ["未知通知：{id}", "Unknown notification: {id}"],
     "routes.notification-not-resendable": ["这条通知当前不能重发（只有失败/结果未知的才能重发）", "This notification cannot be resent right now (only failed or unknown-outcome notifications can be resent)"],
+    "routes.notification-clear-reason-invalid": ["清理原因必须是文本", "The clear reason must be text"],
+    "routes.notification-clear-ids-invalid": ["ids 必须是最多 500 个非空字符串", "ids must be at most 500 non-empty strings"],
     "routes.signal-unknown": ["未知信号：{id}", "Unknown signal: {id}"],
     "routes.signal-replay-unavailable": ["信号重放不可用", "Signal replay is unavailable"],
     "routes.signal-accept-unavailable": ["信号接单不可用", "Accepting signals is unavailable"],

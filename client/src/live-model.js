@@ -185,6 +185,8 @@ export function useEngineActions(call) {
     pause: (paused) => call('POST engine/settings', { body: { paused } }),
     // Kept for callers of the old single-key setter; new code should use patchSettings.
     updateSetting: (key, value) => call('POST engine/settings', { body: { [key]: value } }),
+    // Operator bulk cleanup of pending historical notifications (host backs up notify.json and audits the change).
+    clearPendingNotifications: (payload = {}) => call('POST engine/notifications/clear-pending', { body: payload }),
   }), [call])
 }
 
