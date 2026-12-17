@@ -3,6 +3,362 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.2] — 2026-12-17
+
+### 工作流任务说明使用持久契约的验收项
+
+背景：实跑发现验收器读取持久契约的 acs，派单说明仅读取 acIds；两者不一致时任务说明把冻结外编号当成验收项，报告校验随即拒绝。
+
+修改点：workflowBrief 与报告校验复用同一解析逻辑（contractAcIdsOf），展示编号、标题与预期；method@1 简报明确冻结编号是唯一允许的 acIds / scenarioIds，新增业务 AC 在规格、steps 和测试中落实而不加入冻结数组；新增持久化契约回归。
+
+验证：node --test lib/live/workflow-run.test.js 98/98 通过（含新增回归断言）。
+
+### 保留完整工作流报告并释放未启动的工单预留
+
+背景：AP 导入目标实跑中，需求 JSON 被普通工单的 20000 字符摘要上限截断；工作树创建失败且尚未启动 worker 时，工作流预留未释放。
+
+修改点：工作流报告保留完整内容，超出 100000 字符时明确报错（workflow-run.js / executor.js）；工作树创建失败且尚未启动 worker 时释放预留，已启动和用量未知的运行保持原有核算。新增两项回归。
+
+验证：node --test lib/live/executor.test.js 与 lib/live/workflow-run.test.js 通过（含新增 2 项回归）。
+
+### 驾驶舱列出未关联目标的工单；设置说明目标前缀；旧 Bot 列表与参与目标行不再挤压重叠
+
+背景：Octo SuperAgent 群里未以「目标：」开头的消息会作为独立工单（`goal: null`）进入执行队列，但驾驶舱只渲染目标，这些工单只能在执行队列/执行中里看到；设置里没有说明识别目标需要的「目标：」前缀；成员 → 旧 Bot 左侧列表的长描述会把正文挤到头像下方，参与目标明细行里目标 id 与标题互相重叠。
+
+修改点：
+- 驾驶舱（`client/src/cockpit.js`）：从 `engine/goals` 的 `queue` 中筛出无归属工单（`goal` 为空或指向不存在的目标），在目标表下方以「未关联目标的工单」分组列出标题、工单号、Bot、仓库、状态与更新时间；点击打开 Ticket 抽屉；没有目标但存在此类工单时不再显示空态，改为列出这些工单；目标工作区（右侧抽屉打开）时隐藏该分组。`ck2.railNote` 补充「消息须以『目标：』开头」。
+- 设置 → 来源（`client/src/settings.js`）：新增 `st.goalPrefixHint` 说明必须以「目标：」或「目标:」开头（或只发「目标」）才会识别为目标，其他消息按普通工单接单。
+- 成员 → 旧 Bot（`client/src/style.js`、`client/src/settings.js`）：`.sa-bot-row` 固定不换行、正文 `flex: 1 1 0`；参与目标行把目标 id 固定 `flex: none`，标题放进 `.sa-bot-goal-name` 列内省略截断，不再重叠。
+- 重建 `client/index.js` 与 source map。
+
+验证：`node --test lib/live/*.test.js` 2176/2176；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 758/758（1 skipped）；`npm run check:js`、`npm run types`、`node scripts/check-keys.mjs`、`node scripts/check-method.mjs` 通过。
+
+### 成员 → Agent 实例 三个筛选条件并排一行
+
+背景：Agent 实例页的「按目标筛选 / 按岗位筛选 / 按状态筛选」沿用两列字段网格，三个筛选被排成 2+1，第二行大量留白，显得散乱。
+
+修改点：`client/src/style.js` 为 `.sa-field-grid.sa-instance-filters` 设为三列等宽网格，窄容器（≤620px）仍收成单列；重建 `client/index.js` 与 source map。`render-check.mjs` 增加断言确认三个 select 位于同一筛选网格且三列规则存在。
+
+验证：`node scripts/render-check.mjs` 761/761（1 skipped）；构建产物、key 覆盖与 `check:js` 通过。
+
+### 成员 → 岗位库左侧列表去掉“（在用 N）”，保留实例数与在飞任务
+
+背景：岗位库左侧列表每行显示「0 个实例（在用 0） · 在飞任务 0」，「在用 N」与实例数重复，造成视觉噪音。
+
+修改点：`client/src/roles.js` 新增 `members.roles.usageListLine`（`{instances} 个实例 · 在飞任务 {tasks}`），左侧列表行改用它；详情面板「使用与实例」仍沿用带在用数的 `usageLine`。重建 `client/index.js` 与 source map；`render-check.mjs` 增加断言确认列表行不含「在用」。
+
+验证：`node scripts/render-check.mjs` 760/760（1 skipped）；构建产物、key 覆盖与 `check:js` 通过。
+
+### 设置 → 运行 底部只读信息（闸门 / 仓库 / 工作树根目录）不再显示
+
+背景：设置 → 运行 底部用 `KeyValues` 重复展示了闸门、仓库与工作树根目录，这些不是运行开关，不应出现在该分组里。
+
+修改点：`client/src/settings.js` 的 `renderRun` 删除 `rows` 与 `<KeyValues rows={rows} />`；重建 `client/index.js` 与 source map。`render-check.mjs` 补充断言，确认运行分组不再出现这三行只读信息。
+
+验证：`node scripts/render-check.mjs` 759/759（1 skipped）；其余最低检查（构建产物、key 覆盖、`check:js`）通过。
+
+### 流水 → 触发 右侧线程信息改为紧凑排布
+
+背景：线程详情的 5 组「线程信息」沿用可伸展的 `.sa-kv-inline` 网格，每项 `flex: 1 1 220px` 被拉宽，形成 3+2 的稀疏布局，留白多且不紧凑。
+
+修改点：`client/src/thread-detail.js` 给线程信息增加 `sa-kv-compact` 类；`client/src/style.js` 让紧凑变体下 `.kv-row` 按内容宽度排布（`flex: 0 1 auto`），在桌面宽度下一行排下 5 项、变窄自动换行。重建 `client/index.js` 与 source map；`render-check.mjs` 增加断言确认 5 项线程信息使用紧凑样式。
+
+验证：`node scripts/render-check.mjs` 762/762（1 skipped）；构建产物、key 覆盖与 `check:js` 通过。
+
+### 工作流节点从操作台账读取完整运行报告
+
+背景：AP 导入目标 G-000049 实跑中，实施工单停在 workflow-held（已冻结候选）后，控制器只从 engine.state.runs 的摘要索引行取 run.worker.text；索引行不保存 worker 正文，而变更类工单的 report 文本也不在 ticket.links，导致 method@1 报告被误判为「缺少结构化 JSON」，节点停在等待外部处理。
+
+修改点：lib/live/workflow-run.js 的 latestRunOf 优先从已加载的 operations 台账（engine.operations.get(ticket.runId ?? ticket.workflowHold.runId)）读取完整运行记录，台账不可用或尚未落账时回退到索引行。lib/live/workflow-run.test.js 新增 1 条回归：摘要索引行 + operations 完整记录下 workflow-held 实施节点正确成功并推进 gates。
+
+验证：node --test lib/live/workflow-run.test.js 100/100 通过；Host 全量单测 2173/2173、check:js、types、render-check、check-method 均通过。
+
+### 可恢复等待的工作流节点在工单随后交付后自动推进
+
+背景：AP 导入目标 G-000049 实跑时，插件重载与在飞的 draft-requirements 执行重叠：新引擎先 reconcile 把运行标成 interrupted，控制器把节点停在可恢复等待；同一张工单随后仍正常交付报告并变为 closed，但 waiting-external 的 Bot 节点不会再被读取，目标只能靠人工重试节点才能继续。
+
+修改点：lib/live/workflow-run.js 抽出 applyNodeOutcome；对停在 waiting-external 且 lastError.code=run-interrupted 的节点，若同一 ticketId 的工单已离开在飞状态，则按 nodeOutcomeOf 重新求值并推进（成功落工件、结算预留；失败按既有返工分类处理），不重开新尝试，原工单与 run 保留供审计。lib/live/workflow-run.test.js 新增 1 条回归。
+
+验证：node --test lib/live/workflow-run.test.js 100/100 通过；Host 全量单测、check:js、types、render-check、check-method 均通过。
+
+### 工作流目标的完成条件跟随契约终点，已完成时不再显示条件未达成
+
+背景：G-000049 实跑收口在 pr-ready，但面板「完成条件」仍显示「UAT 部署成功 未达成」：确认卡对 GitLab change 工作流展示的是「GitLab MR 必需检查通过，等待授权合并」，而 open() 冻结的仍是 loop 模式的「UAT 部署成功」；该工作流本来只做到 MR 检查通过、不合并也不部署，投影只能把条件判为未达成，与目标「已完成」矛盾。
+
+修改点：lib/live/goals.js 新增 prReadyWorkflowOf / prReadyConditionLabel / doneWhenForGoal，open、promote、setRange 与自举转 loop 都按仓库工作流冻结完成条件——change / investigate-change 的第一条条件是 pr-ready（GitLab 标签「GitLab MR 必需检查通过，等待授权合并」，GitHub 标签「PR 必需检查通过，等待授权合并」）；project() 对 id=pr-ready 以及旧记录里仍叫 uat_deployed_ok 但契约终点为 pr-ready 的条件，在到达 pr-ready / merged / deployed 时记为达成并写明终点，台账不可读时统一显示「工作流终点待核对」。lib/live/engine.js 的 goalDraft 复用同一函数，确认卡与目标记录一致。docs/quickstart.md 同步「完成之后」说明。lib/live/goals.test.js、lib/live/engine-goals.test.js 新增 3 条回归。
+
+验证：node --test lib/live/*.test.js 2176/2176 通过；node --check index.js、node scripts/build-client.mjs --check、node scripts/check-keys.mjs、npm run types、npm run check:js、node scripts/render-check.mjs、node scripts/check-method.mjs、node --test scripts/release.test.mjs 均通过。
+
+### 程序节点复核成功时清除旧的等待原因
+
+背景：AP 导入目标 G-000049 实跑中，validate-acs 与 pr-ready 两个程序节点复核转成功后，节点上仍保留上一拍的 lastError（如「AC 验证还没有收口（incomplete）」「等待 MR 流水线完成」），成功节点在台账与面板里带着过期错误。
+
+修改点：lib/live/workflow-run.js 的第 3.5 节程序节点复核成功补丁补上 lastError: null；lib/live/workflow-run.test.js 新增 1 条回归。
+
+验证：node --test lib/live/workflow-run.test.js 100/100 通过；Host 全量单测、check:js、types、render-check、check-method 均通过。
+
+### GitLab 开发工作流核对 MR 后等待合并
+
+背景：GitLab 的 change 工作流原先停在仅支持 GitHub 的检查节点。
+
+修改点：校验 MR、分支、候选提交、最新流水线和必需作业，检查通过后停在待合并状态。
+
+验证：新增 11 个 GitLab 判定用例和 2 个工作流、执行器回归用例，定向运行 352 项通过，另用真实 GitLab MR 只读核验。
+
+补充：按文件名与一级标题识别单用例文档，排除 _TEMPLATE.md；确认卡显示 MR 终点及轮次、工单、Token 上限。定向测试 108 项通过。
+
+### 解决使用问题记录全部条目：通知群绑定、工作流台账、结构化报告、滞留工单与目标页布局
+
+背景：使用问题记录指出八项使用与展示问题：目标缺少可执行的通知群绑定入口（01）；手建目标未利用设置里的群→仓库绑定（02）；工作流台账表格行被 flex 布局破坏、摘要为原始截断文本且内部术语较多（03）；工单详情把结构化 JSON 报告直接当正文粘贴并截断（04）；排队语义把历史 `workflow-held` 工单当作真人待处理（05）；完成条件卡片长文本溢出（06）；目标页底部群内通道/成果包区域冗余、人工入口分散（07）；已完成目标的完成卡片与「沿用范围建新目标」位置不佳（08）。
+
+修改点：
+- `lib/live/goals.js`、`lib/live/engine.js`、`client/src/i18n.js`：新增 `goal.notify` 动作与 `setNotifyChat`，候选为 `watchChatIds` 中按 `chatRepos` 匹配本目标仓库的群，拒绝未知群与跨仓群并返回中英文可翻译错误；变更写入目标活动；清除后不回退默认群，并在路由变更后执行通知路由迁移。目标投影列出 `notify.options`，完成目标不再提供修改入口。
+- `client/src/cockpit.js`、`client/src/style.js`、`client/src/settings.js`：新建目标弹窗增加通知群选择（唯一匹配默认选中、多群显式选择、可不发通知、换仓库联动），沿用 draftKey 避免重复创建；目标页通知区提供更换/清除入口，文案去掉无法执行的指引；底部群内通道改为头部单一「补充意见」弹窗（保留预设、纠偏类型、历史意见与大文本输入），成果包入口移到头部，移除已完成卡片并把「沿用范围建新目标」放到下一步右侧；完成条件卡片改为两行网格布局并折叠超出证据，长文本可换行；工作流台账改用语义化行与中文阶段/角色/状态标签，增加概览与可展开摘要。
+- `lib/util.js`、`lib/live/workflow-run.js`、`lib/live/executor.js`、`client/src/util.js`、`client/src/ticket-detail.js`：解析 JSON 报告并按字段渲染人读摘要与字段视图，原始 JSON 完整保留在「查看原始数据」折叠区；交接摘要不再截断 JSON 对象，运行详情与工单改动区统一使用人读渲染。
+- `lib/ticket-status.js`、`client/src/live-ui.js`、`lib/live/workflow-run.js`、`lib/live/engine.js`、`scripts/repair-held-tickets.mjs`：`workflow-held` 归入进行中而非等待真人，新增 `superseded` 终态用于替代的冻结候选；候选重做、目标完成、关闭与启动时清理旧滞留工单；提供默认 dry-run 的历史数据修复脚本（不自动执行）。
+- 测试与断言：新增 `lib/live/report-format.test.js`，补充 `goals.test.js`、`engine-goals.test.js`、`ticket-status.test.js` 与 `scripts/render-check.mjs` 的通知群选择、结构化报告、目标页布局、完成卡片移除等断言；重建 `client/index.js` 与 source map。
+
+验证：`node --check index.js`；`node scripts/build-client.mjs --check`；`node scripts/check-keys.mjs`；`npm run check:js`；`npm run types`；`node --test lib/live/*.test.js scripts/release.test.mjs`（2168/2168 通过）；`node scripts/check-method.mjs`；`node scripts/render-check.mjs`（755 通过、0 失败、1 跳过）。
+
+## [1.8.1] — 2026-12-17
+
+### 方法合规投影与界面展示（UC-METHOD-UI / S4）
+
+背景：方法论文档 §7.7（S4）要求把 SPEC 基线、场景覆盖、Red 证据、四维评审与未覆盖项投影到目标/工单，并在驾驶舱、工单详情与设置页展示；不合规或缺失项进入待办机制，旧 Host 缺字段时优雅回退。
+
+修改点：
+- `lib/live/compliance.js`：新增共享纯函数 `buildCompliance` / `complianceAttentionOf`，聚合 SPEC 基线、场景覆盖与类型计数、Red 证据、四维评审、未覆盖项/gaps；不合规/缺失项生成 `kind: 'compliance'` 的 attention 项（shadow 仅告警不阻断），不改变 `needsHuman` 既有口径与 `NEEDS_HUMAN_KINDS`。
+- `lib/live/goals.js`、`lib/live/engine.js`：`goals.project()`、`workflowView`/`refreshWorkflow()` 与 `ticketView()` 增加可选 `compliance`，仅在启用 method 或存在 spec-v1 数据时返回对象，旧 ac-table/未配置 method 的目标返回 `null`/不返回该字段；`attentionOfGoal` 追加合规待办且不改 needsHuman 判定。
+- `lib/live/workflow-run.js`：`review-code` 失败结论（verdict=fail）同样把结构化四维评审（verdict/dimensions/blocking/evidenceRefs）持久化到节点 `outputs.review`，合规投影不再把失败评审显示为未评审或丢失 blocking。
+- `lib/live/live-json.js`、`client/src/settings.js`：仓库 method 保存改为递归合并补丁，显式 `null` 删除顶层或嵌套键（`paths`/`checks`/`risk` 等），编辑器发送删除补丁，diff 预览展示编辑后的完整 method，不再被浅合并恢复旧键。
+- `lib/live/compliance.js`：H/E/INV 全部行为场景缺 Red 证据都记为 gap 并进入 attention。
+- `client/src/cockpit.js`、`ticket-detail.js`、`settings.js`、`i18n.js`、`style.js`：确认卡展示场景证据、适用检查、shadow 告警（warn-box 非阻断）；目标工作区合规卡展示基线/场景列表（类型、证据、覆盖、Red）/风险/检查/四维评审/阻塞项/证据引用/完整未决项；工单详情展示合规与四维评审摘要；设置页展示并编辑仓库 method 配置与 probe 合规报告（diff/快照）；中英词条齐全；390px 换行规则。
+- `lib/live/compliance.test.js`、`method-config.test.js`、`goals.test.js`、`engine-goals.test.js`、`api.test.js`、`workflow-run.test.js`、`scripts/render-check.mjs`：补投影字段、attention、needsHuman 不变、H/E/INV 缺 Red 告警、method 删除嵌套键持久化、旧目标 null/旧 Host 回退、失败评审持久化、ticketView/project/HTTP 路由与渲染断言（含工单详情合规区中英文、旧 Host 回退、shadow、390px）。
+- 重建 `client/index.js` 与 `.map`（不改 `package.json` 版本与 `CHANGELOG.md`）。
+
+验证：`node --test lib/live/*.test.js`（全量通过）；`node scripts/render-check.mjs`（通过）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/check-states.mjs`。
+
+### 面板自举方法包与本地/CI 方法检查（UC-METHOD-BOOTSTRAP）
+
+背景：按 `docs/plans/methodology-implementation.md` §9.5 / §10 S5 为面板仓库补齐自身方法包，并把内置方法检查固化为本地与 CI 同源闸门。
+
+修改点：
+- 新增 `sa-method.json`、`docs/standards/{method,architecture,testing,documentation}.md`、`docs/standards/architecture-baseline.json` 与 `docs/evidence/README.md`。
+- 新增 `docs/specs/registry.json` 与首个正式 spec-v1 SPEC `docs/specs/ui/settings-impact.md`（UI-IMPACT，六条场景覆盖 H/E/INV 与人工）。
+- 新增 `scripts/check-method.mjs`（读取配置并依次运行 `builtin:spec/trace/architecture/docs`），在 `scripts/gates.mjs` 与 `.github/workflows/ci.yml` 加入同一命令。
+- 更新 `AGENTS.md`、`docs/README.md`、`docs/self-development.md` 方法入口与 shadow→enforce 说明，并在 `scripts/check-docs.mjs` 断言入口引用；新增 `lib/live/method-bootstrap.test.js`。
+- 未改 `docs/specs/use-cases/*`、`client/src/*`、`client/index.js`、`package.json` 版本与 `CHANGELOG.md`。
+
+验证：
+- `node scripts/check-method.mjs`：spec/trace/architecture(skipped)/docs 全部通过。
+- `node --test lib/live/method-bootstrap.test.js`：6/6 通过。
+- 其余仓库闸门由执行器统一运行（本节点不执行提交/推送/部署脚本）。
+
+### 方法初始化入口与 probe 合规报告（UC-METHOD-INIT）
+
+背景：方法包（sa-method.json、标准/模板/规格注册表、用例规格骨架）需要一个人人可点的初始化入口，仓库探测也需要返回方法合规报告，供自举目标建单与确认卡/仓库卡展示（docs/plans/methodology-implementation.md §7.7/§9，S1）。
+
+修改点：
+- `lib/live/engine.js`：新增目标动作 `method.init`，复用 `spec.draft` 的创建/幂等复用/范围修订/审计/自动派发路径；生成的初始化草稿工单正文含有效生效配置的 `sa-method.json`（`checks` 为 spec/trace/architecture/docs 映射、风险 glob 完整）、`docs/standards`（含架构基线占位）、`docs/templates`、`docs/specs/registry.json`、用例规格骨架（frontmatter、十个章节、六列 AC 表与有效编号规则、requireKinds/证据类型）及现有 AC 缺口，并记录 enforce/shadow 模式与后果；`spec.draft` 在 spec-v1 下同样升级为 Method Pack 初始化模板，legacy ac-table 保持旧指令；`probeRepo` 响应新增 `method` 合规报告并相对化错误路径；`goalDraft` 方法字段补 `specKind/probeLevel/gaps/checks`；新增活动 twin `engine.activity.method-init-ticket`、`engine.activity.method-init-revised`。
+- `lib/live/goals.js`：bootstrap 目标动作列表加入 `method.init`。
+- `client/src/cockpit.js`、`client/src/settings.js`、`client/src/i18n.js`、`client/index.js`：自举页新增「方法初始化」按钮，确认卡展示 digest 方法摘要，仓库探测与目标探测展示方法合规摘要，补齐中英词条并重建客户端产物。
+- `lib/live/method-init.test.js`、`lib/live/api.test.js`、`lib/live/engine-goals.test.js`、`scripts/render-check.mjs`：补充初始化正文/幂等/修订/probe 报告/错误 twin、HTTP 动作与 probe 路由、按钮与卡片/探测渲染断言。
+- `docs/reference/goal-contract.md`：补充 `method.init` 与 probe `method` 字段兼容说明。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js`、`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs`（SKIPPED 1 既有跳过）。
+
+### S2 Worker Red 证据上报与 spec-v1 行为场景覆盖校验（UC-METHOD-RED）
+
+背景：方法论文档 §7.4（S2）要求 worker 上报真实 Red（失败测试）证据，执行器持久化带 sha256 的工件并在 implement 节点输出 redEvidence；spec-v1 行为场景须被 Red 覆盖，纯重构/文档/基础设施变更允许为空但需说明原因，且 worker 声明不能冒充程序证据。
+
+修改点：`lib/live/worker-tools.js` 新增 `red` 报告事件与 `superagent_report_red` 工具（`scenarioIds` 非空数组、`command` 非空、`exitCode` 非 0 有限数字、`artifact` 非空），`appendReportEvent` 强校验、`readWorkerReport` 返回按既有上限截断并裁剪的 `red` 列表；`lib/live/attachments.js` 将 Red 记录持久化为 `<stateDir>/artifacts/<runId>/red-N.json` 并记录 `ref/sha256/bytes`，`artifact` 指向边界内可读文件时把经 `sanitizeText` 脱敏、24KB 字节上限裁剪的失败输出写入工件并标记 `truncated`，记录带 `verifier:{kind:'worker'}` 且不进入程序验证台账；`lib/live/evidence.js` 导出 `clipBytes`；`lib/live/executor.js` 的 `normalizeReport` 保留有上限的 `red` 列表并更新 method brief 文案；`lib/live/workflow-run.js` 的 implement 节点（method@1 change）在成功与 workflow-held 两条路径统一校验：spec-v1 报告触及的 H/E/INV 行为场景须被带持久化身份且 `verifier.kind='worker'` 的 Red 覆盖，无可测行为场景时无 Red 须给出非空 `redExemptReason`，成功后 `outputs.redEvidence` 记录持久化 Red 列表，缺项沿用 `workflow.method-report-missing-fields` 与 `report-invalid` 路由，旧模板行为不变；同步更新 brief 提示。
+
+验证：`node --test lib/live/*.test.js`（2067 项全部通过，含新增 worker-tools/attachments/executor/workflow-run Red 正反例）；
+
+### S2 Method 提示段与节点结构化产物（method@1）
+
+背景：方法论文档 §7.2 要求 Method Pack 以独立提示段注入 worker，并要求 design/draft、implement、review-code、investigate/re-verify 产出可严格校验的结构化 JSON；旧模板与无方法配置仓库必须保持兼容。
+
+修改点：`lib/live/prompts.js` 新增 `PROMPT_ORDERS.method=130`、`PROMPT_SECTION_NAMES.method` 与优先级说明；`lib/live/executor.js` 新增 `methodBriefOf` 并在 `workerBrief`/DSH 与 CLI 提示段注入摘要（仅显式方法配置或 spec-v1/非默认契约摘要时生效，legacy ac-table brief 不变）；`config.js`/`repos.js` 记录显式 method 配置标记；`goals.js` 冻结 SPEC 章节；`workflow.js` 新增 `change@4`、`validation-only@2`、`investigate-change@2`、`converge@3` 并标记 `reportSchema: 'method@1'`，旧版本保持原样；`workflow-run.js` 为新模板输出各角色 JSON 契约，严格校验唯一行首 ```json 围栏、缺字段/维度/场景覆盖与四维评审矛盾，缺项走现有失败路由，implement 变更报告同样校验；`client/src/i18n.js` 补充中英文 reason key 并重建 `client/index.js`。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js` 通过；`node --test lib/live/*.test.js`（2058 项，修正原 goals 用例为新默认模板 method@1 报告后全通过）；`node scripts/render-check.mjs` 见执行结果。
+
+### 目标协同事件唤醒与目标收口：工作流节点事件入队、协调者受控唤醒与目标完成/停止联动
+
+背景：工作流节点成功、失败、交付与目标终态不会进入目标协同队列，协调者无法被受控唤醒或失败重排；目标完成时不会生成/验收结论包关闭协同，停止时也不会暂停保留现场；目标工作区与协同视图缺少协调者运行状态、token 用量、成员任务与近期事件/结论展示。
+
+修改点：`lib/live/collab-exec.js` 新增工作流节点快照与事件桥接（`workflow.node.succeeded/failed/waiting-human/waiting-external`、`workflow.delivery`，`mergeKey` 含节点/状态/iteration/attempt，等待事件仅审计不唤醒），关联任务统一经 `engine.updateCollaborationTask()` 同步成员实例任务、后继任务就绪、task.* 事件与自动派单；`lib/live/workflow-run.js` 在 `advanceWorkflow()` 首尾比较节点状态并在 finally 中调用桥接，且对会立即被 `applyRework`/返工重置或建单失败改回的节点失败路径记录失败快照（失败不阻断主流程）；`lib/live/coordination.js` 的 `recordEvent` 支持 `pending:false`；`lib/live/engine.js` 新增幂等 `syncGoalCollaborationTerminal()`（done 时记录 `workflow.goal.completed`、按策略自动验收已有 submitted 结论、提交/自动验收结论并关闭协同，无已采纳计划或任务未收尾时保留待处理；blocked 时记录 `workflow.goal.blocked` 并暂停协同保留现场、不自动验收；stopped 时暂停协同保留现场，resume 时恢复），接入 `goal.stop`/`goal.close`/`ac.confirm`/`workflow.accept` 与 `goalTick` 兜底，自动唤醒检查预算上限并扩展 `_goalCollaborationSummary()`/`_coordView()` 的 budget、协调者运行、成员任务与近期事件/结论；客户端 `client/src/coordination.js`、`client/src/cockpit.js`、`client/src/style.js` 展示运行状态（含 succeeded 映射）、用量/预算、事件、结论与成员任务并补齐中英词条，旧数据/旧 Host 安全回退；新增 `lib/live/collab-goal-sync.test.js`（含 `advanceWorkflow()` 真实入口失败返工路径与目标阻塞路径），扩展 `scripts/render-check.mjs` 断言并重建 `client/index.js`。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/render-check.mjs`、`node --test lib/live/*.test.js` 通过（含新增 `collab-goal-sync.test.js` 7/7）。
+
+### 契约冻结方法字段与目标方法预检（UC-METHOD-CONTRACT）
+
+背景：方法配置（methodProfile/methodDigest/风险）与 AC 场景类型（H/E/INV）需要进入目标契约与节点输入摘要，避免方法或风险变化后旧验证结果被静默沿用；开启目标前也需要按方法模式诊断 spec-v1 规格完整性与高风险自主推进（docs/plans/methodology-implementation.md §5.4/§7.1，S1）。
+
+修改点：
+- `lib/live/verification.js`：`buildContract` 产出 `methodProfile`/`methodDigest`/`risk`，AC 增加由编号后缀派生的 `kind`（旧 AC 不新增字段），`acDigest` 输入与结果不变。
+- `lib/live/specs.js`、`lib/live/goals.js`、`lib/live/workflow.js`、`lib/live/workflow-run.js`：spec-v1 探测记录暴露 SPEC `risk/status/version/path`；契约写入方法字段与作用域最高风险，确认目标/范围时同步刷新；`methodDigest` 进入 `nodeInputDigestOf` 与派发工单输入摘要（缺省不改变旧摘要）。
+- `lib/live/engine.js`：`autonomyPreflight` 增加方法检查项（`method-spec`、`method-risk`）；`goalDraft` 返回方法、SPEC 列表、场景（含 kind）、风险、适用检查与未决/缺口项；`openGoal` 在 enforce 且 spec-v1 非完整时拒绝 workflow 目标并诊断缺失项，shadow 仅告警，legacy ac-table 不新增拦截；H 风险 + 自主推进默认要求 `allowHighRisk`。
+- `client/src/cockpit.js`、`client/src/i18n.js`、`client/index.js`：确认卡展示方法/风险/SPEC/场景/适用检查/未决项，enforce 阻断禁用启动并给出说明，shadow 告警提示。
+- `lib/live/method-contract.test.js`、`scripts/render-check.mjs`：补充契约、摘要、预检与确认卡渲染断言。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js` 2045/2045；`node scripts/render-check.mjs` 通过（SKIPPED 1 既有跳过）；`node scripts/check-keys.mjs` 通过；`npm run types`、`npm run check:js` 通过；`node --check index.js`、`node scripts/build-client.mjs --check` 通过。
+
+### 支持全局与仓库级 method 配置归一化、保存校验与生效投影
+
+背景：UC-METHOD-CONFIG 要求 `live.json` 支持全局 `method:{profile,mode}` 与 `repo.method` 覆盖（profile、paths、checks、risk、mode），并在保存与读取期保持硬约束与失败关闭语义。
+
+修改点：新增 `validateMethodOverride` / `resolveEffectiveMethod` 与共享相对路径校验；`config.js`、`repos.js` 按「系统硬约束 > repo.method > 全局 method > 内置默认」归一化并投影 `method.profile/mode`，保留非法全局/仓库 method 供 probe fail-closed 报错；`live-json.js` 对全局与仓库方法补丁做白名单与路径校验、归一化 `specs.dir`/`path`，拒绝 `ac-table` 携带 `method.paths.registry` 及同一请求内显式给出的 `specs` 与 `method.paths` 冲突（已持久化的归一化路径不算显式请求冲突），保存继续走写前快照与历史 diff；`specs.js` 的 ac-table/spec-v1 探测消费 `effectiveMethod.specs`，方法配置非法时输出“方法配置非法”；`method/check.js` 的方法参数强制硬约束。保持缺省 `specs.kind='ac-table'` 兼容。
+
+验证：`node --test lib/live/method-config.test.js` 9/9；`node --test lib/live/*.test.js` 2039/2039、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/render-check.mjs`、`node --test scripts/release.test.mjs` 12/12 均通过。
+
+### 工作流节点经目标协同岗位实例派单执行，计划任务与节点互链去重
+
+背景：工作流节点建单只走旧 Bot 库，不带协同与岗位实例关联；执行器只对带 `ticket.collaboration.instanceId` 的工单构造虚拟 Bot，缺少只读执行约束、运行次数预算与实例运行回写；协同计划任务与工作流节点互不关联，自动派单会提前给节点任务建单导致重复工单或绕过工作流控制。
+
+修改点：新增 `lib/live/collab-exec.js`，提供按（协同，任务）串行的互斥锁、节点↔任务匹配（`nodeId` > `taskRole` > 岗位映射）、可用岗位实例选择、节点协同解析、任务与工单双向链接及采纳幂等；`lib/live/workflow-run.js` 在目标有活跃协同且未显式指定旧 Bot 时按岗位实例派单，写入 `ticket.collaboration`（collaborationId/planId/taskId/instanceId/roleId/roleVersion/instanceTaskId/nodeId）并关联实例任务，缺实例/岗位停用明确进入等待改派；`lib/live/dispatch.js` 识别协同实例虚拟 Bot `instance:<id>`，跳过旧 Bot 仓库候选范围过滤；`lib/live/coordination.js`、`lib/live/coordination-run.js` 与 `lib/live/engine.js` 支持计划任务 `nodeId`/`taskRole` 字段与双向查询 `taskLinks`，`autoDispatchCollaborationTasks` 跳过已映射工作流节点的任务，`dispatchCollaborationTask` 在同一锁内拒绝绕过工作流单独建单；`lib/live/executor.js` 与 `lib/live/worker.js` 为协同调查/审阅岗位开启只读工具拒绝（保留 `checkDeliverable` 硬闸门），启动前检查 `maxTokens` 与 `maxRuns`，统一结算实际 tokens 与 `runs: 1` 并回写实例运行记录、实例任务状态与计划任务状态；`client/src/i18n.js` 补两条新错误码中英文词条并重建 `client/index.js`；补充 coordination、workflow-run、dispatch、executor、worker 测试。
+
+验证：`node --test lib/live/*.test.js` 2138/2138 通过；`node scripts/check-keys.mjs`、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/render-check.mjs` 通过；`node --test scripts/release.test.mjs` 12/12 通过。
+
+### 内置 method 闸门检查与执行器自动并入（UC-METHOD-CHECKS）
+
+背景：S3 需要把方法检查接入闸门阶段，让 trace / architecture / docs 三类内置检查与仓库命令覆盖真正阻断不合格工作树（docs/plans/methodology-implementation.md §7.5）。
+
+修改点：
+- `lib/method/check.js`、`lib/method/index.js`：新增 `checkTrace`（spec-v1 场景覆盖、未知 ID、未覆盖、testGlobs 与声明 acIds 闸门的 acResults 证据，非 spec-v1 确定性跳过）、`checkArchitecture`（import 方向/分层规则、循环依赖、baseline 仅放行既有违规并报告新增/失效违规，无规则跳过）、`checkDocs`（changelog.d 碎片格式与背景/修改点/验证小节、docs/README 本地链接、evidence.dir 约定）；统一返回确定性排序的 `file:line` 诊断，配置错误不抛异常。
+- `lib/method/sa-method.v1.js`：method 覆盖扩展 `scenarios.testGlobs`、`architecture`（baseline/rules 最小 DSL）、`evidence.dir`；`checks.*` 校验为对应 `builtin:*` 或仓库命令，拒绝禁用值与错配 builtin。
+- `lib/live/executor.js`、`lib/live/repos.js`、`lib/live/config.js`：按仓库有效 method 在闸门阶段（执行/续跑/发布）自动并入 `method:spec/trace/architecture/docs`，`checks.*` 仓库命令在候选工作树执行并记录退出码/输出/耗时；`enforce` 失败走现有 `gate_failed` 人工等待路径阻止提交/推送/交付，`shadow` 只记录告警不阻断；未显式配置 method 的仓库行为不变，既有 `acIds`/`acResults` 契约不变。
+- `lib/live/method-check.test.js`、`lib/live/method-config.test.js`、`lib/live/executor.test.js`：补充三类检查正反例、method 配置校验与执行器自动并入/命令覆盖/失败阻断/shadow/旧仓库回归用例。
+
+验证：
+- `node --test lib/live/method-check.test.js`：10/10 通过。
+- `node --test lib/live/method-config.test.js`：10/10 通过。
+- `node --test --test-name-pattern="method|legacy ac-table" lib/live/executor.test.js`：5/5 通过。
+- 全量闸门由执行器运行（本节点未运行部署/导出脚本）。
+
+### 工作流模板输入摘要纳入风险等级并补齐四维评审路由断言（UC-METHOD-TEMPLATES）
+
+背景：方法论 §7.3（S2 / UC-METHOD-TEMPLATES）要求节点输入身份由契约修订、spec、方法和风险共同决定；风险变化必须让成功节点失效重开，同时旧契约摘要保持兼容。模板版本、四维评审严格解析与失败路由已在既有实现中落地，本票补齐风险摘要缺口并用端到端测试锁住三类路由与候选绑定。
+
+修改点：`lib/live/workflow.js` 的 `nodeInputDigestOf` 接收可选 `risk`，按去空白大写归一化后仅在非空时进入 canonical JSON（缺省/空值保持旧摘要不变）；`lib/live/workflow-run.js` 的 `inputDigestsOf` 从 `contract.risk` 传入。`lib/live/method-contract.test.js` 补充风险摘要稳定性、归一化、与旧摘要兼容及 `inputDigestsOf` 透传断言；`lib/live/workflow-run.test.js` 补充 method@1 四维评审端到端断言：代码缺陷 FAIL 经 `advanceWorkflow` 回到 implement 新一轮并携带上一候选、结构非法/缺维度走 `waiting-external`、业务歧义回 `draft-requirements` 等人工、评审结论绑定候选且换候选后旧评审失效重开。`change@4`、`validation-only@2`、`converge@3`、`investigate-change@2` 及旧版本保留、未知版本拒绝沿用既有实现，不重复修改。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`（34 modules，产物最新）、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js` 通过；`node --test lib/store.test.js lib/live/*.test.js` 2062/2062 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 通过（1 项既有预期 skip）。未改客户端源码，无需重建 `client/index.js`。
+
+### 新增方法协议基础常量与 SPEC 文档解析
+
+背景：方法协议此前只停留在文档约定，SPEC 文档的 frontmatter、十节必备章节与场景表缺少统一的机器可读解析入口（docs/plans/methodology-implementation.md §5.1/§6.4，S0）。
+
+修改点：新增 `lib/method/sa-method.v1.js` 与 `lib/method/index.js`，提供 `sa-method/1`、`sa-method@1` 协议常量、深度冻结的 `METHOD` 默认值以及 `validateMethodConfig`（缺省取默认，未知 protocol/profile fail-closed 并带字段与值，合法配置深合并且不污染入参或 `METHOD`）；在 `lib/live/specs.js` 新增 `parseSpecDoc`，解析零依赖 YAML 子集 frontmatter、校验十节必备章节（支持标题别名、忽略 fenced code 块中的标题）、复用六列 AC 表解析并将错误行号换算为文档绝对行号，永不抛底层异常；保持 `parseAcTable` 行为不变。新增 `lib/live/method-spec.test.js` 覆盖 AC-METHOD-PACK-01/02/03。不改 Host 路由、客户端源码与构建产物，不升版本、不改 CHANGELOG。
+
+验证：`node --test lib/live/method-spec.test.js` 8/8；`node --test lib/live/*.test.js` 2013/2013；`node --test scripts/release.test.mjs` 12/12；`npm run types`、`npm run check:js`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs`、`node scripts/check-docs.mjs` 均通过；`node scripts/gates.mjs` 14/14 闸门通过。
+
+### 目标开启/推进自动接入协同与协调者，补齐四类内置岗位映射与目标协同摘要
+
+背景：开启或推进目标时不会自动创建/复用协同与内置协调岗实例；仓库缺协同策略配置、内置实施岗与 taskRole/lifecycleStage→岗位映射，目标投影与工作区也没有协同、协调者、实例与策略摘要。
+
+修改点：`lib/live/repos.js` 与 `lib/live/live-json.js` 新增 `workflow.coordination`（`enabled` 与 `policy`）、`workflow.nodeRoles`、`workflow.stageRoles` 的归一化与保存校验；`lib/live/roles.js` 新增内置实施岗 `role-builtin-implementer`、任务/阶段岗位映射与 `resolveNodeRole`、实例 `scope.bind`；`lib/live/dispatch.js`/`executor.js` 在真实派单路径附带 `nodeRole` 并传入角色库，显式映射到内置岗位不再误报 blocked；`lib/live/coordination.js` 新增 `effectiveCoordinationPolicy`（目标 autonomy 与仓库配置取更严格交集）；`lib/live/engine.js` 在 `openGoal`、`goal.open`/`goal.resume` 与 `goalTick` 兜底自动创建或复用协同、绑定并跨协同重绑协调者实例 scope，补充协同预检诊断，目标投影输出 `collaboration` 摘要（`latestEvent.at` 回退 `createdAt/updatedAt`）；`lib/live/goals.js` 投影带出 `collaboration`；客户端 `client/src/cockpit.js` 新增目标工作区协同摘要（`null` 空态、旧 Host `undefined` 整块不渲染、跳转协同/实例、中英词条）与 `style.js` 样式，并重建 `client/index.js`；同步 `docs/pages.md`、`docs/reference/goal-contract.md` 与测试。
+
+验证：`node --test lib/live/goal-collab-attach.test.js` 9/9 通过；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/render-check.mjs` 通过；`node --test lib/live/*.test.js` 2134/2134 通过。
+
+### 验证台账收紧与自主推进边界（UC-METHOD-VERIFY / S3）
+
+背景：方法论文档 §7.6（S3）要求验证记录必须可定位、可绑定，并收紧自主推进自动写入 AC 验证记录的前置条件，避免纯文字说明、未部署的 UAT 或不合格评审被当成程序/人工通过证据。
+
+修改点：
+- `lib/live/verification.js`：契约场景 kind 由契约显式值或 AC 编号后缀在服务端派生，拒绝记录自报或与契约不符；单测/契约通过记录必须包含可定位测试/断言引用、闸门 acResults 工件（名称身份或摘要+字节数）或 trace 命中，纯说明文字拒绝；UAT 通过记录必须携带真实部署/环境绑定并校验 environment/commit/deploymentKey 与契约一致；人工 AC 只接受 human；新增可选 `traceRef` 校验与持久化；`normalizeVerification` 落盘 acKind/traceRef/部署绑定字段，`validateVerification`/`importVerifications` 支持 `{deployment, trace}` 且保持整批原子拒绝；`evaluateAcs` 口径不变。
+- `lib/live/gate-evidence.js`：UAT 闸门通过只有在部署绑定与候选/环境匹配时才落账并写入部署绑定字段，部署前留给 full-verify。
+- `lib/live/workflow-run.js`：`autoVerifyAcs` 收紧为四维评审严格通过、候选/specDigest/契约修订一致、最近 gates run 完整 `method:trace` builtin 通过（从 operations 读取完整 run.gates，摘要回退保持等待）、仅单测/契约自动通过；人工永不自动；UAT 默认关闭，开启 `allowUatAutoVerify` 仍要求已部署工单与真实部署绑定 + full-verify 工件；H 风险默认不自动通过，开启 `allowHighRisk` 仍要求 gate acResults 或 full-verify 工件与 trace 命中；缺数据保持等待。自动记录经收紧后的 validateVerification 校验，落盘 autonomy 工件与可定位证据引用。
+- `lib/live/verification.test.js`、`lib/live/autonomy.test.js`、`lib/live/goals.test.js`、`lib/live/api.test.js`：新增 UC-METHOD-VERIFY-01/02 正反例与真实摘要路径回归测试，更新既有 fixture 使其满足可定位引用与 UAT 部署绑定规则。
+
+验证：`node --test lib/live/*.test.js`（2090 项全部通过）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/render-check.mjs`。
+
+### Method Registry S0：spec-v1 仓库校验与 builtin:spec 检查器
+
+背景：Method Pack 的 spec-v1 仓库需要可复现的 registry/frontmatter/场景/链接校验，面板探测与后续执行器闸门必须共用同一套判定。
+
+修改点：
+- `lib/live/specs.js`：`probeSpecRepo` 按 `repo.specs.kind` 分支，新增 `spec-v1` 分支（`probeSpecV1` / `validateSpecV1Core` / `validateSpecV1Tree`）：递归扫描 `specs.path` 下 SPEC，校验 registry、frontmatter 一致性、ownership 唯一、场景 ID 全局唯一、`requireKinds`、至少 5 条 AC 与至少 1 条「人工」AC、`Superseded` 替代者、本地 Markdown 链接与仓库内路径，返回 `specs`/`acCount`/`acs`/`uses`/`digest`/`gaps`/`error`/`methodProfile`/`methodDigest`，使用按 ref sha 的缓存并在 ref 或输入变化时失效；`ac-table` 分支保持不变。
+- `lib/live/live-json.js`：`specsOrThrow` 接受 `spec-v1`，校验 `specs.path` 与 `specs.registry` 为仓库内相对路径并补默认值；未知 kind 仍拒绝。
+- `lib/live/repos.js`：`normalizeSpecs` 保留 `spec-v1` 的 `kind`/`path`/`registry`/`idPattern`。
+- `lib/method/check.js`：新增纯检查器 `checkSpec`（`builtin:spec`），复用共享校验核心并输出 `file:line` 诊断；`lib/method/index.js` 导出，加入 `tsconfig.check.json`。
+- 测试：新增 `lib/live/method-registry.test.js`、`lib/live/method-check.test.js`，扩展 `lib/live/live-json.test.js` 与 `lib/live/repos.test.js`。
+
+验证：`node --test lib/live/*.test.js` 全部 2030 项通过（含新增 17 项）；`npm run check:js`、`npm run types` 通过。
+
+### 修复验证台账、完成条件、成果包与工单详情信息架构（问题 03/13/15/17/18/20）
+
+背景：使用问题记录中，驾驶舱验证台账信息层级混乱且出现未翻译 key（03）；完成判定区重复且证据不可读（13）；成果包三列各说各话、证据重复无编号（15）；任务交接先显示机器元数据（17）；改动内容重复显示仓库配置（18）；任务交接 run 链接点击无效果（20）。按 UC-FIX-LEDGER 逐项修复并补回归。
+
+修改点：
+- 验证台账：拆分「契约范围」与「候选版本」，确认按钮紧邻候选字段并注明仅绑定被测版本；补齐 `ck.wf.node.source.*` 与未知来源兜底；节点/AC 清单改为带表头语义化表格，长摘要默认折叠可展开；Host `goals.js` 条件证据补 `acId/label` 供 AC 钻取。
+- 完成条件：可见标题与只读标识；单 UC 时展示层合并重复的全局/UC 条件并聚合证据类型与完整 tooltip；内部 AC 钻取聚焦高亮台账行；已完成目标收敛重复区块。
+- 成果包：按 AC 逐行清单（编号/要求/结论/证据），保留后端 label 并按 AC+类型+工单去重；内部 AC 链接关闭弹窗后定位台账行，补齐复制导出入口；范围置顶、轮次预算折叠。
+- 任务交接与工单详情：交接摘要、改动/产物、未决、下一步前置且长摘要可展开；目标显示标题；技术追溯默认折叠；报告型节点不提示缺候选；改动内容移除仓库配置五项，仓库名仅保留页头；run 链接页内展开运行记录、定位高亮目标行并用 replace 保留返回路径，带 run 深链与缺失提示均生效。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js` 通过；Host `node --test lib/live/*.test.js` 2121/2121；`node scripts/render-check.mjs` 734/734。
+
+### 通知群路由隔离、存量迁移与统一群消息模板（UC-FIX-NOTIFY）
+
+背景：修复使用问题 04、05（`docs/specs/use-cases/fix-notify.md`）：目标派生工单丢失来源群导致消息串群、发送前缺少目标归属校验、存量 pending 通知无法修正、群通知缺少目标/工单摘要与统一模板、报告类消息直接透传 worker 原文。
+
+修改点：
+- `lib/live/executor.js`：`injectTicket` 在 `goalId` 存在时解析目标 `chatId`，不再回退 `watchChatIds[0]`；目标无来源群留空；直接群消息仍按显式来源路由；报告完成消息与 `replyToSource` 改走统一渲染器与发送守卫；工单持久化节点/阶段摘要。
+- `lib/live/notify.js`：新增纯函数 `resolveNotifyRoute`（目标 `chatId` 为权威、仓库/`chatRepos`/允许群校验、失败带原因）、中英文通知字典与中文阶段名、`renderNotice` 两列字段表模板（空字段跳过、长度上限、脱敏、纯文本降级）、`summarizeReport`/`renderReportNotice` 报告摘要化、`planNotifyRoutingMigration`/`applyNotifyRoutingMigration` 幂等迁移计划；事件数据补目标/工单/节点摘要。
+- `lib/live/engine.js`：统一发送守卫 `sendGuardedNotice` 覆盖目标消息、停滞/阻塞提醒、评审回复、通知队列与 `notifyReply`；拒发不调用发送客户端，写入 `notify.json` 拒发记录并派生面板待办；`pumpNotifications` 前执行幂等迁移；评审/目标消息仅在发送成功后推进标记。
+- `lib/live/outbox.js`：`notify.json` 兼容新增拒发记录/解析与待发事件目标字段，保留旧 schema 可读。
+- `lib/live/workflow-run.js`、`lib/live/goals.js`、`lib/live/config.js`：节点派生工单显式传 `goal.chatId`；目标投影暴露通知群绑定状态；通知语言配置兼容。
+- `client/src/cockpit.js`、`client/src/i18n.js`、`client/index.js`：目标面板展示「未绑定通知群/通知群不可用」提示（中英文），并重建构建产物。
+- `lib/live/notify.test.js`、`lib/live/executor.test.js`、`lib/live/engine-goals.test.js`：补路由解析、错配拒发与可观测记录、停滞/阻塞提醒不推进标记、迁移幂等与备份、模板/摘要/脱敏/中英文断言。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js`（2113/2113 通过）；`node --check index.js`；`node scripts/build-client.mjs --check`（34 modules，1462090 bytes）；`node scripts/check-keys.mjs`；`node scripts/render-check.mjs`；`npm run types`；`npm run check:js`。
+
+### 修复运行时健壮性：宽松 JSON 围栏提取、退出核对放行与工作流可恢复等待
+
+背景：design/investigate/review 的结构化 JSON 围栏提取各写一套且过严（缩进、附加标签、前置坏示例都会失败）；`/ticket/:id/run` 在未核对中断退出时先回 202 再异步失败，且没有核对放行入口；工作流节点在 `dispatching` + 工单 `ready` + run `interrupted/stopped` 时无限停在等待核对。
+
+修改点：`lib/util.js` 新增共享 `parseLastJsonFenceObject`（缩进围栏、`json` 附加标签/大小写、忽略前置坏块、取最后一个可解析对象，缺块/全坏区分报错），`lib/live/workflow-run.js` 的 legacy/method@1 design、investigate 与 review verdict 统一改用并放宽冲突提示；`lib/live/engine.js` 新增 `acknowledgeInterruptedRun` 审计（不改写旧 run），`index.js` 新增 `POST /engine/ticket/:id/acknowledge-run` 并在 `/run` 启动前同步预检返回 409 `run_exit_unverified`；`lib/live/workflow-run.js` 将可恢复等待建模为 `waiting-external`（`workflow.ticket-run-interrupted-waiting`），由现有 `workflow.retry` 重开新尝试；面板工单详情增加「核对并放行」内联表单与审计展示，核对后主操作变为「重新运行」，补齐中英文文案并重建 `client/index.js`。
+
+验证：`node --check index.js` 通过；`node scripts/build-client.mjs --check` 通过；`node scripts/check-keys.mjs` 通过；`npm run check:js` 通过；`node --test lib/live/*.test.js` 2125/2125 通过；`node scripts/render-check.mjs` 通过；`node scripts/check-method.mjs` spec/trace/architecture/docs 全部 ok；`node --test scripts/release.test.mjs` 12/12 通过。
+
+### 修复历史通知重复推送：去重事实与 500 条投递台账解耦并补运营清理入口（UC-FIX-NOTIFY-DEDUPE）
+
+背景：修复 `docs/specs/use-cases/fix-notify-dedupe.md`（UC-FIX-NOTIFY-DEDUPE）。`notify.json` 的 `items` 台账按 500 条裁剪，而 `deriveNotifyEvents` 每拍从 `baselineAt` 全量重新派生并用 `items` 判重；超过 500 条历史事件后最早的 key 被裁掉，下一拍重新入队并滚动重推。同时缺少运营批量清理 pending 历史通知的入口。
+
+修改点：
+- `lib/live/outbox.js`：`notify.json` 新增持久 `seenKeys`（去重事实，独立于 500 条展示/投递台账，裁剪只动 `items`）与 `dedupeMigrated` 持久标记；`enqueue`/`seed` 以 `seenKeys ∪ items` 判重并同步写入；旧文件迁移在同一原子保存中完成全量派生 key 吸收，避免崩溃重启后半迁移状态重推；新增 `clearPending` 只把 `pending` 置 `dropped`（附原因/操作者/时间）、先写 `notify.json.bak-*` 备份并记录 `lastClear`，幂等且不动 `sent`/`failed`/`unknown`/`sending`/`seeded`。
+- `lib/live/engine.js`：`pumpNotifications` 无 `baselineAt` 时仅 seed 不发送；有 `baselineAt` 且未迁移时先 `absorbSeen` 吸收历史 key 再入队；新增 `clearPendingNotifications`；`notifyView`/状态暴露 `lastClear`。
+- `index.js`：新增 `POST engine/notifications/clear-pending`，校验 `reason`/`ids`，操作者取鉴权 peer，返回清理数量、备份与计数；新增中英文错误文案。
+- `client/src/settings.js`、`client/src/live-model.js`、`client/src/i18n.js`、`client/index.js`：通知设置区新增「清理待发历史通知」入口（数量确认、取消、禁用/空态、加载态、成功/失败状态，`role="status"`/`role="alert"`），中英文文案齐备；重建 `client/index.js`。
+- 测试与文档：`lib/live/outbox.test.js`、`lib/live/engine-notify.test.js`、`lib/live/notify.test.js`、`lib/live/api.test.js` 覆盖 >500 事件多拍 pump 幂等、first-enable seed 只 seed 不发送、legacy 崩溃迁移、清理幂等与备份/sent-failed 保留、路由校验与鉴权；`scripts/render-check.mjs` 覆盖面板清理确认/取消/失败/成功与禁用空态。
+
+验证：`node --check index.js`；`node scripts/build-client.mjs --check`（34 modules，1505135 bytes）；`node scripts/check-keys.mjs`（2016 literal keys、693 Host reason codes）；`npm run types`；`npm run check:js`；`node --test lib/store.test.js lib/live/*.test.js`（2153/2153 通过）；`node --test scripts/release.test.mjs`（12/12 通过）；`node scripts/render-check.mjs`（750 通过、1 skip）；`node scripts/check-docs.mjs`；`node scripts/check-method.mjs`；`proto:parity`/`proto:coverage`/`proto:values`/`check:states`/`check:routes`。
+
+### 修复状态映射、视觉区分、队列计数、Bot 归属与完成态口径（UC-FIX-STATE）
+
+背景：修复使用问题 02、08、10、11、12、14（`docs/specs/use-cases/fix-state.md`）：`workflow-held` 前后端映射不一致且交接误用额度冻结文案；执行中与已完成缺少独立语义视觉；队列计数前后端双源；operations 台账中的 Bot 未贯穿队列/目标/成员泳道/协作链历史；done 目标仍显示「第 N / M 轮」、误报未判定完成条件且仍显示自主推进中，完成页留白松散。
+
+修改点：
+- `lib/ticket-status.js`（新增）：Host/Client 共享状态契约，`workflow-held -> waiting`，未知状态统一兜底 `working` 并只告警一次，显式列出 run-level 豁免状态与可写 Ticket 状态清单。
+- `lib/live/engine.js`、`lib/live/goals.js`、`lib/live/operations.js`：`stageOf`、队列计数与投影共用共享映射；`ticketBots`/`allRunsOf`/`botOfTicketsOf` 统一从 operations 台账最新带 Bot 的 run 解析归属（含终态，回退 `state.runs`）；`goalContext`、队列、目标工单与详情一致；`nextAction`/`doneWhen` 复用已解析完成条件并处理 delivery 豁免。
+- `client/src/live-ui.js`、`client/src/ticket-detail.js`、`client/src/cockpit.js`、`client/src/execution.js`、`client/src/cockpit-model.js`、`client/src/style.js`、`client/src/i18n.js`：补齐 `workflow-held` 中英文标签/视图与交接专用文案；新增独立状态语义 token 与卡片/列头/节点状态图形（reduced-motion 下静态可辨）；顶部摘要、筛选、分组同源计数；成员泳道含 `workflow-held` 当前持有与终态历史计数，协作链展示历史参与；done 目标显示「第 N 轮完成」、`AutonomyStrip` 终态只读、`DoneSheet` 收紧；重建 `client/index.js` 与 `.map`。
+- 测试：新增 `lib/live/ticket-status.test.js`，补充 `operations.test.js`、`cockpit-model.test.js`、`engine-goals.test.js`、`goals.test.js`、`goals-i18n.test.js` 与 `scripts/render-check.mjs` 断言。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js`（2119/2119 通过）；`node --test scripts/release.test.mjs`（12/12 通过）；`node --check index.js`；`node scripts/build-client.mjs --check`（34 modules，1468173 bytes）；`node scripts/check-keys.mjs`；`npm run check:js`；`node scripts/render-check.mjs`（711 项通过，1 项既有 UAT 用例跳过）。
+
+### 布局、队列抽屉、输入焦点与 toast 修复（UC-FIX-LAYOUT）
+
+背景：使用问题记录指出六项界面问题：目标标题被三个操作按钮挤压（01）；顶部队列抽屉会导航回驾驶舱并丢失原页面与目标（06）；输入框与 Select 聚焦出现双层轮廓（07）；工单抽屉吸顶标签栏上方露出滚动内容且分区跳转偏移未计入标签栏高度（09）；执行队列顶部执行器区块冗余并保留手工建单入口（16）；检查 toast 在深色主题下深底深字且文案含内部术语（19）。
+
+修改点：
+- `client/src/cockpit.js`、`client/src/style.js`：目标标题独占一行、三个操作按钮另起一行并允许换行；工单抽屉顶部间距移到首内容并在抽屉内按标签栏实际高度计算跳转偏移。
+- `client/src/shell.js`、`client/src/cockpit.js`：队列抽屉提升为壳层浮层，顶栏按钮只切换开关不导航；跨 tab 与旧 `execution` 深链仍可打开，关闭仅清理 `queue` 参数；接入焦点陷阱、Esc/遮罩关闭、焦点归还与背景 `inert`/`aria-hidden`；导航到工单时焦点交给目标页。
+- `client/src/controls.js`、`client/src/prototype-css.js`、`client/src/style.js`：Input/Select 移除原型控件类并统一由包装层绘制唯一焦点轮廓。
+- `client/src/execution.js`、`client/src/live-ui.js`：删除队列顶部重复执行器区块、负载条、最近执行行与手工建单入口；刷新/暂停恢复并入筛选工具栏，保留自动化条与阶段计数。
+- `client/src/style.js`、`client/src/prototype-css.js`、i18n：toast 收敛为单一高对比 token 规则并改用用户可理解文案；检查按钮保留进行中/完成状态。
+- `scripts/render-check.mjs`、`scripts/proto-parity.mjs`：更新并新增上述行为与样式断言。
+
+验证：`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`npm run types`、`node --test lib/live/*.test.js`（2121/2121）、`node --test scripts/release.test.mjs`（12/12）、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs`、`node scripts/render-check.mjs`（735 断言通过、0 失败、1 跳过）、`node scripts/isolated-verify.mjs`（独立实例 + 无头 Chrome 通过，0 控制台错误）。
+
 ## [1.8.0] — 2026-12-15
 
 ### 协同全自动推进闭环（自动启动、自动派单、实例执行与预算结算）
