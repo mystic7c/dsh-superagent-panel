@@ -231,9 +231,9 @@ Object.assign(PAGE_TEXT, {
   'settingsGroup.dispatch': ['派单', 'Dispatch'],
   'settingsGroup.write': ['写权限', 'Write access'],
   'st.unsaved': ['未保存', 'Unsaved'],
-  'st.bindings': ['自动接单群（群 → 仓库）', 'Intake groups (group → repository)'],
-  'st.bindingsHint': ['给每个监听群绑定一个仓库；新群可以从群列表选择，也可以手工填写群 ID，保存后按引擎开关状态开始监听。',
-    'Bind one repository to each watched group. Add a group from the list or paste a chat id; the engine watches it once enabled and saved.'],
+  'st.bindings': ['来源群（群 → 仓库）', 'Source groups (group → repository)'],
+  'st.bindingsHint': ['给每个监听群绑定一个仓库：决定群消息路由到哪个仓库，也是新建目标时可选的「通知群」来源。目标通知群默认需与目标仓库一致，也可在目标页修改或清除。',
+    'Bind one repository to each watched group. This decides where group messages route and supplies the notification-chat choices for new goals. A goal notification chat must match the goal repository; it can be changed or cleared on the goal page.'],
   'st.bindingTitle': ['群名称（可选）', 'Group name (optional)'],
   'st.bindingRepo': ['接单仓库', 'Repository'],
   'st.bindingAdd': ['添加绑定', 'Add binding'],
@@ -290,6 +290,8 @@ Object.assign(PAGE_TEXT, {
   // ---- one-line intro hints of the groups (the group name itself lives in the left nav) ----
   'st.sourceHint': ['输入通道：先连接 Octo，再选择监听群、触发人范围与轮询间隔；只读项由宿主状态提供。',
     'Intake: connect Octo first, then choose watched groups, who may trigger work, and the poll interval; read-only values come from the host.'],
+  'st.goalPrefixHint': ['群里识别成「目标」：消息必须以「目标：」或「目标:」开头（或只发「目标」）。其他消息按普通工单接单，不会进入目标列表；发「收到」确认草案，发「开」开始执行。',
+    'To be recognized as a goal, a group message must start with “目标：” or “目标:” (or be just “目标”). Anything else is taken as a plain Ticket and never enters the goal list; send “收到” to confirm the draft and “开” to start.'],
   'st.evalHint': ['评估方式与规则目录由代码版本决定；判定模型的地址、模型名与令牌可以在这里修改，保存后下一轮轮询生效。',
     'The evaluation mode and rule catalog come from the code version; the decision model endpoint, model and token can be changed here and apply on the next poll after saving.'],
   'st.runHint': ['执行器总开关、运行方式、闸门与超时。改完保存后立即生效；手工建单在「执行」页，worker 后端在「Worker」分组。',
@@ -1923,7 +1925,7 @@ function BotGoals({ botId }) {
           return <li key={entry.id}>
             <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
               <span className="sa-row-main">
-                <span className="sa-row-title"><span className="sa-mono">{entry.id}</span>{entry.projection.title}</span>
+                <span className="sa-row-title"><span className="sa-mono sa-bot-goal-id">{entry.id}</span><span className="sa-bot-goal-name">{entry.projection.title}</span></span>
                 <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
                   phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
                   round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
@@ -2997,6 +2999,7 @@ export function LiveSettingsPage({ route }) {
     return <div className="sa-settings-group">
       {settingsHeading()}
       <Hint>{pt(t, 'st.sourceHint')}</Hint>
+      <Hint>{pt(t, 'st.goalPrefixHint')}</Hint>
       {renderOctoToken()}
       <SettingsSwitchRow label={pt(t, 'st.enabled')} hint={pt(t, 'st.enabledHint')} checked={enabled}
         disabled={savingGroup === 'source'}
@@ -3420,17 +3423,10 @@ export function LiveSettingsPage({ route }) {
     const draft = drafts.run ?? {}
     const field = (key, fallback) => key in draft ? draft[key] : fallback
     const frozen = savingGroup === 'run'
-    const gates = Array.isArray(executor.gates) ? executor.gates : []
-    const gateText = gates.length ? gates.map(gate => settingsGateLabel(t, gate)).join(t('listSeparator')) : t('empty')
     const timeout = Number(executor.timeoutMs)
     const timeoutMinutes = Number.isFinite(timeout) ? Math.round(timeout / 60000) : 25
     // The gate auto-repair budget (0..6, default 2).
     const repairBudget = Number.isFinite(Number(executor.maxRepairRounds)) ? Number(executor.maxRepairRounds) : 2
-    const rows = [
-      [pt(t, 'st.gates'), gateText],
-      [pt(t, 'st.repo'), config.repo ? <span className="sa-mono" translate="no">{config.repo}</span> : t('empty')],
-      [pt(t, 'st.worktreeRoot'), config.worktreeRoot ? <span className="sa-mono" translate="no">{config.worktreeRoot}</span> : t('empty')],
-    ]
     const switchRow = (key, labelKey, hintKey, initial) => <SettingsSwitchRow
       label={pt(t, labelKey)} hint={pt(t, hintKey)} checked={Boolean(field(key, initial))}
       disabled={frozen}
@@ -3485,7 +3481,6 @@ export function LiveSettingsPage({ route }) {
         <p className="sa-hint" id="sa-field-repair-hint">{pt(t, 'st.repairBudgetHint')}</p>
         {fieldErrorMessage('run', 'repair')}
       </div>
-      <KeyValues rows={rows} />
       {saveBarFor('run')}
     </div>
   }

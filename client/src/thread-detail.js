@@ -166,9 +166,9 @@ export function ThreadDetail(props) {
         h(When, { at: thread.lastAt ?? thread.createdAt })) }),
     error ? h(ErrorState, { error, onRetry: reload }) : null,
     h(Section, { title: pt(t, 'thread.facts') },
-      // Label and value stay on one line between 600–960 px (the shared `.sa-kv-inline` rule): the five facts are short
-      // values, and the stacked form alone made the compact detail ~90 px taller than it needed to be.
-      h(KeyValues, { rows: factRows, className: 'sa-kv-inline' }),
+      // The five facts are short: `.sa-kv-compact` lets each row hug its content so they sit in one tight strip
+      // instead of stretching into a sparse 3+2 grid across the pane.
+      h(KeyValues, { rows: factRows, className: 'sa-kv-inline sa-kv-compact' }),
       // One handoff instead of a second copy of the ledger: the Eval page filters itself to this Thread.
       decisions.length
         ? h('div', { className: 'sa-actions', style: { marginTop: 'var(--sa-sp-8)' } },

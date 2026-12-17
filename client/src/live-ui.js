@@ -51,7 +51,8 @@ Object.assign(PAGE_TEXT, {
     'awaiting-answer': ['等待回答', 'Awaiting your answer'],
     // Auto-merge is on: a green MR waits for the merge API, and a refused merge becomes a reason a person can act on.
     'merge-pending': ['合并中', 'Merging'], 'merge-blocked': ['合并被阻塞', 'Merge blocked'],
-    'workflow-held': ['闸门已通过，等待许可', 'Gates passed, awaiting approval'],
+    'workflow-held': ['工作流内部等待', 'Waiting on workflow step'],
+    superseded: ['已替代', 'Superseded'],
     waiting_for_human: ['等你处理', 'Waiting on you'], interrupted: ['已中断', 'Interrupted'],
     accepted: ['已验收', 'Accepted'],
   },
@@ -502,7 +503,8 @@ export const TICKET_VIEW = {
   // Auto-merge refused: this needs a person — the detail page explains the reason and offers the repair (conflict) or
   // the MR link (policy). The row opens the detail rather than pretending another automatic pass would help.
   'merge-blocked': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'mergeRepair' },
-  'workflow-held': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'none' },
+  'workflow-held': { state: 'ongoing', tone: 'info', group: 'working', needsHuman: false, primary: 'none' },
+  superseded: { state: 'idle', tone: 'neutral', group: 'done', needsHuman: false, primary: 'none' },
   // Run-level statuses (runs never reach the waiting/failed ticket groups; they only borrow the label and shape).
   waiting_for_human: { state: 'warning', tone: 'warning', group: 'working', needsHuman: false, primary: 'none' },
   interrupted: { state: 'warning', tone: 'warning', group: 'failed', needsHuman: false, primary: 'none' },

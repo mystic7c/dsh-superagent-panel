@@ -2316,17 +2316,27 @@ check('cockpit opens on the goal that needs you',
   check('evidence rides the condition instead of a bare id',
     Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
     conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
-  // §13.12: the latest correction is quoted in the composer; the earlier ones stay reachable behind a disclosure.
-  const correctionToggle = [...main.querySelectorAll('.sa-disclosure-row')]
-    .find(node => (node.textContent ?? '').includes('看全部修改意见'))
+  // §13.12 + issue 07: corrections live in the header 补充意见 modal; earlier ones stay reachable behind a disclosure.
+  const commentOpen = [...main.querySelectorAll('.sa-ck-head-actions button')]
+    .find(node => (node.textContent ?? '').trim() === '补充意见')
+  check('the goal header keeps a single 补充意见 entry and no separate negate button',
+    Boolean(commentOpen) && ![...main.querySelectorAll('.sa-ck-head-actions button')]
+      .some(node => (node.textContent ?? '').includes('否定')), 'header actions')
+  commentOpen?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const commentModal = document.querySelector('.sa-modal')
+  const correctionToggle = [...(commentModal?.querySelectorAll('.sa-disclosure-row') ?? [])]
+    .find(node => (node.textContent ?? '').includes('历史意见'))
   check('the composer can unfold every correction the goal received',
     Boolean(correctionToggle), 'no history disclosure')
   correctionToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  const correctionTexts = [...main.querySelectorAll('.sa-ck-correction-row')].map(node => node.textContent ?? '')
+  const correctionTexts = [...(commentModal?.querySelectorAll('.sa-ck-correction-row') ?? [])].map(node => node.textContent ?? '')
   check('the unfolded history lists each correction with its kind',
     correctionTexts.length === 2 && correctionTexts.some(text => text.includes('把导出页也算进来')),
     correctionTexts.join(' | ').slice(0, 120))
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(200)
   // §5.2: a scope that resolved to nothing must say why — a bare 0/0 reads like "nothing to do".
   const specGaps = main?.querySelector('.sa-ck-spec-gaps .warn-item')
   check('a spec gap (e.g. a range naming an unknown UC) is spelled out',
@@ -2501,18 +2511,24 @@ check('cockpit opens on the goal that needs you',
       && stoppedButtons.includes('恢复目标')
       && stoppedButtons.includes('沿用范围建新目标')
       && stoppedButtons.includes('收口归档') && !stoppedButtons.includes('叫停'), stoppedButtons.join('|'))
-  check('reuse sits in the stopped sheet, not beside the page-head verbs',
-    Boolean(stoppedSheet?.querySelector('.stop-actions button'))
+  check('reuse sits on the right of the next-step row, not beside the page-head verbs',
+    Boolean(stoppedMain?.querySelector('.sa-ck-next button'))
       && [...(stoppedMain?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
         .every(node => (node.textContent ?? '').trim() !== '沿用范围建新目标'), stoppedButtons.join('|'))
-  // §13.3 × §13.5: a stopped goal still takes corrections (the projection advertises correction.create), so the composer
-  // must stay open and say when the note applies — it used to be disabled with「不能再补充」while the group entrance kept
-  // recording them.
-  const stoppedComposer = stoppedMain?.querySelector('.sa-ck-composer textarea')
+  // §13.3 × §13.5: a stopped goal still takes corrections (the projection advertises correction.create), so the modal
+  // stays available and says when the note applies.
+  const stoppedComment = [...(stoppedMain?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '补充意见')
+  stoppedComment?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const stoppedDialog = document.querySelector('.sa-modal')
+  const stoppedComposer = stoppedDialog?.querySelector('textarea')
   check('a stopped goal still accepts a correction, and says it applies after a resume (§13.3)',
     Boolean(stoppedComposer) && !stoppedComposer.disabled
-      && /目标已叫停：意见照记/.test(stoppedMain?.textContent ?? '')
+      && /目标已叫停：意见照记/.test(stoppedDialog?.textContent ?? '')
       && stoppedButtons.includes('改范围'), stoppedButtons.join('|'))
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(200)
   // §13.9 + prototype `renderStoppedBody`: the stop keeps its rows (工单/worktree/MR) and says what it left uncovered.
   check('the stopped body lists what it kept and what it left uncovered',
     Boolean(stoppedSheet?.querySelector('.stop-list .stop-row')) && /worktree/.test(stoppedSheet?.textContent ?? '')
@@ -2625,15 +2641,15 @@ check('cockpit opens on the goal that needs you',
   check('a finished goal offers reuse and nothing that pretends it is still running',
     doneButtons.includes('沿用范围建新目标') && !doneButtons.includes('叫停') && !doneButtons.includes('改范围')
       && !doneButtons.includes('收口归档'), doneButtons.join('|'))
-  check('the finished sheet carries its own reuse action, without a duplicate close button',
-    Boolean(doneSheet) && Boolean([...(doneSheet?.querySelectorAll('button') ?? [])]
+  check('a finished goal removes the done card and puts reuse at the right of next-step',
+    !doneSheet && Boolean([...(doneMain?.querySelectorAll('.sa-ck-next button') ?? [])]
       .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标'))
       && ![...(doneMain?.querySelectorAll('button') ?? [])]
         .find(node => (node.textContent ?? '').trim() === '沿用范围建新目标')?.closest('.sa-ck-head-actions')
       && !rootElement.querySelector('.sa-ck-head-actions button[aria-label="关闭"]'), doneButtons.join('|'))
   check('a finished goal states the round it completed in, not round N of M (§12)',
-    /第 4 轮完成/.test(doneSheet?.textContent ?? '') && !/第 4 \/ 5 轮/.test(doneMain?.textContent ?? ''),
-    doneSheet?.textContent?.slice(0, 200) ?? 'no done sheet')
+    /第 4 轮完成/.test(doneMain?.querySelector('.sa-ck-meta')?.textContent ?? '') && !/第 4 \/ 5 轮/.test(doneMain?.textContent ?? ''),
+    doneMain?.querySelector('.sa-ck-meta')?.textContent?.slice(0, 200) ?? 'no meta row')
   check('a finished goal stops saying it is still autonomously advancing',
     Boolean(doneMain?.querySelector('.sa-ck-autonomy[data-ended="true"]'))
       && !/自主推进中/.test(doneMain?.textContent ?? ''),
@@ -2848,30 +2864,36 @@ check('cockpit opens on the goal that needs you',
   await sleep(300)
 }
 {
+  // issue 07: the bottom group composer is gone; the header 补充意见 opens a modal with presets, textarea and history.
+  check('the goal page no longer renders a persistent bottom group composer',
+    !rootElement.querySelector('.sa-ck-composer') && !/群内通道/.test(rootElement.textContent ?? ''), 'bottom composer present')
+  const openNote = [...rootElement.querySelectorAll('.sa-ck-main .sa-ck-head-actions button')]
+    .find(node => (node.textContent ?? '').trim() === '补充意见')
+  openNote?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const noteModal = document.querySelector('.sa-modal')
   // §13.9: the prototype seeds the composer with its two preset sentences instead of asking for a kind first.
-  const presetContinue = [...rootElement.querySelectorAll('.sa-ck-presets button')]
+  const presetContinue = [...(noteModal?.querySelectorAll('.sa-ck-presets button') ?? [])]
     .find(node => /默认继续/.test(node.textContent ?? ''))
   presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  const seeded = rootElement.querySelector('.sa-ck-composer textarea')
+  const seeded = noteModal?.querySelector('.correction-field textarea')
   check('the default-continue preset seeds the composer', (seeded?.value ?? '') === '默认继续，有异议再说', seeded?.value ?? '')
-  const presetNegate = [...rootElement.querySelectorAll('.sa-ck-presets button')]
+  const presetNegate = [...(noteModal?.querySelectorAll('.sa-ck-presets button') ?? [])]
     .find(node => /不对，因为/.test(node.textContent ?? ''))
   presetNegate?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
-  check('the no-because preset clears the box for the reason', (rootElement.querySelector('.sa-ck-composer textarea')?.value ?? '') === '', '')
+  check('the no-because preset clears the box for the reason', (noteModal?.querySelector('.correction-field textarea')?.value ?? '') === '', '')
   // Back to the augment kind before the typed-note check: that assertion is about posting, not about the last preset.
   presetContinue?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
-  const composer = rootElement.querySelector('.sa-ck-composer textarea')
-  const composerBar = rootElement.querySelector('.sa-ck-composer')
-  check('the goal composer keeps its message and correction controls in separate regions',
-    Boolean(composerBar?.querySelector('.group-left .group-msg'))
-      && Boolean(composerBar?.querySelector('.group-right .sa-ck-presets'))
-      && Boolean(composerBar?.querySelector('.group-right .correction-field textarea'))
-      && Boolean(composerBar?.querySelector('.group-right > button'))
-      && /\.sa-proto\.sa-cockpit \.correction-field \{[^}]*height: auto;/.test(PANEL_CSS),
-    composerBar?.textContent?.slice(0, 160) ?? 'no composer')
+  const composer = noteModal?.querySelector('.correction-field textarea')
+  check('the note modal keeps kind presets, the correction field and footer actions',
+    Boolean(noteModal?.querySelector('.sa-ck-comment .sa-ck-presets'))
+      && Boolean(noteModal?.querySelector('.correction-field textarea'))
+      && Boolean(noteModal?.querySelector('.modal-actions button'))
+      && !rootElement.querySelector('.sa-ck-composer'),
+    noteModal?.textContent?.slice(0, 160) ?? 'no note modal')
   // §13.9/prototype: the collab chain is interactive — a node opens a drawer listing the participants as member rows.
   const collabNode = rootElement.querySelector('.sa-main .collab .node')
   check('the collab chain offers its nodes as dialogs', Boolean(collabNode) && collabNode.getAttribute('aria-haspopup') === 'dialog', collabNode?.outerHTML?.slice(0, 120) ?? 'no node')
@@ -2885,9 +2907,8 @@ check('cockpit opens on the goal that needs you',
     membersDrawer?.textContent?.slice(0, 120) ?? 'no members drawer')
   membersDrawer?.querySelector('.drawer-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  // The bar now leads with the 成果包 link, so find 记一条 by its own label instead of by position.
-  const recordButton = () => [...rootElement.querySelectorAll('.sa-ck-composer button')]
-    .find(node => (node.textContent ?? '').trim() === '记一条')
+  const recordButton = () => [...(noteModal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '记下意见')
   // The toast is transient (it unmounts on a timer), so a later DOM read can miss it even though it was shown. Capture
   // it while polling: on a slow shared runner one long render can hide it between two fixed sleeps. A CI-only flake
   // showed the action landing but the toast read back empty; capturing the moment is what the assertion wants anyway.
@@ -2981,6 +3002,12 @@ check('cockpit opens on the goal that needs you',
   check('新建目标 opens a draft form with objective, repo, env and scope',
     Boolean(modal) && ['仓库', '环境', '范围'].every(label => (modal.textContent ?? '').includes(label)),
     (modal?.textContent ?? '').slice(0, 160))
+  const notifyField = [...(modal?.querySelectorAll('label.sa-field') ?? [])]
+    .find(node => (node.textContent ?? '').includes('通知群'))
+  const notifyOptions = [...(notifyField?.querySelectorAll('select option') ?? [])].map(node => node.textContent ?? '')
+  check('issue 01/02: 新建目标 selects only watched chats bound to the chosen repository',
+    notifyOptions.includes('不发群通知')
+      && notifyOptions.filter(label => /^演示群 [AB]/.test(label)).length === 1, notifyOptions.join('|'))
   const objective = modal?.querySelector('textarea')
   const setControlled = (node, value) => {
     const key = Object.keys(node).find(name => name.startsWith('__reactProps'))
@@ -3075,6 +3102,7 @@ check('cockpit opens on the goal that needs you',
   const modal = rootElement.querySelector('.sa-modal')
   const objective = modal?.querySelector('textarea')
   const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  check('autonomy shows a workflow-dependent endpoint', /交付终点见确认卡/.test(modal?.textContent ?? ''))
   if (key) objective[key].onChange({ target: { value: '方法阻断的目标' } })
   await sleep(150)
   const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
@@ -3477,6 +3505,23 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
         && /本次未改动文件/.test(reportText)
         && /报告已交付：审阅结论并验收/.test(reportText),
       reportText.slice(0, 260))
+    const jsonReport = JSON.stringify({
+      scope: '导出金额补合计行',
+      acIds: ['AC-1', 'AC-2'],
+      detail: `JSON 原始尾部 ${'x'.repeat(600)}`,
+    })
+    mountHandoff({ id: 'tkt_json', title: '结构化报告工单', status: 'delivered', scope: 'UC-JSON', links: {} },
+      [{ id: 'run_json', ticketId: 'tkt_json', status: 'done', startedAt: nowIso, completedAt: nowIso,
+        handoff: { summary: jsonReport, changedPaths: [], nextAction: '' } }])
+    await sleep(120)
+    const jsonText = handoffHost.textContent ?? ''
+    const rawFold = handoffHost.querySelector('.sa-report-raw')?.closest('details')
+    check('issue 04: handoff renders a JSON report as readable fields, with the complete raw JSON folded',
+      /本次范围/.test(jsonText) && /导出金额补合计行/.test(jsonText) && /AC-1/.test(jsonText)
+        && Boolean(rawFold) && !rawFold.open
+        && /JSON 原始尾部 x{100}/.test(handoffHost.querySelector('.sa-report-raw')?.textContent ?? '')
+        && !/^\s*\{/.test((handoffHost.querySelector('#sa-ticket-handoff .sa-event-text')?.textContent ?? '').trim()),
+      jsonText.slice(0, 240))
     handoffRoot.unmount()
     handoffHost.remove()
   }
@@ -4190,6 +4235,10 @@ const settingsTitles = [...rootElement.querySelectorAll('.sa-main .sa-settings-t
 check('settings groups carry an H2 heading that mirrors the navigation label',
   settingsTitles.length === 1 && settingsTitles[0] === '运行', JSON.stringify(settingsTitles))
 check('run group no longer carries the repository list', !settingsText.includes('本地路径') && !settingsText.includes('前往仓库页管理'), settingsText.slice(0, 260))
+check('run group no longer repeats read-only gates, repository and worktree rows at the bottom',
+  !settingsText.includes('工作树根目录') && !settingsText.includes('规范、后端')
+    && !rootElement.querySelector('.sa-main .sa-kv'),
+  settingsText.slice(-260))
 // The worker backend and its capability matrix were moved out of the run group into their own Worker group, so the
 // run group no longer competes with them for the operator's attention.
 check('run group no longer carries the worker backend or capability matrix',
@@ -4585,7 +4634,10 @@ await sleep(900)
 const sourceSettingsText = text()
 const outlineHeaderIcons = [...rootElement.querySelectorAll('.sa-head .sa-icon-btn[data-variant="outline"]')]
 check('header icon actions use the outline variant', outlineHeaderIcons.length >= 2, String(outlineHeaderIcons.length))
-check('source settings offer group→repository bindings', sourceSettingsText.includes('自动接单群') && sourceSettingsText.includes('添加绑定'),
+check('source settings offer group→repository bindings', sourceSettingsText.includes('来源群') && sourceSettingsText.includes('添加绑定'),
+  sourceSettingsText.slice(0, 300))
+check('source settings explain the 目标： prefix required for goal recognition',
+  sourceSettingsText.includes('必须以「目标：」或「目标:」开头') && sourceSettingsText.includes('按普通工单接单'),
   sourceSettingsText.slice(0, 300))
 
 // Repositories settings group: all repository facts, gates, token status and the write-only token editor live here,
@@ -4968,7 +5020,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
 // 让驾驶舱重新取一次 GET engine/goals——同一个挂载里也能覆盖空态，测完把数据换回去。
 {
   const savedItems = goalsState.items
+  const savedQueue = goalsState.queue
   goalsState.items = []
+  goalsState.queue = []
   tab('流水')
   await sleep(500)
   tab('驾驶舱')
@@ -4981,6 +5035,52 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && [...(empty?.querySelectorAll('button') ?? [])].some(node => /新建目标/.test(node.textContent ?? '')),
     steps.join(' | '))
   goalsState.items = savedItems
+  goalsState.queue = savedQueue
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+// Octo group messages without the 目标： prefix become standalone Tickets with `goal: null` in the queue. They must be
+// visible on the cockpit (not only in the execution queue) and open the same Ticket drawer as any other Ticket.
+{
+  const savedItems = goalsState.items
+  const savedQueue = goalsState.queue
+  const unlinkedRow = { ticket: 'tkt_octo_unlinked', goal: null, repo: primaryRepoId, state: 'queued', bot: 'generalist',
+    title: '群里直接派的任务', updatedAt: nowIso }
+  goalsState.queue = [...savedQueue, unlinkedRow]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(900)
+  const section = rootElement.querySelector('.sa-ck2-unlinked')
+  const row = section?.querySelector('.sa-ck2-unlinked-row[data-ticket-id="tkt_octo_unlinked"]')
+  check('a queue Ticket without a goal is listed in the cockpit under 未关联目标的工单',
+    /未关联目标的工单/.test(section?.textContent ?? '') && /群里直接派的任务/.test(row?.textContent ?? '')
+      && /tkt_octo_unlinked/.test(row?.textContent ?? ''),
+    section?.textContent?.slice(0, 200) ?? 'no unlinked section')
+  row?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('clicking an unlinked cockpit Ticket opens its Ticket drawer',
+    Boolean(rootElement.querySelector('.sa-ck-drawer .sa-ticket-drawer'))
+      && /tkt_octo_unlinked/.test(rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? 'no drawer')
+  rootElement.querySelector('.sa-ck-drawer-mask')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  // With zero goals the cockpit must still show unlinked Tickets instead of the first-use onboarding board.
+  goalsState.items = []
+  goalsState.queue = [unlinkedRow]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(900)
+  check('unlinked Tickets keep the cockpit usable when there are no goals',
+    !rootElement.querySelector('.sa-ck-empty')
+      && /群里直接派的任务/.test(rootElement.querySelector('.sa-ck2-unlinked')?.textContent ?? '')
+      && /还没有目标/.test(rootElement.querySelector('.sa-ck2-grid')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck2-grid')?.textContent?.slice(0, 160) ?? 'no goal grid')
+  goalsState.items = savedItems
+  goalsState.queue = savedQueue
   tab('流水')
   await sleep(400)
   tab('驾驶舱')
@@ -5413,9 +5513,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     return host.querySelector('.sa-ck-wf')?.textContent ?? ''
   }
   const zh = await renderCockpit('zh')
-  const zhRows = host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-manual-row') ?? []
+  const zhRows = host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-node-row') ?? []
   const en = await renderCockpit('en')
-  const enRows = [...(host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-manual-row') ?? [])]
+  const enRows = [...(host.querySelector('.sa-ck-wf')?.querySelectorAll('.sa-ck-node-row') ?? [])]
   check('UC-UI-REASON-01 cockpit workflow node reason and summary follow the active UI language',
     /发布失败：boom/.test(zh) && /PR #12 已合并/.test(zh)
       && /Publish failed: boom/.test(en) && /PR #12 merged/.test(en)
@@ -5425,7 +5525,7 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     /旧的原始失败/.test(en) && zhRows.length === enRows.length
       && (() => {
         const row = enRows.find(node => /empty-node/.test(node.textContent ?? ''))
-        return Boolean(row) && !row.querySelector('.sa-hint') && !/undefined|null/.test(row.textContent ?? '')
+        return Boolean(row) && !row.querySelector('.sa-ck-node-summary .sa-hint') && !/undefined|null/.test(row.textContent ?? '')
       })(),
     `rows=${enRows.length} empty=${enRows.find(node => /empty-node/.test(node.textContent ?? ''))?.textContent ?? 'missing'}`)
   check('UC-UI-USAGE-WAIVE-03 待豁免提示、状态与说明跟随当前界面语言',
@@ -5693,6 +5793,13 @@ if (threadReady) {
   check('thread detail no longer repeats a separate decision section',
     !threadSections.includes('决定') && !threadSections.includes('评估过程') && threadSections.includes('线程信息') &&
       threadSections.includes('消息时间线'), JSON.stringify(threadSections))
+  {
+    const threadFacts = rootElement.querySelector('.sa-main .sa-kv.sa-kv-compact')
+    check('thread facts hug their content instead of spreading across the pane',
+      Boolean(threadFacts) && threadFacts.querySelectorAll('.kv-row').length === 5
+        && /\.sa-proto \.sa-kv\.sa-kv-inline\.sa-kv-compact \.kv-row \{[^}]*flex: 0 1 auto/.test(PANEL_CSS),
+      `${threadFacts?.querySelectorAll('.kv-row').length ?? 0} facts · ${threadFacts?.className ?? 'no facts strip'}`)
+  }
   check('thread detail links to the Eval ledger instead of copying it', /查看评估记录/.test(triggerText), triggerText.slice(0, 400))
   check('thread detail keeps the ticket jump in the evaluation flow', /打开工单/.test(triggerText), triggerText.slice(0, 400))
   // The produced-Tickets list said the same thing as the messages, so the jump moved onto the message row itself.
@@ -6675,6 +6782,20 @@ console.log('STEP pure projections')
           .some(node => /G-000001/.test(node.textContent ?? '') && /24 \/ 29 AC/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
     {
+      // The goal id stays on one line and the title owns the remaining width; the title must not paint over the id.
+      const goalRow = memberPanel?.querySelector('.sa-bot-goal-list .sa-row-title')
+      check('bot goal rows keep the goal id and title in separate non-overlapping columns',
+        goalRow?.querySelector('.sa-bot-goal-id')?.textContent === 'G-000001'
+          && /把报表导出/.test(goalRow?.querySelector('.sa-bot-goal-name')?.textContent ?? '')
+          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-id \{[^}]*flex: none;[^}]*white-space: nowrap/.test(PANEL_CSS)
+          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-name \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/.test(PANEL_CSS),
+        goalRow?.textContent ?? 'no goal row')
+      check('legacy bot rows keep the avatar left and body right for every row',
+        /\.sa-proto \.sa-bot-row \{ flex-wrap: nowrap; \}/.test(PANEL_CSS)
+          && /\.sa-proto \.sa-bot-row \.sa-row-main\.mn-body \{[^}]*flex: 1 1 0;/.test(PANEL_CSS),
+        'bot row layout')
+    }
+    {
       // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a
       // read-only label alone would not prove the panel can actually write what the next round reads.
       check('a member reads its standing notes back from bot-notes', /导出页合计行只加在导出页/.test(memberPanel?.textContent ?? ''),
@@ -7479,6 +7600,14 @@ console.log('STEP pure projections')
     /Agent 实例/.test(instancesText) && /成员 A/.test(instancesText) && /审阅岗 · v1/.test(instancesText)
       && /复核候选/.test(instancesText) && /run_1/.test(instancesText) && /创建实例/.test(instancesText),
     instancesText.slice(0, 300))
+  {
+    const filterGrid = host.querySelector('.sa-instance-filters')
+    const filterSelects = filterGrid?.querySelectorAll('select') ?? []
+    check('instance filters place the three selects on one row',
+      Boolean(filterGrid?.classList.contains('sa-field-grid')) && filterSelects.length === 3
+        && /\.sa-field-grid\.sa-instance-filters \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(PANEL_CSS),
+      `${filterSelects.length} selects · ${filterGrid?.className ?? 'no filter grid'}`)
+  }
   const briefButton = [...host.querySelectorAll('button')].find(node => /查看有效执行说明/.test(node.textContent ?? ''))
   briefButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
@@ -7516,6 +7645,11 @@ console.log('STEP pure projections')
     /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
       && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
       && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+  const roleRows = [...host.querySelectorAll('.sa-bot-nav .sa-bot-row')].map(node => node.textContent ?? '')
+  check('role library rows omit the redundant active-instance count from the usage line',
+    roleRows.length > 0 && roleRows.every(line => !line.includes('在用'))
+      && roleRows.some(line => /个实例/.test(line) && /在飞任务/.test(line)),
+    roleRows.slice(0, 2).join(' | '))
   const editButton = [...host.querySelectorAll('button')].find(node => /编辑 \/ 新版本/.test(node.textContent ?? ''))
   editButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)

@@ -1,4 +1,4 @@
-import { Icon, executorSessionId, safeHttpUrl, scrollPanelTo, shortId } from "./util.js"
+import { Icon, executorSessionId, parseStructuredReport, safeHttpUrl, scrollPanelTo, shortId, structuredSummaryText } from "./util.js"
 import { errorText, fullTime, localized, reasonLabel, timeLocale, when } from "./i18n.js"
 import { Button, CopyButton, InfoTip, Input, Menu, Modal, SegmentedControl, Select, StatusIcon, Switch, Tag } from "./controls.js"
 import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
@@ -12,6 +12,23 @@ import { React, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
   'ticket.goalTitle': ['所属目标', 'Goal'],
+  'report.structured': ['结构化报告', 'Structured report'],
+  'report.raw': ['查看原始数据', 'View raw data'],
+  'report.copyRaw': ['复制原始 JSON', 'Copy raw JSON'],
+  'report.scope': ['本次范围', 'Scope'],
+  'report.summary': ['摘要', 'Summary'],
+  'report.objective': ['目标', 'Objective'],
+  'report.conclusion': ['结论', 'Conclusion'],
+  'report.acIds': ['关联验收标准', 'Acceptance criteria'],
+  'report.flows': ['流程', 'Flows'],
+  'report.states': ['状态', 'States'],
+  'report.copy': ['文案', 'Copy'],
+  'report.accessibility': ['无障碍', 'Accessibility'],
+  'report.changedFiles': ['改动文件', 'Changed files'],
+  'report.verification': ['验证', 'Verification'],
+  'report.risks': ['风险 / 发现', 'Risks / findings'],
+  'report.nextAction': ['下一步', 'Next action'],
+  'report.other': ['其他字段', 'Other fields'],
   // §13.1: a run says which bot ran it, who chose it and what the choice was based on.
   'detail.botLabel': ['Bot', 'Bot'],
   'detail.botAdhoc': ['现拉（{id}）', 'Synthesised ({id})'],
@@ -631,7 +648,7 @@ export function RunHandoff({ run }) {
   const changed = Array.isArray(handoff?.changedPaths) ? handoff.changedPaths.filter(path => typeof path === 'string') : []
   if (!summary && !nextAction && !changed.length) return null
   return <Folded summary={pt(t, 'detail.handoff')}>
-    {summary ? <p className="sa-event-text">{summary}</p> : null}
+    {summary ? <WorkerReportBody text={summary} /> : null}
     {changed.length ? <p className="sa-hint"><span className="sa-mono">{changed.join(' · ')}</span></p> : null}
     {nextAction ? <p className="sa-hint">{pt(t, 'detail.handoffNext', { next: nextAction })}</p> : null}
   </Folded>
@@ -716,9 +733,104 @@ const HANDOFF_SUMMARY_LENGTH = 240
  * @param {string} text
  */
 export function handoffExcerpt(text) {
+  const structured = parseStructuredReport(text)
+  if (structured) return structuredSummaryText(structured) || '结构化报告'
   const lines = String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean)
   const prose = lines.find(line => !/^#{1,6}\s/.test(line) && !/^[-*]\s*$/.test(line)) ?? lines[0] ?? ''
   return prose.replace(/^#{1,6}\s*/, '').replace(/^[-*]\s+/, '').replace(/\*\*/g, '').replace(/`/g, '').trim()
+}
+
+const REPORT_STRING_LABELS = {
+  scope: 'report.scope', summary: 'report.summary', title: 'report.summary', objective: 'report.objective',
+  conclusion: 'report.conclusion', nextAction: 'report.nextAction', next: 'report.nextAction',
+}
+const REPORT_LIST_LABELS = {
+  acIds: 'report.acIds', acs: 'report.acIds', flows: 'report.flows', states: 'report.states', copy: 'report.copy',
+  accessibility: 'report.accessibility', changedFiles: 'report.changedFiles', changedPaths: 'report.changedFiles',
+  verification: 'report.verification', tests: 'report.verification', gates: 'report.verification',
+  risks: 'report.risks', findings: 'report.risks',
+}
+const reportItemText = item => {
+  if (item === null || item === undefined) return ''
+  if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') return String(item)
+  if (Array.isArray(item)) return item.map(reportItemText).filter(Boolean).join(' · ')
+  if (typeof item === 'object') {
+    const head = item.id ?? item.key ?? item.name ?? item.title ?? item.step ?? item.file ?? item.path ?? ''
+    const body = item.label ?? item.summary ?? item.description ?? item.detail ?? item.result ?? item.message
+      ?? item.action ?? item.command ?? item.text ?? item.value ?? ''
+    const extra = item.steps ? `（${Array.isArray(item.steps) ? item.steps.map(reportItemText).join(' → ') : reportItemText(item.steps)}）` : ''
+    const ac = Array.isArray(item.acIds) && item.acIds.length ? ` [${item.acIds.join(', ')}]` : ''
+    const text = [head, body].filter(Boolean).join('：')
+    return text ? `${text}${extra}${ac}` : JSON.stringify(item)
+  }
+  return String(item)
+}
+
+/**
+ * Readable rendering of a parsed worker JSON report: known fields get human labels and layout, unknown fields fall
+ * through as key/value rows, and the complete JSON stays available under 查看原始数据 with a copy action.
+ */
+export function StructuredReportView({ value, raw }) {
+  const { t } = usePanel()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    const text = raw ?? JSON.stringify(value, null, 2)
+    return <Folded summary={pt(t, 'report.raw')}>
+      <div className="sa-actions"><CopyButton value={text} label={pt(t, 'report.copyRaw')} /></div>
+      <pre className="sa-report-raw">{text}</pre>
+    </Folded>
+  }
+  const used = new Set()
+  const rows = []
+  for (const [key, labelKey] of Object.entries(REPORT_STRING_LABELS)) {
+    const text = value[key]
+    if (typeof text === 'string' && text.trim()) {
+      used.add(key)
+      rows.push([pt(t, labelKey), text])
+    }
+  }
+  const lists = []
+  for (const [key, labelKey] of Object.entries(REPORT_LIST_LABELS)) {
+    const list = value[key]
+    if (list === undefined || list === null) continue
+    used.add(key)
+    const entries = Array.isArray(list) ? list : [list]
+    if (!entries.length) continue
+    lists.push(<div key={key} className="sa-report-field">
+      <p className="sa-hint">{pt(t, labelKey)}</p>
+      {entries.every(entry => typeof entry === 'string' || typeof entry === 'number') && ['acIds', 'acs', 'states', 'changedFiles', 'changedPaths'].includes(key)
+        ? <div className="sa-report-chips">{entries.map((entry, index) => <span key={index}
+          className={['changedFiles', 'changedPaths'].includes(key) ? 'sa-tag sa-mono' : 'sa-tag'}>{String(entry)}</span>)}</div>
+        : <ul className="sa-list">{entries.map((entry, index) => <li key={index} className="sa-row">
+          <div className="sa-row-main"><div className="sa-event-text">{reportItemText(entry)}</div></div>
+        </li>)}</ul>}
+    </div>)
+  }
+  const others = Object.entries(value).filter(([key, val]) => !used.has(key)
+    && !['id', 'status', 'version', 'kind', 'type'].includes(key) && val !== undefined)
+  const otherRows = others.map(([key, val]) => [key,
+    typeof val === 'string' ? val : Array.isArray(val) ? val.map(reportItemText).join('; ') : JSON.stringify(val)])
+  return <div className="sa-report-view">
+    {rows.length ? <KeyValues rows={rows} /> : null}
+    {lists}
+    {otherRows.length ? <Folded summary={pt(t, 'report.other')}><KeyValues rows={otherRows} /></Folded> : null}
+    <Folded summary={pt(t, 'report.raw')}>
+      <div className="sa-actions"><CopyButton value={raw ?? JSON.stringify(value, null, 2)} label={pt(t, 'report.copyRaw')} /></div>
+      <pre className="sa-report-raw">{raw ?? JSON.stringify(value, null, 2)}</pre>
+    </Folded>
+  </div>
+}
+
+/** Render a worker text report: structured JSON gets the readable view, Markdown stays Markdown. */
+export function WorkerReportBody({ text }) {
+  const { t } = usePanel()
+  const structured = parseStructuredReport(text)
+  if (!structured) return <MarkdownLite text={String(text ?? '')} />
+  return <div className="sa-report-body">
+    <p className="sa-event-text">{structuredSummaryText(structured)}</p>
+    <Folded summary={pt(t, 'report.structured')}>
+      <StructuredReportView value={structured} raw={String(text ?? '')} />
+    </Folded>
+  </div>
 }
 
 /**
@@ -835,11 +947,19 @@ export function TicketHandoffCard({ ticket, runs, decision, routeSelection, onOp
   const reportReady = report && ['ready', 'gates-passed'].includes(String(ticket?.status ?? ''))
   const nextText = (!settled && !reportReady && recordedNext) || handoffNextStep(t, ticket, latest, routeSelection)
   const excerpt = handoffExcerpt(summary)
+  const structuredSummary = parseStructuredReport(summary)
   const longSummary = summary.length > HANDOFF_SUMMARY_LENGTH || excerpt.length > HANDOFF_SUMMARY_LENGTH
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sa-sp-12)' }}>
     <div>
       <p className="sa-hint">{pt(t, 'detail.handoffCompleted')}</p>
-      {summary
+      {summary && structuredSummary
+        ? <>
+          <p id="sa-handoff-summary" className="sa-event-text">{excerpt}</p>
+          <Folded summary={pt(t, 'report.structured')}>
+            <StructuredReportView value={structuredSummary} raw={summary} />
+          </Folded>
+        </>
+        : summary
         ? <>
           {longSummary && summaryExpanded
             ? <div id="sa-handoff-summary-full" className="sa-event-text"><MarkdownLite text={summary} /></div>
@@ -2657,7 +2777,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
                 : pt(t, 'ticket.workerSummary')}
             </p>
             {changes.worker
-              ? <MarkdownLite text={String(changes.worker)} />
+              ? <WorkerReportBody text={String(changes.worker)} />
               : <Hint>{pt(t, reportTicket ? 'ticket.noChangesReport' : 'ticket.noChanges')}</Hint>}
           </div>
           <div className="sa-changes-side">
