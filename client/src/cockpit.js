@@ -9,7 +9,7 @@ import { useBoardMotion } from "./board-motion.js"
 import { recallPageState, rememberPageState } from "./router.js"
 import { goalTickets, goalMembers, memberHistory, memberTickets, matchesAcReceipt,
   dedupeConditionRows, dedupeEvidence, evidenceTypeGroups, packageAcRows } from "./cockpit-model.js"
-import { Icon, hhmm, parseStructuredReport, safeHttpUrl, structuredSummaryText } from "./util.js"
+import { Icon, hhmm, parseStructuredReport, safeHttpUrl, scrollPanelTo, structuredSummaryText } from "./util.js"
 import { Button, CopyButton, DisclosureRow, IconButton, Input, Modal, SegmentedControl, SegmentedTabs, Select, StatusIcon, Tag } from "./controls.js"
 import { useAction, usePanel, usePanelData } from "./api.js"
 import { EmptyState, ErrorState, ExternalLink, Hint, Section, When } from "./widgets.js"
@@ -3843,7 +3843,9 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
         }
         return
       }
-      row.scrollIntoView?.({ block: 'center' })
+      // Scroll only the drawer that owns the ledger. scrollIntoView also walks up to the host frame and drags the
+      // whole DSH shell (header/sidebar) off screen, leaving a blank band below the panel.
+      scrollPanelTo(row, { align: 'center' })
       if (!row.hasAttribute?.('tabindex')) row.setAttribute?.('tabindex', '-1')
       row.focus?.({ preventScroll: true })
     }
@@ -4128,7 +4130,7 @@ export function CockpitPage({ route }) {
         } else setPendingAttention(undefined)
         return
       }
-      target.scrollIntoView?.({ block: 'center' })
+      scrollPanelTo(target, { align: 'center' })
       const button = row?.querySelector?.('button:not([disabled])') ?? section?.querySelector?.('button:not([disabled])')
       if (button && typeof button.focus === 'function') button.focus({ preventScroll: true })
       else if (typeof target.focus === 'function') {

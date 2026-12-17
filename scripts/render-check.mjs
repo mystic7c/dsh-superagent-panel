@@ -2340,6 +2340,14 @@ check('cockpit opens on the goal that needs you',
         && Boolean(node.querySelector(':scope > .sa-ck-condition-evidence')))
       && /\.sa-ck-condition \{ display: grid;[^}]*grid-template-areas: "icon main" "evidence evidence"/.test(PANEL_CSS),
     leakedProtoConditionClasses.join(', '))
+  // The 契约 evidence link on a completion condition drills into the matching AC ledger row.
+  const conditionAcLink = main?.querySelector('.sa-ck-condition-evidence .sa-ck-evidence-item button.link-btn')
+  conditionAcLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(400)
+  const conditionAcRow = main?.querySelector('.sa-ck-ac-ledger [data-ac-id="AC-1"]')
+  check('完成条件里的契约证据链接定位到对应 AC 台账行',
+    Boolean(conditionAcLink) && conditionAcRow?.classList.contains('is-highlighted') === true,
+    conditionAcRow?.className ?? 'no AC-1 ledger row')
   // §13.12 + issue 07: corrections live in the header 补充意见 modal; earlier ones stay reachable behind a disclosure.
   const commentOpen = [...main.querySelectorAll('.sa-ck-head-actions button')]
     .find(node => (node.textContent ?? '').trim() === '补充意见')
@@ -3016,6 +3024,43 @@ check('cockpit opens on the goal that needs you',
     !rootElement.querySelector('.sa-modal') && Boolean(manualLink)
       && focusedAcRow?.classList.contains('is-highlighted') === true,
     focusedAcRow?.className ?? 'no ledger row')
+  // Clicking an AC evidence link drills into the ledger inside the goal drawer. The jump must move only that drawer:
+  // `scrollIntoView` used to scroll every ancestor too and push the whole DSH shell up, leaving a blank band below.
+  const reopenedAgain = [...rootElement.querySelectorAll('.sa-main button')]
+    .find(node => (node.textContent ?? '').trim() === '成果包')
+  reopenedAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const drawer = rootElement.querySelector('.sa-ck2-drawer-body')
+  const nextManualLink = rootElement.querySelector('.sa-modal tr[data-ac-id="ac_manual_1"] .sa-ck-package-open')
+  const nextAcRow = rootElement.querySelector('.sa-ck-ac-ledger [data-ac-id="ac_manual_1"]')
+  const restoreGeometry = []
+  const stubGeometry = (node, key, value) => {
+    const own = Object.prototype.hasOwnProperty.call(node, key)
+    const previous = Object.getOwnPropertyDescriptor(node, key)
+    Object.defineProperty(node, key, { configurable: true, value })
+    restoreGeometry.push(() => { if (own) Object.defineProperty(node, key, previous); else delete node[key] })
+  }
+  const originalScrollIntoView = window.Element.prototype.scrollIntoView
+  let scrollCalls = 0
+  const hostFrame = { scrollTop: 0 }
+  window.Element.prototype.scrollIntoView = function () { scrollCalls += 1; hostFrame.scrollTop += 184.5 }
+  const scrollTos = []
+  if (drawer && nextAcRow) {
+    drawer.scrollTop = 0
+    stubGeometry(drawer, 'clientHeight', 400)
+    stubGeometry(drawer, 'scrollHeight', 2000)
+    stubGeometry(drawer, 'scrollTo', options => { scrollTos.push(options); drawer.scrollTop = options.top })
+    stubGeometry(drawer, 'getBoundingClientRect', () => ({ top: 100, bottom: 500, height: 400, left: 0, right: 800, width: 800, toJSON() {} }))
+    stubGeometry(nextAcRow, 'getBoundingClientRect', () => ({ top: 900, bottom: 930, height: 30, left: 0, right: 800, width: 800, toJSON() {} }))
+  }
+  nextManualLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(1200)
+  check('an AC evidence link scrolls the goal drawer, never the host frame',
+    Boolean(drawer) && Boolean(nextManualLink) && Boolean(nextAcRow) && scrollCalls === 0 && hostFrame.scrollTop === 0
+      && scrollTos.length > 0 && Math.abs(drawer.scrollTop - 615) <= 1,
+    `drawer=${Boolean(drawer)} link=${Boolean(nextManualLink)} row=${Boolean(nextAcRow)} calls=${scrollCalls} hostScrollTop=${hostFrame.scrollTop} scrollTos=${JSON.stringify(scrollTos)} drawerScrollTop=${drawer?.scrollTop}`)
+  for (const undo of restoreGeometry) undo()
+  window.Element.prototype.scrollIntoView = originalScrollIntoView
 }
 {
   const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
