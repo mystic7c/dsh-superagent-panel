@@ -1630,10 +1630,17 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-proto .sa-ck-title-row .sa-ck-title { flex: 0 0 auto; min-width: 0; width: 100%; }
 .sa-ck-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); }
 .sa-ck-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
-.sa-ck-next { display: flex; align-items: baseline; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12);
+.sa-ck-next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sa-sp-8); padding: var(--sa-sp-8) var(--sa-sp-12);
   border-radius: var(--sa-r-md); background: var(--dsw-alias-bg-layer-2, color-mix(in srgb, currentColor 5%, transparent));
   font-size: var(--sa-fs-body); line-height: 1.5; }
+.sa-ck-next-main { display: flex; align-items: baseline; gap: var(--sa-sp-8); flex: 1 1 240px; min-width: 0; }
+.sa-ck-next-main span { min-width: 0; overflow-wrap: anywhere; }
 .sa-ck-next-label { flex: none; color: var(--sa-label-tertiary); font-size: var(--sa-fs-caption); }
+.sa-ck-notify-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
+.sa-ck-notify-pick { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: min(260px, 100%); }
+.sa-ck-notify-row > .sa-hint { flex: 1 1 220px; min-width: 0; margin: 0 0 var(--sa-sp-4); overflow-wrap: anywhere; }
+.sa-ck-comment { display: flex; flex-direction: column; gap: var(--sa-sp-12); min-width: 0; }
+.sa-ck-comment-history { min-width: 0; }
 
 .sa-ck-banner { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sa-sp-16); flex-wrap: wrap;
   padding: var(--sa-sp-12) var(--sa-sp-16); border-radius: var(--sa-r-md); border: 0.5px solid var(--sa-line);
@@ -1766,11 +1773,18 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-conditions-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
 .sa-ck-conditions-head h3 { margin: 0; font-size: var(--sa-fs-sm); font-weight: 600; }
 .sa-ck-conditions > .conditions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sa-sp-12); min-width: 0; }
-.sa-ck-condition { display: grid; grid-template-columns: var(--sa-size-24) minmax(0, 1fr) auto; align-items: start; gap: var(--sa-sp-8);
+.sa-ck-condition { display: grid; grid-template-columns: var(--sa-size-24) minmax(0, 1fr); grid-template-areas: "icon main" "evidence evidence"; align-items: start; gap: var(--sa-sp-8);
   padding: var(--sa-sp-12); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
-.sa-ck-condition-main { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
-.sa-ck-condition-label { color: var(--dsw-alias-label-primary); }
-.sa-ck-condition-evidence { display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; justify-content: flex-end; font-size: var(--sa-fs-caption); }
+.sa-ck-condition > .cond-icon { grid-area: icon; }
+.sa-ck-condition-main { grid-area: main; display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck-condition-main .cond-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sa-sp-8); min-width: 0; flex-wrap: wrap; }
+.sa-ck-condition-label { color: var(--dsw-alias-label-primary); min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.sa-ck-condition-main .cond-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.sa-ck-condition-evidence { grid-area: evidence; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; justify-content: flex-start; font-size: var(--sa-fs-caption); min-width: 0; max-width: 100%; }
+.sa-ck-condition-evidence * { min-width: 0; overflow-wrap: anywhere; }
+.sa-ck-evidence-more { min-width: 0; max-width: 100%; }
+.sa-ck-evidence-more > summary { cursor: pointer; color: var(--sa-label-tertiary); }
+.sa-ck-evidence-more[open] > .sa-ck-evidence-items { display: flex; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); margin-top: var(--sa-sp-4); }
 .sa-ck-condition-evidence a { color: var(--sa-link-text); }
 .sa-ck-evidence-group { display: inline-flex; align-items: center; gap: var(--sa-sp-4); flex-wrap: wrap; min-width: 0; }
 .sa-ck-conditions .sa-ck-evidence-group { display: inline-flex; flex-direction: row; align-items: center; gap: var(--sa-sp-4); }
@@ -1782,12 +1796,15 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .sa-ck-table-wrap:focus-visible { outline: var(--sa-focus); outline-offset: 2px; }
 .sa-ck-table { width: 100%; border-collapse: collapse; font-size: var(--sa-fs-meta); }
+.sa-ck-table tr, tr.sa-ck-manual-row { display: table-row; }
+.sa-ck-table td, .sa-ck-table th { display: table-cell; }
 .sa-ck-table th { text-align: left; font-size: var(--sa-fs-caption); font-weight: 600; color: var(--sa-label-tertiary);
   padding: var(--sa-sp-4) var(--sa-sp-8); border-bottom: 0.5px solid var(--sa-line); white-space: nowrap; }
 .sa-ck-table td { padding: var(--sa-sp-8); border-bottom: 0.5px solid var(--sa-line); vertical-align: top;
   overflow-wrap: anywhere; word-break: break-word; }
 .sa-ck-table tbody tr:last-child td { border-bottom: 0; }
-.sa-ck-node-table td.sa-ck-node-summary { min-width: 180px; max-width: 420px; }
+.sa-ck-node-table td.sa-ck-node-summary { min-width: 180px; max-width: 420px; white-space: normal; }
+.sa-ck-node-table .sa-ck-manual-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .sa-ck-node-summary-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sa-ck-node-meta { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
 .sa-ck-node-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); }
@@ -1882,14 +1899,21 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-draft-head { font-weight: 600; }
 .sa-ck-list { margin: 0; padding-left: 1.2em; font-size: var(--sa-fs-meta); }
 
-/* 1180 narrows the main column enough that the right-aligned evidence links squeeze the label to ~94px (ellipsized
-   「范围内 AC 全…」). Put the evidence on its own row and let the label use the full body width; the 1440 equal-edge
-   layout (evidence in the third column) is unchanged. */
-@media (max-width: 1180px) {
-  .sa-ck-condition { grid-template-columns: var(--sa-size-24) minmax(0, 1fr); }
-  .sa-ck-condition-evidence { grid-column: 2; justify-content: flex-start; }
-  .sa-ck-conditions .sa-ck-condition .cond-label { white-space: normal; overflow-wrap: anywhere; }
-}
+/* Conditions always use the two-row layout: label/detail on top, evidence full-width below. */
+.sa-ck-condition .sa-ck-evidence-items { max-width: 100%; }
+
+/* Ticket detail: structured worker reports use the readable key/value view; raw JSON stays folded. */
+.sa-report-body, .sa-report-view { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
+.sa-report-view .sa-kv, .sa-report-view .sa-report-field { min-width: 0; }
+.sa-report-field .sa-hint { margin: 0 0 var(--sa-sp-4); }
+.sa-report-chips { display: flex; flex-wrap: wrap; gap: var(--sa-sp-4); min-width: 0; }
+.sa-report-chips .sa-tag { max-width: 100%; overflow-wrap: anywhere; }
+.sa-report-raw { margin: var(--sa-sp-8) 0 0; padding: var(--sa-sp-12); max-width: 100%; box-sizing: border-box; overflow-x: auto;
+  border-radius: var(--sa-r-md); background: var(--dsw-alias-bg-layer-2, color-mix(in srgb, currentColor 5%, transparent));
+  font-size: var(--sa-fs-caption); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sa-ck-wf-overview { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-8); min-width: 0; }
+.sa-ck-wf-overview-blocked { color: var(--sa-warn-text); min-width: 0; overflow-wrap: anywhere; }
+.sa-ck-wf-overview-needs { min-width: 0; overflow-wrap: anywhere; }
 
 /* Fixed overlays, still inside the page subtree so the execution queue keeps its contract markup. */
 .sa-ck-drawer { position: fixed; inset: 0; z-index: 60; }
