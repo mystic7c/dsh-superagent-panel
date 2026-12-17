@@ -20,7 +20,7 @@ import { LiveEvalPage } from "./eval.js"
 import { LiveExecutionPage } from "./execution.js"
 import { LiveSessionsPage } from "./sessions.js"
 import { BotsCard, LiveSettingsPage } from "./settings.js"
-import { CockpitPage } from "./cockpit.js"
+import { CockpitPage, QueueDrawer } from "./cockpit.js"
 import { FlowPage } from "./flow.js"
 import { MembersPage } from "./members.js"
 import { React, h, useCallback, useEffect, useLayoutEffect, useRef, useState } from "./react.js"
@@ -342,22 +342,25 @@ export function GlobalSearch({ open, onClose }) {
   </Modal>
 }
 
-/** Page header: title, the one global status line, the two fixed status actions (check / refresh), then the glossary. */
-export function Header({ onOpenSearch }) {
-  const { t, notify, navigate, route, refreshPanel } = usePanel()
+/** Page header: title, the one global status line, the two fixed status actions (check / refresh), then the glossary.
+ *  The queue button only toggles the shell overlay; it never navigates (AC-FIX-LAYOUT-02). */
+export function Header({ onOpenSearch, queueOpen = false, onToggleQueue }) {
+  const { t, notify, refreshPanel } = usePanel()
   const model = usePanelData()
   const refresh = () => { void (refreshPanel ? refreshPanel() : model.reload()) }
   const [glossaryOpen, setGlossaryOpen] = useState(false)
+  const [checkDone, setCheckDone] = useState(false)
   const poll = useAction(async () => {
     const result = await model.actions.poll({ dryRun: true })
+    setCheckDone(true)
     notify(pt(t, 'toast.pollDone', { accepted: result?.accepted?.length ?? 0, ignored: result?.ignored?.length ?? 0 }))
   }, { reload: model.reload })
   // `data.load` is the executor band (queued + running Tickets); an older host without it reads 0 rather than NaN.
   const queueCount = Math.max(0, Number(model.data?.load?.queued ?? 0)) + Math.max(0, Number(model.data?.load?.running ?? 0))
   // 原型顶栏的「今日已交付」：窗口内走到 deployed 的工单数，Host 算好给（面板不重算，§13.2）。
   const deliveredCount = Math.max(0, Number(model.data?.flow24h?.delivered ?? 0))
-  const queueOpen = route?.page === 'cockpit' && route.queue === '1'
-  const toggleQueue = () => navigate(queueOpen ? { page: 'cockpit' } : { page: 'cockpit', queue: '1' })
+  const checkLabel = poll.busy ? pt(t, 'actions.checking') : checkDone ? pt(t, 'actions.checkDone') : pt(t, 'actions.checkNow')
+  const runCheck = () => { if (!poll.busy) { setCheckDone(false); void poll.run() } }
   return <>
     <header className="sa-head">
       <div className="sa-head-title">
@@ -366,7 +369,7 @@ export function Header({ onOpenSearch }) {
         <div className="sa-mobile-tools">
           <Menu label={pt(t, 'actions.more')} iconName="more" items={[
             { key: 'search', label: pt(t, 'actions.search'), onSelect: onOpenSearch },
-            { key: 'check', label: pt(t, 'actions.checkNow'), disabled: poll.busy, onSelect: () => { void poll.run() } },
+            { key: 'check', label: checkLabel, disabled: poll.busy, onSelect: runCheck },
             { key: 'refresh', label: pt(t, 'actions.refreshStatus'), onSelect: refresh },
             { key: 'glossary', label: t('glossary'), onSelect: () => setGlossaryOpen(true) },
           ]} />
@@ -378,14 +381,14 @@ export function Header({ onOpenSearch }) {
           {pt(t, 'shell.deliveredToday', { count: deliveredCount })}
         </span>
         <Button variant={queueOpen ? 'primary' : 'outline'} size="sm" aria-pressed={queueOpen ? 'true' : 'false'}
-          onClick={toggleQueue} title={pt(t, 'shell.queueCount', { count: queueCount })}>
+          onClick={onToggleQueue} title={pt(t, 'shell.queueCount', { count: queueCount })}>
           <Icon name="queue" size={14} />{pt(t, 'shell.queueCount', { count: queueCount })}
         </Button>
         <IconButton id="sa-search-trigger" icon={<Icon name="search" size={16} />} label={pt(t, 'actions.search')}
           title={`${pt(t, 'actions.search')} · Ctrl+K`} variant="outline" onClick={onOpenSearch} />
-        <IconButton icon={<Icon name="message" size={16} />} label={pt(t, 'actions.checkNow')}
-          title={pt(t, 'actions.checkNow')} variant="outline" disabled={poll.busy} aria-busy={poll.busy ? 'true' : undefined}
-          onClick={() => { void poll.run() }} />
+        <IconButton icon={<Icon name="message" size={16} />} label={checkLabel}
+          title={checkLabel} variant="outline" disabled={poll.busy} aria-busy={poll.busy ? 'true' : undefined}
+          data-check-state={poll.busy ? 'checking' : checkDone ? 'done' : 'idle'} onClick={runCheck} />
         <IconButton icon={<Icon name="refresh" size={16} />} label={pt(t, 'actions.refreshStatus')}
           title={pt(t, 'actions.refreshStatus')} variant="outline" onClick={refresh} />
         <IconButton icon={<Icon name="question" size={16} />} label={t('glossary')} title={t('glossary')}
@@ -444,10 +447,24 @@ export class PanelBoundary extends React.Component {
 
 /** Inside the provider: the one status poll, then the page frame that every tab shares. */
 export function PanelShell({ location, openTab }) {
-  const { t } = usePanel()
+  const { t, navigate } = usePanel()
   PANEL_LANG = t.lang
   const model = usePanelModel(30000)
   const [searchOpen, setSearchOpen] = useState(false)
+  // The queue overlay is shell state: opening it from any tab must not touch page/goal routing, while a legacy
+  // `execution` deep link (parsed to cockpit + queue:'1') opens it once on arrival (AC-FIX-LAYOUT-02).
+  const [queueOpen, setQueueOpen] = useState(() => location.route.page === 'cockpit' && location.route.queue === '1')
+  useEffect(() => {
+    if (location.route.page === 'cockpit' && location.route.queue === '1') setQueueOpen(true)
+    if (location.route.id) setQueueOpen(false)
+  }, [location.route.page, location.route.queue, location.route.id])
+  const closeQueue = useCallback(() => {
+    setQueueOpen(false)
+    if (location.route.queue == null) return
+    const next = { ...location.route }
+    delete next.queue
+    navigate(next, true)
+  }, [location.route, navigate])
   const scroller = useRef(null)
   // A route change starts the new page at its top: the body scroll must never inherit the previous page's offset
   // (tab-hopping from a 3-screen Ticket back to Overview used to land mid-page). Focus follows the same move: the row
@@ -463,7 +480,9 @@ export function PanelShell({ location, openTab }) {
     // Focus is stranded when it sits on <body> or on a control the navigation just unmounted (the row that opened the
     // page). A control that survived the change — a tab, a menu item — keeps focus and needs nothing.
     const active = document.activeElement
+    // A Ticket row opened from the queue overlay unmounts it; focus inside the overlay is stranded as well.
     const stranded = !active || active.tagName === 'BODY' || !active.isConnected
+      || Boolean(location.route.id && active.closest?.('.sa-queue-drawer'))
     if (!stranded) return
     // Only a page that renders its own title announces a destination. A page without one (Overview, the desks) keeps
     // focus where it already is: falling back to the panel heading rang a UA focus ring around 超级智能体 on every tab
@@ -518,11 +537,12 @@ export function PanelShell({ location, openTab }) {
   }, [openTab])
   return <PanelState.Provider value={model}>
     <div className={`sa-page sa-page-${location.route.page}`}>
-      <div className="sa-column">
+      <div className="sa-column" inert={queueOpen ? '' : undefined} aria-hidden={queueOpen ? 'true' : undefined}>
         {/* The header and the six tabs are the panel's permanent chrome: they live in a fixed topbar and only the page
             body scrolls, so the tab bar never disappears under the window edge. */}
         <div className="sa-topbar">
-          <Header onOpenSearch={() => setSearchOpen(true)} />
+          <Header onOpenSearch={() => setSearchOpen(true)} queueOpen={queueOpen}
+            onToggleQueue={() => setQueueOpen(open => !open)} />
           {TABS.length > 1 ? <div className="sa-filters">
             <SegmentedTabs items={TABS.map((value, index) => ({ value, label: t(`tab.${value}`), id: `sa-tab-${value}`,
               panelId: 'sa-page', title: `${t(`tab.${value}`)} · Alt+${index + 1}`, shortcut: `Alt+${index + 1}` }))}
@@ -536,6 +556,7 @@ export function PanelShell({ location, openTab }) {
         </div>
         <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       </div>
+      {queueOpen ? <QueueDrawer route={location.route} onClose={closeQueue} /> : null}
     </div>
   </PanelState.Provider>
 }

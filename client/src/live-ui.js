@@ -16,6 +16,7 @@ import { TicketStamp, ticketGateLabel } from "./ticket-detail.js"
 import { ROUTE_BACKENDS } from "./settings.js"
 import { openSessionMessage } from "./session-open.js"
 import { Fragment, React, h, useCallback, useEffect, useState } from "./react.js"
+import { stageOfStatus } from "../../lib/ticket-status.js"
 Object.assign(PAGE_TEXT, {
   // ---- legacy dictionaries kept for `PilotStatusTag` compatibility (labels are Chinese; keys are unchanged) ----
   pilotPhase: { disabled: ['未启用', 'Disabled'], starting: ['启动中', 'Starting'], idle: ['空闲', 'Idle'],
@@ -50,6 +51,7 @@ Object.assign(PAGE_TEXT, {
     'awaiting-answer': ['等待回答', 'Awaiting your answer'],
     // Auto-merge is on: a green MR waits for the merge API, and a refused merge becomes a reason a person can act on.
     'merge-pending': ['合并中', 'Merging'], 'merge-blocked': ['合并被阻塞', 'Merge blocked'],
+    'workflow-held': ['闸门已通过，等待许可', 'Gates passed, awaiting approval'],
     waiting_for_human: ['等你处理', 'Waiting on you'], interrupted: ['已中断', 'Interrupted'],
     accepted: ['已验收', 'Accepted'],
   },
@@ -212,7 +214,10 @@ Object.assign(PAGE_TEXT, {
     workerSummary: ['执行总结', 'Worker summary'],
     workerSummaryRun: ['执行总结（来自运行 {run}）', 'Worker summary (run {run})'],
     noChangedFiles: ['这次执行没有记录改动文件。', 'No changed files were recorded for this run.'],
+    noChangesReport: ['本次未改动文件。', 'No files were changed in this report run.'],
     noChanges: ['暂时没有可展示的改动内容。', 'No change summary yet.'],
+    runFocused: ['已定位', 'Located'],
+    runFocusMissing: ['未找到运行记录 {run}（可能已被清理）', 'Run {run} was not found (it may have been cleaned up).'],
     stepsCount: ['{count} 步', '{count} steps'],
     timelineRecent: ['显示最近 {count} 条，共 {total} 条', 'Showing the latest {count} of {total}'],
     timelineShowAll: ['展开全部（{count} 条）', 'Show all ({count})'],
@@ -248,6 +253,8 @@ Object.assign(PAGE_TEXT, {
   // One name per action across the panel (critique 2026-11-05 #3/#20).
   actions: {
     checkNow: ['检查新消息', 'Check for new messages'],
+    checking: ['检查中…', 'Checking…'],
+    checkDone: ['已检查', 'Checked'],
     refreshStatus: ['刷新状态', 'Refresh status'],
     openExecution: ['全部工单', 'All tickets'],
     openSource: ['打开来源页', 'Open Source'],
@@ -315,7 +322,8 @@ Object.assign(PAGE_TEXT, {
       'Publish started; a failing gate is repaired by the worker and retried'],
     publishDone: ['已发布 MR #{iid}', 'Published MR #{iid}'],
     publishPushed: ['已推送分支。', 'Branch pushed.'],
-    pollDone: ['检查完成：可接单 {accepted} · 忽略 {ignored}（干跑，未写入）', 'Check finished: {accepted} acceptable · {ignored} ignored (dry run, nothing written)'],
+    pollDone: ['检查完成：可处理 {accepted} 条，忽略 {ignored} 条（仅检查，未执行）',
+      'Check finished: {accepted} to process, {ignored} ignored (check only, nothing run)'],
     pauseDone: ['已暂停处理。', 'Processing paused.'],
     resumeDone: ['已恢复处理。', 'Processing resumed.'],
     configReloaded: ['配置已重载。', 'Configuration reloaded.'],
@@ -494,6 +502,7 @@ export const TICKET_VIEW = {
   // Auto-merge refused: this needs a person — the detail page explains the reason and offers the repair (conflict) or
   // the MR link (policy). The row opens the detail rather than pretending another automatic pass would help.
   'merge-blocked': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'mergeRepair' },
+  'workflow-held': { state: 'warning', tone: 'warning', group: 'waiting', needsHuman: true, primary: 'none' },
   // Run-level statuses (runs never reach the waiting/failed ticket groups; they only borrow the label and shape).
   waiting_for_human: { state: 'warning', tone: 'warning', group: 'working', needsHuman: false, primary: 'none' },
   interrupted: { state: 'warning', tone: 'warning', group: 'failed', needsHuman: false, primary: 'none' },
@@ -518,7 +527,8 @@ export function ticketBaseView(ticket) {
     return { key: 'merged', state: 'idle', tone: 'success', group: 'waiting', needsHuman: true, primary: 'accept',
       labelKey: 'ticketState.merged' }
   }
-  const view = TICKET_VIEW[key] ? { key, ...TICKET_VIEW[key] } : { key: 'unknown', ...TICKET_VIEW.queued, state: 'idle', group: 'queued', primary: 'none' }
+  const view = TICKET_VIEW[key] ? { key, ...TICKET_VIEW[key] }
+    : { key: 'unknown', ...TICKET_VIEW.queued, state: 'idle', group: stageOfStatus(key), primary: 'none' }
   view.labelKey = `ticketState.${view.key}`
   return view
 }

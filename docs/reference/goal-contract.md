@@ -12,6 +12,14 @@
 
 `GET engine/goals` 提供目标投影和关联队列，界面展示当前契约、条件、证据、下一步、需要你及可用动作。读取时间与最近有效推进分别可辨，目标和工单详情保持相同身份与候选引用。
 
+目标投影的 `collaboration` 字段记录目标接入的协同摘要：新 Host 无协同时为 `null`，接入后为
+`{id,status,coordinator,policy,taskCount,openTaskCount,instanceCount,latestEvent,latestConclusion}`，
+其中 `latestEvent.at` 与 `latestConclusion.at` 由事件/结论的 `at ?? createdAt ?? updatedAt` 归一化，`instanceCount` 按
+`scope.collaborationId` 等于当前协同统计。旧 Host 完全省略该字段，客户端据此整块不渲染并保持旧界面；仅显式 `null` 才显示空态。
+仓库协同配置位于 `workflow.coordination`（`enabled` 与 `policy`：`autoStart/autoRun/autoDispatch/autoAcceptConclusion/autoWake/autoAdopt`）以及
+`workflow.nodeRoles` / `workflow.stageRoles`；自动接入时目标 `autonomy` 与仓库配置取更严格交集（布尔 AND，`autoAdopt` 取交集），
+内置岗位包括协调、调查、实施、审阅四类，节点显式映射到内置岗位不会被误判为 `blocked`。
+
 | 动作或入口 | 兼容语义 |
 | --- | --- |
 | `goal.open` / `goal.cancel` | 按当前草案/排队目标的状态和许可启用或取消，身份不复用 |
@@ -20,11 +28,12 @@
 | `correction.create` | 持久补充或否定意见，生效范围与下一步读实际投影 |
 | `ac.confirm` | 在当前身份、权限与版本规则下记录 AC 决定及证据 |
 | `workflow.confirm/decide/accept/retry/resolve-finding` | 候选、例外、签收、重试及发现处理，参数与回执见快速开始 |
-| `spec.ask` / `spec.nudge` / `spec.draft` | 实际发送、催办或建立起草任务，发送成功与待处理分别报告 |
+| `spec.ask` / `spec.nudge` / `spec.draft` / `method.init` | 实际发送、催办、建立起草任务或方法初始化（Method Pack）任务；创建与幂等复用、范围修订分别报告，`method.init` 响应附带方法快照 |
 | `ticket.stop` | 工单停止请求与实际确认分开；`ticket.pause` 尚无独立路由 |
 | `notes.save` / `repo.probe` / `settings.save` | 分别使用现有笔记、仓库探测和配置动作的接口与许可 |
 
 动作说明和当前错误语义见 [快速开始](../quickstart.md)，精确候选读取、停机保护、结果未知及预算冻结按该入口实际实现核对。
+`POST engine/repo/:id/probe` 在保留 `level`、`gaps`、`acCount`、`specsPath`、`error`、`nextAction` 等旧字段的同时，返回 `method` 合规报告（`profile`、`digest`、`mode`、`specKind`、`probeLevel`、`risk`、`allowHighRisk`、`gaps`、`error`、`checks`），错误路径相对仓库根目录。
 
 ## 规格读取
 

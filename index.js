@@ -14,7 +14,7 @@ import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-
 import { DELIVERABLES, enabledBackends } from './lib/live/routing.js'
 import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, verifyTicket, resumeTicket,
   resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage, ticketBusyI18n,
-  restoreTicketCandidate, PUBLISHABLE_STATUSES } from './lib/live/executor.js'
+  restoreTicketCandidate, PUBLISHABLE_STATUSES, runOf, unverifiedStartBlock } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
 
@@ -301,6 +301,30 @@ export function apply(ctx, config = {}) {
         // Group notifications (outbox.js): settings, counts and the recent ledger for the settings page.
         if (method === 'GET' && second === 'notifications') {
           send(res, 200, await engine.notifyView?.() ?? { enabled: false, counts: { pending: 0, sent: 0 }, items: [] })
+          return
+        }
+        // Operator bulk cleanup of pending historical notifications: backup + audit, idempotent, sent/failed untouched.
+        if (method === 'POST' && second === 'notifications' && third === 'clear-pending') {
+          const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+          let reason
+          if (input.reason !== undefined) {
+            if (typeof input.reason !== 'string') {
+              throw new ActionError(400, 'reason 必须是字符串', { errorI18n: routeI18n('routes.notification-clear-reason-invalid') })
+            }
+            reason = input.reason.trim().slice(0, 500) || undefined
+          }
+          let ids
+          if (input.ids !== undefined) {
+            if (!Array.isArray(input.ids) || input.ids.length > 500
+              || input.ids.some(id => typeof id !== 'string' || !id.trim())) {
+              throw new ActionError(400, 'ids 必须是最多 500 个非空字符串',
+                { errorI18n: routeI18n('routes.notification-clear-ids-invalid') })
+            }
+            ids = [...new Set(input.ids.map(id => id.trim()))]
+          }
+          // Operator comes from the authenticated peer only, never from the request body.
+          const result = await engine.clearPendingNotifications?.({ reason, ids, operator: peer?.id ?? null })
+          send(res, 200, { ok: true, ...(result ?? {}) })
           return
         }
         // Manual re-send of one failed/unknown post; the only path that retries, because a duplicate in the group
@@ -777,6 +801,18 @@ export function apply(ctx, config = {}) {
           if (!engine.state.tickets?.[third]) {
             throw new ActionError(404, '工单不存在', { errorI18n: routeI18n('routes.ticket-not-found') })
           }
+          // AC-FIX-RUNTIME-02：启动前同步预检，未核对的原运行退出同步拒绝，不再先回 202 再异步失败。
+          const ticketForRun = engine.state.tickets[third]
+          const blocked = unverifiedStartBlock(ticketForRun, await runOf(engine, ticketForRun).catch(() => undefined))
+          if (blocked) {
+            throw new ActionError(409, '原运行退出情况待核对，无法启动新运行', {
+              errorI18n: { code: 'executor.run-exit-unverified-start' },
+              code: 'run_exit_unverified',
+              runId: blocked.runId,
+              reason: blocked.reason,
+            })
+          }
+          // 预检需要 await 读取运行台账，放在 assertTicketFree 之前，避免两个并发请求同时通过空闲检查。
           assertTicketFree(third)
           const backend = typeof body?.backend === 'string' ? body.backend : undefined
           // Same rule as creating a Ticket: a run may only target a backend the operator enabled, otherwise the executor
@@ -922,6 +958,29 @@ export function apply(ctx, config = {}) {
           if (result?.invalid) throw new ActionError(409, result.invalid,
             result.invalidI18n?.code ? { invalidI18n: result.invalidI18n } : {})
           send(res, 200, { ticket: engine.ticketView?.(third)?.ticket ?? result.ticket, stopping: result.stopping })
+          return
+        }
+        // AC-FIX-RUNTIME-02：核对已中断运行并放行启动新运行；审计记录不修改旧 run。
+        if (method === 'POST' && second === 'ticket' && third && segments[3] === 'acknowledge-run') {
+          const runId = typeof body?.runId === 'string' ? body.runId.trim() : ''
+          if (!runId) {
+            throw new ActionError(400, '缺少待核对的运行 ID',
+              { errorI18n: routeI18n('routes.acknowledge-run-id-required') })
+          }
+          const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
+          if (!reason || reason.length > 500) {
+            throw new ActionError(400, '核对原因不能为空且不超过 500 字',
+              { errorI18n: routeI18n('routes.acknowledge-reason-required') })
+          }
+          const result = await engine.acknowledgeInterruptedRun(third, { runId, reason, by: body?.by })
+          if (result?.missing) {
+            throw new ActionError(404, '工单不存在', { errorI18n: routeI18n('routes.ticket-not-found') })
+          }
+          if (result?.invalid) {
+            throw new ActionError(409, result.invalid,
+              result.invalidI18n?.code ? { errorI18n: result.invalidI18n } : {})
+          }
+          send(res, 200, { ticket: result.ticket, acknowledgement: result.acknowledgement, already: result.already === true })
           return
         }
         // P1-4: answer a worker's parked question; the Ticket re-runs with the answer in context.

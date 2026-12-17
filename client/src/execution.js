@@ -1,5 +1,5 @@
-/* Execution page (contract §6.5): executor load, the pause/resume confirmation that states the consequence, a
-   manual Ticket entry that opens a dialog in place, and Tickets grouped by stage. Round 4 gives the finished history
+/* Execution page (contract §6.5): the pause/resume confirmation that states the consequence and Tickets grouped by
+   stage. The top executor band, last-run row and manual entry were removed as duplicate chrome (AC-FIX-LAYOUT-05). Round 4 gives the finished history
    its history shape: a stage filter fed by the host's own per-stage counts, a one-line summary on the "ended" group,
    and a "recent 10 / show all" cap so a long history cannot become an unbounded wall. Round 8 (2026-11-08) folds the
    filters and the view options into one control row: stage chips carry their counts, grouping and ordering are two
@@ -9,13 +9,13 @@
 
 import { Icon } from "./util.js"
 import { codedText, when } from "./i18n.js"
-import { Button, IconButton, InfoTip, Menu, Modal, SegmentedControl, Switch, Tag } from "./controls.js"
+import { Button, IconButton, Menu, SegmentedControl, Switch } from "./controls.js"
 import { same, useAction, usePanel, usePanelData } from "./api.js"
-import { ConfirmButton, EmptyState, ErrorState, Hint, Section, Skeleton, When } from "./widgets.js"
+import { ConfirmButton, EmptyState, ErrorState, Hint, Section, Skeleton } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
 import { setupStateOf } from "./setup.js"
-import { engineOn, AutomationBar, executorOn, ExecutorLoad, runView, ManualTicketForm, TICKET_GROUP_ORDER, TicketGroups, TicketList, failureLabel, panelRepoOf, runTriggerLabel, ticketStatus } from "./live-ui.js"
+import { engineOn, AutomationBar, executorOn, TicketGroups, TicketList, panelRepoOf, ticketStatus } from "./live-ui.js"
 import { TicketDetail } from "./ticket-detail.js"
 import { Fragment, React, h, useCallback, useEffect, useState } from "./react.js"
 // Same attention order as TICKET_GROUP_ORDER (P0 §3.6.3): waiting → failed → working → queued → done.
@@ -91,8 +91,8 @@ Object.assign(PAGE_TEXT, {
   'ex.stageEmptyTitle': ['这个阶段还没有工单。', 'No Tickets in this stage yet.'],
   'ex.stageEmptyAction': ['显示全部工单', 'Show all Tickets'],
   'ex.emptyTitle': ['还没有工单。', 'No Ticket yet.'],
-  'ex.emptyHint': ['在群里发一条需求，或在这里手工建单测试链路。',
-    'Send a request in the group, or create a Ticket right here to test the pipeline.'],
+  'ex.emptyHint': ['在群里发一条需求，工单会自动进入执行队列。',
+    'Send a request in the group; the Ticket enters the execution queue automatically.'],
   // ---- P1-8: view options (persisted in sessionStorage) ----------------------------------------------------------
   'ex.groupByLabel': ['分组方式', 'Group by'],
   'ex.groupByShort': ['分组', 'Group by'],
@@ -141,9 +141,10 @@ export function ExecutionQueuePage({ route }) {
   // stack. (A reload still narrows the route to page/id in router.js, so it falls back to the whole queue.)
   const chooseStage = value => {
     setStage(value)
-    navigate({ page: 'execution', ...(value === 'all' ? {} : { stage: value }) }, true)
+    // The queue is a shell overlay now: filtering must stay local instead of navigating the page underneath back to
+    // the cockpit (AC-FIX-LAYOUT-02). Only a real execution-page route still mirrors its stage.
+    if (route?.page === 'execution') navigate({ page: 'execution', ...(value === 'all' ? {} : { stage: value }) }, true)
   }
-  const [manualOpen, setManualOpen] = useState(false)
   const [doneExpanded, setDoneExpanded] = useState(false)
   const [execView, setExecView] = useState(execReadView)
   const updateView = patch => setExecView(previous => {
@@ -175,26 +176,11 @@ export function ExecutionQueuePage({ route }) {
   const loadingList = !list.data && !list.error
   // The host already counted every stage (`ticketsView().counts`); the pills must never disagree with the list, so a
   // host that omits a count falls back to counting the rows it did send.
-  // The status poll carries the last 10 runs; the execution band shows the newest one on the right so "is it alive,
-  // when did it last move" is answered without opening a Ticket (C18).
-  const recentRun = Array.isArray(status.runs) && status.runs.length
-    ? [...status.runs].sort((left, right) => String(right.startedAt ?? right.at ?? '').localeCompare(String(left.startedAt ?? left.at ?? '')))[0]
-    : null
-  const recentRunFailed = recentRun?.status === 'failed'
-  // A run parked on a failing gate is neither success nor failure: say what it waits for (P0-3).
-  const recentRunWaiting = recentRun?.status === 'waiting_for_human'
-  // The chip says what the run actually is. It used to claim "运行成功" for every status that was not failed or waiting,
-  // so a running, interrupted or stopped run read as a success (review M-3).
-  const recentView = recentRun ? runView(t, recentRun) : null
-  const recentRunTone = recentRunFailed ? 'danger' : recentRunWaiting ? 'warning' : ticketStatus(recentRun ?? {}).tone
-  const recentRunLabel = recentRunFailed ? pt(t, 'ex.recentFailed')
-    : recentRunWaiting ? pt(t, 'ex.recentWaiting') : recentView?.label
-  const counts = list.data?.counts ?? {}
-  // The host counts lifecycle stages; `dismissed` is a slice of the ended history, so its count comes from the rows.
-  const countOf = group => group === 'dismissed'
-    ? tickets.filter(ticket => ticket.status === 'dismissed').length
-    : Number.isFinite(counts[group]) ? counts[group]
-      : group === 'all' ? tickets.length : tickets.filter(ticket => ticketStatus(ticket).group === group).length
+  // Every count comes from the same rows and the same status mapping as the list below it: the header, the filter
+  // chips and the groups can never quote two different numbers for one stage.
+  const countOf = group => group === 'all' ? tickets.length
+    : group === 'dismissed' ? tickets.filter(ticket => ticket.status === 'dismissed').length
+      : tickets.filter(ticket => ticketStatus(ticket).group === group).length
   const EXEC_STAGE_LABEL = { queued: 'ex.stageQueued', working: 'ex.stageWorking', waiting: 'ex.stageWaiting',
     failed: 'ex.stageFailed', done: 'ex.stageDone', dismissed: 'ex.stageDismissed' }
   // Each chip carries its own count: the filter row is the one place that answers "how much of the queue is in this
@@ -233,9 +219,7 @@ export function ExecutionQueuePage({ route }) {
     h('span', null, pt(t, 'ex.colActions')))
   const doneOverflow = doneAllowed && doneTickets.length > EXEC_DONE_RECENT
   const emptyState = h(Section, { title: pt(t, 'ex.tickets'), count: 0 },
-    h(EmptyState, { icon: 'inbox', title: pt(t, 'ex.emptyTitle'), hint: pt(t, 'ex.emptyHint'),
-      action: h(Button, { variant: 'outline', size: 'sm', icon: 'plus', onClick: () => setManualOpen(true) },
-        pt(t, 'ex.createTicket')) }))
+    h(EmptyState, { icon: 'inbox', title: pt(t, 'ex.emptyTitle'), hint: pt(t, 'ex.emptyHint') }))
   const clearFilters = () => { chooseStage('all'); updateView({ showDone: true }) }
   const stageEmptyState = h(Section, { title: pt(t, 'ex.tickets'), count: 0 },
     h(EmptyState, { icon: 'filter', title: pt(t, 'ex.filterEmptyTitle'),
@@ -258,12 +242,23 @@ export function ExecutionQueuePage({ route }) {
     }
     return groups
   }
-  // One control row for the queue. The stage filter leads because it is how the queue is read; grouping, ordering and
-  // the include-ended switch are chrome on top of it, so they close the row behind a divider. Everything the bar does
-  // is spelled out on the controls themselves (count in the chip, current choice on the picker) instead of as form
-  // labels floating before a control, which is what made the old two-row toolbar read as a settings form.
-  const listBar = tickets.length
-    ? h('div', { className: 'sa-list-bar' },
+  const pauseConfirm = h(ConfirmButton, {
+    label: paused ? pt(t, 'resumeProcessing') : pt(t, 'pauseProcessing'),
+    title: paused ? pt(t, 'ex.resumeTitle') : pt(t, 'ex.pauseTitle'),
+    message: paused ? pt(t, 'ex.resumeConfirm') : pt(t, 'ex.pauseConfirm'),
+    variant: paused ? 'primary' : 'outline',
+    icon: paused ? 'play' : 'pause',
+    onConfirm: async () => {
+      await model.actions.pause(!paused)
+      notify(pt(t, paused ? 'toast.resumeDone' : 'toast.pauseDone'))
+      await reloadBoth()
+    },
+  })
+  const refreshButton = h(IconButton, { icon: h(Icon, { name: 'refresh', size: 16 }), label: pt(t, 'ex.refresh'),
+    title: pt(t, 'ex.refresh'), onClick: () => { void reloadBoth() } })
+  // One control row for the queue: stage chips lead, grouping/ordering/include-ended follow, and the refresh +
+  // pause/resume actions close the row so they stay reachable in loading, empty and error states (AC-FIX-LAYOUT-05).
+  const listBar = h('div', { className: 'sa-list-bar' },
       h('div', { className: 'sa-list-stage' },
         h(SegmentedControl, { options: stageOptions, value: stage, onChange: chooseStage, label: pt(t, 'ex.filterLabel'),
           className: 'sa-segmented-chips' })),
@@ -296,8 +291,8 @@ export function ExecutionQueuePage({ route }) {
           // the first two (review A: the ended history had three reveals; the switch is the only include-control now).
           h('span', { className: 'sa-switch-label' }, pt(t, 'ex.showDone')),
           h(Switch, { checked: execView.showDone, onChange: value => updateView({ showDone: value }),
-            className: 'sa-switch-compact' }))))
-    : null
+            className: 'sa-switch-compact' }))),
+      h('span', { className: 'sa-list-actions' }, refreshButton, pauseConfirm))
   const queueBody = stage === 'dismissed'
     ? h('div', { className: 'sa-exec-queue' },
       queueHeader,
@@ -326,83 +321,22 @@ export function ExecutionQueuePage({ route }) {
         doneExpanded ? pt(t, 'ex.doneCollapse')
           : pt(t, 'ex.doneMore', { rest: doneTickets.length - EXEC_DONE_RECENT, total: doneTickets.length })))
     : null
-  const pauseConfirm = h(ConfirmButton, {
-    label: paused ? pt(t, 'resumeProcessing') : pt(t, 'pauseProcessing'),
-    title: paused ? pt(t, 'ex.resumeTitle') : pt(t, 'ex.pauseTitle'),
-    message: paused ? pt(t, 'ex.resumeConfirm') : pt(t, 'ex.pauseConfirm'),
-    variant: paused ? 'primary' : 'outline',
-    icon: paused ? 'play' : 'pause',
-    onConfirm: async () => {
-      await model.actions.pause(!paused)
-      notify(pt(t, paused ? 'toast.resumeDone' : 'toast.pauseDone'))
-      await reloadBoth()
-    },
-  })
-
-  const refreshButton = h(IconButton, { icon: h(Icon, { name: 'refresh', size: 16 }), label: pt(t, 'ex.refresh'),
-    title: pt(t, 'ex.refresh'), onClick: () => { void reloadBoth() } })
-
   return h(Fragment, null,
     automationNeeded && automationReady
       ? h(AutomationBar, { paused, engineEnabled, executorEnabled, onStart: () => startAutomation.run(),
         progress: setup })
       : null,
-    h(Section, { title: pt(t, 'ex.executor'),
-      badge: paused && !barShown ? h(Tag, { tone: 'warning' }, pt(t, 'loadbarPaused')) : null,
-      // Manual entry is an executor action, not a band of its own: as a body row it pushed the queue down by ~40 px and
-      // repeated the same sentence on every visit (review A: four chrome clusters above row 1).
-      action: h('span', { className: 'sa-actions' },
-        h(Button, { variant: 'outline', size: 'sm', icon: 'plus', title: pt(t, 'ex.createHint'),
-          onClick: () => setManualOpen(true) }, pt(t, 'ex.createTicket')),
-        refreshButton, automationNeeded && automationReady ? null : pauseConfirm) },
-      h('div', { className: 'sa-executor-band' },
-        h('div', { className: 'sa-executor-load-col' }, h(ExecutorLoad, { load: status.load })),
-        h('div', { className: 'sa-executor-recent' },
-          recentRun ? h(Fragment, null,
-            h('span', { className: 'sa-hint' }, pt(t, 'ex.recentLabel')),
-            h(When, { at: recentRun.startedAt ?? recentRun.at }),
-            h(Tag, { tone: recentRunTone }, recentRunLabel),
-            // P1-2 (optional): how the run was started — manual / automatic / retry / resume. U-09: this is a fact about
-            // the run, not a control, so it renders in the quiet tone (no pill border) under the trigger's own label.
-            runTriggerLabel(t, recentRun)
-              ? h(Tag, { tone: 'quiet', title: pt(t, 'runTrigger.hint') }, runTriggerLabel(t, recentRun))
-              : null,
-            recentRun.error
-              ? h(Fragment, null,
-                // The failure cause stays visible; the raw error is supplementary detail behind a real focusable InfoTip
-                // rather than a hover-only title (A3).
-                h('span', { className: 'sa-hint' },
-                  pt(t, 'row.evidenceCause', { cause: failureLabel(t, String(recentRun.error)) })),
-                h(InfoTip, { text: String(recentRun.error), warn: true }))
-              : null,
-            // In-app navigation has no URL to point at, so these are real buttons, not `<a href="#">` fake links (A4).
-            recentRun.ticketId
-              ? h('button', { type: 'button', className: 'sa-textlink',
-                onClick: () => navigate({ page: 'execution', id: recentRun.ticketId }) },
-              pt(t, 'ex.recentTicket'))
-              : null) : null,
-          // R2-07: the number counts the last 24 hours, so its link must land on that same slice. With zero failures
-          // there is nothing to open, and a link would only send the operator to an unfiltered list of older failures.
-          Number(status.runs24hFailed ?? 0) > 0
-            ? h('button', { type: 'button', className: 'sa-textlink',
-              onClick: () => navigate({ page: 'overview' }) },
-            pt(t, 'ex.runs24hFailed', { count: Number(status.runs24hFailed) }) + ' →')
-            : h('span', { className: 'sa-hint' }, pt(t, 'ex.runs24hNone')))),
-      !executorOn(status.config) && !barShown ? h(Hint, null, pt(t, 'ex.executorDisabled')) : null,
-      status.engine?.lastError ? h(ErrorState, { error: codedText(t, status.engine.lastError, status.engine.lastErrorI18n), onRetry: () => { void poll.run() } }) : null),
-    list.error ? h(ErrorState, { error: list.error, onRetry: list.reload }) : null,
+    !executorOn(status.config) && !barShown ? h(Hint, null, pt(t, 'ex.executorDisabled')) : null,
+    status.engine?.lastError ? h(ErrorState, { error: codedText(t, status.engine.lastError, status.engine.lastErrorI18n), onRetry: () => { void poll.run() } }) : null,
     listBar,
+    list.error ? h(ErrorState, { error: list.error, onRetry: list.reload }) : null,
     loadingList ? h(Skeleton, { rows: 5 })
       : !list.data ? null
         : !tickets.length ? emptyState
           : !inStage.length ? stageEmptyState
             : h(Fragment, null,
               queueBody,
-              doneReveal),
-    h(Modal, { open: manualOpen, onClose: () => setManualOpen(false), title: pt(t, 'ex.createTicket'),
-      closeLabel: t('close'), description: pt(t, 'ex.createHint') },
-      h(ManualTicketForm, { heading: false, onDone: () => { setManualOpen(false); void reloadBoth() },
-        onCancel: () => setManualOpen(false) })))
+              doneReveal))
 }
 
 /** A deep-linked Ticket renders the full detail on this tab; otherwise the stage-grouped queue (a `stage` route
