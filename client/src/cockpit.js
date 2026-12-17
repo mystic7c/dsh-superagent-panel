@@ -668,7 +668,9 @@ Object.assign(PAGE_TEXT, {
   'ck.new.start': ['确认启动', 'Start'],
   'ck.new.back': ['返回修改', 'Edit again'],
   'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
-  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；收敛型在仓库有规格时必须填写范围。规格里没有的新能力请选「交付型」并留空范围；无规格的仓库仍可留空自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it. A convergent goal in a repository with a spec must name a scope; for a new capability not in the spec choose Delivery and leave scope empty. A repository without specs can still stay empty to bootstrap.'],
+  'ck.new.scopeHint': ['可以留空：系统会按目标描述自动匹配仓库里已有的 UC 标题，匹配到就按该范围做，匹配不到则按交付型处理（现有规格不计入本目标）。也可以手填 UC/AC 编号，逗号分隔，收窄就写在 UC 后面；无规格的仓库留空自举。', 'Can be left empty: the objective is matched against existing UC titles automatically; a hit becomes the scope, and no hit is treated as Delivery (existing specs do not count against this goal). You can also enter UC/AC ids by hand, comma-separated, with AC ids after their UC. A repository without specs stays empty to bootstrap.'],
+  'ck.new.scopeMatch': ['已按目标自动匹配规格：{hits}（范围可改）', 'Matched specs automatically from the objective: {hits} (scope is editable)'],
+  'ck.new.scopeMatchDelivery': ['没有匹配到现有规格，按交付型处理：现有 UC/AC 不计入本目标，按合并与部署验收。', 'No existing spec matched; treated as Delivery: existing UCs/ACs do not count against this goal, and it is accepted by merge and deploy.'],
   'ck.new.scopeHintDelivery': ['交付型可以留空范围：现有 UC/AC 不计入本目标，按合并与部署验收；只有需要按已有 UC/AC 验收时才填范围。', 'Delivery may leave scope empty: existing UCs/ACs are not part of this goal; it is accepted by merge and deploy. Name a scope only when existing UCs/ACs are what you want verified.'],
   'ck.new.deliveryBasis': ['交付型：不逐条核对 AC，按合并与部署验收', 'Delivery: ACs are not verified one by one; accepted by merge and deploy'],
   'ck.new.scopeDelivery': ['未限定（交付型，按合并与部署验收）', 'Unrestricted (delivery: accepted by merge and deploy)'],
@@ -3430,6 +3432,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
                 {Number(titled?.acCount ?? 0) > 0 ? ` · ${pt(t, 'ck.new.acsCount', { count: titled.acCount })}` : ''}</li>
             })}</ul>
             : <b>{pt(t, 'ck.scopeNone')}</b>}
+          {draft.scopeMatch?.auto ? <small className="sa-ck-scope-match">{draft.scopeMatch.hits?.length
+            ? pt(t, 'ck.new.scopeMatch', { hits: draft.scopeMatch.hits.map(hit => `${hit.uc}${hit.title ? ` ${hit.title}` : ''}${hit.terms?.length ? `（${hit.terms.join(' / ')}）` : ''}`).join('；') })
+            : pt(t, 'ck.new.scopeMatchDelivery')}</small> : null}
         </div>
         <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
           {deliveryNoScope

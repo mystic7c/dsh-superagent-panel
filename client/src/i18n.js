@@ -598,7 +598,6 @@ export const TEXT = {
     'engine.goal-action-unknown': ["未知目标动作：{action}", "Unknown goal action: {action}"],
     'engine.goal-done': ["目标已收口：要接着做请「沿用范围建新目标」。", "The goal is closed: to continue, create a new goal with the same scope."],
     'engine.goal-draft-unknown': ["草稿不存在：{key}（可能已开启或已取消）", "Draft does not exist: {key} (it may have been opened or cancelled)"],
-    'engine.goal-scope-required': ["目标范围不能为空：仓库 {repo} 有 {acCount} 条 AC，请在目标里写明 UC 或 AC 编号来限定范围；只有仓库还没有 AC 表时才可留空自举。", "Scope is required: repository {repo} has {acCount} ACs. Name the UC or AC ids in the goal to narrow the scope; only a repository without an AC table may be left empty to bootstrap."],
     'engine.goal-not-workflow': ["这个目标不是工作流目标：先在仓库设置里启用目标级工作流（会只对新目标生效）。", "This goal is not a workflow goal: enable goal-level workflows in repository settings first (applies to new goals only)."],
     'engine.goal-not-workflow-short': ["这个目标不是工作流目标", "This goal is not a workflow goal"],
     'engine.goal-notify-sent-after-error': ["群消息已发出；原请求不再续写当前通知标记：{detail}", "The group message was sent; the original request will not rewrite the current notification marker: {detail}"],

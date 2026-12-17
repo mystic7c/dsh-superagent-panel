@@ -46,6 +46,7 @@
     "lib/live/gitlab.js",
     "lib/live/repos.js",
     "lib/live/specs.js",
+    "lib/live/spec-match.js",
     "lib/method/check.js",
     "lib/live/goals.js",
     "lib/live/config.js",

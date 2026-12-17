@@ -651,6 +651,21 @@ window.fetch = global.fetch = async (input, init = {}) => {
           { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'unknown', detail: '交付型：不按 AC 表判定，按合并+部署判定' }],
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('自动匹配规格演示')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
+        scope: [{ uc: 'UC-GL-QUERY-001', acIds: [] }],
+        scopeMatch: { auto: true, hit: 'spec', hits: [{ uc: 'UC-GL-QUERY-001', title: 'GL 授权范围内的日记账只读查询', terms: ['gl', '只读', '查询'] }] },
+        spec: { level: 'complete', specsPath: 'docs/specs/uc-gl.md', acCount: 1, acs: [], uses: [] },
+        acs: [{ id: 'AC-GL-QUERY-001', title: '只读查询日记账', type: '单测', inScope: true }],
+        scenarios: [{ id: 'AC-GL-QUERY-001', title: '只读查询日记账', kind: 'H', evidence: '单测' }],
+        conflicts: [], pending: [],
+        report: { acCount: 1, byType: { 单测: 1 }, manualCount: 0, scopedManualCount: 0,
+          ucs: [{ uc: 'UC-GL-QUERY-001', title: 'GL 授权范围内的日记账只读查询', acCount: 1 }],
+          scopeUcs: ['UC-GL-QUERY-001'], missingUcs: [] },
+        doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
+          { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
     if (String(lastGoalDraftRequest.objective ?? '').includes('方法阻断')) {
       return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy,
         preflight: { repoId: 'web', checks: [
@@ -3210,6 +3225,36 @@ check('cockpit opens on the goal that needs you',
   await sleep(300)
   const close = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '取消')
   close?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+}
+{
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const objectiveKey = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (objective) objective[objectiveKey].onChange({ target: { value: '自动匹配规格演示：GL 只读查询能力' } })
+  await sleep(150)
+  const draftButton = [...(modal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const matchedDraft = rootElement.querySelector('.sa-modal')
+  const matchedText = matchedDraft?.textContent ?? ''
+  check('auto-matched goal draft shows the matched spec and its terms, with an empty scope request',
+    lastGoalDraftRequest?.objective === '自动匹配规格演示：GL 只读查询能力'
+      && JSON.stringify(lastGoalDraftRequest?.scope) === '[]'
+      && /已按目标自动匹配规格/.test(matchedText)
+      && /UC-GL-QUERY-001 GL 授权范围内的日记账只读查询/.test(matchedText)
+      && /gl \/ 只读 \/ 查询/.test(matchedText),
+    `${JSON.stringify(lastGoalDraftRequest)?.slice(0, 160)} | ${matchedText.slice(0, 400)}`)
+  const close = [...(matchedDraft?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '返回修改')
+  close?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const cancelModal = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '取消')
+  cancelModal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(300)
 }
 {
