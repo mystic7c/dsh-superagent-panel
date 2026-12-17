@@ -653,7 +653,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.reportTitle': ['合格线材料（够不够由你判断）', 'Material to judge (the call is yours)'],
   'ck.new.reportUcs': ['覆盖 UC：{count} 个', 'Use cases covered: {count}'],
   'ck.new.reportTypes': ['按证据类型：{types}', 'By evidence type: {types}'],
-  'ck.new.reportManual': ['其中人工 AC {count} 条，要人在群里确认', '{count} of them are 人工: a person confirms them in the group'],
+  'ck.new.reportManual': ['范围内人工 AC {count} 条，要人在群里确认', '{count} in scope are 人工: a person confirms them in the group'],
   'ck.new.acsTotal': ['共 {count} 条 AC（草稿可改）', '{count} ACs in total (the draft can change)'],
   'ck.new.acsCount': ['{count} 条', '{count} items'],
   'ck.new.acsMore': ['共 {count} 条 AC，卡片列出前 12 条', '{count} ACs in all; the card lists the first 12'],
@@ -668,7 +668,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.start': ['确认启动', 'Start'],
   'ck.new.back': ['返回修改', 'Edit again'],
   'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
-  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；也可以留空，先交给规格自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it; leave empty to bootstrap the spec.'],
+  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；有可解析规格的仓库必须填写范围，只有仓库还没有 AC 表时才可留空自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it. A repository with a readable spec requires a scope; only a repository without an AC table may be left empty to bootstrap.'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
   'ck.new.autonomy': ['自主推进', 'Autonomous run'],
@@ -3537,7 +3537,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <span className="report-line"><b>{pt(t, 'ck.new.reportTitle')}</b></span>
           <span className="report-line">{pt(t, 'ck.new.reportUcs', { count: draft.report.ucs?.length ?? 0 })}</span>
           <span className="report-line">{pt(t, 'ck.new.reportTypes', { types: Object.entries(draft.report.byType ?? {}).map(([type, count]) => `${type} ${count}`).join(' · ') || '—' })}</span>
-          <span className="report-line">{pt(t, 'ck.new.reportManual', { count: draft.report.manualCount ?? 0 })}</span>
+          <span className="report-line">{pt(t, 'ck.new.reportManual', { count: draft.report.scopedManualCount ?? draft.report.manualCount ?? 0 })}</span>
         </div>
         : null}
       <div className={`sa-ck-autonomy-card ${draft.autonomy ? 'is-on' : 'is-off'}`} data-autonomy={draft.autonomy ? 'on' : 'off'}>
