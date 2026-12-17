@@ -1000,6 +1000,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-bot-work b { color: var(--dsw-alias-text-primary); font-weight: 600; }
 .sa-bot-goal-list { margin: 0; }
 .sa-bot-goal-list .sa-row { width: 100%; text-align: left; }
+.sa-bot-goal-list .sa-row-title { min-width: 0; }
+.sa-bot-goal-list .sa-row-title .sa-bot-goal-id { flex: none; white-space: nowrap; }
+.sa-bot-goal-list .sa-row-title .sa-bot-goal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-flow-facts { margin-top: var(--sa-sp-12); }
 .sa-flow-facts-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sa-sp-8) var(--sa-sp-4); color: var(--dsw-alias-text-secondary); }
 .sa-flow-facts-list { list-style: none; margin: 0; padding: 0; border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); overflow: hidden; }
@@ -1499,17 +1502,29 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck2-when { font-size: var(--sa-fs-caption); color: var(--sa-ink-3); white-space: nowrap; }
 .sa-ck2-todo { text-align: right; font-size: var(--sa-fs-caption); color: var(--sa-ink-2); }
 .sa-ck2-empty { padding: var(--sa-sp-24) var(--sa-sp-16); text-align: center; }
+.sa-ck2-unlinked { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck2-unlinked-hint { margin: 0; }
+.sa-ck2-unlinked-list { border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-surface); overflow: hidden; }
+.sa-ck2-unlinked-row { display: grid; grid-template-columns: minmax(0, 1fr) 152px 104px; align-items: center;
+  gap: var(--sa-sp-12); padding: var(--sa-sp-8) var(--sa-sp-12); width: 100%; border: 0;
+  border-bottom: 0.5px solid var(--sa-line); background: none; color: inherit; text-align: left; cursor: pointer; }
+.sa-ck2-unlinked-row:last-child { border-bottom: 0; }
+.sa-ck2-unlinked-row:hover { background: var(--sa-hover); }
+.sa-ck2-unlinked-row:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
 .sa-ck2-drawer { flex: 0 0 clamp(380px, 32vw, 480px); min-width: 0; margin-left: var(--sa-sp-16);
   border-left: 0.5px solid var(--sa-line); padding-left: var(--sa-sp-16); }
 .sa-ck2-drawer-body { padding-top: var(--sa-sp-8); }
 .sa-ck-dark { min-width: 0; }
 @container sa-goals (max-width: 980px) {
   .sa-ck2-head, .sa-ck2-row { grid-template-columns: minmax(0, 1.8fr) 96px 128px 64px; }
+  .sa-ck2-unlinked-row { grid-template-columns: minmax(0, 1fr) 128px; }
+  .sa-ck2-unlinked-row .sa-ck2-when { display: none; }
   .sa-ck2-owner, .sa-ck2-when,
   .sa-ck2-head > :nth-child(4), .sa-ck2-head > :nth-child(5) { display: none; }
 }
 @container sa-goals (max-width: 560px) {
   .sa-ck2-head, .sa-ck2-row { grid-template-columns: minmax(0, 1fr) 104px; }
+  .sa-ck2-unlinked-row { grid-template-columns: minmax(0, 1fr) 104px; }
   .sa-ck2-ticket, .sa-ck2-todo,
   .sa-ck2-head > :nth-child(2), .sa-ck2-head > :nth-child(6) { display: none; }
   .sa-needs-item { flex-direction: column; align-items: stretch; gap: var(--sa-sp-4); }
@@ -1990,6 +2005,7 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck2-shell[data-workspace='true'] > .sa-ck2-drawer { margin: 0; padding: 0; border: 0; width: auto; }
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-drawer-body { padding: 0; }
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-head,
+.sa-ck2-shell[data-workspace='true'] .sa-ck2-unlinked,
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-row > :not(.sa-ck2-main),
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-note,
 .sa-ck2-shell[data-workspace='true'] .sa-ck2-meta { display: none; }
@@ -2056,6 +2072,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* Bot list: name and presence share one line, the store id gets its own line, and the description follows. */
 .sa-proto .sa-bot-row .sa-row-main.mn-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column;
   gap: 0; }
+.sa-proto .sa-bot-row { flex-wrap: nowrap; }
+.sa-proto .sa-bot-row .sa-row-main.mn-body { flex: 1 1 0; }
 .sa-proto .sa-bot-row .sa-bot-row-head { display: flex; align-items: center; justify-content: space-between;
   gap: var(--sa-sp-8); min-width: 0; }
 .sa-proto .sa-bot-row .sa-bot-row-head .mn-name { min-width: 0; flex: 1 1 auto; overflow: hidden;

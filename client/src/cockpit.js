@@ -161,6 +161,11 @@ Object.assign(PAGE_TEXT, {
   'ck.issues': ['{count} 现象', '{count} issues'],
   'ck.issuesTitle': ['现象', 'Issues'],
   'ck.railEmpty': ['这个筛选下没有目标。', 'No goal matches this filter.'],
+  'ck.unlinked.count': ['共 {count} 个工单', '{count} Tickets'],
+  'ck.unlinked.hint': ['这些工单不属于任何目标（例如群里没有以「目标：」开头的消息）。点开一条可查看详情并处理；要让它们进入目标列表，请在群里以「目标：」开头重新下达。',
+    'These Tickets are not linked to any goal (for example, group messages that did not start with “目标：”). Open one to inspect or act on it.'],
+  'ck.unlinked.noGoals': ['还没有目标。群里发送「目标：…」可以创建目标；不属于任何目标的工单列在下方。',
+    'No goals yet. Send “目标：…” in the group to create one; Tickets that belong to no goal are listed below.'],
   'ck2.col.goal': ['目标', 'Goal'],
   'ck2.col.ticket': ['工单', 'Ticket'],
   'ck2.col.state': ['状态 · 阶段', 'State · phase'],
@@ -172,8 +177,8 @@ Object.assign(PAGE_TEXT, {
   'ck.workspace.back': ['全部目标', 'All goals'],
   'ck.workspace.title': ['目标工作区', 'Goal workspace'],
   'ck2.you': ['你', 'You'],
-  'ck2.railNote': ['主入口在群里：发送「目标：…」或「验收 #工单号」，引擎在同一会话里跑。面板只做查看与干预。',
-    'Main entry is the group: send "Goal: …" or "Accept #ticket" and the engine runs it in the same conversation. The panel is for viewing and intervening.'],
+  'ck2.railNote': ['主入口在群里：发送「目标：…」或「验收 #工单号」，引擎在同一会话里跑。消息须以「目标：」开头才会识别为目标，其他消息按普通工单接单。面板只做查看与干预。',
+    'Main entry is the group: send "目标：…" or "验收 #工单号"; the engine runs it in the same conversation. A message must start with “目标：” to be recognized as a goal; anything else becomes a plain Ticket. The panel is for viewing and intervening.'],
   'ck.railLoading': ['读取中…', 'Loading…'],
   // States
   'ck.state.queued': ['排队', 'Queued'],
@@ -1291,8 +1296,15 @@ function NeedsBoard({ groups, error, loading, onOpenItem, onOpenGoal, onRetry })
   </section>
 }
 
+/** Queue rows that belong to no goal (group messages without the 目标： prefix, for example). Host rows carry `goal: null`;
+ *  also treat a dangling goal id as unlinked so a stale cache cannot hide the Ticket. */
+function unlinkedTicketRows(goals, queue) {
+  const known = new Set(goals.map(goal => goal?.id).filter(Boolean))
+  return [...(queue?.values?.() ?? [])].filter(row => row?.ticket && (!row.goal || !known.has(row.goal)))
+}
+
 function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew, compact = false,
-  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox }) {
+  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox, onOpenTicket }) {
   const { t } = usePanel()
   // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
@@ -1313,6 +1325,7 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
     { value: 'needs', label: pt(t, 'ck.filter.needs'), count: counts.needs },
     { value: 'stopped', label: pt(t, 'ck.filter.stopped'), count: counts.stopped },
   ]
+  const unlinked = unlinkedTicketRows(goals, queue)
   return <section className="sa-ck2" aria-label={pt(t, 'ck.railTitle')}>
     <div className="sa-ck2-bar">
       <span className="sa-ck2-bar-title">{pt(t, 'ck.railTitle')}</span>
@@ -1383,8 +1396,41 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
           <span className="sa-ck2-when">{goal?.lastActivityAt ? <When at={goal.lastActivityAt} /> : '—'}</span>
           <span className="sa-mono sa-ck2-todo" aria-label={pt(t, 'ck2.col.todo')}>{todo || '—'}</span>
         </button>
-      }) : <p className="sa-hint sa-ck2-empty">{pt(t, 'ck.railEmpty')}</p>}
+      }) : <p className="sa-hint sa-ck2-empty">{pt(t, goals.length ? 'ck.railEmpty' : 'ck.unlinked.noGoals')}</p>}
     </div>
+    {unlinked.length ? <div className="sa-ck2-unlinked">
+      <div className="sa-ck2-bar">
+        <span className="sa-ck2-bar-title">{pt(t, 'ck.needs.unlinked')}</span>
+        <span className="sa-ck2-meta sa-mono">{pt(t, 'ck.unlinked.count', { count: unlinked.length })}</span>
+      </div>
+      <p className="sa-hint sa-ck2-unlinked-hint">{pt(t, 'ck.unlinked.hint')}</p>
+      <div className="sa-ck2-unlinked-list">
+        {unlinked.map(row => {
+          const state = String(row.state ?? '')
+          const shared = state ? pt(t, `ticketState.${state}`) : ''
+          const stateLabel = shared && shared !== `ticketState.${state}` ? shared : state
+          const base = ticketBaseView({ status: state })
+          const view = ticketStatus({ status: state })
+          const tone = view.tone || ''
+          return <button key={row.ticket} type="button" className="sa-ck2-unlinked-row" data-ticket-id={row.ticket}
+            title={pt(t, 'ck.tickets.open', { id: row.ticket })}
+            onClick={() => onOpenTicket?.(row.ticket)}>
+            <span className="sa-ck2-main">
+              <b className="sa-ck2-title">{row.title || row.ticket}</b>
+              <span className="sa-ck2-sub">
+                <span className="sa-mono">{row.ticket}</span>
+                {row.bot ? <><span aria-hidden="true"> · </span>{String(row.bot)}</> : null}
+                {row.repo ? <><span aria-hidden="true"> · </span><span className="sa-mono">{String(row.repo)}</span></> : null}
+              </span>
+            </span>
+            <span className="sa-ck2-state">
+              {state ? <span className={`state ${tone}`}><i aria-hidden="true" /><StatusIcon state={state === 'stopped' ? 'warning' : base.state} size={13} />{stateLabel}</span> : null}
+            </span>
+            <span className="sa-ck2-when">{row.updatedAt ? <When at={row.updatedAt} /> : '—'}</span>
+          </button>
+        })}
+      </div>
+    </div> : null}
     <p className="rail-note sa-ck2-note sa-hint">{pt(t, 'ck2.railNote')}</p>
   </section>
 }
@@ -3797,6 +3843,7 @@ export function CockpitPage({ route }) {
   useEffect(() => { if (list.data) setReadAt(new Date()) }, [list.data])
   const recovery = ['corrupt-index', 'missing-index'].includes(list.data?.recovery?.kind) ? list.data.recovery : null
   const queue = new Map((Array.isArray(list.data?.queue) ? list.data.queue : []).filter(row => row?.ticket).map(row => [row.ticket, row]))
+  const unlinkedTickets = unlinkedTicketRows(goals, queue)
   const ticketTitles = new Map()
   for (const row of queue.values()) if (row.ticket && row.title) ticketTitles.set(String(row.ticket), String(row.title))
   for (const goal of goals) {
@@ -4049,10 +4096,10 @@ export function CockpitPage({ route }) {
     <div className="skeleton skeleton-board" />
   </div>
   // §13.9: the prototype's empty state is three steps (说清范围 → 确认完成条件 → 只在需要时介入)，不是一句提示。
-  else if (!goals.length && recovery) body = <EmptyState icon="scope" title={pt(t, 'ck.recovery.emptyTitle')}
+  else if (!goals.length && !unlinkedTickets.length && recovery) body = <EmptyState icon="scope" title={pt(t, 'ck.recovery.emptyTitle')}
     hint={pt(t, 'ck.recovery.emptyHint')}
     action={<Button variant="primary" onClick={() => setNewOpen(true)}>{pt(t, 'ck.newGoal')}</Button>} />
-  else if (!goals.length) body = <div className="sa-ck-empty empty-wrap">
+  else if (!goals.length && !unlinkedTickets.length) body = <div className="sa-ck-empty empty-wrap">
     <span className="sa-ck-empty-mark empty-mark" aria-hidden="true"><Icon name="scope" size={28} /></span>
     <h2 className="sa-ck-empty-title">{pt(t, 'ck.empty.title')}</h2>
     <p className="sa-hint">{pt(t, 'ck.empty.hint')}</p>
@@ -4076,10 +4123,11 @@ export function CockpitPage({ route }) {
     {recovery ? <Banner tone="warning" title={pt(t, 'ck.recovery.title')}
       hint={pt(t, recovery.kind === 'corrupt-index' ? 'ck.recovery.corrupt' : 'ck.recovery.missing')} /> : null}
     <div className={`sa-ck2-shell sa-proto${drawerGoal ? ' sa-cockpit' : ''}`} data-workspace={drawerGoal ? 'true' : undefined}>
-      {!list.data || !goals.length ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
+      {!list.data || (!goals.length && !unlinkedTickets.length) ? <div className="sa-ck-dark">{body}</div> : <GoalTable goals={goals} queue={queue}
         filter={filter ?? (goals.some(isNeeds) ? 'needs' : 'active')} compact={Boolean(drawerGoal)} onFilter={changeFilter} selectedId={drawerGoal?.id} onSelect={select}
         attentionGroups={attentionGroups} inboxError={inbox.error} inboxLoading={inbox.loading}
         onOpenAttention={openAttention} onOpenGoal={id => select(id)} onRetryInbox={() => { void inbox.reload() }}
+        onOpenTicket={id => navigate({ page: 'cockpit', id })}
         onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
       {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
       {list.data && goals.length

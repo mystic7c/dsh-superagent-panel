@@ -4588,6 +4588,9 @@ const outlineHeaderIcons = [...rootElement.querySelectorAll('.sa-head .sa-icon-b
 check('header icon actions use the outline variant', outlineHeaderIcons.length >= 2, String(outlineHeaderIcons.length))
 check('source settings offer group→repository bindings', sourceSettingsText.includes('自动接单群') && sourceSettingsText.includes('添加绑定'),
   sourceSettingsText.slice(0, 300))
+check('source settings explain the 目标： prefix required for goal recognition',
+  sourceSettingsText.includes('必须以「目标：」或「目标:」开头') && sourceSettingsText.includes('按普通工单接单'),
+  sourceSettingsText.slice(0, 300))
 
 // Repositories settings group: all repository facts, gates, token status and the write-only token editor live here,
 // in the Settings left navigation rather than a top-level tab.
@@ -4969,7 +4972,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
 // 让驾驶舱重新取一次 GET engine/goals——同一个挂载里也能覆盖空态，测完把数据换回去。
 {
   const savedItems = goalsState.items
+  const savedQueue = goalsState.queue
   goalsState.items = []
+  goalsState.queue = []
   tab('流水')
   await sleep(500)
   tab('驾驶舱')
@@ -4982,6 +4987,52 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && [...(empty?.querySelectorAll('button') ?? [])].some(node => /新建目标/.test(node.textContent ?? '')),
     steps.join(' | '))
   goalsState.items = savedItems
+  goalsState.queue = savedQueue
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+// Octo group messages without the 目标： prefix become standalone Tickets with `goal: null` in the queue. They must be
+// visible on the cockpit (not only in the execution queue) and open the same Ticket drawer as any other Ticket.
+{
+  const savedItems = goalsState.items
+  const savedQueue = goalsState.queue
+  const unlinkedRow = { ticket: 'tkt_octo_unlinked', goal: null, repo: primaryRepoId, state: 'queued', bot: 'generalist',
+    title: '群里直接派的任务', updatedAt: nowIso }
+  goalsState.queue = [...savedQueue, unlinkedRow]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(900)
+  const section = rootElement.querySelector('.sa-ck2-unlinked')
+  const row = section?.querySelector('.sa-ck2-unlinked-row[data-ticket-id="tkt_octo_unlinked"]')
+  check('a queue Ticket without a goal is listed in the cockpit under 未关联目标的工单',
+    /未关联目标的工单/.test(section?.textContent ?? '') && /群里直接派的任务/.test(row?.textContent ?? '')
+      && /tkt_octo_unlinked/.test(row?.textContent ?? ''),
+    section?.textContent?.slice(0, 200) ?? 'no unlinked section')
+  row?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('clicking an unlinked cockpit Ticket opens its Ticket drawer',
+    Boolean(rootElement.querySelector('.sa-ck-drawer .sa-ticket-drawer'))
+      && /tkt_octo_unlinked/.test(rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? 'no drawer')
+  rootElement.querySelector('.sa-ck-drawer-mask')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  // With zero goals the cockpit must still show unlinked Tickets instead of the first-use onboarding board.
+  goalsState.items = []
+  goalsState.queue = [unlinkedRow]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(900)
+  check('unlinked Tickets keep the cockpit usable when there are no goals',
+    !rootElement.querySelector('.sa-ck-empty')
+      && /群里直接派的任务/.test(rootElement.querySelector('.sa-ck2-unlinked')?.textContent ?? '')
+      && /还没有目标/.test(rootElement.querySelector('.sa-ck2-grid')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck2-grid')?.textContent?.slice(0, 160) ?? 'no goal grid')
+  goalsState.items = savedItems
+  goalsState.queue = savedQueue
   tab('流水')
   await sleep(400)
   tab('驾驶舱')
@@ -6675,6 +6726,20 @@ console.log('STEP pure projections')
         && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
           .some(node => /G-000001/.test(node.textContent ?? '') && /24 \/ 29 AC/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
+    {
+      // The goal id stays on one line and the title owns the remaining width; the title must not paint over the id.
+      const goalRow = memberPanel?.querySelector('.sa-bot-goal-list .sa-row-title')
+      check('bot goal rows keep the goal id and title in separate non-overlapping columns',
+        goalRow?.querySelector('.sa-bot-goal-id')?.textContent === 'G-000001'
+          && /把报表导出/.test(goalRow?.querySelector('.sa-bot-goal-name')?.textContent ?? '')
+          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-id \{[^}]*flex: none;[^}]*white-space: nowrap/.test(PANEL_CSS)
+          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-name \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/.test(PANEL_CSS),
+        goalRow?.textContent ?? 'no goal row')
+      check('legacy bot rows keep the avatar left and body right for every row',
+        /\.sa-proto \.sa-bot-row \{ flex-wrap: nowrap; \}/.test(PANEL_CSS)
+          && /\.sa-proto \.sa-bot-row \.sa-row-main\.mn-body \{[^}]*flex: 1 1 0;/.test(PANEL_CSS),
+        'bot row layout')
+    }
     {
       // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a
       // read-only label alone would not prove the panel can actually write what the next round reads.
