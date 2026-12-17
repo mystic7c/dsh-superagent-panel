@@ -114,7 +114,10 @@ const OMITTED = {
   // and its stop flow is a dialog's consequence sentence rather than a sheet of steps.
   'different-shape': ['field-control', 'modal-note', 'member-memory-head', 'pane-note',
     'btn-danger', 'btn-lg', 'detail-steps', 'crumb-sep', 'meta-sep', 'cond-warn', 'cond-success', 'cond-error',
-    'delivery-evidence'],
+    'delivery-evidence',
+    // Completion-condition cards use their own sa-ck-condition-* grid. The prototype's flex-row condition classes
+    // (label beside a single inline link) conflict with the panel's two-row label/evidence card.
+    'cond-wrap', 'cond', 'cond-icon', 'cond-body', 'cond-top', 'cond-label', 'cond-value', 'cond-detail', 'cond-link'],
   // Loose class names that only occur inside the prototype's own code samples (`.mjs`, `.html`, `raw` in <pre> blocks).
   'markup-examples': ['mjs', 'html', 'raw'],
   // Prototype drawers the panel answers with its own pages: the 现象 detail drawer is the ticket drawer, the member drawer

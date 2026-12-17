@@ -207,7 +207,7 @@ export function GlobalSearch({ open, onClose }) {
       ? Math.min(nodes.length - 1, activeIndex + 1)
       : activeIndex < 0 ? nodes.length - 1 : Math.max(0, activeIndex - 1)
     setActiveIndex(next)
-    nodes[next]?.scrollIntoView?.({ block: 'nearest' })
+    scrollPanelTo(nodes[next], { behavior: 'auto', align: 'center' })
   }
   useEffect(() => {
     if (!open) { setQuery(''); setResult(undefined); setFailure(undefined); setBusy(false); return undefined }

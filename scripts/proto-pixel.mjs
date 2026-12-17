@@ -35,7 +35,7 @@ const CLASSES = [
   'rail', 'rail-head', 'rail-count', 'rail-note', 'goal-list', 'goal-item', 'goal-top', 'goal-id', 'goal-kind',
   'goal-title', 'goal-meta', 'goal-bar', 'goal-foot', 'rail-new',
   'main', 'page-head', 'crumb', 'title-row', 'page-title', 'actions', 'btn', 'meta-row', 'chip', 'meta-item',
-  'next-action', 'conditions', 'cond', 'cond-icon', 'cond-body', 'cond-label', 'cond-value', 'cond-detail',
+  'next-action', 'conditions',
   'evidence', 'evidence-head', 'evidence-title', 'ev-legend', 'ev-bar', 'ev-seg', 'board', 'board-head',
   'board-title', 'board-hint', 'seg', 'lanes', 'lane', 'lane-head', 'lane-no', 'lane-name', 'lane-count', 'card',
   'card-top', 'card-id', 'card-title', 'card-meta', 'tag', 'card-foot', 'state',
