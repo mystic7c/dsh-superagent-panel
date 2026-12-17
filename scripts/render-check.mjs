@@ -5107,7 +5107,13 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     policy: { autoStart: true, autoRun: true, autoDispatch: false, autoAcceptConclusion: false, autoWake: false,
       autoAdopt: ['ordinary'] },
     taskCount: 3, openTaskCount: 2, instanceCount: 2,
+    budget: { usedTokens: 12, maxTokens: 100, usedRuns: 1, maxRuns: 5 },
+    coordinatorRun: { id: 'RUN-1', status: 'succeeded', startedAt: nowIso, finishedAt: nowIso, usage: { total_tokens: 12 } },
+    tasks: [{ id: 'PT-000001', title: '调查现状与约束', status: 'succeeded', instanceName: '调查员',
+      instanceStatus: 'idle', ticketId: 'TK-000001', ticketStatus: 'merged' }],
     latestEvent: { id: 'E-1', kind: 'plan.adopted', at: nowIso },
+    recentEvents: [{ id: 'E-1', kind: 'workflow.node.succeeded', status: 'pending', occurrences: 2, at: nowIso }],
+    recentConclusions: [{ id: 'CN-1', status: 'submitted', summary: '完成改造', at: nowIso }],
     latestConclusion: null,
   }
   const attached = JSON.parse(JSON.stringify(item.projection))
@@ -5132,6 +5138,13 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     navigations.some(target => target?.page === 'members' && target?.member === 'collaborations' && target?.id === 'C-000007')
       && navigations.some(target => target?.page === 'members' && target?.member === 'instances' && target?.id === 'A-000003'),
     JSON.stringify(navigations))
+  check('UC-COLLAB-GOAL-SYNC goal sheet shows coordinator usage/latest run, member tasks, events and conclusions',
+    /协调者用量/.test(zhText) && /token 12 \/ 100 · 运行 1 \/ 5/.test(zhText)
+      && /最近运行/.test(zhText) && /已完成/.test(zhText) && /12 tokens/.test(zhText)
+      && /成员任务/.test(zhText) && /调查员/.test(zhText) && /待命/.test(zhText)
+      && /×2/.test(zhText) && /结论包/.test(zhText) && /待验收/.test(zhText)
+      && !/undefined/.test(zhText),
+    zhText.slice(400, 900))
   await renderCollab('en', attached)
   const enText = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
   check('UC-COLLAB-GOAL-ATTACH goal collaboration summary follows the UI language and falls back for missing fields',
@@ -5139,7 +5152,10 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /Running/.test(enText) && /Auto-start/.test(enText) && /Auto-run/.test(enText)
       && /Auto-adopt ordinary/.test(enText) && /2\/3 tasks open · 2 instances/.test(enText)
       && /Latest event/.test(enText) && /No conclusion yet/.test(enText)
-      && !/协同与协调者|自动运行|暂无结论包/.test(enText),
+      && /Coordinator usage/.test(enText) && /tokens 12 \/ 100 · 1 \/ 5 runs/.test(enText)
+      && /Latest run/.test(enText) && /Succeeded/.test(enText) && /Member tasks/.test(enText)
+      && /Conclusions/.test(enText) && /Submitted/.test(enText)
+      && !/协同与协调者|自动运行|暂无结论包|已完成|待验收/.test(enText),
     enText.slice(0, 400))
 
   const empty = JSON.parse(JSON.stringify(item.projection))
@@ -7496,7 +7512,9 @@ console.log('STEP pure projections')
   t.lang = 'zh'
   const coordinator = { id: 'A-000001', name: '协同协调者', roleId: 'role-builtin-coordinator', roleVersion: 1,
     role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
-    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000001' }, handoff: null }
+    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000001' }, handoff: null,
+    runs: [{ id: 'RUN-000001', status: 'succeeded', action: 'note', startedAt: nowIso, finishedAt: nowIso,
+      usage: { total_tokens: 42 } }] }
   const planTasks = [
     { id: 'PT-000001', title: '调查现状与约束', description: '梳理现状与约束', roleId: 'role-builtin-investigator',
       roleName: '调查岗', roleVersion: 1, instanceId: 'A-000002', instanceTaskId: 'T-000001', instanceName: '调查员',
@@ -7518,7 +7536,8 @@ console.log('STEP pure projections')
     status: 'pending', occurrences: 1, at: nowIso, updatedAt: nowIso }
   const collab = { id: 'C-000001', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
     title: '前端改造协同', objective: '完成前端改造', status: 'active', coordinatorInstanceId: 'A-000001',
-    coordinator, coordinatorUnavailable: false, coordinatorNote: '', policy: { autoAdopt: [], autoWake: false }, budget: {},
+    coordinator, coordinatorUnavailable: false, coordinatorNote: '', policy: { autoAdopt: [], autoWake: false },
+    budget: { usedTokens: 42, maxTokens: 200, usedRuns: 1, maxRuns: 10 },
     currentPlanId: currentPlan.id, currentPlanRevision: 1, currentPlan, proposedPlans: [proposedPlan], plans: [currentPlan, proposedPlan],
     pendingEvents: [pendingEvent], events: [pendingEvent, { id: 'EV-000002', kind: 'plan.adopted', payload: { planId: 'P-000001' },
       status: 'done', at: nowIso, updatedAt: nowIso }],
@@ -7562,6 +7581,10 @@ console.log('STEP pure projections')
       && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
       && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
+  check('UC-COLLAB-GOAL-SYNC collaboration view shows coordinator run status, token usage and budget',
+    /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
+      && /42 tokens/.test(text) && /预算：token 42 \/ 200 · 运行 1 \/ 10/.test(text)
+      && /实例任务 T-000002/.test(text), text.slice(0, 500))
   const autoDispatchLabel = [...host.querySelectorAll('.sa-role-detail label.sa-check')]
     .find(node => /自动把就绪任务转为工单/.test(node.textContent ?? ''))
   autoDispatchLabel?.querySelector('input')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
