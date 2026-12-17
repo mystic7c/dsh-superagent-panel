@@ -866,8 +866,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 /* A real checkbox with role="switch" under a visible track: it keeps native keyboard/screen-reader semantics and lets
    the caller wrap track + text in one <label>, so the label text and the track are a single hit target. */
 .sa-switch { position: relative; display: inline-flex; align-items: center; flex: none; padding: 0; }
-/* Geometry, track, thumb and the checked/focus states all come from the prototype's switch rules (the label also
-   carries the switch class); only the disabled affordance is ours. */
+/* Geometry and focus come from the prototype's switch rules (the label also carries the switch class); colours are
+   the panel's own: green when on, black when off, always a white knob, in both themes. */
+.sa-proto .sa-switch .sa-switch-track { background: #111; }
+.sa-proto .sa-switch .sa-switch-input:checked + .sa-switch-track { background: #18865a; }
+.sa-proto .sa-switch .sa-switch-track::after { background: #fff; }
 .sa-switch-input:disabled + .sa-switch-track { opacity: 0.4; cursor: not-allowed; }
 .sa-switch-compact { width: var(--sa-size-40); }
 

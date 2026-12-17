@@ -7302,7 +7302,7 @@ console.log('STEP pure projections')
     !/\.sa-open::after/.test(PANEL_CSS) && !/\.sa-open:focus-visible\s*\{[^}]*outline:\s*none/.test(PANEL_CSS)
       && /\.sa-row-open\s*\{[^}]*align-items:\s*stretch/.test(PANEL_CSS),
     'sa-open::after / focus outline:none / align-items still shipped')
-  // U-05: brand colour is the tab underline's alone — the switch and the settings rail use a neutral active fill.
+  // U-05: brand colour is the tab underline's alone — the switch uses its own green/black colours, the settings rail a neutral fill.
   // The checked switch now draws from the prototype's own rule (`--ink`), which ships in prototype-css.js.
   const switchRule = PANEL_CSS.match(/\.sa-switch-input:checked \+ \.sa-switch-track \{[^}]*\}/)?.[0] ?? ''
   const protoSwitchRule = PROTOTYPE_CSS.match(/\.sa-proto \.switch input:checked \+ span\s*\{[^}]*\}/)?.[0] ?? ''
@@ -7311,6 +7311,13 @@ console.log('STEP pure projections')
     Boolean(protoSwitchRule) && Boolean(railRule) && !/brand-primary/.test(protoSwitchRule)
       && !/brand-primary/.test(railRule) && !/brand-primary/.test(switchRule),
     JSON.stringify({ protoSwitchRule, railRule }))
+  const switchOffRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-track \{([^}]*)\}/)?.[1] ?? ''
+  const switchOnRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-input:checked \+ \.sa-switch-track \{([^}]*)\}/)?.[1] ?? ''
+  const switchKnobRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-track::after \{([^}]*)\}/)?.[1] ?? ''
+  check('switches are green when on, black when off, with a white knob',
+    /background:\s*#18865a/.test(switchOnRule) && /background:\s*#111(?:111)?\b/.test(switchOffRule)
+      && /background:\s*#fff(?:fff)?\b/.test(switchKnobRule),
+    JSON.stringify({ switchOnRule, switchOffRule, switchKnobRule }))
   const disabledRules = PANEL_CSS.match(/[^{}]+:disabled[^{]*\{[^}]*opacity:\s*[^;}]+/g) ?? []
   check('disabled controls share one opacity (U-06)',
     /\.sa-btn:disabled \{[^}]*opacity: 0\.4/.test(PANEL_CSS)
