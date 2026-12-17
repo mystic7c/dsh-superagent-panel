@@ -801,6 +801,10 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.range.confirmed': ['已确认 · 修订 {revision} · {env} · {at}', 'Confirmed · r{revision} · {env} · {at}'],
   'ck.wf.range.never': ['契约范围尚未确认', 'Contract scope not confirmed'],
   'ck.wf.candidate': ['候选版本', 'Candidate'],
+  'ck.wf.frozenCandidate': ['冻结候选 {id} · {sha}', 'Frozen candidate {id} · {sha}'],
+  'ck.wf.frozenCandidateFrom': ['来自工单 {ticket}', 'from ticket {ticket}'],
+  'ck.wf.confirmFrozenHint': ['已预填最近冻结候选的完整提交；直接确认即可，也可改成其它提交或部署标识。',
+    'Prefilled with the full commit of the latest frozen candidate; confirm as is, or replace it with another commit or deploy id.'],
   'ck.wf.confirmScopeHint': ['只绑定本次被测版本，不代表验收通过；确认后绑定旧版本的证据会标为过期。',
     'Binds the version under test only — it does not mean acceptance; evidence bound to an older version becomes stale.'],
   'ck.wf.nodes.col.stage': ['阶段', 'Stage'],
@@ -2101,6 +2105,10 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
   </section>
   const contract = wf.contract ?? {}
   const acs = Array.isArray(wf.acs) ? wf.acs : []
+  // Host 投影给出变更节点冻结的候选（节点 outputs 优先，停在 hold 的工单兜底）；旧 Host 无此字段时按无候选处理。
+  const frozenCandidate = wf.candidate && typeof wf.candidate === 'object'
+    && /^[0-9a-f]{7,64}$/i.test(String(wf.candidate.commit ?? ''))
+    ? { ...wf.candidate, commit: String(wf.candidate.commit) } : null
   // 待豁免集合由 Host 投影给出；旧 Host 缺字段、非数组或空数组时整块不渲染。
   const waivable = Array.isArray(wf.budget?.waivableReservations)
     ? wf.budget.waivableReservations.filter(item => item && typeof item.id === 'string' && item.id.trim())
@@ -2117,7 +2125,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
   const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
     : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
   const open = (kind, acId, findingId) => {
-    setTarget(''); setReason('')
+    setTarget(kind === 'confirm' && frozenCandidate ? frozenCandidate.commit : ''); setReason('')
     setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
       expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
@@ -2267,6 +2275,13 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
             revision: contract.revision ?? 1 })}</span>
           : <span className="sa-ck-wf-fact-value sa-hint">{pt(t, 'ck.wf.noTarget')}</span>}
         {contract.specDrift ? <Tag tone="warning">{pt(t, 'ck.wf.drift')}</Tag> : null}
+        {frozenCandidate && String(contract.target ?? '') !== frozenCandidate.commit
+          ? <span className="sa-hint sa-ck-wf-frozen" data-field="frozen-candidate">
+            {pt(t, 'ck.wf.frozenCandidate', { id: frozenCandidate.id || frozenCandidate.commit.slice(0, 12),
+              sha: frozenCandidate.commit })}
+            {frozenCandidate.ticketId
+              ? ` · ${pt(t, 'ck.wf.frozenCandidateFrom', { ticket: frozenCandidate.ticketId })}` : ''}
+          </span> : null}
         <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open('confirm')}>{pt(t, 'ck.wf.confirm')}</Button>
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
@@ -2470,6 +2485,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
       {dialog?.kind === 'confirm'
         ? <>
           <p className="sa-hint">{pt(t, 'ck.wf.confirmHint')}</p>
+          {frozenCandidate
+            ? <p className="sa-hint" data-field="frozen-candidate-hint">{pt(t, 'ck.wf.confirmFrozenHint')}</p>
+            : null}
           <Input value={target} aria-label={pt(t, 'ck.wf.targetLabel')} placeholder="abc1234"
             onChange={event => setTarget(event.target.value)} />
         </>

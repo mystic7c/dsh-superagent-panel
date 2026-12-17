@@ -2340,6 +2340,34 @@ check('cockpit opens on the goal that needs you',
         && /尚未绑定候选版本/.test(emptyTargetWf?.querySelector('.sa-ck-wf-fact[data-field="candidate"]')?.textContent ?? '')
         && !/未确认候选版本/.test(emptyTargetWf?.textContent ?? ''),
       emptyTargetWf?.querySelector('.sa-ck-wf-contract')?.textContent ?? 'no contract')
+    // 冻结候选来自 Host 投影：候选字段旁显示完整提交与来源工单，确认弹窗预填完整 SHA，不再让用户自己找。
+    const frozenCommit = '4'.repeat(40)
+    goalsState.items[0].workflow = { ...originalWorkflow,
+      contract: { ...(originalWorkflow.contract ?? {}), target: '', confirmedAt: nowIso },
+      candidate: { id: 'cand_ui', commit: frozenCommit, tree: '5'.repeat(40), nodeId: 'implement', ticketId: 'tkt_impl_ui' } }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const frozenWf = main?.querySelector('.sa-ck-wf')
+    const frozenFact = frozenWf?.querySelector('[data-field="frozen-candidate"]')
+    check('冻结候选显示候选 id、完整提交与来源工单',
+      Boolean(frozenFact) && /冻结候选/.test(frozenFact?.textContent ?? '')
+        && /cand_ui/.test(frozenFact?.textContent ?? '') && (frozenFact?.textContent ?? '').includes(frozenCommit)
+        && /来自工单 tkt_impl_ui/.test(frozenFact?.textContent ?? ''),
+      frozenFact?.textContent ?? 'no frozen candidate')
+    ;[...(frozenWf?.querySelectorAll('button') ?? [])].find(node => node.textContent === '确认候选版本')?.click()
+    await sleep(120)
+    const prefillDialog = rootElement.querySelector('.sa-modal')
+    const prefillInput = prefillDialog?.querySelector('input')
+    check('确认候选版本弹窗预填冻结候选完整提交并说明可修改',
+      prefillInput?.value === frozenCommit && /已预填最近冻结候选的完整提交/.test(prefillDialog?.textContent ?? '')
+        && prefillInput?.disabled !== true,
+      `value=${prefillInput?.value ?? 'none'}`)
+    ;[...(prefillDialog?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '确认')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(700)
+    check('预填的确认提交完整候选 SHA 并关闭弹窗',
+      lastGoalAction?.action === 'workflow.confirm' && lastGoalAction?.payload?.target === frozenCommit
+        && !rootElement.querySelector('.sa-modal'), JSON.stringify(lastGoalAction))
     goalsState.items[0].workflow = originalWorkflow
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(400)
