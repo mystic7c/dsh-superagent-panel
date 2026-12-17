@@ -2293,6 +2293,19 @@ check('cockpit opens on the goal that needs you',
       /结尾标记/.test(expandedRow?.textContent ?? '')
         && expandedRow?.querySelector('button.sa-ck-expand')?.getAttribute('aria-expanded') === 'true',
       (expandedRow?.textContent ?? '').slice(0, 120))
+    const legacyReport = '```json\n{\n  "scope": "旧版截断报告的设计结论仍应可读（未结束'
+    goalsState.items[0].workflow = { ...originalWorkflow, nodes: [
+      ...(originalWorkflow.nodes ?? []),
+      { id: 'legacy-json', kind: 'bot', lifecycleStage: 'design', taskRole: 'design-solution', status: 'succeeded',
+        summary: legacyReport },
+    ] }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const legacyCell = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:legacy-json"] .sa-ck-node-summary')
+    check('历史截断的结构化节点摘要显示可读结论，不把 JSON 代码围栏当正文',
+      /旧版截断报告的设计结论仍应可读/.test(legacyCell?.textContent ?? '')
+        && !/```json/.test(legacyCell?.textContent ?? '') && !/\{\s*"scope"/.test(legacyCell?.textContent ?? ''),
+      (legacyCell?.textContent ?? '').slice(0, 160))
     goalsState.items[0].workflow = { ...originalWorkflow,
       contract: { ...(originalWorkflow.contract ?? {}), target: '', confirmedAt: nowIso } }
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
@@ -3522,6 +3535,18 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
         && /JSON 原始尾部 x{100}/.test(handoffHost.querySelector('.sa-report-raw')?.textContent ?? '')
         && !/^\s*\{/.test((handoffHost.querySelector('#sa-ticket-handoff .sa-event-text')?.textContent ?? '').trim()),
       jsonText.slice(0, 240))
+    mountHandoff({ id: 'tkt_json_legacy', title: '旧版截断报告工单', status: 'delivered', scope: 'UC-JSON', links: {} },
+      [{ id: 'run_json_legacy', ticketId: 'tkt_json_legacy', status: 'done', startedAt: nowIso, completedAt: nowIso,
+        handoff: { summary: '```json\n{\n  "scope": "旧版截断交接摘要仍应可读（未结束', changedPaths: [], nextAction: '' } }])
+    await sleep(120)
+    const legacySummary = handoffHost.querySelector('#sa-handoff-summary')?.textContent ?? ''
+    const legacyRawFold = handoffHost.querySelector('.sa-report-raw')?.closest('details')
+    check('旧版截断的 JSON 交接摘要显示可读结论，而不是 json 或代码围栏',
+      /旧版截断交接摘要仍应可读/.test(legacySummary)
+        && !/```json/.test(legacySummary) && !/^\s*\{\s*"scope"/.test(legacySummary)
+        && /本次范围/.test(handoffHost.textContent ?? '')
+        && Boolean(legacyRawFold) && !legacyRawFold.open,
+      legacySummary.slice(0, 200))
     handoffRoot.unmount()
     handoffHost.remove()
   }

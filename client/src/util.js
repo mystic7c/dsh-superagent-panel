@@ -257,7 +257,25 @@ export function parseStructuredReport(text) {
       if (value && typeof value === 'object') return value
     } catch { /* not JSON */ }
   }
-  return null
+  // Older workflow state and handoffs kept only the first 200/300 characters of a JSON report, cutting the fence and
+  // string mid-way. Salvage the known top-level text fields so the UI still shows a readable summary, never raw JSON.
+  const rawFence = /^```(?:json)?\s*/i.exec(raw)
+  const body = rawFence ? raw.slice(rawFence[0].length) : raw
+  if (!rawFence && !/^[\[{]/.test(body)) return null
+  const start = body.search(/[\[{]/)
+  if (start < 0 || body[start] !== '{') return null
+  const partial = {}
+  const field = /"(scope|summary|title|conclusion|objective|nextAction|next|verdict)"\s*:\s*"((?:[^"\\]|\\.)*?)(?:"|$)/g
+  let match
+  while ((match = field.exec(body.slice(start)))) {
+    if (match[1] in partial) continue
+    let value = match[2]
+    try { value = JSON.parse(`"${value}"`) } catch {
+      value = value.replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\')
+    }
+    partial[match[1]] = value
+  }
+  return Object.keys(partial).length ? partial : null
 }
 
 /** One-line human summary of a parsed structured report. */
@@ -269,6 +287,10 @@ export function structuredSummaryText(value, max = 240) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
   for (const key of ['scope', 'summary', 'title', 'conclusion', 'objective', 'nextAction', 'next']) {
     if (typeof value[key] === 'string' && value[key].trim()) return clip(value[key])
+  }
+  if (typeof value.verdict === 'string' && value.verdict.trim()) {
+    const verdict = value.verdict.trim()
+    return clip(`评审结论：${{ pass: '通过', fail: '未通过', blocked: '阻塞' }[verdict.toLowerCase()] ?? verdict}`)
   }
   const parts = []
   if (Array.isArray(value.acIds) || Array.isArray(value.acs)) parts.push(`AC ${(value.acIds ?? value.acs).length} 条`)
