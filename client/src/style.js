@@ -1708,6 +1708,13 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   font-size: var(--sa-fs-sm); color: var(--dsw-alias-text-tertiary); }
 .sa-ck-goal-collab-times > span { min-width: 0; overflow-wrap: anywhere; }
 .sa-ck-goal-collab-hint { margin: 0; overflow-wrap: anywhere; }
+.sa-ck-goal-collab-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: var(--sa-sp-8) var(--sa-sp-12); min-width: 0; }
+.sa-ck-goal-collab-sub { color: var(--sa-label-tertiary); font-size: var(--sa-fs-sm); }
+.sa-ck-goal-collab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+  gap: var(--sa-sp-4); font-size: var(--sa-fs-sm); min-width: 0; }
+.sa-ck-goal-collab-list li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  min-width: 0; overflow-wrap: anywhere; }
 .sa-ck-goal-collab .sa-link-button:focus-visible { outline: 2px solid var(--sa-link-text); outline-offset: 2px; border-radius: var(--sa-r-sm); }
 .sa-ck-wf { display: flex; flex-direction: column; gap: var(--sa-sp-8); border-top: 0.5px solid var(--sa-line); padding-top: var(--sa-sp-12); }
 .sa-ck-wf-rows { display: flex; flex-direction: column; gap: 0; }

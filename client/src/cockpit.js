@@ -400,6 +400,34 @@ Object.assign(PAGE_TEXT, {
   'ck.goalCollab.instance.exited': ['已退出', 'Exited'],
   'ck.goalCollab.instance.needs-reassignment': ['待改派', 'Needs reassignment'],
   'ck.goalCollab.instance.missing': ['实例缺失', 'Missing'],
+  'ck.goalCollab.usage': ['协调者用量', 'Coordinator usage'],
+  'ck.goalCollab.budgetTokens': ['token {used}{max}', 'tokens {used}{max}'],
+  'ck.goalCollab.budgetRuns': ['运行 {used}{max}', '{used}{max} runs'],
+  'ck.goalCollab.latestRun': ['最近运行', 'Latest run'],
+  'ck.goalCollab.run.none': ['暂无运行', 'No runs yet'],
+  'ck.goalCollab.run.running': ['运行中', 'Running'],
+  'ck.goalCollab.run.succeeded': ['已完成', 'Succeeded'],
+  'ck.goalCollab.run.failed': ['失败', 'Failed'],
+  'ck.goalCollab.run.tokens': ['{tokens} tokens', '{tokens} tokens'],
+  'ck.goalCollab.recentEvents': ['事件', 'Events'],
+  'ck.goalCollab.tasks': ['成员任务', 'Member tasks'],
+  'ck.goalCollab.noTasks': ['暂无计划任务', 'No plan tasks'],
+  'ck.goalCollab.recentConclusions': ['结论包', 'Conclusions'],
+  'ck.goalCollab.eventOccurrences': ['×{count}', '×{count}'],
+  'ck.goalCollab.task.planned': ['待安排', 'Planned'],
+  'ck.goalCollab.task.waiting': ['等待前置', 'Waiting'],
+  'ck.goalCollab.task.ready': ['就绪', 'Ready'],
+  'ck.goalCollab.task.active': ['进行中', 'Active'],
+  'ck.goalCollab.task.succeeded': ['已完成', 'Succeeded'],
+  'ck.goalCollab.task.failed': ['失败', 'Failed'],
+  'ck.goalCollab.task.stopped': ['已停止', 'Stopped'],
+  'ck.goalCollab.task.obsolete': ['已作废', 'Obsolete'],
+  'ck.goalCollab.conclusion.submitted': ['待验收', 'Submitted'],
+  'ck.goalCollab.conclusion.accepted': ['已验收', 'Accepted'],
+  'ck.goalCollab.conclusion.rejected': ['已退回', 'Rejected'],
+  'ck.goalCollab.event.pending': ['待处理', 'Pending'],
+  'ck.goalCollab.event.done': ['已记录', 'Done'],
+  'ck.goalCollab.event.delivered': ['处理中', 'Delivered'],
   'ck.members.title': ['协作成员', 'Collaborators'],
   'ck.members.hint': ['这些成员参与了这个目标；点开是为了看它手里有什么，不是切换身份。', 'These members take part in this goal; opening this is about what they hold, not switching identity.'],
   'ck.members.close': ['关闭成员列表', 'Close the member list'],
@@ -2562,6 +2590,17 @@ const GOAL_COLLAB_INSTANCE_KEYS = {
   'needs-reassignment': 'ck.goalCollab.instance.needs-reassignment',
   missing: 'ck.goalCollab.instance.missing',
 }
+const GOAL_COLLAB_RUN_KEYS = {
+  running: 'ck.goalCollab.run.running',
+  succeeded: 'ck.goalCollab.run.succeeded',
+  failed: 'ck.goalCollab.run.failed',
+}
+const GOAL_COLLAB_TASK_KEYS = Object.fromEntries(['planned', 'waiting', 'ready', 'active', 'succeeded', 'failed', 'stopped', 'obsolete']
+  .map(status => [status, `ck.goalCollab.task.${status}`]))
+const GOAL_COLLAB_CONCLUSION_KEYS = Object.fromEntries(['submitted', 'accepted', 'rejected']
+  .map(status => [status, `ck.goalCollab.conclusion.${status}`]))
+const GOAL_COLLAB_EVENT_KEYS = Object.fromEntries(['pending', 'done', 'delivered']
+  .map(status => [status, `ck.goalCollab.event.${status}`]))
 const GOAL_COLLAB_POLICY_FLAGS = [
   ['autoStart', 'ck.goalCollab.policy.autoStart'],
   ['autoRun', 'ck.goalCollab.policy.autoRun'],
@@ -2597,6 +2636,15 @@ function GoalCollabSummary({ collaboration }) {
   const coordinatorStatus = coordinator?.status ? (GOAL_COLLAB_INSTANCE_KEYS[coordinator.status] ?? null) : null
   const event = collaboration.latestEvent
   const conclusion = collaboration.latestConclusion
+  const budget = collaboration.budget && typeof collaboration.budget === 'object' ? collaboration.budget : {}
+  const usedTokens = Math.max(0, Number(budget.usedTokens) || 0)
+  const usedRuns = Math.max(0, Number(budget.usedRuns) || 0)
+  const maxTokens = Number(budget.maxTokens) > 0 ? ` / ${budget.maxTokens}` : ''
+  const maxRuns = Number(budget.maxRuns) > 0 ? ` / ${budget.maxRuns}` : ''
+  const latestRun = collaboration.coordinatorRun ?? null
+  const taskRows = Array.isArray(collaboration.tasks) ? collaboration.tasks : []
+  const eventRows = Array.isArray(collaboration.recentEvents) ? collaboration.recentEvents : []
+  const conclusionRows = Array.isArray(collaboration.recentConclusions) ? collaboration.recentConclusions : []
   return <section className="sa-ck-goal-collab" data-collab={collaboration.id ?? 'active'}
     aria-label={pt(t, 'ck.goalCollab.title')}>
     <div className="sa-ck-goal-collab-head">
@@ -2652,12 +2700,63 @@ function GoalCollabSummary({ collaboration }) {
           <span>
             {pt(t, 'ck.goalCollab.latestConclusion')}：
             {conclusion
-              ? <><span>{conclusion.status ?? '—'}</span>{conclusion.at ? <> · <When at={conclusion.at} /></> : null}</>
+              ? <><span>{pt(t, GOAL_COLLAB_CONCLUSION_KEYS[conclusion.status] ?? 'ck.goalCollab.conclusion.submitted')}</span>{conclusion.at ? <> · <When at={conclusion.at} /></> : null}</>
               : <span className="sa-hint">{pt(t, 'ck.goalCollab.noConclusion')}</span>}
           </span>
         </dd>
       </div>
+      <div className="sa-ck-goal-collab-item">
+        <dt>{pt(t, 'ck.goalCollab.usage')}</dt>
+        <dd className="sa-ck-goal-collab-times">
+          <span>{pt(t, 'ck.goalCollab.budgetTokens', { used: usedTokens, max: maxTokens })} · {pt(t, 'ck.goalCollab.budgetRuns', { used: usedRuns, max: maxRuns })}</span>
+          <span>
+            {pt(t, 'ck.goalCollab.latestRun')}：
+            {latestRun
+              ? <>{pt(t, GOAL_COLLAB_RUN_KEYS[latestRun.status] ?? 'ck.goalCollab.run.none')}
+                {latestRun.usage ? <> · {pt(t, 'ck.goalCollab.run.tokens', { tokens: Math.max(0, Number(latestRun.usage.total_tokens ?? latestRun.usage.tokens) || 0) })}</> : null}
+                {latestRun.finishedAt ?? latestRun.startedAt ? <> · <When at={latestRun.finishedAt ?? latestRun.startedAt} /></> : null}</>
+              : <span className="sa-hint">{pt(t, 'ck.goalCollab.run.none')}</span>}
+          </span>
+        </dd>
+      </div>
     </dl>
+    <div className="sa-ck-goal-collab-detail">
+      <div className="sa-ck-goal-collab-item">
+        <span className="sa-ck-goal-collab-sub">{pt(t, 'ck.goalCollab.tasks')}</span>
+        {taskRows.length ? <ul className="sa-ck-goal-collab-list">{taskRows.map(task => <li key={task.id ?? task.title}>
+          <span className="sa-mono">{task.id}</span>
+          <span>{task.title ?? task.id}</span>
+          <Tag tone={task.status === 'failed' ? 'warning' : task.status === 'succeeded' ? 'outline' : 'quiet'}>
+            {pt(t, GOAL_COLLAB_TASK_KEYS[task.status] ?? 'ck.goalCollab.task.planned')}
+          </Tag>
+          {task.instanceName || task.instanceId
+            ? <span className="sa-hint">{task.instanceName ?? task.instanceId}{task.instanceStatus
+              ? ` · ${pt(t, GOAL_COLLAB_INSTANCE_KEYS[task.instanceStatus] ?? 'ck.goalCollab.instance.idle')}` : ''}</span> : null}
+          {task.ticketId ? <span className="sa-hint sa-mono">{task.ticketId}{task.ticketStatus ? ` · ${task.ticketStatus}` : ''}</span> : null}
+        </li>)}</ul> : <span className="sa-hint">{pt(t, 'ck.goalCollab.noTasks')}</span>}
+      </div>
+      <div className="sa-ck-goal-collab-item">
+        <span className="sa-ck-goal-collab-sub">{pt(t, 'ck.goalCollab.recentEvents')}</span>
+        {eventRows.length ? <ul className="sa-ck-goal-collab-list">{eventRows.slice().reverse().map((row, index) => <li key={row.id ?? `event-${index}`}>
+          <span className="sa-mono">{row.kind ?? row.id ?? '—'}</span>
+          {row.status ? <Tag tone={row.status === 'pending' ? 'info' : 'quiet'}>
+            {pt(t, GOAL_COLLAB_EVENT_KEYS[row.status] ?? 'ck.goalCollab.event.done')}</Tag> : null}
+          {Number(row.occurrences) > 1 ? <span className="sa-hint">{pt(t, 'ck.goalCollab.eventOccurrences', { count: Number(row.occurrences) })}</span> : null}
+          {row.at ? <When at={row.at} /> : null}
+        </li>)}</ul> : <span className="sa-hint">{pt(t, 'ck.goalCollab.noEvents')}</span>}
+      </div>
+      <div className="sa-ck-goal-collab-item">
+        <span className="sa-ck-goal-collab-sub">{pt(t, 'ck.goalCollab.recentConclusions')}</span>
+        {conclusionRows.length ? <ul className="sa-ck-goal-collab-list">{conclusionRows.slice().reverse().map((row, index) => <li key={row.id ?? `conclusion-${index}`}>
+          <span className="sa-mono">{row.id ?? '—'}</span>
+          <Tag tone={row.status === 'accepted' ? 'outline' : row.status === 'rejected' ? 'warning' : 'info'}>
+            {pt(t, GOAL_COLLAB_CONCLUSION_KEYS[row.status] ?? 'ck.goalCollab.conclusion.submitted')}
+          </Tag>
+          {row.summary ? <span className="sa-hint">{row.summary}</span> : null}
+          {row.at ? <When at={row.at} /> : null}
+        </li>)}</ul> : <span className="sa-hint">{pt(t, 'ck.goalCollab.noConclusion')}</span>}
+      </div>
+    </div>
   </section>
 }
 
