@@ -642,6 +642,15 @@ window.fetch = global.fetch = async (input, init = {}) => {
         report: { acCount: 0, byType: {}, manualCount: 0, ucs: [], scopeUcs: ['UC-300'], missingUcs: [] },
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('交付型新能力')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy,
+        mode: 'delivery', scope: [], spec: { level: 'complete', specsPath: 'docs/specs/uc-300.md', acCount: 5, acs: [] },
+        acs: [], scenarios: [], pending: [],
+        report: { acCount: 0, byType: {}, manualCount: 0, scopedManualCount: 0, ucs: [], scopeUcs: [], missingUcs: [] },
+        doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
+          { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'unknown', detail: '交付型：不按 AC 表判定，按合并+部署判定' }],
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
     if (String(lastGoalDraftRequest.objective ?? '').includes('方法阻断')) {
       return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy,
         preflight: { repoId: 'web', checks: [
@@ -3161,6 +3170,47 @@ check('cockpit opens on the goal that needs you',
     Boolean(lastGoalStartRequest?.draft) && lastGoalStartRequest?.draft?.autonomy === true
       && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
+}
+{
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const modeField = [...(modal?.querySelectorAll('label.sa-field') ?? [])]
+    .find(node => (node.textContent ?? '').includes('模式'))
+  const modeSelect = modeField?.querySelector('select')
+  const modeKey = modeSelect && Object.keys(modeSelect).find(name => name.startsWith('__reactProps'))
+  if (modeSelect) modeSelect[modeKey].onChange({ target: { value: 'delivery' } })
+  await sleep(150)
+  const hintDelivery = modal?.textContent ?? ''
+  check('New Goal: delivery mode explains that an empty scope is for new capabilities outside the AC table',
+    /交付型可以留空范围/.test(hintDelivery) && /现有 UC\/AC 不计入本目标/.test(hintDelivery),
+    hintDelivery.slice(0, 300))
+  const objective = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('textarea') ?? [])][0]
+  const objKey = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (objective) objective[objKey].onChange({ target: { value: '交付型新能力：实现 GL 只读查询' } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const deliveryDraft = rootElement.querySelector('.sa-modal')
+  const deliveryText = deliveryDraft?.textContent ?? ''
+  check('Delivery confirmation card hides existing ACs and says acceptance is merge/deploy, not per-AC',
+    lastGoalDraftRequest?.mode === 'delivery' && JSON.stringify(lastGoalDraftRequest?.scope) === '[]'
+      && /未限定（交付型，按合并与部署验收）/.test(deliveryText) && /交付型：不逐条核对 AC/.test(deliveryText)
+      && !/沿用仓库的规格范围/.test(deliveryText)
+      && !/范围内 AC 全部有通过证据/.test(deliveryText) && !/人工 AC/.test(deliveryText)
+      && !deliveryDraft?.querySelector('.ac-table') && !deliveryDraft?.querySelector('.confirm-report')
+      && !/docs\/specs\/uc-300\.md · 5 AC/.test(deliveryText),
+    `${JSON.stringify(lastGoalDraftRequest)} | ${deliveryText.slice(0, 400)}`)
+  const cancel = [...(deliveryDraft?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '返回修改')
+  cancel?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const close = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '取消')
+  close?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
 }
 {
   // Method preflight (UC-METHOD-CONTRACT): enforce + incomplete spec-v1 blocks starting; shadow only warns.

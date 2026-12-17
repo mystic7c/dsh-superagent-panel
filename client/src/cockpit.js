@@ -668,7 +668,10 @@ Object.assign(PAGE_TEXT, {
   'ck.new.start': ['确认启动', 'Start'],
   'ck.new.back': ['返回修改', 'Edit again'],
   'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
-  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；有可解析规格的仓库必须填写范围，只有仓库还没有 AC 表时才可留空自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it. A repository with a readable spec requires a scope; only a repository without an AC table may be left empty to bootstrap.'],
+  'ck.new.scopeHint': ['逗号分隔的 UC id，收窄就写在 UC 后面；收敛型在仓库有规格时必须填写范围。规格里没有的新能力请选「交付型」并留空范围；无规格的仓库仍可留空自举。', 'Comma-separated UC ids; put AC ids after the UC to narrow it. A convergent goal in a repository with a spec must name a scope; for a new capability not in the spec choose Delivery and leave scope empty. A repository without specs can still stay empty to bootstrap.'],
+  'ck.new.scopeHintDelivery': ['交付型可以留空范围：现有 UC/AC 不计入本目标，按合并与部署验收；只有需要按已有 UC/AC 验收时才填范围。', 'Delivery may leave scope empty: existing UCs/ACs are not part of this goal; it is accepted by merge and deploy. Name a scope only when existing UCs/ACs are what you want verified.'],
+  'ck.new.deliveryBasis': ['交付型：不逐条核对 AC，按合并与部署验收', 'Delivery: ACs are not verified one by one; accepted by merge and deploy'],
+  'ck.new.scopeDelivery': ['未限定（交付型，按合并与部署验收）', 'Unrestricted (delivery: accepted by merge and deploy)'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
   'ck.new.autonomy': ['自主推进', 'Autonomous run'],
@@ -3389,6 +3392,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
   const riskBlocked = Boolean(draft?.autonomy && preflightBlockers.includes('method-risk'))
   const methodShadowWarn = (preflight?.checks ?? []).some(check => check.id === 'method-spec' && check.state === 'warn')
   const preflightBlocked = Boolean((draft?.autonomy && preflightBlockers.length) || methodEnforceBlocked)
+  const deliveryNoScope = draft?.mode === 'delivery' && !(Array.isArray(draft?.scope) && draft.scope.length)
+    && Boolean(draft?.spec) && draft.spec.level !== 'none' && !draft.spec.error
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.new.title')}
     description={pt(t, 'ck.new.kicker')}
     footer={draft ? <>
@@ -3412,10 +3417,12 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <div><span>{pt(t, 'ck.new.notify')}</span><b>{draft.chatId ? chatLabel(draft.chatId) : pt(t, 'ck.new.notifyNone')}</b>
           <small>{draft.chatId ? pt(t, 'ck.new.notifyHint') : pt(t, 'ck.notify.unbound')}</small></div>
         <div><span>{pt(t, 'ck.new.mode')}</span><b>{pt(t, draft.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</b>
-          <small>{pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
+          <small>{deliveryNoScope ? pt(t, 'ck.new.deliveryBasis') : pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
         {/* §13.6 必含「UC 名称与 AC 摘要」: an id alone does not tell the group what it is agreeing to. */}
         <div className="wide"><span>{pt(t, 'ck.new.scope')}</span>
-          {Array.isArray(draft.scope) && draft.scope.length
+          {deliveryNoScope
+            ? <><b>{pt(t, 'ck.new.scopeDelivery')}</b><small>{pt(t, 'ck.new.deliveryBasis')}</small></>
+            : Array.isArray(draft.scope) && draft.scope.length
             ? <ul className="sa-ck-list">{draft.scope.map((entry, index) => {
               const uc = String(typeof entry === 'string' ? entry : entry?.uc ?? '')
               const titled = (draft.report?.ucs ?? []).find(item => String(item?.uc ?? '').toLowerCase() === uc.toLowerCase())
@@ -3425,9 +3432,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             : <b>{pt(t, 'ck.scopeNone')}</b>}
         </div>
         <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
-          {draft.spec?.specsPath
-            ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
-            : <small>{pt(t, 'ck.new.specNone')}</small>}
+          {deliveryNoScope
+            ? <small>{pt(t, 'ck.new.deliveryBasis')}</small>
+            : draft.spec?.specsPath
+              ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
+              : <small>{pt(t, 'ck.new.specNone')}</small>}
         </div>
         {methodInfo ? <div><span>{pt(t, 'ck.new.method')}</span>
           <b>{methodInfo.profile} · {pt(t, methodInfo.mode === 'shadow' ? 'ck.new.methodModeShadow' : 'ck.new.methodModeEnforce')}</b>
@@ -3478,8 +3487,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             not just the caps. The draft already froze them (`doneWhen`), so the card reads them instead of re-deriving. */}
         {Array.isArray(draft.doneWhen) && draft.doneWhen.length
           ? <div className="wide"><span>{pt(t, 'ck.new.conditions')}</span>
-            <ul className="sa-ck-list">{draft.doneWhen.map(item => <li key={item?.id ?? item?.label}>
-              {item?.label ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}</ul>
+            <ul className="sa-ck-list">{draft.doneWhen.filter(item => item?.state !== 'unknown').map(item => <li key={item?.id ?? item?.label}>
+              {item?.label ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}
+              {draft.mode === 'delivery' ? <li>{pt(t, 'ck.new.deliveryBasis')}</li> : null}</ul>
           </div> : null}
         {draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
           <small>{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</small></div> : null}
@@ -3499,7 +3509,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           </div> : null}
       </div>
       {draft.from ? <p className="sa-hint sa-ck-reuse">{pt(t, 'ck.new.from', { id: String(draft.from) })}</p> : null}
-      {Array.isArray(draft.acs) && draft.acs.length
+      {!deliveryNoScope && Array.isArray(draft.acs) && draft.acs.length
         ? <div className="sa-ck-draft-acs">
           {/* The prototype heads its spec table with an `ac-summary` (source chip + counts) over a `sac-table`. */}
           <div className="ac-summary">
@@ -3528,11 +3538,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             })}
           </div></div>
         : null}
-      {draft.acs && draft.spec?.acCount > draft.acs.length
+      {!deliveryNoScope && draft.acs && draft.spec?.acCount > draft.acs.length
         ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}
       {/* §5.3: a person judges whether the drafted table is enough. Give them the material (coverage, type mix, how much
           a human must confirm) instead of asking them to count rows; no verdict is invented here. */}
-      {draft.report
+      {!deliveryNoScope && draft.report
         ? <div className="draft-report confirm-report">
           <span className="report-line"><b>{pt(t, 'ck.new.reportTitle')}</b></span>
           <span className="report-line">{pt(t, 'ck.new.reportUcs', { count: draft.report.ucs?.length ?? 0 })}</span>
@@ -3590,7 +3600,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           options={envs.map(env => ({ value: env, label: env }))} /></label>
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
         <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
-        <small>{pt(t, 'ck.new.scopeHint')}</small></label>
+        <small>{pt(t, form.mode === 'delivery' ? 'ck.new.scopeHintDelivery' : 'ck.new.scopeHint')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
         <Select value={form.mode} onChange={value => setForm({ ...form, mode: value })}
           options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
