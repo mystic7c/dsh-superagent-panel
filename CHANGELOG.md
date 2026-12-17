@@ -3,6 +3,123 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.2] — 2026-12-17
+
+### 工作流任务说明使用持久契约的验收项
+
+背景：实跑发现验收器读取持久契约的 acs，派单说明仅读取 acIds；两者不一致时任务说明把冻结外编号当成验收项，报告校验随即拒绝。
+
+修改点：workflowBrief 与报告校验复用同一解析逻辑（contractAcIdsOf），展示编号、标题与预期；method@1 简报明确冻结编号是唯一允许的 acIds / scenarioIds，新增业务 AC 在规格、steps 和测试中落实而不加入冻结数组；新增持久化契约回归。
+
+验证：node --test lib/live/workflow-run.test.js 98/98 通过（含新增回归断言）。
+
+### 保留完整工作流报告并释放未启动的工单预留
+
+背景：AP 导入目标实跑中，需求 JSON 被普通工单的 20000 字符摘要上限截断；工作树创建失败且尚未启动 worker 时，工作流预留未释放。
+
+修改点：工作流报告保留完整内容，超出 100000 字符时明确报错（workflow-run.js / executor.js）；工作树创建失败且尚未启动 worker 时释放预留，已启动和用量未知的运行保持原有核算。新增两项回归。
+
+验证：node --test lib/live/executor.test.js 与 lib/live/workflow-run.test.js 通过（含新增 2 项回归）。
+
+### 驾驶舱列出未关联目标的工单；设置说明目标前缀；旧 Bot 列表与参与目标行不再挤压重叠
+
+背景：Octo SuperAgent 群里未以「目标：」开头的消息会作为独立工单（`goal: null`）进入执行队列，但驾驶舱只渲染目标，这些工单只能在执行队列/执行中里看到；设置里没有说明识别目标需要的「目标：」前缀；成员 → 旧 Bot 左侧列表的长描述会把正文挤到头像下方，参与目标明细行里目标 id 与标题互相重叠。
+
+修改点：
+- 驾驶舱（`client/src/cockpit.js`）：从 `engine/goals` 的 `queue` 中筛出无归属工单（`goal` 为空或指向不存在的目标），在目标表下方以「未关联目标的工单」分组列出标题、工单号、Bot、仓库、状态与更新时间；点击打开 Ticket 抽屉；没有目标但存在此类工单时不再显示空态，改为列出这些工单；目标工作区（右侧抽屉打开）时隐藏该分组。`ck2.railNote` 补充「消息须以『目标：』开头」。
+- 设置 → 来源（`client/src/settings.js`）：新增 `st.goalPrefixHint` 说明必须以「目标：」或「目标:」开头（或只发「目标」）才会识别为目标，其他消息按普通工单接单。
+- 成员 → 旧 Bot（`client/src/style.js`、`client/src/settings.js`）：`.sa-bot-row` 固定不换行、正文 `flex: 1 1 0`；参与目标行把目标 id 固定 `flex: none`，标题放进 `.sa-bot-goal-name` 列内省略截断，不再重叠。
+- 重建 `client/index.js` 与 source map。
+
+验证：`node --test lib/live/*.test.js` 2176/2176；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 758/758（1 skipped）；`npm run check:js`、`npm run types`、`node scripts/check-keys.mjs`、`node scripts/check-method.mjs` 通过。
+
+### 成员 → Agent 实例 三个筛选条件并排一行
+
+背景：Agent 实例页的「按目标筛选 / 按岗位筛选 / 按状态筛选」沿用两列字段网格，三个筛选被排成 2+1，第二行大量留白，显得散乱。
+
+修改点：`client/src/style.js` 为 `.sa-field-grid.sa-instance-filters` 设为三列等宽网格，窄容器（≤620px）仍收成单列；重建 `client/index.js` 与 source map。`render-check.mjs` 增加断言确认三个 select 位于同一筛选网格且三列规则存在。
+
+验证：`node scripts/render-check.mjs` 761/761（1 skipped）；构建产物、key 覆盖与 `check:js` 通过。
+
+### 成员 → 岗位库左侧列表去掉“（在用 N）”，保留实例数与在飞任务
+
+背景：岗位库左侧列表每行显示「0 个实例（在用 0） · 在飞任务 0」，「在用 N」与实例数重复，造成视觉噪音。
+
+修改点：`client/src/roles.js` 新增 `members.roles.usageListLine`（`{instances} 个实例 · 在飞任务 {tasks}`），左侧列表行改用它；详情面板「使用与实例」仍沿用带在用数的 `usageLine`。重建 `client/index.js` 与 source map；`render-check.mjs` 增加断言确认列表行不含「在用」。
+
+验证：`node scripts/render-check.mjs` 760/760（1 skipped）；构建产物、key 覆盖与 `check:js` 通过。
+
+### 设置 → 运行 底部只读信息（闸门 / 仓库 / 工作树根目录）不再显示
+
+背景：设置 → 运行 底部用 `KeyValues` 重复展示了闸门、仓库与工作树根目录，这些不是运行开关，不应出现在该分组里。
+
+修改点：`client/src/settings.js` 的 `renderRun` 删除 `rows` 与 `<KeyValues rows={rows} />`；重建 `client/index.js` 与 source map。`render-check.mjs` 补充断言，确认运行分组不再出现这三行只读信息。
+
+验证：`node scripts/render-check.mjs` 759/759（1 skipped）；其余最低检查（构建产物、key 覆盖、`check:js`）通过。
+
+### 流水 → 触发 右侧线程信息改为紧凑排布
+
+背景：线程详情的 5 组「线程信息」沿用可伸展的 `.sa-kv-inline` 网格，每项 `flex: 1 1 220px` 被拉宽，形成 3+2 的稀疏布局，留白多且不紧凑。
+
+修改点：`client/src/thread-detail.js` 给线程信息增加 `sa-kv-compact` 类；`client/src/style.js` 让紧凑变体下 `.kv-row` 按内容宽度排布（`flex: 0 1 auto`），在桌面宽度下一行排下 5 项、变窄自动换行。重建 `client/index.js` 与 source map；`render-check.mjs` 增加断言确认 5 项线程信息使用紧凑样式。
+
+验证：`node scripts/render-check.mjs` 762/762（1 skipped）；构建产物、key 覆盖与 `check:js` 通过。
+
+### 工作流节点从操作台账读取完整运行报告
+
+背景：AP 导入目标 G-000049 实跑中，实施工单停在 workflow-held（已冻结候选）后，控制器只从 engine.state.runs 的摘要索引行取 run.worker.text；索引行不保存 worker 正文，而变更类工单的 report 文本也不在 ticket.links，导致 method@1 报告被误判为「缺少结构化 JSON」，节点停在等待外部处理。
+
+修改点：lib/live/workflow-run.js 的 latestRunOf 优先从已加载的 operations 台账（engine.operations.get(ticket.runId ?? ticket.workflowHold.runId)）读取完整运行记录，台账不可用或尚未落账时回退到索引行。lib/live/workflow-run.test.js 新增 1 条回归：摘要索引行 + operations 完整记录下 workflow-held 实施节点正确成功并推进 gates。
+
+验证：node --test lib/live/workflow-run.test.js 100/100 通过；Host 全量单测 2173/2173、check:js、types、render-check、check-method 均通过。
+
+### 可恢复等待的工作流节点在工单随后交付后自动推进
+
+背景：AP 导入目标 G-000049 实跑时，插件重载与在飞的 draft-requirements 执行重叠：新引擎先 reconcile 把运行标成 interrupted，控制器把节点停在可恢复等待；同一张工单随后仍正常交付报告并变为 closed，但 waiting-external 的 Bot 节点不会再被读取，目标只能靠人工重试节点才能继续。
+
+修改点：lib/live/workflow-run.js 抽出 applyNodeOutcome；对停在 waiting-external 且 lastError.code=run-interrupted 的节点，若同一 ticketId 的工单已离开在飞状态，则按 nodeOutcomeOf 重新求值并推进（成功落工件、结算预留；失败按既有返工分类处理），不重开新尝试，原工单与 run 保留供审计。lib/live/workflow-run.test.js 新增 1 条回归。
+
+验证：node --test lib/live/workflow-run.test.js 100/100 通过；Host 全量单测、check:js、types、render-check、check-method 均通过。
+
+### 工作流目标的完成条件跟随契约终点，已完成时不再显示条件未达成
+
+背景：G-000049 实跑收口在 pr-ready，但面板「完成条件」仍显示「UAT 部署成功 未达成」：确认卡对 GitLab change 工作流展示的是「GitLab MR 必需检查通过，等待授权合并」，而 open() 冻结的仍是 loop 模式的「UAT 部署成功」；该工作流本来只做到 MR 检查通过、不合并也不部署，投影只能把条件判为未达成，与目标「已完成」矛盾。
+
+修改点：lib/live/goals.js 新增 prReadyWorkflowOf / prReadyConditionLabel / doneWhenForGoal，open、promote、setRange 与自举转 loop 都按仓库工作流冻结完成条件——change / investigate-change 的第一条条件是 pr-ready（GitLab 标签「GitLab MR 必需检查通过，等待授权合并」，GitHub 标签「PR 必需检查通过，等待授权合并」）；project() 对 id=pr-ready 以及旧记录里仍叫 uat_deployed_ok 但契约终点为 pr-ready 的条件，在到达 pr-ready / merged / deployed 时记为达成并写明终点，台账不可读时统一显示「工作流终点待核对」。lib/live/engine.js 的 goalDraft 复用同一函数，确认卡与目标记录一致。docs/quickstart.md 同步「完成之后」说明。lib/live/goals.test.js、lib/live/engine-goals.test.js 新增 3 条回归。
+
+验证：node --test lib/live/*.test.js 2176/2176 通过；node --check index.js、node scripts/build-client.mjs --check、node scripts/check-keys.mjs、npm run types、npm run check:js、node scripts/render-check.mjs、node scripts/check-method.mjs、node --test scripts/release.test.mjs 均通过。
+
+### 程序节点复核成功时清除旧的等待原因
+
+背景：AP 导入目标 G-000049 实跑中，validate-acs 与 pr-ready 两个程序节点复核转成功后，节点上仍保留上一拍的 lastError（如「AC 验证还没有收口（incomplete）」「等待 MR 流水线完成」），成功节点在台账与面板里带着过期错误。
+
+修改点：lib/live/workflow-run.js 的第 3.5 节程序节点复核成功补丁补上 lastError: null；lib/live/workflow-run.test.js 新增 1 条回归。
+
+验证：node --test lib/live/workflow-run.test.js 100/100 通过；Host 全量单测、check:js、types、render-check、check-method 均通过。
+
+### GitLab 开发工作流核对 MR 后等待合并
+
+背景：GitLab 的 change 工作流原先停在仅支持 GitHub 的检查节点。
+
+修改点：校验 MR、分支、候选提交、最新流水线和必需作业，检查通过后停在待合并状态。
+
+验证：新增 11 个 GitLab 判定用例和 2 个工作流、执行器回归用例，定向运行 352 项通过，另用真实 GitLab MR 只读核验。
+
+补充：按文件名与一级标题识别单用例文档，排除 _TEMPLATE.md；确认卡显示 MR 终点及轮次、工单、Token 上限。定向测试 108 项通过。
+
+### 解决使用问题记录全部条目：通知群绑定、工作流台账、结构化报告、滞留工单与目标页布局
+
+背景：使用问题记录指出八项使用与展示问题：目标缺少可执行的通知群绑定入口（01）；手建目标未利用设置里的群→仓库绑定（02）；工作流台账表格行被 flex 布局破坏、摘要为原始截断文本且内部术语较多（03）；工单详情把结构化 JSON 报告直接当正文粘贴并截断（04）；排队语义把历史 `workflow-held` 工单当作真人待处理（05）；完成条件卡片长文本溢出（06）；目标页底部群内通道/成果包区域冗余、人工入口分散（07）；已完成目标的完成卡片与「沿用范围建新目标」位置不佳（08）。
+
+修改点：
+- `lib/live/goals.js`、`lib/live/engine.js`、`client/src/i18n.js`：新增 `goal.notify` 动作与 `setNotifyChat`，候选为 `watchChatIds` 中按 `chatRepos` 匹配本目标仓库的群，拒绝未知群与跨仓群并返回中英文可翻译错误；变更写入目标活动；清除后不回退默认群，并在路由变更后执行通知路由迁移。目标投影列出 `notify.options`，完成目标不再提供修改入口。
+- `client/src/cockpit.js`、`client/src/style.js`、`client/src/settings.js`：新建目标弹窗增加通知群选择（唯一匹配默认选中、多群显式选择、可不发通知、换仓库联动），沿用 draftKey 避免重复创建；目标页通知区提供更换/清除入口，文案去掉无法执行的指引；底部群内通道改为头部单一「补充意见」弹窗（保留预设、纠偏类型、历史意见与大文本输入），成果包入口移到头部，移除已完成卡片并把「沿用范围建新目标」放到下一步右侧；完成条件卡片改为两行网格布局并折叠超出证据，长文本可换行；工作流台账改用语义化行与中文阶段/角色/状态标签，增加概览与可展开摘要。
+- `lib/util.js`、`lib/live/workflow-run.js`、`lib/live/executor.js`、`client/src/util.js`、`client/src/ticket-detail.js`：解析 JSON 报告并按字段渲染人读摘要与字段视图，原始 JSON 完整保留在「查看原始数据」折叠区；交接摘要不再截断 JSON 对象，运行详情与工单改动区统一使用人读渲染。
+- `lib/ticket-status.js`、`client/src/live-ui.js`、`lib/live/workflow-run.js`、`lib/live/engine.js`、`scripts/repair-held-tickets.mjs`：`workflow-held` 归入进行中而非等待真人，新增 `superseded` 终态用于替代的冻结候选；候选重做、目标完成、关闭与启动时清理旧滞留工单；提供默认 dry-run 的历史数据修复脚本（不自动执行）。
+- 测试与断言：新增 `lib/live/report-format.test.js`，补充 `goals.test.js`、`engine-goals.test.js`、`ticket-status.test.js` 与 `scripts/render-check.mjs` 的通知群选择、结构化报告、目标页布局、完成卡片移除等断言；重建 `client/index.js` 与 source map。
+
+验证：`node --check index.js`；`node scripts/build-client.mjs --check`；`node scripts/check-keys.mjs`；`npm run check:js`；`npm run types`；`node --test lib/live/*.test.js scripts/release.test.mjs`（2168/2168 通过）；`node scripts/check-method.mjs`；`node scripts/render-check.mjs`（755 通过、0 失败、1 跳过）。
+
 ## [1.8.1] — 2026-12-17
 
 ### 方法合规投影与界面展示（UC-METHOD-UI / S4）
