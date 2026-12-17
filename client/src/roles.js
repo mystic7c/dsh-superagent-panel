@@ -47,6 +47,7 @@ Object.assign(PAGE_TEXT, {
   'members.roles.remove': ['移除岗位', 'Remove role'],
   'members.roles.usage': ['使用与实例', 'Usage and instances'],
   'members.roles.usageLine': ['{instances} 个实例（在用 {active}） · 在飞任务 {tasks}', '{instances} instances ({active} active) · {tasks} in-flight tasks'],
+  'members.roles.usageListLine': ['{instances} 个实例 · 在飞任务 {tasks}', '{instances} instances · {tasks} in-flight tasks'],
   'members.roles.noInstances': ['还没有实例使用这个岗位', 'No instances use this role yet'],
   'members.roles.fields': ['岗位内容', 'Role content'],
   'members.roles.field.name': ['名称', 'Name'],
@@ -559,9 +560,8 @@ export function RolesLibrary({ onOpenInstance }) {
                   <Tag tone={STATUS_TONE[role.status] ?? 'quiet'}>{pt(t, ROLE_STATUS_KEY[role.status] ?? role.status)}</Tag>
                 </div>
                 <span className="sa-hint">{pt(t, SOURCE_KEY[role.source] ?? role.source)} · v{role.currentVersion || 0}
-                  {role.draft ? ` · 草案` : ''} · {pt(t, 'members.roles.usageLine', {
-                    instances: role.usage?.instances ?? 0, active: role.usage?.activeInstances ?? 0,
-                    tasks: role.usage?.inFlightTasks ?? 0 })}</span>
+                  {role.draft ? ` · 草案` : ''} · {pt(t, 'members.roles.usageListLine', {
+                    instances: role.usage?.instances ?? 0, tasks: role.usage?.inFlightTasks ?? 0 })}</span>
               </div>
             </button>) : <EmptyState title={pt(t, 'members.roles.empty')} hint={pt(t, 'members.roles.emptyHint')} />}
           </nav>
@@ -1057,4 +1057,3 @@ export function InstancesView({ route }) {
     </Modal> : null}
   </>
 }
-

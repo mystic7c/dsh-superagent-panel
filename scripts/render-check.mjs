@@ -3102,6 +3102,7 @@ check('cockpit opens on the goal that needs you',
   const modal = rootElement.querySelector('.sa-modal')
   const objective = modal?.querySelector('textarea')
   const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  check('autonomy shows a workflow-dependent endpoint', /交付终点见确认卡/.test(modal?.textContent ?? ''))
   if (key) objective[key].onChange({ target: { value: '方法阻断的目标' } })
   await sleep(150)
   const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
@@ -4234,6 +4235,10 @@ const settingsTitles = [...rootElement.querySelectorAll('.sa-main .sa-settings-t
 check('settings groups carry an H2 heading that mirrors the navigation label',
   settingsTitles.length === 1 && settingsTitles[0] === '运行', JSON.stringify(settingsTitles))
 check('run group no longer carries the repository list', !settingsText.includes('本地路径') && !settingsText.includes('前往仓库页管理'), settingsText.slice(0, 260))
+check('run group no longer repeats read-only gates, repository and worktree rows at the bottom',
+  !settingsText.includes('工作树根目录') && !settingsText.includes('规范、后端')
+    && !rootElement.querySelector('.sa-main .sa-kv'),
+  settingsText.slice(-260))
 // The worker backend and its capability matrix were moved out of the run group into their own Worker group, so the
 // run group no longer competes with them for the operator's attention.
 check('run group no longer carries the worker backend or capability matrix',
@@ -4631,6 +4636,9 @@ const outlineHeaderIcons = [...rootElement.querySelectorAll('.sa-head .sa-icon-b
 check('header icon actions use the outline variant', outlineHeaderIcons.length >= 2, String(outlineHeaderIcons.length))
 check('source settings offer group→repository bindings', sourceSettingsText.includes('来源群') && sourceSettingsText.includes('添加绑定'),
   sourceSettingsText.slice(0, 300))
+check('source settings explain the 目标： prefix required for goal recognition',
+  sourceSettingsText.includes('必须以「目标：」或「目标:」开头') && sourceSettingsText.includes('按普通工单接单'),
+  sourceSettingsText.slice(0, 300))
 
 // Repositories settings group: all repository facts, gates, token status and the write-only token editor live here,
 // in the Settings left navigation rather than a top-level tab.
@@ -5012,7 +5020,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
 // 让驾驶舱重新取一次 GET engine/goals——同一个挂载里也能覆盖空态，测完把数据换回去。
 {
   const savedItems = goalsState.items
+  const savedQueue = goalsState.queue
   goalsState.items = []
+  goalsState.queue = []
   tab('流水')
   await sleep(500)
   tab('驾驶舱')
@@ -5025,6 +5035,52 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && [...(empty?.querySelectorAll('button') ?? [])].some(node => /新建目标/.test(node.textContent ?? '')),
     steps.join(' | '))
   goalsState.items = savedItems
+  goalsState.queue = savedQueue
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(800)
+}
+// Octo group messages without the 目标： prefix become standalone Tickets with `goal: null` in the queue. They must be
+// visible on the cockpit (not only in the execution queue) and open the same Ticket drawer as any other Ticket.
+{
+  const savedItems = goalsState.items
+  const savedQueue = goalsState.queue
+  const unlinkedRow = { ticket: 'tkt_octo_unlinked', goal: null, repo: primaryRepoId, state: 'queued', bot: 'generalist',
+    title: '群里直接派的任务', updatedAt: nowIso }
+  goalsState.queue = [...savedQueue, unlinkedRow]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(900)
+  const section = rootElement.querySelector('.sa-ck2-unlinked')
+  const row = section?.querySelector('.sa-ck2-unlinked-row[data-ticket-id="tkt_octo_unlinked"]')
+  check('a queue Ticket without a goal is listed in the cockpit under 未关联目标的工单',
+    /未关联目标的工单/.test(section?.textContent ?? '') && /群里直接派的任务/.test(row?.textContent ?? '')
+      && /tkt_octo_unlinked/.test(row?.textContent ?? ''),
+    section?.textContent?.slice(0, 200) ?? 'no unlinked section')
+  row?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('clicking an unlinked cockpit Ticket opens its Ticket drawer',
+    Boolean(rootElement.querySelector('.sa-ck-drawer .sa-ticket-drawer'))
+      && /tkt_octo_unlinked/.test(rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck-drawer-head')?.textContent ?? 'no drawer')
+  rootElement.querySelector('.sa-ck-drawer-mask')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  // With zero goals the cockpit must still show unlinked Tickets instead of the first-use onboarding board.
+  goalsState.items = []
+  goalsState.queue = [unlinkedRow]
+  tab('流水')
+  await sleep(400)
+  tab('驾驶舱')
+  await sleep(900)
+  check('unlinked Tickets keep the cockpit usable when there are no goals',
+    !rootElement.querySelector('.sa-ck-empty')
+      && /群里直接派的任务/.test(rootElement.querySelector('.sa-ck2-unlinked')?.textContent ?? '')
+      && /还没有目标/.test(rootElement.querySelector('.sa-ck2-grid')?.textContent ?? ''),
+    rootElement.querySelector('.sa-ck2-grid')?.textContent?.slice(0, 160) ?? 'no goal grid')
+  goalsState.items = savedItems
+  goalsState.queue = savedQueue
   tab('流水')
   await sleep(400)
   tab('驾驶舱')
@@ -5737,6 +5793,13 @@ if (threadReady) {
   check('thread detail no longer repeats a separate decision section',
     !threadSections.includes('决定') && !threadSections.includes('评估过程') && threadSections.includes('线程信息') &&
       threadSections.includes('消息时间线'), JSON.stringify(threadSections))
+  {
+    const threadFacts = rootElement.querySelector('.sa-main .sa-kv.sa-kv-compact')
+    check('thread facts hug their content instead of spreading across the pane',
+      Boolean(threadFacts) && threadFacts.querySelectorAll('.kv-row').length === 5
+        && /\.sa-proto \.sa-kv\.sa-kv-inline\.sa-kv-compact \.kv-row \{[^}]*flex: 0 1 auto/.test(PANEL_CSS),
+      `${threadFacts?.querySelectorAll('.kv-row').length ?? 0} facts · ${threadFacts?.className ?? 'no facts strip'}`)
+  }
   check('thread detail links to the Eval ledger instead of copying it', /查看评估记录/.test(triggerText), triggerText.slice(0, 400))
   check('thread detail keeps the ticket jump in the evaluation flow', /打开工单/.test(triggerText), triggerText.slice(0, 400))
   // The produced-Tickets list said the same thing as the messages, so the jump moved onto the message row itself.
@@ -6719,6 +6782,20 @@ console.log('STEP pure projections')
           .some(node => /G-000001/.test(node.textContent ?? '') && /24 \/ 29 AC/.test(node.textContent ?? '')),
       memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
     {
+      // The goal id stays on one line and the title owns the remaining width; the title must not paint over the id.
+      const goalRow = memberPanel?.querySelector('.sa-bot-goal-list .sa-row-title')
+      check('bot goal rows keep the goal id and title in separate non-overlapping columns',
+        goalRow?.querySelector('.sa-bot-goal-id')?.textContent === 'G-000001'
+          && /把报表导出/.test(goalRow?.querySelector('.sa-bot-goal-name')?.textContent ?? '')
+          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-id \{[^}]*flex: none;[^}]*white-space: nowrap/.test(PANEL_CSS)
+          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-name \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/.test(PANEL_CSS),
+        goalRow?.textContent ?? 'no goal row')
+      check('legacy bot rows keep the avatar left and body right for every row',
+        /\.sa-proto \.sa-bot-row \{ flex-wrap: nowrap; \}/.test(PANEL_CSS)
+          && /\.sa-proto \.sa-bot-row \.sa-row-main\.mn-body \{[^}]*flex: 1 1 0;/.test(PANEL_CSS),
+        'bot row layout')
+    }
+    {
       // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a
       // read-only label alone would not prove the panel can actually write what the next round reads.
       check('a member reads its standing notes back from bot-notes', /导出页合计行只加在导出页/.test(memberPanel?.textContent ?? ''),
@@ -7523,6 +7600,14 @@ console.log('STEP pure projections')
     /Agent 实例/.test(instancesText) && /成员 A/.test(instancesText) && /审阅岗 · v1/.test(instancesText)
       && /复核候选/.test(instancesText) && /run_1/.test(instancesText) && /创建实例/.test(instancesText),
     instancesText.slice(0, 300))
+  {
+    const filterGrid = host.querySelector('.sa-instance-filters')
+    const filterSelects = filterGrid?.querySelectorAll('select') ?? []
+    check('instance filters place the three selects on one row',
+      Boolean(filterGrid?.classList.contains('sa-field-grid')) && filterSelects.length === 3
+        && /\.sa-field-grid\.sa-instance-filters \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(PANEL_CSS),
+      `${filterSelects.length} selects · ${filterGrid?.className ?? 'no filter grid'}`)
+  }
   const briefButton = [...host.querySelectorAll('button')].find(node => /查看有效执行说明/.test(node.textContent ?? ''))
   briefButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
@@ -7560,6 +7645,11 @@ console.log('STEP pure projections')
     /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
       && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
       && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+  const roleRows = [...host.querySelectorAll('.sa-bot-nav .sa-bot-row')].map(node => node.textContent ?? '')
+  check('role library rows omit the redundant active-instance count from the usage line',
+    roleRows.length > 0 && roleRows.every(line => !line.includes('在用'))
+      && roleRows.some(line => /个实例/.test(line) && /在飞任务/.test(line)),
+    roleRows.slice(0, 2).join(' | '))
   const editButton = [...host.querySelectorAll('button')].find(node => /编辑 \/ 新版本/.test(node.textContent ?? ''))
   editButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
