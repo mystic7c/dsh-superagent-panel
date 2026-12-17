@@ -2329,6 +2329,17 @@ check('cockpit opens on the goal that needs you',
   check('evidence rides the condition instead of a bare id',
     Boolean(conditions[0]?.querySelector('a[href="https://uat.example.test/runs/7"]')),
     conditions[0]?.querySelector('.sa-ck-condition-evidence')?.innerHTML?.slice(0, 120) ?? 'no evidence')
+  // The prototype's generic .cond rules style a flex row (icon + body + one inline link). Reusing those class names here
+  // let `.sa-proto .cond{display:flex}` override the card's own grid and pushed 已达成 on top of the evidence links.
+  const leakedProtoConditionClasses = [main?.querySelector('.sa-ck-conditions'), ...conditions.flatMap(node => [node, ...node.querySelectorAll('*')])]
+    .filter(Boolean).flatMap(el => [...el.classList].filter(name => name === 'cond-wrap' || name === 'cond' || name.startsWith('cond-')))
+  check('完成条件卡片与原型通用 cond 规则解耦，标题、状态、详情与证据各自成行',
+    conditions.length === 2 && leakedProtoConditionClasses.length === 0
+      && conditions.every(node => Boolean(node.querySelector('.sa-ck-condition-main .sa-ck-condition-top .sa-ck-condition-value'))
+        && Boolean(node.querySelector('.sa-ck-condition-main .sa-ck-condition-detail'))
+        && Boolean(node.querySelector(':scope > .sa-ck-condition-evidence')))
+      && /\.sa-ck-condition \{ display: grid;[^}]*grid-template-areas: "icon main" "evidence evidence"/.test(PANEL_CSS),
+    leakedProtoConditionClasses.join(', '))
   // §13.12 + issue 07: corrections live in the header 补充意见 modal; earlier ones stay reachable behind a disclosure.
   const commentOpen = [...main.querySelectorAll('.sa-ck-head-actions button')]
     .find(node => (node.textContent ?? '').trim() === '补充意见')

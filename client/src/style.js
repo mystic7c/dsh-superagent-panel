@@ -1777,12 +1777,20 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-conditions-head h3 { margin: 0; font-size: var(--sa-fs-sm); font-weight: 600; }
 .sa-ck-conditions > .conditions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sa-sp-12); min-width: 0; }
 .sa-ck-condition { display: grid; grid-template-columns: var(--sa-size-24) minmax(0, 1fr); grid-template-areas: "icon main" "evidence evidence"; align-items: start; gap: var(--sa-sp-8);
-  padding: var(--sa-sp-12); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); font-size: var(--sa-fs-meta); }
-.sa-ck-condition > .cond-icon { grid-area: icon; }
+  padding: var(--sa-sp-12); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-surface); font-size: var(--sa-fs-meta); min-width: 0; }
+.sa-ck-condition-icon { grid-area: icon; width: var(--sa-size-24); height: var(--sa-size-24); border-radius: var(--sa-r-pill); display: grid; place-items: center; flex: none; }
+.sa-ck-condition-icon.success { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
+.sa-ck-condition-icon.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 11%, transparent); }
+.sa-ck-condition-icon.error { color: var(--error); background: color-mix(in srgb, var(--error) 9%, transparent); }
+.sa-ck-condition-icon.info { color: var(--info); background: color-mix(in srgb, var(--info) 9%, transparent); }
 .sa-ck-condition-main { grid-area: main; display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
-.sa-ck-condition-main .cond-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sa-sp-8); min-width: 0; flex-wrap: wrap; }
-.sa-ck-condition-label { color: var(--dsw-alias-label-primary); min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.sa-ck-condition-main .cond-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.sa-ck-condition-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sa-sp-8); min-width: 0; flex-wrap: wrap; }
+.sa-ck-condition-label { color: var(--dsw-alias-label-primary); font-size: var(--sa-fs-body); font-weight: 500; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.sa-ck-condition-value { margin-left: auto; font-size: var(--sa-fs-meta); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-2); }
+.sa-ck-condition-success .sa-ck-condition-value { color: var(--success); }
+.sa-ck-condition-warn .sa-ck-condition-value { color: var(--warn); }
+.sa-ck-condition-error .sa-ck-condition-value { color: var(--error); }
+.sa-ck-condition-detail { font-size: var(--sa-fs-caption); line-height: 1.45; color: var(--text-2); min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .sa-ck-condition-evidence { grid-area: evidence; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sa-sp-8); flex-wrap: wrap; justify-content: flex-start; font-size: var(--sa-fs-caption); min-width: 0; max-width: 100%; }
 .sa-ck-condition-evidence * { min-width: 0; overflow-wrap: anywhere; }
 .sa-ck-evidence-more { min-width: 0; max-width: 100%; }

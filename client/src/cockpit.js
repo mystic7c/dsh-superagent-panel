@@ -2606,7 +2606,7 @@ function ConditionsBlock({ goal, onOpenAc, onOpenTicket }) {
     }
     return <span key={key} className="sa-hint" title={item.text || label}>{label}</span>
   }
-  return <section className="sa-ck-conditions cond-wrap" aria-labelledby="sa-ck-conditions-title">
+  return <section className="sa-ck-conditions" aria-labelledby="sa-ck-conditions-title">
     <div className="sa-ck-conditions-head">
       <h3 id="sa-ck-conditions-title" className="sa-ck-evidence-title">{pt(t, 'ck.conditions.title')}</h3>
       <Tag tone="quiet">{pt(t, 'ck.conditions.readonly')}</Tag>
@@ -2624,16 +2624,16 @@ function ConditionsBlock({ goal, onOpenAc, onOpenTicket }) {
       const groups = evidenceTypeGroups(evidence)
       const tone = toneOf(state)
       const fullEvidence = groups.map(group => `${group.type || pt(t, 'ck.package.other')} × ${group.items.length}: ${group.items.map(evidenceText).join('、')}`).join('\n')
-      return <div key={id} className={`sa-ck-condition cond cond-${tone} ${tone}`} data-state={state}>
-        <span className={`cond-icon ${tone}`}><StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} /></span>
-        <div className="sa-ck-condition-main cond-body">
-          <div className="cond-top">
-            <span className="sa-ck-condition-label cond-label">{label}</span>
-            <span className="cond-value">{state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`)}</span>
+      return <div key={id} className={`sa-ck-condition sa-ck-condition-${tone}`} data-state={state}>
+        <span className={`sa-ck-condition-icon ${tone}`}><StatusIcon state={CONDITION_STATES[state] ?? 'idle'} size={14} /></span>
+        <div className="sa-ck-condition-main">
+          <div className="sa-ck-condition-top">
+            <span className="sa-ck-condition-label">{label}</span>
+            <span className="sa-ck-condition-value">{state === 'unknown' ? pt(t, 'ck.progress.acUnknown') : pt(t, `ck.condition.${state}`)}</span>
           </div>
-          <span className="cond-detail">{detail ?? ''}</span>
+          <span className="sa-ck-condition-detail">{detail ?? ''}</span>
         </div>
-        <div className="sa-ck-condition-evidence cond-link">
+        <div className="sa-ck-condition-evidence">
           {groups.map(group => <div key={group.type || '__other__'} className="sa-ck-evidence-group evidence-group">
             <span className="sa-ck-evidence-head evidence-group-head">
               <span className="chip muted sa-ck-evidence-chip" title={fullEvidence}
