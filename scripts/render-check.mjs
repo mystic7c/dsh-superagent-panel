@@ -345,6 +345,8 @@ const fixtures = {
   decisions: engine.decisionsView({}),
   inbox: engine.inboxView(),
 }
+// The notification settings group shows the pending ledger and its operator clear entry.
+fixtures.status.notify.counts = { ...(fixtures.status.notify.counts ?? {}), pending: 3 }
 // Inject one shadow row so the Eval page's model tag is exercised even when the operator's state has no shadow data.
 // It is an in-memory fixture only; nothing is written.
 if (Array.isArray(fixtures.decisions.items) && fixtures.decisions.items.length) {
@@ -566,6 +568,8 @@ let lastStopId = null
 let lastCandidateRestore = null
 // U-06 (N3): the confirmation must send the draft it re-reads, so the check asserts the patch body itself.
 let lastSettingsBody = null
+let lastNotifyClearBody = null
+let rejectNotifyClear = null
 // C-13: the UAT check is per repository, so both the request body and the answer are asserted.
 let lastUatBody = null
 // §13.5: the cockpit turns every click into an action id; the walkthrough asserts the id and payload the host receives.
@@ -856,6 +860,17 @@ window.fetch = global.fetch = async (input, init = {}) => {
   if (method === 'POST' && p === 'engine/settings') {
     try { lastSettingsBody = init.body ? JSON.parse(String(init.body)) : null } catch { lastSettingsBody = null }
     return json({})
+  }
+  if (method === 'POST' && p === 'engine/notifications/clear-pending') {
+    lastNotifyClearBody = init.body ? JSON.parse(String(init.body)) : null
+    if (rejectNotifyClear) {
+      return new Response(JSON.stringify({ error: rejectNotifyClear }), { status: 500,
+        headers: { 'content-type': 'application/json' } })
+    }
+    const dropped = fixtures.status.notify.counts.pending ?? 0
+    fixtures.status.notify.counts = { ...fixtures.status.notify.counts, pending: 0 }
+    return json({ ok: true, dropped, ignored: 0, backup: '/tmp/sa-state/notify.json.bak-test',
+      at: new Date().toISOString(), counts: fixtures.status.notify.counts })
   }
   const diffRoute = /^engine\/ticket\/([^/]+)\/diff$/.exec(p)
   if (method === 'GET' && diffRoute) {
@@ -4453,6 +4468,55 @@ check('notification settings fold in the review switch and the shared reply wind
     && reviewSettingsText.includes('回复有效期') && !reviewSettingsText.includes('确认范围')
     && !reviewSettingsText.includes('允许在群里操作的人') && !reviewSettingsText.includes('可以填 Octo uid 或人名'),
   reviewSettingsText.slice(0, 500))
+const clearPendingButton = [...rootElement.querySelectorAll('.sa-main button')]
+  .find(button => (button.textContent ?? '').trim() === '清理待发历史通知')
+check('notification settings offer the pending-history clear entry with its count',
+  Boolean(clearPendingButton) && !clearPendingButton.disabled && text().includes('待发 3'),
+  text().slice(-300))
+clearPendingButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(150)
+const clearArm = rootElement.querySelector('.sa-main .sa-risk[role="group"]')
+check('clearing pending notifications asks for confirmation before writing',
+  Boolean(clearArm) && text().includes('确认清理 3 条待发通知') && lastNotifyClearBody === null,
+  clearArm?.textContent ?? text().slice(-300))
+;[...clearArm?.querySelectorAll('button') ?? []]
+  .find(button => (button.textContent ?? '').trim() === '取消')
+  ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(150)
+check('cancelling the clear confirmation writes nothing',
+  !rootElement.querySelector('.sa-main .sa-risk[role="group"]') && lastNotifyClearBody === null,
+  text().slice(-300))
+clearPendingButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(150)
+rejectNotifyClear = 'mock clear failure'
+;[...rootElement.querySelectorAll('.sa-main .sa-risk[role="group"] button')]
+  .find(button => (button.textContent ?? '').trim() === '确认清理')
+  ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(400)
+const clearAlert = [...rootElement.querySelectorAll('.sa-main [role="alert"]')]
+  .find(element => (element.textContent ?? '').includes('清理失败'))
+check('a failed clear surfaces the error and keeps the pending count',
+  Boolean(clearAlert) && (clearAlert.textContent ?? '').includes('清理失败：mock clear failure')
+    && text().includes('待发 3'),
+  clearAlert?.textContent ?? text().slice(-300))
+rejectNotifyClear = null
+;[...rootElement.querySelectorAll('.sa-main .sa-risk[role="group"] button')]
+  .find(button => (button.textContent ?? '').trim() === '确认清理')
+  ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await sleep(500)
+const clearStatus = [...rootElement.querySelectorAll('.sa-main [role="status"]')]
+  .find(element => (element.textContent ?? '').includes('已清理'))
+check('confirming the clear posts the operator reason and reports dropped count and backup',
+  lastNotifyClearBody?.reason === 'operator-panel-clear-pending'
+    && Boolean(clearStatus) && (clearStatus.textContent ?? '').includes('已清理 3 条待发通知')
+    && (clearStatus.textContent ?? '').includes('notify.json.bak-test')
+    && text().includes('待发 0'),
+  `${JSON.stringify(lastNotifyClearBody)} / ${clearStatus?.textContent ?? text().slice(-300)}`)
+const clearAfter = [...rootElement.querySelectorAll('.sa-main button')]
+  .find(button => (button.textContent ?? '').trim() === '清理待发历史通知')
+check('the clear entry disables with an empty hint once nothing is pending',
+  Boolean(clearAfter) && clearAfter.disabled && text().includes('当前没有待发通知可清理'),
+  `${Boolean(clearAfter)}/${clearAfter?.disabled} ${text().slice(-300)}`)
 const UID = 'e9e4bc6bc6fe425dbd59c205789d20be'
 const addButton = clickByText('添加', '.sa-responder-head button')
 await sleep(150)

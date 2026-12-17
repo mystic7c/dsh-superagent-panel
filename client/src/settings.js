@@ -455,6 +455,20 @@ Object.assign(PAGE_TEXT, {
     'Group commands: 知道了 / 重试 / 停止 / 发布 / 验收 / 拒绝 / 回答 / 重发 T-XXXXX'],
   'st.notifyCounts': ['通知投递（待发 {pending} / 已发 {sent} / 失败 {failed} / 未知 {unknown}）',
     'Delivery (pending {pending} / sent {sent} / failed {failed} / unknown {unknown})'],
+  'st.notifyClear': ['清理待发历史通知', 'Clear pending notifications'],
+  'st.notifyClearHint': ['把当前所有待发（pending）通知标记为已丢弃，不再发送；会先备份 notify.json 并记录原因与操作者。已发、失败记录保留，失败项仍可单条重发。',
+    'Marks every pending notification as dropped so it is never sent; backs up notify.json first and records the reason and operator. Sent and failed history is kept, and failed rows can still be resent individually.'],
+  'st.notifyClearEmpty': ['当前没有待发通知可清理。', 'There are no pending notifications to clear.'],
+  'st.notifyClearArm': ['确认清理 {pending} 条待发通知？', 'Clear {pending} pending notification(s)?'],
+  'st.notifyClearConfirm': ['确认清理', 'Clear pending'],
+  'st.notifyClearCancel': ['取消', 'Cancel'],
+  'st.notifyClearBusy': ['正在清理…', 'Clearing…'],
+  'st.notifyClearDone': ['已清理 {dropped} 条待发通知（备份：{backup}）。',
+    'Cleared {dropped} pending notification(s) (backup: {backup}).'],
+  'st.notifyClearNone': ['没有待发通知需要清理（幂等，未改动）。',
+    'Nothing pending to clear (idempotent, nothing changed).'],
+  'st.notifyClearFailed': ['清理失败：{detail}', 'Failed to clear pending notifications: {detail}'],
+  'st.notifyClearNoBackup': ['无', 'none'],
   'st.judgeHint': ['shadow 模式下模型只记录意见；hybrid 下模型参与接单（repo_task 自动开单、risky 拦截、其余转人工）。',
     'In shadow mode the model only records an opinion; in hybrid it takes part in intake (repo_task opens, risky blocks, the rest goes to review).'],
   'st.judgeEndpointHint': ['OpenAI 兼容的 systemone 地址；令牌会随请求发送，因此只接受 https（本机回环地址可用 http）。',
@@ -2138,6 +2152,7 @@ export function LiveSettingsPage({ route }) {
   const [senderQuery, setSenderQuery] = useState('')
   const [senderOptions, setSenderOptions] = useState([])
   const [senderError, setSenderError] = useState(undefined)
+  const [notifyClear, setNotifyClear] = useState({ confirming: false, busy: false, result: undefined, error: undefined })
   const [bindingForm, setBindingForm] = useState({ chatId: '', title: '', repoId: '' })
   const [bindingError, setBindingError] = useState(undefined)
   useEffect(() => () => {
@@ -3222,6 +3237,19 @@ export function LiveSettingsPage({ route }) {
       senderIds.filter(id => id !== uid), initialSenderIds)
     const types = field('notify.types', options)
     const silence = field('notify.silence', { from: '', to: '', ...(notify.silence ?? {}) })
+    const pendingCount = Number(counts.pending ?? 0)
+    const runClearPending = async () => {
+      setNotifyClear(previous => ({ ...previous, busy: true, error: undefined }))
+      try {
+        const result = await actions.clearPendingNotifications({ reason: 'operator-panel-clear-pending' })
+        setNotifyClear({ confirming: false, busy: false, result: result ?? {}, error: undefined })
+        try { await reload() } catch (failure) {
+          setNotifyClear(previous => ({ ...previous, error: failure?.message ?? String(failure) }))
+        }
+      } catch (failure) {
+        setNotifyClear({ confirming: true, busy: false, result: undefined, error: failure?.message ?? String(failure) })
+      }
+    }
     const typeRows = [
       ['review', 'st.notifyTypeReview', review.enabled === true],
       ['intake', 'st.notifyTypeIntake'], ['failure', 'st.notifyTypeFailure'], ['gate', 'st.notifyTypeGate'],
@@ -3331,6 +3359,43 @@ export function LiveSettingsPage({ route }) {
       </div>
       <Hint>{pt(t, 'st.notifyCounts', { pending: counts.pending ?? 0, sent: counts.sent ?? 0, failed: counts.failed ?? 0,
         unknown: counts.unknown ?? 0 })}</Hint>
+      <div className="sa-field">
+        <span className="sa-field-head">{pt(t, 'st.notifyClear')}</span>
+        <p className="sa-hint">{pt(t, 'st.notifyClearHint')}</p>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button variant="outline" size="sm" disabled={frozen || notifyClear.busy || pendingCount <= 0}
+            aria-busy={notifyClear.busy ? 'true' : undefined}
+            onClick={() => setNotifyClear({ confirming: true, busy: false, result: undefined, error: undefined })}>
+            {notifyClear.busy ? pt(t, 'st.notifyClearBusy') : pt(t, 'st.notifyClear')}
+          </Button>
+          {pendingCount <= 0 && !notifyClear.busy
+            ? <span className="sa-hint">{pt(t, 'st.notifyClearEmpty')}</span>
+            : null}
+        </div>
+        {notifyClear.confirming && !notifyClear.busy
+          ? <div className="sa-risk" role="group" aria-label={pt(t, 'st.notifyClear')}>
+            <p>{pt(t, 'st.notifyClearArm', { pending: pendingCount })}</p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Button variant="ghost" size="sm"
+                onClick={() => setNotifyClear({ confirming: false, busy: false, result: undefined, error: undefined })}>
+                {pt(t, 'st.notifyClearCancel')}
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => { void runClearPending() }}>
+                {pt(t, 'st.notifyClearConfirm')}
+              </Button>
+            </div>
+          </div>
+          : null}
+        {notifyClear.error
+          ? <p className="sa-error" role="alert">{pt(t, 'st.notifyClearFailed', { detail: notifyClear.error })}</p>
+          : null}
+        {notifyClear.result
+          ? <p className="sa-hint" role="status">{Number(notifyClear.result.dropped ?? 0) > 0
+            ? pt(t, 'st.notifyClearDone', { dropped: notifyClear.result.dropped,
+              backup: String(notifyClear.result.backup ?? '').split(/[\\/]/).pop() || pt(t, 'st.notifyClearNoBackup') })
+            : pt(t, 'st.notifyClearNone')}</p>
+          : null}
+      </div>
       <Hint>{pt(t, 'st.notifyExample')}</Hint>
       <div className="sa-field">
         <label className="sa-field-head" htmlFor="sa-field-notify-expire">{pt(t, 'st.reviewExpire')}</label>
