@@ -5742,6 +5742,163 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   t.lang = 'zh'
 }
 {
+  // P0/AC-054: 未知程序槽位人工核对——区块、确认弹窗、结论选择、必填依据、失败保留与幂等重试、回执与中英双语。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const slot = { id: 'program:deliver:P-1', nodeId: 'deliver', kind: 'program', state: 'unknown', tokens: 0, settledAt: nowIso }
+  item.workflow = {
+    ...item.workflow,
+    budget: { ...item.workflow.budget, waivableReservations: [], reservations: [slot] },
+    nodes: [
+      { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver', status: 'waiting-external',
+        lastError: { class: 'environment', reason: '上一轮程序活动结果未知：保留占用，先核对原执行，不能自动重放',
+          reasonI18n: { code: 'workflow.program-reconcile' } } },
+    ],
+  }
+  let lastAction = null
+  let rejectNext = false
+  let goalReads = 0
+  const seenRequests = new Set()
+  const stubCall = async (routeName, options) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) { goalReads += 1; return { goals: [item], queue: [] } }
+    if (/engine\/inbox/.test(name)) return { items: [] }
+    if (/\/action$/.test(name)) {
+      const body = options?.body ?? {}
+      lastAction = body
+      if (body.action === 'workflow.reconcile-program') {
+        const payload = body.payload ?? {}
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('回归：程序槽位状态已变，请重新核对')
+        }
+        const replayed = seenRequests.has(payload.requestId)
+        seenRequests.add(payload.requestId)
+        slot.state = payload.outcome
+        slot.programReconciliation = { decisionRef: 'decision-ui-reconcile-1', outcome: payload.outcome,
+          actor: { kind: 'local-operator', id: 'local-operator' }, reason: payload.reason, at: nowIso }
+        item.workflow.nodes[0] = { ...item.workflow.nodes[0], status: 'pending', lastError: null }
+        return { ok: true, receipt: { recordId: 'decision-ui-reconcile-1', slotId: payload.slotId, outcome: payload.outcome,
+          actor: { kind: 'local-operator', id: 'local-operator' }, at: nowIso, reason: payload.reason, replayed } }
+      }
+      return { ok: true }
+    }
+    return {}
+  }
+  const route = { page: 'cockpit', goal: item.id }
+  const renderUi = async lang => {
+    t.lang = lang
+    root.render(React.createElement(Panel.Provider, { value: { t, call: stubCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+  }
+  const section = () => host.querySelector('.sa-wf-program-reconcile')
+  const modalCard = () => host.querySelector('.sa-modal')
+  const buttonsNamed = (scope, names) => [...(scope?.querySelectorAll('button') ?? [])]
+    .filter(node => names.includes((node.textContent ?? '').trim()))
+  const openReconcileButtons = () => buttonsNamed(section(), ['核对程序槽位'])
+  const confirmReconcileButton = () => buttonsNamed(modalCard(), ['确认核对', '正在提交…'])[0]
+  const reconcileTextarea = () => modalCard()?.querySelector('textarea[aria-label="核对依据（必填）"]')
+  const outcomeSelect = () => modalCard()?.querySelector('select')
+  const setReconcileField = (selector, value) => {
+    const input = modalCard()?.querySelector(selector)
+    const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+    if (key) input[key].onChange({ target: { value } })
+  }
+  await renderUi('en')
+  const enSection = section()?.textContent ?? ''
+  check('P0-UI-PROGRAM-03 未知程序槽位区块与按钮跟随英文界面',
+    /Program activity slots awaiting reconciliation/.test(enSection) && /program:deliver:P-1/.test(enSection)
+      && /Reconcile slot/.test(enSection) && /Unknown occupant/.test(enSection)
+      && !/待核对的程序活动槽位|核对程序槽位|未知占用/.test(enSection),
+    enSection.slice(0, 180))
+  await renderUi('zh')
+  check('P0-UI-PROGRAM-01 未知程序槽位列表示槽位 id、节点与未知占用，并提供核对入口',
+    Boolean(section()) && /待核对的程序活动槽位/.test(section()?.textContent ?? '')
+      && /program:deliver:P-1/.test(section()?.textContent ?? '')
+      && /deliver/.test(section()?.textContent ?? '')
+      && /未知占用/.test(section()?.textContent ?? '')
+      && openReconcileButtons().length === 1,
+    (section()?.textContent ?? 'no section').slice(-200))
+  openReconcileButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('P0-UI-PROGRAM-02 核对入口打开确认弹窗并展示目标修订/候选、槽位、节点与默认 released 结论',
+    Boolean(modalCard()) && /核对未知的程序活动槽位/.test(modalCard()?.textContent ?? '')
+      && /abc1234 · 修订 2/.test(modalCard()?.textContent ?? '')
+      && /program:deliver:P-1/.test(modalCard()?.textContent ?? '')
+      && /deliver/.test(modalCard()?.textContent ?? '')
+      && outcomeSelect()?.value === 'released'
+      && Boolean(reconcileTextarea())
+      && /确认未发生，可安全重试/.test(modalCard()?.textContent ?? '')
+      && /确认已发生，按台账事实重新判定/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 220))
+  check('P0-UI-PROGRAM-02 空原因时确认按钮禁用', confirmReconcileButton()?.disabled === true)
+  buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('P0-UI-PROGRAM-02 取消关闭弹窗，不发请求',
+    !host.querySelector('.sa-modal') && lastAction === null)
+  openReconcileButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  setReconcileField('textarea[aria-label="核对依据（必填）"]', '   ')
+  await sleep(80)
+  check('P0-UI-PROGRAM-02 空白原因按 trim 后为空，确认按钮仍禁用',
+    confirmReconcileButton()?.disabled === true)
+  setReconcileField('textarea[aria-label="核对依据（必填）"]', 'x'.repeat(501))
+  await sleep(80)
+  check('P0-UI-PROGRAM-02 超过 500 字依据限制并禁用确认',
+    confirmReconcileButton()?.disabled === true && /依据最多 500 字/.test(modalCard()?.textContent ?? ''))
+  setReconcileField('select', 'consumed')
+  setReconcileField('textarea[aria-label="核对依据（必填）"]', '  核对记录：PR 已创建并指向该候选  ')
+  await sleep(80)
+  check('P0-UI-PROGRAM-02 选择 consumed 并填写依据后启用确认',
+    outcomeSelect()?.value === 'consumed' && confirmReconcileButton()?.disabled === false)
+  rejectNext = true
+  confirmReconcileButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const firstRequest = lastAction
+  check('P0-UI-PROGRAM-02 确认发送槽位 id、结论、trim 原因、修订/候选与 requestId，且不带 actor',
+    firstRequest?.action === 'workflow.reconcile-program'
+      && firstRequest?.payload?.slotId === 'program:deliver:P-1'
+      && firstRequest?.payload?.outcome === 'consumed'
+      && firstRequest?.payload?.reason === '核对记录：PR 已创建并指向该候选'
+      && firstRequest?.payload?.expectedRevision === 2
+      && firstRequest?.payload?.expectedTarget === 'abc1234'
+      && typeof firstRequest?.payload?.requestId === 'string'
+      && firstRequest.payload.requestId.startsWith('prog-reconcile-')
+      && !('actor' in (firstRequest?.payload ?? {})),
+    JSON.stringify(firstRequest))
+  check('P0-UI-PROGRAM-02 服务端拒绝时显示错误、弹窗不关且输入保留',
+    Boolean(modalCard()) && /回归：程序槽位状态已变，请重新核对/.test(modalCard()?.textContent ?? '')
+      && reconcileTextarea()?.value === '  核对记录：PR 已创建并指向该候选  '
+      && !/核对已记录/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'closed').slice(-200))
+  const readsBeforeSuccess = goalReads
+  confirmReconcileButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('P0-UI-PROGRAM-02 失败重试复用同一 requestId，成功后展示回执并刷新投影',
+    Boolean(modalCard()) && /核对已记录/.test(modalCard()?.textContent ?? '')
+      && /decision-ui-reconcile-1/.test(modalCard()?.textContent ?? '')
+      && /program:deliver:P-1/.test(modalCard()?.textContent ?? '')
+      && /确认已发生（consumed）/.test(modalCard()?.textContent ?? '')
+      && Boolean(modalCard()?.querySelector('time[datetime]'))
+      && lastAction?.payload?.requestId === firstRequest?.payload?.requestId
+      && goalReads > readsBeforeSuccess,
+    `reads=${goalReads - readsBeforeSuccess} card=${(modalCard()?.textContent ?? '').slice(0, 220)}`)
+  buttonsNamed(modalCard(), ['关闭'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('P0-UI-PROGRAM-01 关闭回执后未知槽位区块消失、节点回到待派',
+    !host.querySelector('.sa-modal') && !host.querySelector('.sa-wf-program-reconcile')
+      && /待派/.test(host.querySelector('.sa-ck-node-row')?.textContent ?? ''),
+    host.querySelector('.sa-ck-node-row')?.textContent ?? 'no node row')
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
   // UI-01/UI-02: when the Host sends projection.attention, the board renders those items verbatim (no client re-derivation),
   // opens the goal, moves focus to the waiting workflow node, and switches labels with the active UI language.
   const host = document.createElement('div')

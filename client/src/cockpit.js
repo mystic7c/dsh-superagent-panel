@@ -924,6 +924,44 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.waive.receiptReservation': ['预留', 'Reservation'],
   'ck.wf.waive.receiptAt': ['记录时间', 'Recorded at'],
   'ck.wf.waive.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
+  // P0：未知程序槽位人工核对——外部程序动作结果未知时保留并发占用并阻止自动重放；核对后按结论结算槽位并放回节点。
+  'ck.wf.reconcile.title': ['待核对的程序活动槽位', 'Program activity slots awaiting reconciliation'],
+  'ck.wf.reconcile.hint': ['上一轮外部程序活动（交付、PR 终点、等部署、全检）的结果未知，槽位继续占用并发池并阻止自动重放。核对实际结果后选定结论并写明依据。',
+    'A previous external program activity (delivery, PR endpoint, awaiting deployment, final check) has an unknown outcome; its slot keeps occupying the pool and blocks automatic replay. Check what actually happened, then pick an outcome and record why.'],
+  'ck.wf.reconcile.unknown': ['未知占用', 'Unknown occupant'],
+  'ck.wf.reconcile.open': ['核对程序槽位', 'Reconcile slot'],
+  'ck.wf.reconcile.openLabel': ['核对程序槽位 {id}', 'Reconcile program slot {id}'],
+  'ck.wf.reconcile.dialogTitle': ['核对未知的程序活动槽位', 'Reconcile unknown program activity slot'],
+  'ck.wf.reconcile.confirmHint': ['核对只结算这条程序槽位：不会补写外部动作，也不会伪造结果；节点放回后由下一轮按工单与台账事实重新判定。',
+    'Reconciliation only settles this program slot: it does not replay or invent the external action. The node returns to the queue and re-derives its verdict from the recorded facts on the next pass.'],
+  'ck.wf.reconcile.version': ['目标修订与候选', 'Target revision & candidate'],
+  'ck.wf.reconcile.selected': ['所选槽位', 'Selected slot'],
+  'ck.wf.reconcile.node': ['节点或阶段', 'Node or stage'],
+  'ck.wf.reconcile.outcomeLabel': ['核对结论（必选）', 'Outcome (required)'],
+  'ck.wf.reconcile.outcome.releasedOption': ['released：确认未发生，可安全重试', 'released: confirmed not started; safe to retry'],
+  'ck.wf.reconcile.outcome.consumedOption': ['consumed：确认已发生，按台账事实重新判定', 'consumed: confirmed it happened; re-derive from recorded facts'],
+  'ck.wf.reconcile.outcome.released': ['确认未发生（released）', 'Confirmed not started (released)'],
+  'ck.wf.reconcile.outcome.consumed': ['确认已发生（consumed）', 'Confirmed it happened (consumed)'],
+  'ck.wf.reconcile.outcomeHint': ['released 表示确认原程序活动没有产生效果；consumed 表示确认外部动作已经发生，系统只记录结论并在重试时按现有事实判断，不重复宣称成功。',
+    'released means the original program activity had no effect; consumed means the external action already happened. The system records the decision and re-reads existing facts on retry; it never claims success on its own.'],
+  'ck.wf.reconcile.reasonLabel': ['核对依据（必填）', 'Reason for reconciliation (required)'],
+  'ck.wf.reconcile.reasonPlaceholder': ['例如：已核对 PR 已创建并指向该候选，/或确认推送前进程已退出',
+    'e.g. verified the PR exists for this candidate, or confirmed the process exited before pushing'],
+  'ck.wf.reconcile.reasonHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, up to 500 characters. Explain what you verified; the reason is kept with the receipt.'],
+  'ck.wf.reconcile.tooLong': ['依据最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.reconcile.confirm': ['确认核对', 'Confirm reconciliation'],
+  'ck.wf.reconcile.cancel': ['取消', 'Cancel'],
+  'ck.wf.reconcile.close': ['关闭', 'Close'],
+  'ck.wf.reconcile.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.reconcile.receiptTitle': ['核对已记录', 'Reconciliation recorded'],
+  'ck.wf.reconcile.receiptHint': ['槽位已按核对结论结算；停在 program-reconcile 的节点已放回队列。',
+    'The slot is settled by the recorded outcome; a node parked on program-reconcile returned to the queue.'],
+  'ck.wf.reconcile.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.reconcile.receiptSlot': ['程序槽位', 'Program slot'],
+  'ck.wf.reconcile.receiptOutcome': ['核对结论', 'Outcome'],
+  'ck.wf.reconcile.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.reconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -2081,17 +2119,20 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, reconcileProgram, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
   const [waiver, setWaiver] = useState(undefined)
+  const [reconcile, setReconcile] = useState(undefined)
   const [expandedNodes, setExpandedNodes] = useState({})
   const waiverInFlight = useRef(false)
+  const reconcileInFlight = useRef(false)
   useEffect(() => {
     setWaiver(current => current && current.goalId === goal?.id ? current : undefined)
+    setReconcile(current => current && current.goalId === goal?.id ? current : undefined)
   }, [goal?.id])
   if (!wf) return null
   if (wf.legacy) {
@@ -2200,6 +2241,68 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
       waiverInFlight.current = false
     }
   }
+  // P0：未知程序槽位（kind=program 且 state=unknown）需要人工核对才能解除占用并重试程序节点。
+  const reconcilable = Array.isArray(wf.budget?.reservations)
+    ? wf.budget.reservations.filter(item => item && item.kind === 'program' && item.state === 'unknown'
+      && typeof item.id === 'string' && item.id.trim())
+    : []
+  const activeReconcile = reconcile && reconcile.goalId === goal?.id ? reconcile : undefined
+  const reconcileReceipt = activeReconcile?.receipt ?? undefined
+  const reconcileReasonText = String(activeReconcile?.reason ?? '').trim()
+  const reconcileTooLong = reconcileReasonText.length > 500
+  const openReconcile = item => {
+    setReconcile({
+      goalId: goal?.id,
+      slotId: item.id,
+      nodeId: item.nodeId,
+      expectedRevision: contract.revision,
+      expectedTarget: contract.target,
+      outcome: 'released',
+      requestId: `prog-reconcile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      reason: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeReconcile = () => {
+    if (reconcileInFlight.current) return
+    setReconcile(undefined)
+  }
+  const submitReconcile = async () => {
+    const current = reconcile
+    if (!current || current.goalId !== goal?.id || current.receipt || reconcileInFlight.current) return
+    const text = String(current.reason ?? '').trim()
+    if (busy || disabled || !text || text.length > 500) return
+    reconcileInFlight.current = true
+    setReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await reconcileProgram?.({
+        slotId: current.slotId,
+        outcome: current.outcome,
+        reason: text,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        requestId: current.requestId,
+      })
+      const source = data?.receipt ?? {}
+      const receipt = {
+        recordId: String(source.recordId ?? source.id ?? data?.record?.id ?? ''),
+        slotId: String(source.slotId ?? current.slotId),
+        outcome: String(source.outcome ?? current.outcome),
+        at: source.at ?? data?.record?.at ?? '',
+        replayed: source.replayed === true,
+      }
+      setReconcile(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: '', receipt } : entry)
+    } catch (error) {
+      const message = waiverErrorText(error)
+      setReconcile(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      reconcileInFlight.current = false
+    }
+  }
   const submit = async () => {
     if (!dialog) return
     let saved = false
@@ -2305,6 +2408,21 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
         <Button size="sm" variant="outline" disabled={busy || disabled}
           aria-label={pt(t, 'ck.wf.waive.openLabel', { id: item.id })}
           onClick={() => openWaive(item)}>{pt(t, 'ck.wf.waive.open')}</Button>
+      </div>)}
+    </div> : null}
+    {reconcilable.length ? <div className="sa-ck-wf-rows sa-wf-program-reconcile">
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.reconcile.title')}</span>
+        <Tag tone="warning">{reconcilable.length}</Tag>
+      </div>
+      <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.reconcile.hint')}</p>
+      {reconcilable.map(item => <div key={item.id} className="sa-ck-manual-row" data-state={item.state}>
+        <span className="sa-mono">{item.id}</span>
+        <span className="sa-ck-manual-title">{waiverNodeLabel(item)}</span>
+        <Tag tone="warning">{pt(t, 'ck.wf.reconcile.unknown')}</Tag>
+        <Button size="sm" variant="outline" disabled={busy || disabled}
+          aria-label={pt(t, 'ck.wf.reconcile.openLabel', { id: item.id })}
+          onClick={() => openReconcile(item)}>{pt(t, 'ck.wf.reconcile.open')}</Button>
       </div>)}
     </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
@@ -2546,6 +2664,69 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
           <p className="sa-hint">{pt(t, 'ck.wf.waive.reasonHint')}</p>
           {waiverTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.waive.tooLong')}</p> : null}
           {activeWaiver.error ? <p className="sa-hint sa-info-warn" role="alert">{activeWaiver.error}</p> : null}
+        </> : null}
+    </Modal>
+    <Modal open={Boolean(activeReconcile)} onClose={closeReconcile}
+      title={pt(t, reconcileReceipt ? 'ck.wf.reconcile.receiptTitle' : 'ck.wf.reconcile.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.reconcile.cancel')}
+      footer={reconcileReceipt
+        ? <Button variant="primary" size="sm" onClick={closeReconcile}>{pt(t, 'ck.wf.reconcile.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeReconcile?.submitting} onClick={closeReconcile}>{pt(t, 'ck.wf.reconcile.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeReconcile?.submitting || busy || disabled || !reconcileReasonText || reconcileTooLong)}
+            onClick={() => { void submitReconcile() }}>
+            {pt(t, activeReconcile?.submitting ? 'ck.wf.reconcile.submitting' : 'ck.wf.reconcile.confirm')}
+          </Button>
+        </>}>
+      {activeReconcile && reconcileReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.reconcile.receiptHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.reconcile.receiptRecord')}</dt><dd className="sa-mono">{reconcileReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.reconcile.receiptSlot')}</dt><dd className="sa-mono">{reconcileReceipt.slotId || activeReconcile.slotId}</dd>
+            <dt>{pt(t, 'ck.wf.reconcile.receiptOutcome')}</dt>
+            <dd>{pt(t, reconcileReceipt.outcome === 'consumed'
+              ? 'ck.wf.reconcile.outcome.consumed' : 'ck.wf.reconcile.outcome.released')}</dd>
+            <dt>{pt(t, 'ck.wf.reconcile.receiptAt')}</dt><dd>{reconcileReceipt.at ? <When at={reconcileReceipt.at} /> : '—'}</dd>
+          </dl>
+          {reconcileReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.reconcile.replayed')}</p> : null}
+        </div>
+        : activeReconcile ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.reconcile.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.reconcile.version')}</dt>
+            <dd className="sa-mono">{activeReconcile.expectedTarget
+              ? pt(t, 'ck.wf.target', { target: activeReconcile.expectedTarget, revision: activeReconcile.expectedRevision ?? '—' })
+              : pt(t, 'ck.wf.noTarget')}</dd>
+            <dt>{pt(t, 'ck.wf.reconcile.selected')}</dt><dd className="sa-mono">{activeReconcile.slotId}</dd>
+            <dt>{pt(t, 'ck.wf.reconcile.node')}</dt><dd>{waiverNodeLabel(activeReconcile)}</dd>
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.reconcile.outcomeLabel')}</span>
+            <Select value={activeReconcile.outcome}
+              label={pt(t, 'ck.wf.reconcile.outcomeLabel')}
+              disabled={activeReconcile.submitting}
+              options={[
+                { value: 'released', label: pt(t, 'ck.wf.reconcile.outcome.releasedOption') },
+                { value: 'consumed', label: pt(t, 'ck.wf.reconcile.outcome.consumedOption') },
+              ]}
+              onChange={value => setReconcile(entry => entry && entry.requestId === activeReconcile.requestId
+                ? { ...entry, outcome: value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.reconcile.outcomeHint')}</p>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.reconcile.reasonLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeReconcile.reason}
+              disabled={activeReconcile.submitting}
+              aria-label={pt(t, 'ck.wf.reconcile.reasonLabel')}
+              placeholder={pt(t, 'ck.wf.reconcile.reasonPlaceholder')}
+              onChange={event => setReconcile(entry => entry && entry.requestId === activeReconcile.requestId
+                ? { ...entry, reason: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.reconcile.reasonHint')}</p>
+          {reconcileTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.reconcile.tooLong')}</p> : null}
+          {activeReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeReconcile.error}</p> : null}
         </> : null}
     </Modal>
   </section>
@@ -4029,7 +4210,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <ComplianceCard goal={goal} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
-      acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage}
+      acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage} reconcileProgram={actions.reconcileProgram}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
       highlightAcId={focusAc?.id} />
@@ -4219,6 +4400,12 @@ export function CockpitPage({ route }) {
     // G-000011：豁免成功后的刷新失败不能把已落账的决定误报为失败。
     waiveUsage: async payload => {
       const data = await act('workflow.waive-usage', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
+    // P0：未知程序槽位核对成功后的刷新失败同样不能把已落账的决定误报为失败。
+    reconcileProgram: async payload => {
+      const data = await act('workflow.reconcile-program', payload)
       try { await reloadAll() } catch (error) { notifyError(error) }
       return data
     },

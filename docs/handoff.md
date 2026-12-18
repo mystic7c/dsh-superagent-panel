@@ -22,7 +22,9 @@
 
 2026-12-18 迟到结果与程序活动并发池：执行器结算携带原 `planId`，旧计划迟到结果不能改写新计划同名任务；协调者在停止/暂停、目标停止、协同关闭或计划已换版后到达的结果只归档为说明（`action: late`）并结束唤醒，不提交计划/结论、不自动验收。工作流 `deliver/pr-ready/await-deploy/full-verify` 外部程序节点占同一并发池槽位（`kind:'program'`，不占 `agentRuns`/token 预算与豁免列表），接管遗留预留转 `unknown` 并继续占用，未知槽位阻止自动重放（`workflow.program-reconcile`）；纯台账读取不占池。验证：Host 2236/2236、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；均为本地夹具/注入 worker，未做真实进程强杀、长期服务或浏览器实测。
 
-下一步用获准的新样本验证真实父节点交接、真实多成员产物/取消/未决交接、迟到结果与真实停止/重启组合；继续处理 A0-A 的兼容入口、旧 JSON 迁移回滚、真实业务产物与服务重启/未确认退出核对。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-HANDOFF](ac-orch-progress.md#e-handoff)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)、[E-RESUME](ac-orch-progress.md#e-resume)。
+2026-12-18 未知程序槽位人工核对：验证台账中 `kind:'program'` 且 `state:'unknown'` 的槽位（外部程序活动结果未知、保留并发占用并阻止自动重放）新增人工核对入口。`WorkflowStore.reconcileProgramSlot` 仅允许核对 `unknown` 程序槽位为 `consumed`（确认已发生）或 `released`（确认未发生），记录 `programReconciliation`（决定引用、结论、操作者、时间、原因）并把停在 `workflow.program-reconcile` 的节点放回 `pending`、台账 `waiting` 回到 `active`；同一决定引用幂等、另一决定拒绝、`reserved` 须正常结算、过期快照拒绝，重新武装槽位清除上一轮核对标记。`workflow.reconcile-program` 动作由服务端注入操作者（忽略请求体 `actor`），写不可变决定记录 `program-slot-reconcile`（原因、结论、操作者、槽位快照、契约修订/候选）并支持 `requestId` 幂等/冲突与目标、台账、槽位状态守卫；面板验证台账列出未知槽位并提供「核对程序槽位」确认弹窗（结论选择、必填依据、失败保留输入与 requestId 重试、回执展示），中英文案同步。补真实子进程 SIGKILL 强杀持有程序预留的台账进程回归：接管把预留转 `unknown` 占池，人工核对 `released` 后释放占用并放回节点。另覆盖核对后重新武装槽位、下一轮成功交付并结算 `consumed`。验证：Host 2240/2240、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；未做真实 Host 停止/重启组合、长期服务或真实外部平台副作用唯一性验证。
+
+下一步用获准的新样本验证真实父节点交接、真实多成员产物/取消/未决交接、迟到结果与真实 Host 停止/重启组合；继续处理 A0-A 的兼容入口、旧 JSON 迁移回滚、真实业务产物与服务重启/未确认退出核对。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-HANDOFF](ac-orch-progress.md#e-handoff)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)、[E-RESUME](ac-orch-progress.md#e-resume)。
 
 ## 历史接续摘要（2026-12-14 核对）
 
