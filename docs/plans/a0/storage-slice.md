@@ -51,3 +51,28 @@ node scripts/kernel-control.mjs "$state_dir" resume probe-1
 ```
 
 MODEL_STARTED 表示首个标准输出。只有原回执为 cancelled 或 timeout 且 exitConfirmed 为真时才允许恢复。恢复以新 Run 重做同版本固定任务，保留原请求和预留序号。重复恢复同一父请求只回读已有后继。若后继再次中断，使用后继 ID 核对。若控制进程被强杀且仅留预留，状态为 unknown，禁止盲重试。没有用量报告时保留 null。验收记录见 [E-RESUME](../../ac-orch-progress.md#e-resume)。
+
+### 受信配置、预算与结果产物（schema 3）
+
+2026-12-18 续片把独立控制入口从固定任务扩展为一次性受信配置、持久预算与可核对产物。schema 升到 3：新增 `kernel_policy`（单一不可静默改写配置）与 `kernel_runs`（每次运行的预留、结算、用量与产物引用）；schema 1 / 2 都须显式 `upgrade: true`，从 v1 先补回执表再建 v3 表，从 v2 仅补 v3 表，中断升级仍整体回滚。状态目录允许存在私有 `artifacts/` 目录，打开时核对属主、权限与无链接别名。
+
+```sh
+node scripts/kernel-control.mjs "$state_dir" configure /absolute/policy.json
+node scripts/kernel-control.mjs "$state_dir" status
+node scripts/kernel-control.mjs "$state_dir" run probe-2 codex-probe
+node scripts/kernel-control.mjs "$state_dir" artifact probe-2
+```
+
+受信配置须为当前用户所有、非符号链接且不可被他人写入的绝对路径文件，JSON 最大 64 KiB，经严格解析与规范化摘要保存。支持字段仅有：
+
+- `allowedTasks`：`check-panel`、`codex-version`、`codex-probe` 的子集，拒绝未知任务与重复项。
+- `maxRuns` / `maxTokens`：非负安全整数或 `null`（不限制）；分别约束全部受控运行次数与模型任务用量余额。
+- `backend.codexVersion`：可选固定 Codex CLI 版本；模型任务探测到的版本不一致时在调用模型前失败。
+
+首次安装 `configure` 后，同内容重提幂等，不同内容拒绝（409）且不改在用配置；有遗留预留时拒绝安装。默认（无配置行）仍允许全部固定任务且不限额，保持旧控制目录可用。
+
+- **预算**：claim 与回执同事务先检查允许任务与预算、插入 `reserved` 运行行，再启动子进程；未获准入时不写回执、不产生运行记录。完成回执同事务结算为 `consumed` 或 `unknown` 并登记产物。`maxRuns` 计全部预留/已耗/未知运行；`maxTokens` 仅约束模型运行，有限余额遇到模型预留、未知退出或已耗但未上报用量时冻结（`availableTokens: 0`）并阻止新模型运行；单次调用仍可能超余额。新控制者打开目录时把旧 ownerEpoch 遗留的 `reserved` 行转为 `unknown` 并保持占用。
+- **产物**：每次完成运行把规范化结果（任务、状态、答案/版本/用量/错误与时间）原子写入 `artifacts/<sha256>.json`（目录 0700、文件 0600），并在完成回执登记 `{ref, sha256, bytes, mediaType}`。`artifact <runId>` 重新读取并核对路径、权限、字节数、摘要与规范 JSON；缺失或篡改拒绝。产物写入失败时记录 `artifactError`，运行预算仍正常结算。模型答案仍仅限固定算术题，不代表真实业务产物。
+- **未完成**：未实现旧 Engine JSON 的单写者迁移、兼容入口与回滚；未实现长期服务、跨进程停止或服务重启演练；未做真实业务后端配置与真实业务产物。完整 AC-ORCH-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
+
+验证：本轮新增配置限定/幂等/冲突、maxRuns 与 token 预算、未上报用量冻结、版本不匹配前置拒绝、运行产物读取与篡改反例、接管遗留预留转 unknown、schema v2→v3 升级及 artifacts 目录权限测试。全量 Host 2223/2223、发布工具 12/12，完整 gates 通过；Node 24.22.2。真实 Codex 模型中断与恢复记录沿用上节，不宣称本轮重新调用真实模型。

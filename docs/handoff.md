@@ -12,9 +12,11 @@
 
 本地分支 `fix/orch-p0-closure` 基于 `origin/develop` 的 `a582596`。以[本轮 P0 进展](ac-orch-progress.md#本轮-p0-进展)为当前状态，下方旧版本记录仅供回查。AC-020 旧计划和未决冲突两条反例已有修复。结论提交需刷新客户端并带计划 ID。必需任务取消按目标核对 Host Peer 许可。协同与工作流分别持久预留，有限 token 余额独占到结算。[独立命令](plans/a0/storage-slice.md)已用真实 Codex 固定算术题完成中断、确认退出、新 Run 重做与重复请求回读。未发布或迁移桌面数据。
 
-2026-12-18 续轮补齐停止与执行许可的三个缺口：协同与工作流节点派发共用 Host 并发池（`live.json` 的 `executor.maxConcurrent` 默认 2，与协同预算 `maxConcurrent` 取更严值；配对预留只计一次，unknown 持续占用）；引擎加载时把遗留的协同 `reserved` 与工作流 `collaboration:` 尝试转为 `unknown`，保留用量占用；协调者与成员运行按有效结果记录连续无进展，连续 3 次（可由 `budget.maxNoProgress` 配置）没有计划采纳、任务成功或阻断问题/冲突解决时暂停协同，操作者显式恢复会重置计数。回归证据见台账 [E-START](ac-orch-progress.md#e-start) 与 [E-RESERVE](ac-orch-progress.md#e-reserve)；`node --test lib/live/*.test.js` 2217/2217、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未做真实进程强杀、真实并发停止/重启组合或浏览器实测；独立派发的程序任务尚未纳入同一池。
+2026-12-18 续轮补齐停止与执行许可的三个缺口：协同与工作流节点派发共用 Host 并发池（`live.json` 的 `executor.maxConcurrent` 默认 2，与协同预算 `maxConcurrent` 取更严值；配对预留只计一次，unknown 持续占用）；引擎加载时把遗留的协同 `reserved` 与工作流 `collaboration:` 尝试转为 `unknown`，保留用量占用；协调者与成员运行按有效结果记录连续无进展，连续 3 次（可由 `budget.maxNoProgress` 配置）没有计划采纳、任务成功或阻断问题/冲突解决时暂停协同，操作者显式恢复会重置计数。回归证据见台账 [E-START](ac-orch-progress.md#e-start) 与 [E-RESERVE](ac-orch-progress.md#e-reserve)。
 
-下一步用获准的新样本验证真实父节点交接、迟到结果与真实停止/重启组合，并把独立程序任务纳入统一池；再接独立受信配置、业务产物及迁移回滚。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-RESUME](ac-orch-progress.md#e-resume)。
+2026-12-18 再续轮推进 A0-A 独立运行：独立控制入口升到 schema 3，支持一次性受信策略 `configure`（允许任务、`maxRuns`/`maxTokens`、固定 Codex 版本，幂等且不可静默改写）、持久运行预算行（预留/结算、未上报用量与未知退出冻结、旧 ownerEpoch 遗留预留转 unknown）、以及结果产物原子写入 `artifacts/<sha256>.json` 并通过 `artifact` 命令校验摘要读取；schema 1/2 显式升级到 3，artifacts 目录纳入私有目录校验。说明见 [存储分片](plans/a0/storage-slice.md)，证据见台账 [E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)。全量验证：`node --test lib/live/*.test.js` 2223/2223、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未实现旧 Engine JSON 单写者迁移/兼容入口/回滚，未做真实业务后端或业务产物、真实服务重启或浏览器实测；独立派发的程序任务尚未纳入统一池。
+
+下一步用获准的新样本验证真实父节点交接、迟到结果与真实停止/重启组合；继续处理 A0-A 的兼容入口、旧 JSON 迁移回滚、真实业务产物与服务重启/未确认退出核对。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)、[E-RESUME](ac-orch-progress.md#e-resume)。
 
 ## 历史接续摘要（2026-12-14 核对）
 

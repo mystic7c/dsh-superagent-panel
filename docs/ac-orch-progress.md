@@ -7,17 +7,17 @@
 实现：已有实现 6；部分实现 49；尚未实现 4。
 验证：首交通过 14；自动化已验 34；待真实验收 7；待验 4。
 
-**三个 P0 子任务已完成本轮开发，停止与执行许可续轮补齐共用并发池、重启预留核对与无进展停车。** AC-020 已有必需任务取消授权反例，AC-028、054 已有跨运行争用与共用并发池回归，AC-044 已用独立 Codex CLI 完成中断与恢复冒烟。真实父节点交接、真实并发停止/重启、可信配置和迁移仍有缺口，59 条 AC 的主要状态计数保持不变。
+**三个 P0 子任务持续推进：本轮 A0-A 独立运行接入受信配置、预算与结果产物；停止与执行许可的并发池、重启核对与无进展停车已在上一轮补齐。** AC-020 已有必需任务取消授权反例，AC-028、054 已有跨运行争用与共用并发池回归，AC-044 已用独立 Codex CLI 完成中断与恢复，并新增受信配置/预算/产物回归。真实父节点交接、真实并发停止/重启、旧数据迁移与业务 UAT 仍有缺口，59 条 AC 的主要状态计数保持不变。
 
 ### 本轮 P0 进展
 
-本地未发布代码用 Node 24.22.2 验证。Host 2217/2217、发布工具 12/12、渲染 780 项通过。另跳过 1 项 UAT 结果归属检查，夹具没有启用 UAT 的仓库卡片。语法、构建一致性、词条、类型、文档与方法检查通过，架构规则未配置而跳过。本轮新增回归覆盖统一并发池、跨台账重启核对与无进展停车（单 Host 进程、注入后端，未做真实进程强杀或浏览器实测）。此前轮次临时解包后在 DSH 0.3.0-rc.4 独立配置及空状态下经 Chrome 验证 Host API 和四个页签，控制台零错误；真实模型只验证固定算术题。未在浏览器执行真实协同收口，未验证 Octo 或业务 UAT。
+本地未发布代码用 Node 24.22.2 验证。Host 2223/2223、发布工具 12/12、渲染 780 项通过。另跳过 1 项 UAT 结果归属检查，夹具没有启用 UAT 的仓库卡片。语法、构建一致性、词条、类型、文档与方法检查通过，架构规则未配置而跳过。本轮新增回归覆盖受信策略配置（允许任务/后端版本/不可改写）、maxRuns 与 maxTokens 预算及未上报用量冻结、运行产物摘要与篡改反例、接管遗留预留转 unknown、schema v2→v3 升级与 artifacts 目录权限；上一轮覆盖统一并发池、跨台账重启核对与无进展停车（均为注入后端或本地进程夹具，未做真实进程强杀或浏览器实测）。此前轮次临时解包后在 DSH 0.3.0-rc.4 独立配置及空状态下经 Chrome 验证 Host API 和四个页签，控制台零错误；真实模型只验证固定算术题。未在浏览器执行真实协同收口，未验证 Octo 或业务 UAT。
 
 | 任务 | 本轮开发与证据 | 下一项 |
 | --- | --- | --- |
 | 协同收口与版本 | [E-PROBE](#e-probe)、[E-CANCEL](#e-cancel) 覆盖 AC-020 版本、未决项和按目标授权。旧页面须刷新 | 用真实调查子协同检验产物、取消记录与未决事项向父节点交接 |
-| 停止与执行许可 | [E-START](#e-start)、[E-RESERVE](#e-reserve) 覆盖协同及工作流目标的限额竞争、确认未启动退款、未知冻结；续轮补齐共用并发池、重启预留转 unknown 与连续无进展停车 | 补迟到结果反例、真实停止/重启组合，并将独立派发程序任务纳入同一池 |
-| A0-A 独立运行 | [E-CONTROL](#e-control)、[E-RESUME](#e-resume) 覆盖真实 Codex 中断、退出确认、独立进程恢复和回执去重 | 接入可信后端配置、预算、业务产物和迁移回滚 |
+| 停止与执行许可 | [E-START](#e-start)、[E-RESERVE](#e-reserve) 覆盖协同及工作流目标的限额竞争、确认未启动退款、未知冻结；共用并发池、重启预留转 unknown 与连续无进展停车已有自动化 | 补迟到结果反例、真实停止/重启组合，并将独立派发程序任务纳入同一池 |
+| A0-A 独立运行 | [E-KERNEL](#e-kernel)、[E-CONTROL](#e-control)、[E-RESUME](#e-resume) 覆盖真实 Codex 中断与恢复回执、schema 3 受信配置、持久预算与摘要产物 | 做兼容入口、旧 JSON 单写者迁移与回滚，真实业务后端/产物及服务重启与未确认退出实测 |
 
 - 相对旧表，004、008、032、045、047、055 从尚未实现调为部分实现。已找到计划修订、协同消息、执行桥、策略或实例证据。032 仍缺真实缺陷全过程，008/055 仍缺定向投递。
 - 038、049 改按自动化记账。历史首交没有直接覆盖停滞走查和完整协同概览。059 已有旧 Bot 映射与替换回归。020 的旧反例保留在证据目录。
@@ -77,7 +77,7 @@
 | AC-ORCH-041 | DSH 与至少一个 CLI 后端的 Agent 交换证据并调整任务 | 尚未实现 | 待验 | 有后端适配及协同内消息，未见 DSH 与 CLI 互通的受控执行桥 | [E-BACKEND](#e-backend)、[E-COORD](#e-coord) | 同目标跨后端换证改计划，核对版本、身份、预算、工具缺失、取消与接手 |
 | AC-ORCH-042 | 另一入口提交伪造身份/旧版本命令，或内核不可达时提交决定 | 部分实现 | 自动化已验 | 内嵌入口检查身份，缓存读取与未知写结果有提示，内核回执独立测试 | [E-ACCESS](#e-access)、[E-KERNEL](#e-kernel)、[E-UI](#e-ui) | 独立入口拒绝伪造或过期命令，断连只读带时间缓存，未知命令不自动重放 |
 | AC-ORCH-043 | 嵌入模式向独立内核交接及回滚，旧进程仍有在飞任务 | 部分实现 | 自动化已验 | 独立本机控制入口验证排他、跨进程回读及未知保留，尚未接管旧 Engine | [E-KERNEL](#e-kernel)、[E-STATE](#e-state)、[E-CONTROL](#e-control) | 带在飞任务双向交接，验证唯一控制者、动作键、原件与预算保持 |
-| AC-ORCH-044 | 未启动 DSH，独立启动内核并通过控制入口运行已核验 CLI 任务 | 部分实现 | 自动化已验 | 独立进程执行固定 Codex 算术题，保存答案及回执，确认退出后新 Run 重做，重复恢复去重 | [E-KERNEL](#e-kernel)、[E-DESIGN](#e-design)、[E-CONTROL](#e-control)、[E-RESUME](#e-resume) | 绑定可信配置、预算与业务产物，验证服务重启和未确认退出核对 |
+| AC-ORCH-044 | 未启动 DSH，独立启动内核并通过控制入口运行已核验 CLI 任务 | 部分实现 | 自动化已验 | 独立进程执行固定 Codex 算术题，保存答案及回执，确认退出后新 Run 重做，重复恢复去重；受信配置（任务/后端版本）、次数/token 预算与摘要产物已有自动化 | [E-KERNEL](#e-kernel)、[E-DESIGN](#e-design)、[E-CONTROL](#e-control)、[E-RESUME](#e-resume) | 真实业务后端配置与业务产物、服务重启和未确认退出实测，旧数据迁移与回滚仍缺 |
 | AC-ORCH-045 | 新目标提出普通计划调整，观察若干轮后满足提示条件 | 部分实现 | 自动化已验 | 默认未授权不自动采纳，初始与普通类别分别放开 | [E-TEAM](#e-team)、[E-COORD](#e-coord) | 补观察计数、差异与影响展示，证明到阈值只提示、已读与超时不授权 |
 | AC-ORCH-046 | 用户收紧自动采用，或契约改变后旧页面/在飞任务继续操作 | 部分实现 | 自动化已验 | 目标与仓库策略取更严交集，自动接入只收紧不放宽 | [E-TEAM](#e-team)、[E-ACCESS](#e-access) | 绑定契约修订，在旧页面、在飞与派发竞争时重核，历史动作保留 |
 | AC-ORCH-047 | 用户整体采纳或要求修改一组关联计划变化，原修订已被替代 | 部分实现 | 自动化已验 | 新提案替代旧提案，整体采纳或拒绝，采纳日志支持跨存储失败恢复 | [E-COORD](#e-coord)、[E-TEAM](#e-team) | 实测要求修改生成新修订、旧提案拒绝、部分执行失败不抹去已采纳事实 |
@@ -126,7 +126,7 @@
 
 ### E-KERNEL
 
-[A0-A 存储分片与边界](plans/a0/storage-slice.md) · [SQLite 存储](../lib/orchestration/store.js) · [本地持久回执](../lib/orchestration/receipts.js) · [请求编码](../lib/orchestration/request.js) · [回执/升级回归](../lib/live/orchestration-receipts.test.js) · [持久读取边界回归](../lib/live/orchestration-receipt-boundaries.test.js) · [跨进程/事务回归](../lib/live/orchestration-store.test.js) · [目录与 SQLite 侧车路径回归](../lib/live/orchestration-store-paths.test.js)。真实子进程锁、崩溃释放、持久 epoch、本地同事务回执/重启去重与显式 schema 升级的局部实证；尚未接 Engine、服务、后端桥或迁移，不代表 A0.1 或独立内核已通过。
+[A0-A 存储分片与边界](plans/a0/storage-slice.md) · [SQLite 存储](../lib/orchestration/store.js) · [本地持久回执](../lib/orchestration/receipts.js) · [请求编码](../lib/orchestration/request.js) · [策略与预算](../lib/orchestration/policy.js) · [产物登记](../lib/orchestration/artifacts.js) · [回执/升级回归](../lib/live/orchestration-receipts.test.js) · [持久读取边界回归](../lib/live/orchestration-receipt-boundaries.test.js) · [跨进程/事务回归](../lib/live/orchestration-store.test.js) · [目录与 SQLite 侧车路径回归](../lib/live/orchestration-store-paths.test.js)。真实子进程锁、崩溃释放、持久 epoch、本地同事务回执/重启去重与显式 schema 升级（v1/v2→v3）的局部实证；schema 3 新增受信配置表、运行预算表和产物摘要校验。尚未接 Engine 兼容入口、HTTP、服务、后端桥或旧数据迁移器，不代表 A0.1 或独立内核已通过。
 
 ### E-USAGE
 
@@ -195,7 +195,7 @@
 
 ### E-CONTROL
 
-[本机控制说明](plans/a0/storage-slice.md) · [入口](../scripts/kernel-control.mjs) · [控制器](../lib/orchestration/service.js) · [进程测试](../lib/live/orchestration-control.test.js)。首批专项 3/3。临时独立目录真实执行 check-panel（Node v24.22.2）、codex-version（项目解析到 0.179.0-alpha.5.1），新进程 show 返回原请求与 epoch。首批仅检查本机命令、预留和回执，模型证据见下。
+[本机控制说明](plans/a0/storage-slice.md) · [入口](../scripts/kernel-control.mjs) · [控制器](../lib/orchestration/service.js) · [策略与预算](../lib/orchestration/policy.js) · [产物登记](../lib/orchestration/artifacts.js) · [进程测试](../lib/live/orchestration-control.test.js)。临时独立目录真实执行 check-panel（Node v24.22.2）、codex-version（项目解析到 0.179.0-alpha.5.1），新进程 show 返回原请求与 epoch。续片新增受信配置 `configure`（允许任务、次数/token 预算、Codex 版本固定、幂等与冲突拒绝）、`status` 预算摘要、`artifact` 摘要读取；预算按运行行持久预留与结算，未上报用量/未知退出冻结模型 token，旧 ownerEpoch 遗留预留转 unknown；产物原子写入 `artifacts/<sha256>.json` 并在完成回执登记，读取校验路径、字节数、摘要与规范 JSON。测试覆盖限定任务、预算耗尽/冻结、版本不匹配前置拒绝、产物篡改反例和 schema 3 升级；真实业务后端/产物和服务重启待验。
 
 ### E-CANCEL
 
@@ -207,7 +207,7 @@
 
 ### E-RESUME
 
-[模型入口](../lib/orchestration/model-probe.js) · [控制专项](../lib/live/orchestration-control.test.js) 6/6，覆盖真实子进程夹具、仅预留、退出不明、重复恢复和重启回读。另在独立临时目录由 Codex 执行真实 CLI 冒烟。沙箱内首次未取得模型事件，改用获准的本机 Codex 0.179.0-alpha.5.1。2026-12-18 UTC 04:49:35，p0-2 在首个输出后收到 SIGTERM，claim 3 记录 cancelled、确认退出，用量未知。后继 `resume-fb85d8cad80e44b86d56941dfb0a78288504e15867f2c2575c71af92651311fd` 的 claim 5 在 04:49:41 成功，答案 42，报告 11,855 token。再次恢复返回同一回执，临时解包后的 CLI 也能读回两笔原始记录。只证明固定任务以新 Run 重做，未恢复原模型上下文，不代表业务 UAT 或完整 A0 验收。
+[模型入口](../lib/orchestration/model-probe.js) · [控制专项](../lib/live/orchestration-control.test.js)覆盖真实子进程夹具、仅预留、退出不明、重复恢复、重启回读、受信配置、预算冻结、版本不匹配和产物校验。另在独立临时目录由 Codex 执行真实 CLI 冒烟。沙箱内首次未取得模型事件，改用获准的本机 Codex 0.179.0-alpha.5.1。2026-12-18 UTC 04:49:35，p0-2 在首个输出后收到 SIGTERM，claim 3 记录 cancelled、确认退出，用量未知。后继 `resume-fb85d8cad80e44b86d56941dfb0a78288504e15867f2c2575c71af92651311fd` 的 claim 5 在 04:49:41 成功，答案 42，报告 11,855 token。再次恢复返回同一回执，临时解包后的 CLI 也能读回两笔原始记录。只证明固定任务以新 Run 重做，未恢复原模型上下文，不代表业务 UAT、真实业务产物或完整 A0 验收。
 
 ## 剩余开发计划
 

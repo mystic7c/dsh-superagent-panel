@@ -29,6 +29,8 @@
     "lib/orchestration/store.js",
     "lib/orchestration/service.js",
     "lib/orchestration/model-probe.js",
+    "lib/orchestration/policy.js",
+    "lib/orchestration/artifacts.js",
     "lib/orchestration/migrations.js",
     "lib/orchestration/request.js",
     "lib/orchestration/receipts.js",
