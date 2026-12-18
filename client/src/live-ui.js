@@ -101,7 +101,7 @@ Object.assign(PAGE_TEXT, {
     other: ['触发方式：{trigger}', 'Trigger: {trigger}'],
     label: ['触发方式', 'Triggered by'], hint: ['这次运行是怎么触发的', 'How this run was started'] },
   runStop: { done: ['完成', 'Done'], error: ['执行失败', 'Failed'], timeout: ['超时', 'Timed out'],
-    worker_failed: ['worker 失败', 'Worker failed'], no_changes: ['无改动', 'No changes'],
+    backend_quota: ['等待后端额度恢复', 'Waiting for backend quota'], worker_failed: ['worker 失败', 'Worker failed'], no_changes: ['无改动', 'No changes'],
     gate_failed: ['闸门未通过', 'Gate failed'], prepare_failed: ['准备工作区失败', 'Worktree preparation failed'],
     bootstrap_failed: ['依赖安装失败', 'Dependency install failed'], guard_failed: ['改动校验失败', 'Change guard failed'],
     commit_failed: ['提交失败', 'Commit failed'], push_failed: ['推送失败', 'Push failed'],
@@ -607,7 +607,7 @@ export function runTriggerLabel(t, run) {
 
 /** Why a run stopped (P0 `run.stopReason`/`errorCode`) → label + tone; an unknown reason stays visible. */
 export const RUN_STOP_REASON_KEYS = { done: 'runStop.done', error: 'runStop.error', timeout: 'runStop.timeout',
-  worker_failed: 'runStop.worker_failed', no_changes: 'runStop.no_changes', gate_failed: 'runStop.gate_failed',
+  backend_quota: 'runStop.backend_quota', worker_failed: 'runStop.worker_failed', no_changes: 'runStop.no_changes', gate_failed: 'runStop.gate_failed',
   prepare_failed: 'runStop.prepare_failed', bootstrap_failed: 'runStop.bootstrap_failed', guard_failed: 'runStop.guard_failed',
   commit_failed: 'runStop.commit_failed', push_failed: 'runStop.push_failed', mr_failed: 'runStop.mr_failed',
   interrupted: 'runStop.interrupted', stopped: 'runStop.stopped',
@@ -615,7 +615,7 @@ export const RUN_STOP_REASON_KEYS = { done: 'runStop.done', error: 'runStop.erro
   review_stale: 'runStop.review_stale', report_delivered: 'runStop.report_delivered',
   waiting_for_human: 'runStop.waiting_for_human' }
 export const RUN_STOP_TONE = { done: 'success', no_changes: 'warning', gate_failed: 'warning', mr_failed: 'warning',
-  interrupted: 'warning', stopped: 'neutral', error: 'danger', timeout: 'danger', worker_failed: 'danger',
+  interrupted: 'warning', stopped: 'neutral', error: 'danger', timeout: 'danger', backend_quota: 'warning', worker_failed: 'danger',
   prepare_failed: 'danger', bootstrap_failed: 'danger', guard_failed: 'danger', commit_failed: 'danger', push_failed: 'danger',
   worker_lost: 'danger', route_unsupported: 'danger', review_stale: 'warning', report_delivered: 'success',
   waiting_for_human: 'warning' }
@@ -636,7 +636,7 @@ export const RUN_HANDOFF_STATUSES = new Set(['ci-pending', 'ci-passed', 'mr-open
   'gates-passed', 'ready'])
 /** A settled run's shape comes from how it ended (`stopReason`); an unknown reason keeps the phase's own shape. */
 export const RUN_STOP_STATE = { done: 'done', no_changes: 'warning', gate_failed: 'warning', mr_failed: 'warning',
-  interrupted: 'warning', stopped: 'idle', error: 'error', timeout: 'error', worker_failed: 'error',
+  interrupted: 'warning', stopped: 'idle', error: 'error', timeout: 'error', backend_quota: 'idle', worker_failed: 'error',
   prepare_failed: 'error', bootstrap_failed: 'error', guard_failed: 'error', commit_failed: 'error', push_failed: 'error',
   worker_lost: 'error', route_unsupported: 'error', review_stale: 'warning', report_delivered: 'done',
   waiting_for_human: 'warning' }

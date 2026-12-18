@@ -221,7 +221,7 @@ Object.assign(PAGE_TEXT, {
   'members.collab.run.succeeded': ['已完成', 'Succeeded'],
   'members.collab.run.failed': ['失败', 'Failed'],
   'members.collab.run.tokens': ['{tokens} tokens', '{tokens} tokens'],
-  'members.collab.budget.line': ['预算：token {tokens}{maxTokens} · 运行 {runs}{maxRuns}', 'Budget: {tokens}{maxTokens} tokens · {runs}{maxRuns} runs'],
+  'members.collab.budget.line': ['用量：{tokens} tokens · 运行 {runs}{maxRuns}', 'Usage: {tokens} tokens · {runs}{maxRuns} runs'],
   'members.collab.budget.unknown': ['未设置', 'not set'],
   'members.collab.task.instanceTask': ['实例任务 {id}', 'Instance task {id}'],
   'members.collab.suggestions.title': ['成员建议', 'Member suggestions'],
@@ -844,7 +844,6 @@ export function CollaborationsView({ route }) {
   const usedRuns = Math.max(0, Number(collabBudget.usedRuns) || 0)
   const budgetText = pt(t, 'members.collab.budget.line', {
     tokens: usedTokens,
-    maxTokens: Number.isFinite(collabBudget.maxTokens) ? ` / ${collabBudget.maxTokens}` : '',
     runs: usedRuns,
     maxRuns: Number.isFinite(collabBudget.maxRuns) ? ` / ${collabBudget.maxRuns}` : '',
   })

@@ -95,7 +95,6 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.kind.repoMissing': ['仓库缺失', 'Repository missing'],
   'ck.needs.kind.roundLimit': ['达到轮次上限', 'Round cap reached'],
   'ck.needs.kind.ticketLimit': ['达到工单上限', 'Ticket cap reached'],
-  'ck.needs.kind.budgetLimit': ['达到预算上限', 'Budget cap reached'],
   'ck.needs.kind.stopped': ['目标已停止', 'Goal stopped'],
   'ck.needs.kind.acUnknown': ['AC 范围待核对', 'AC scope needs review'],
   'ck.needs.kind.generic': ['需要你处理', 'Needs you'],
@@ -150,7 +149,6 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.repoMissing.title': ['目标仓库不在配置里', 'The goal repository is missing from config'],
   'ck.needs.roundLimit.title': ['已达到轮次上限', 'Round cap reached'],
   'ck.needs.ticketLimit.title': ['已达到工单上限', 'Ticket cap reached'],
-  'ck.needs.budgetLimit.title': ['已达到 token 预算上限', 'Token budget reached'],
   'ck.needs.stopped.title': ['目标已停止，等待处置', 'Goal stopped and needs a decision'],
   'ck.needs.acUnknown.title': ['范围内没有可解析的 AC', 'No parseable AC in scope'],
   'ck.needs.ledger.title': ['验证台账待核对', 'Verification ledger needs review'],
@@ -351,9 +349,6 @@ Object.assign(PAGE_TEXT, {
   'ck.range.mode': ['模式', 'Mode'],
   'ck.range.maxRounds': ['轮次上限', 'Round cap'],
   'ck.range.maxTickets': ['工单上限', 'Ticket cap'],
-  // §13.8: the budget-limit copy sends people to「改预算」, and the host's goal.range already takes `budgetTokens` — this
-  // field is the entrance that makes that sentence true.
-  'ck.range.budget': ['预算（tokens，留空表示不设）', 'Budget (tokens; empty = none)'],
   'ck.range.submit': ['保存新范围', 'Save scope'],
   'ck.range.emptyScope': ['范围留空＝整仓：保存后这个目标会覆盖仓库里的全部 AC，不只是当前范围。',
     'An empty scope means the whole repository: saving widens this goal to every AC in the table, not just the current range.'],
@@ -416,7 +411,7 @@ Object.assign(PAGE_TEXT, {
   'ck.goalCollab.instance.needs-reassignment': ['待改派', 'Needs reassignment'],
   'ck.goalCollab.instance.missing': ['实例缺失', 'Missing'],
   'ck.goalCollab.usage': ['协调者用量', 'Coordinator usage'],
-  'ck.goalCollab.budgetTokens': ['token {used}{max}', 'tokens {used}{max}'],
+  'ck.goalCollab.budgetTokens': ['token {used}', 'tokens {used}'],
   'ck.goalCollab.budgetRuns': ['运行 {used}{max}', '{used}{max} runs'],
   'ck.goalCollab.latestRun': ['最近运行', 'Latest run'],
   'ck.goalCollab.run.none': ['暂无运行', 'No runs yet'],
@@ -477,8 +472,6 @@ Object.assign(PAGE_TEXT, {
   'ck.package.scope': ['范围：{scope}', 'Scope: {scope}'],
   'ck.package.acs': ['AC {passed} / {total}', 'AC {passed} / {total}'],
   'ck.package.usedTokens': ['本轮已用 {tokens} tokens（{runs} 次执行上报）', 'Used {tokens} tokens this goal ({runs} runs reported)'],
-  'ck.package.budgetUsed': ['预算：本轮已用 {tokens} tokens（{runs} 次执行上报，上限 {limit}）', 'Budget: {tokens} tokens used ({runs} runs reported; cap {limit})'],
-  'ck.package.budgetUnreported': ['预算 {limit} tokens：尚无执行上报用量；实际消耗未知', 'Budget {limit} tokens: no run has reported usage yet; actual usage unknown'],
   'ck.package.round': ['第 {round} / {max} 轮', 'Round {round} / {max}'],
   'ck.package.met': ['已达成 {count} 条完成条件', '{count} conditions met'],
   'ck.package.other': ['其他', 'Other'],
@@ -647,7 +640,6 @@ Object.assign(PAGE_TEXT, {
   'ck.new.autoDeployed': ['部署 UAT 后算过', 'deployed to UAT'],
   'ck.new.autoMerged': ['合入即算过', 'merged'],
   'ck.new.mrReady': ['MR 必需检查通过后停止', 'Stop after required MR checks pass'],
-  'ck.new.tokens': ['目标预算 {tokens} tokens', 'Goal budget {tokens} tokens'],
   'ck.scopeNone': ['沿用仓库的规格范围', 'Follows the repository spec'],
   'ck.new.conflicts': ['冲突', 'Conflicts'],
   'ck.new.reportTitle': ['合格线材料（够不够由你判断）', 'Material to judge (the call is yours)'],
@@ -782,7 +774,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.validity.missingevidence': ['缺证据引用', 'Missing evidence'],
   // T04：节点台账与预算——驾驶舱要看到每个节点做到哪、为什么等、谁在做、还剩多少额度。
   'ck.wf.nodes': ['节点', 'Nodes'],
-  'ck.wf.tokenHold': [' · 用量待核对，剩余 token 额度冻结（可用 0）', ' · Usage unresolved; remaining token allowance frozen (0 available)'],
+  'ck.wf.partialUsage': [' · 部分运行未上报用量', ' · Some runs did not report usage'],
   'ck.wf.budget': ['预算：派单 {tickets}{ticketsLimit} · 智能体运行 {runs}{runsLimit}', 'Budget: dispatches {tickets}{ticketsLimit} · agent runs {runs}{runsLimit}'],
   'ck.wf.noBudget': ['未设上限', 'No cap'],
   'ck.wf.node.bot': ['{bot}{source}', '{bot}{source}'],
@@ -893,37 +885,7 @@ Object.assign(PAGE_TEXT, {
     'Record what was done, on what evidence and what was re-checked. Code defects cannot be closed here.'],
   'ck.wf.finding.resolvedToast': ['已记录 {id} 的处理结论', 'Recorded the resolution of {id}'],
   // G-000011：未上报用量豁免——只解除单条预留的保守冻结，保留未上报事实与原始用量，不伪造 0 用量。
-  'ck.wf.waive.title': ['待豁免的未上报用量', 'Unreported usage awaiting waiver'],
-  'ck.wf.waive.hint': ['以下预留未上报用量或状态未知，剩余 token 额度因此被保守冻结。豁免只解除该预留的保守冻结，保留未上报事实与原始用量，不伪造 0 用量，也不是批量豁免。',
-    'These reservations have unreported or unknown usage, so the remaining token allowance is conservatively frozen. A waiver only lifts the hold for that reservation; it keeps the unreported fact and recorded usage intact, never invents zero usage, and is not a bulk action.'],
-  'ck.wf.waive.unreported': ['未上报用量', 'Usage not reported'],
-  'ck.wf.waive.tokens': ['记录 {tokens} tokens（保留原记录）', 'Recorded {tokens} tokens (kept as recorded)'],
-  'ck.wf.waive.state.consumed': ['已消耗', 'Consumed'],
-  'ck.wf.waive.state.unknown': ['未知', 'Unknown'],
-  'ck.wf.waive.noNode': ['未关联节点', 'No node'],
-  'ck.wf.waive.open': ['豁免未上报用量', 'Waive unreported usage'],
-  'ck.wf.waive.openLabel': ['豁免未上报用量 {id}', 'Waive unreported usage {id}'],
-  'ck.wf.waive.dialogTitle': ['确认豁免未上报用量', 'Confirm waiving unreported usage'],
-  'ck.wf.waive.confirmHint': ['确认后只解除这条预留的保守冻结；未上报事实、原始 tokens 与状态都会保留，不会记成 0 用量。',
-    'Confirming lifts the conservative hold for this reservation only. The unreported fact, recorded tokens and state stay as they are; usage is not recorded as zero.'],
-  'ck.wf.waive.version': ['目标修订与候选', 'Target revision & candidate'],
-  'ck.wf.waive.selected': ['所选预留', 'Selected reservation'],
-  'ck.wf.waive.node': ['节点或阶段', 'Node or stage'],
-  'ck.wf.waive.stateLabel': ['状态', 'State'],
-  'ck.wf.waive.reasonLabel': ['豁免原因（必填）', 'Reason for waiver (required)'],
-  'ck.wf.waive.reasonPlaceholder': ['例如：worker 启动前退出，没有产生用量', 'e.g. the worker exited before starting and produced no usage'],
-  'ck.wf.waive.reasonHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
-    'Required, up to 500 characters. Explain what you verified; the reason is kept with the receipt.'],
-  'ck.wf.waive.tooLong': ['原因最多 500 字。', 'Reason must be 500 characters or fewer.'],
-  'ck.wf.waive.confirm': ['确认豁免', 'Confirm waiver'],
-  'ck.wf.waive.cancel': ['取消', 'Cancel'],
-  'ck.wf.waive.close': ['关闭', 'Close'],
-  'ck.wf.waive.submitting': ['正在提交…', 'Submitting…'],
-  'ck.wf.waive.receiptTitle': ['豁免已记录', 'Waiver recorded'],
-  'ck.wf.waive.receiptRecord': ['决定记录', 'Decision record'],
-  'ck.wf.waive.receiptReservation': ['预留', 'Reservation'],
-  'ck.wf.waive.receiptAt': ['记录时间', 'Recorded at'],
-  'ck.wf.waive.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
+  'ck.wf.reconcile.noNode': ['未关联节点', 'No node'],
   // P0：未知程序槽位人工核对——外部程序动作结果未知时保留并发占用并阻止自动重放；核对后按结论结算槽位并放回节点。
   'ck.wf.reconcile.title': ['待核对的程序活动槽位', 'Program activity slots awaiting reconciliation'],
   'ck.wf.reconcile.hint': ['上一轮外部程序活动（交付、PR 终点、等部署、全检）的结果未知，槽位继续占用并发池并阻止自动重放。核对实际结果后选定结论并写明依据。',
@@ -1260,11 +1222,11 @@ const attentionItemView = (t, goal, raw) => {
     return { ...base, title: pt(t, 'ck.needs.repoMissing.title'), label: pt(t, 'ck.needs.kind.repoMissing'),
       action: pt(t, 'ck.needs.action.openGoal'), detail: String(raw?.repo ?? goal?.repo ?? '') }
   }
-  if (kind === 'round-limit' || kind === 'ticket-limit' || kind === 'budget-limit') {
+  if (kind === 'round-limit' || kind === 'ticket-limit') {
     const labelKey = kind === 'round-limit' ? 'ck.needs.kind.roundLimit'
-      : kind === 'ticket-limit' ? 'ck.needs.kind.ticketLimit' : 'ck.needs.kind.budgetLimit'
+      : 'ck.needs.kind.ticketLimit'
     const titleKey = kind === 'round-limit' ? 'ck.needs.roundLimit.title'
-      : kind === 'ticket-limit' ? 'ck.needs.ticketLimit.title' : 'ck.needs.budgetLimit.title'
+      : 'ck.needs.ticketLimit.title'
     const max = raw?.max
     return { ...base, title: pt(t, titleKey), label: pt(t, labelKey), action: pt(t, 'ck.needs.action.openGoal'),
       detail: max !== null && max !== undefined ? pt(t, 'ck.needs.limitMax', { max }) : '' }
@@ -2015,7 +1977,7 @@ function budgetText(budget) {
     ? pt(t, 'ck.wf.noBudget') : `/${budget.limits[key]}`
   return pt(t, 'ck.wf.budget', { tickets: budget.tickets ?? 0, ticketsLimit: limit('tickets'),
     runs: budget.agentRuns ?? 0, runsLimit: limit('agentRuns') })
-    + (budget.tokenAccounting === 'conservative-hold' ? pt(t, 'ck.wf.tokenHold') : '')
+    + (budget.tokenAccounting === 'partial' ? pt(t, 'ck.wf.partialUsage') : '')
 }
 
 function ComplianceCard({ goal }) {
@@ -2119,19 +2081,16 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, waiveUsage, reconcileProgram, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
-  const [waiver, setWaiver] = useState(undefined)
   const [reconcile, setReconcile] = useState(undefined)
   const [expandedNodes, setExpandedNodes] = useState({})
-  const waiverInFlight = useRef(false)
   const reconcileInFlight = useRef(false)
   useEffect(() => {
-    setWaiver(current => current && current.goalId === goal?.id ? current : undefined)
     setReconcile(current => current && current.goalId === goal?.id ? current : undefined)
   }, [goal?.id])
   if (!wf) return null
@@ -2151,13 +2110,6 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     && /^[0-9a-f]{7,64}$/i.test(String(wf.candidate.commit ?? ''))
     ? { ...wf.candidate, commit: String(wf.candidate.commit) } : null
   // 待豁免集合由 Host 投影给出；旧 Host 缺字段、非数组或空数组时整块不渲染。
-  const waivable = Array.isArray(wf.budget?.waivableReservations)
-    ? wf.budget.waivableReservations.filter(item => item && typeof item.id === 'string' && item.id.trim())
-    : []
-  const activeWaiver = waiver && waiver.goalId === goal?.id ? waiver : undefined
-  const waiverReceipt = activeWaiver?.receipt ?? undefined
-  const waiverReasonText = String(activeWaiver?.reason ?? '').trim()
-  const waiverTooLong = waiverReasonText.length > 500
   const outcome = String(wf.outcome ?? 'incomplete').replace(/-/g, '')
   // 达到的终点（pr-ready / merged / deployed / completed）单独展示：链上收口不等于已合并或已部署。
   const endpoint = String(wf.endpoint ?? '')
@@ -2172,74 +2124,16 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
       expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
       expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
   }
-  const waiverNodeLabel = item => {
+  const slotNodeLabel = item => {
     const nodeId = item?.nodeId
     const node = (wf.nodes ?? []).find(entry => entry.id === nodeId)
-    return node?.taskRole || node?.lifecycleStage || nodeId || pt(t, 'ck.wf.waive.noNode')
+    return node?.taskRole || node?.lifecycleStage || nodeId || pt(t, 'ck.wf.reconcile.noNode')
   }
-  const waiverStateLabel = state => {
-    const key = `ck.wf.waive.state.${String(state ?? '').replace(/-/g, '')}`
-    const label = state ? pt(t, key) : ''
-    return label && label !== key ? label : (state || '—')
-  }
-  const openWaive = item => {
-    setWaiver({
-      goalId: goal?.id,
-      reservationId: item.id,
-      nodeId: item.nodeId,
-      kind: item.kind,
-      state: item.state,
-      tokens: item.tokens,
-      expectedRevision: contract.revision,
-      expectedTarget: contract.target,
-      requestId: `waive-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-      reason: '',
-      error: '',
-      receipt: null,
-      submitting: false,
-    })
-  }
-  const closeWaive = () => {
-    if (waiverInFlight.current) return
-    setWaiver(undefined)
-  }
-  const waiverErrorText = error => {
+  const reconcileErrorText = error => {
     const raw = errorTextOf(error)
     const i18n = error?.i18n ?? error?.errorI18n ?? error?.details?.i18n ?? error?.details?.errorI18n
     const label = codedText(t, raw, i18n)
     return label && label !== '[object Object]' ? label : t('unknown')
-  }
-  const submitWaive = async () => {
-    const current = waiver
-    if (!current || current.goalId !== goal?.id || current.receipt || waiverInFlight.current) return
-    const text = String(current.reason ?? '').trim()
-    if (busy || disabled || !text || text.length > 500) return
-    waiverInFlight.current = true
-    setWaiver(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
-    try {
-      const data = await waiveUsage?.({
-        reservationId: current.reservationId,
-        reason: text,
-        expectedRevision: current.expectedRevision,
-        expectedTarget: current.expectedTarget,
-        requestId: current.requestId,
-      })
-      const source = data?.receipt ?? {}
-      const receipt = {
-        recordId: String(source.recordId ?? source.id ?? data?.record?.id ?? ''),
-        reservationId: String(source.reservationId ?? current.reservationId),
-        at: source.at ?? data?.record?.at ?? '',
-        replayed: source.replayed === true,
-      }
-      setWaiver(entry => entry && entry.requestId === current.requestId
-        ? { ...entry, submitting: false, error: '', receipt } : entry)
-    } catch (error) {
-      const message = waiverErrorText(error)
-      setWaiver(entry => entry && entry.requestId === current.requestId
-        ? { ...entry, submitting: false, error: message } : entry)
-    } finally {
-      waiverInFlight.current = false
-    }
   }
   // P0：未知程序槽位（kind=program 且 state=unknown）需要人工核对才能解除占用并重试程序节点。
   const reconcilable = Array.isArray(wf.budget?.reservations)
@@ -2296,7 +2190,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
       setReconcile(entry => entry && entry.requestId === current.requestId
         ? { ...entry, submitting: false, error: '', receipt } : entry)
     } catch (error) {
-      const message = waiverErrorText(error)
+      const message = reconcileErrorText(error)
       setReconcile(entry => entry && entry.requestId === current.requestId
         ? { ...entry, submitting: false, error: message } : entry)
     } finally {
@@ -2392,24 +2286,6 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
-    {waivable.length ? <div className="sa-ck-wf-rows sa-wf-waive">
-      <div className="sa-ck-manual-head">
-        <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.waive.title')}</span>
-        <Tag tone="warning">{waivable.length}</Tag>
-      </div>
-      <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.waive.hint')}</p>
-      {waivable.map(item => <div key={item.id} className="sa-ck-manual-row" data-state={item.state}>
-        <span className="sa-mono">{item.id}</span>
-        <span className="sa-ck-manual-title">{waiverNodeLabel(item)}</span>
-        <Tag tone="warning">{waiverStateLabel(item.state)}</Tag>
-        <span className="sa-hint">{pt(t, 'ck.wf.waive.unreported')}
-          {Number.isFinite(item.tokens) && item.tokens > 0
-            ? ` · ${pt(t, 'ck.wf.waive.tokens', { tokens: item.tokens })}` : ''}</span>
-        <Button size="sm" variant="outline" disabled={busy || disabled}
-          aria-label={pt(t, 'ck.wf.waive.openLabel', { id: item.id })}
-          onClick={() => openWaive(item)}>{pt(t, 'ck.wf.waive.open')}</Button>
-      </div>)}
-    </div> : null}
     {reconcilable.length ? <div className="sa-ck-wf-rows sa-wf-program-reconcile">
       <div className="sa-ck-manual-head">
         <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.reconcile.title')}</span>
@@ -2418,7 +2294,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
       <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.reconcile.hint')}</p>
       {reconcilable.map(item => <div key={item.id} className="sa-ck-manual-row" data-state={item.state}>
         <span className="sa-mono">{item.id}</span>
-        <span className="sa-ck-manual-title">{waiverNodeLabel(item)}</span>
+        <span className="sa-ck-manual-title">{slotNodeLabel(item)}</span>
         <Tag tone="warning">{pt(t, 'ck.wf.reconcile.unknown')}</Tag>
         <Button size="sm" variant="outline" disabled={busy || disabled}
           aria-label={pt(t, 'ck.wf.reconcile.openLabel', { id: item.id })}
@@ -2617,55 +2493,6 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
             onChange={event => setReason(event.target.value)} />
         </>}
     </Modal>
-    <Modal open={Boolean(activeWaiver)} onClose={closeWaive}
-      title={pt(t, waiverReceipt ? 'ck.wf.waive.receiptTitle' : 'ck.wf.waive.dialogTitle')}
-      closeLabel={pt(t, 'ck.wf.waive.cancel')}
-      footer={waiverReceipt
-        ? <Button variant="primary" size="sm" onClick={closeWaive}>{pt(t, 'ck.wf.waive.close')}</Button>
-        : <>
-          <Button variant="ghost" size="sm" disabled={activeWaiver?.submitting} onClick={closeWaive}>{pt(t, 'ck.wf.waive.cancel')}</Button>
-          <Button variant="primary" size="sm"
-            disabled={Boolean(activeWaiver?.submitting || busy || disabled || !waiverReasonText || waiverTooLong)}
-            onClick={() => { void submitWaive() }}>
-            {pt(t, activeWaiver?.submitting ? 'ck.wf.waive.submitting' : 'ck.wf.waive.confirm')}
-          </Button>
-        </>}>
-      {activeWaiver && waiverReceipt
-        ? <div role="status" className="sa-ac-receipt">
-          <p className="sa-hint">{pt(t, 'ck.wf.waive.confirmHint')}</p>
-          <dl className="sa-ac-review-facts">
-            <dt>{pt(t, 'ck.wf.waive.receiptRecord')}</dt><dd className="sa-mono">{waiverReceipt.recordId || '—'}</dd>
-            <dt>{pt(t, 'ck.wf.waive.receiptReservation')}</dt><dd className="sa-mono">{waiverReceipt.reservationId || activeWaiver.reservationId}</dd>
-            <dt>{pt(t, 'ck.wf.waive.receiptAt')}</dt><dd>{waiverReceipt.at ? <When at={waiverReceipt.at} /> : '—'}</dd>
-          </dl>
-          {waiverReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.waive.replayed')}</p> : null}
-        </div>
-        : activeWaiver ? <>
-          <p className="sa-hint">{pt(t, 'ck.wf.waive.confirmHint')}</p>
-          <dl className="sa-ac-review-facts">
-            <dt>{pt(t, 'ck.wf.waive.version')}</dt>
-            <dd className="sa-mono">{activeWaiver.expectedTarget
-              ? pt(t, 'ck.wf.target', { target: activeWaiver.expectedTarget, revision: activeWaiver.expectedRevision ?? '—' })
-              : pt(t, 'ck.wf.noTarget')}</dd>
-            <dt>{pt(t, 'ck.wf.waive.selected')}</dt><dd className="sa-mono">{activeWaiver.reservationId}</dd>
-            <dt>{pt(t, 'ck.wf.waive.node')}</dt><dd>{waiverNodeLabel(activeWaiver)}</dd>
-            <dt>{pt(t, 'ck.wf.waive.stateLabel')}</dt>
-            <dd>{waiverStateLabel(activeWaiver.state)} · {pt(t, 'ck.wf.waive.unreported')}</dd>
-          </dl>
-          <label className="sa-field">
-            <span className="sa-field-head">{pt(t, 'ck.wf.waive.reasonLabel')}</span>
-            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeWaiver.reason}
-              disabled={activeWaiver.submitting}
-              aria-label={pt(t, 'ck.wf.waive.reasonLabel')}
-              placeholder={pt(t, 'ck.wf.waive.reasonPlaceholder')}
-              onChange={event => setWaiver(entry => entry && entry.requestId === activeWaiver.requestId
-                ? { ...entry, reason: event.target.value } : entry)} />
-          </label>
-          <p className="sa-hint">{pt(t, 'ck.wf.waive.reasonHint')}</p>
-          {waiverTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.waive.tooLong')}</p> : null}
-          {activeWaiver.error ? <p className="sa-hint sa-info-warn" role="alert">{activeWaiver.error}</p> : null}
-        </> : null}
-    </Modal>
     <Modal open={Boolean(activeReconcile)} onClose={closeReconcile}
       title={pt(t, reconcileReceipt ? 'ck.wf.reconcile.receiptTitle' : 'ck.wf.reconcile.dialogTitle')}
       closeLabel={pt(t, 'ck.wf.reconcile.cancel')}
@@ -2700,7 +2527,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, w
               ? pt(t, 'ck.wf.target', { target: activeReconcile.expectedTarget, revision: activeReconcile.expectedRevision ?? '—' })
               : pt(t, 'ck.wf.noTarget')}</dd>
             <dt>{pt(t, 'ck.wf.reconcile.selected')}</dt><dd className="sa-mono">{activeReconcile.slotId}</dd>
-            <dt>{pt(t, 'ck.wf.reconcile.node')}</dt><dd>{waiverNodeLabel(activeReconcile)}</dd>
+            <dt>{pt(t, 'ck.wf.reconcile.node')}</dt><dd>{slotNodeLabel(activeReconcile)}</dd>
           </dl>
           <label className="sa-field">
             <span className="sa-field-head">{pt(t, 'ck.wf.reconcile.outcomeLabel')}</span>
@@ -3045,7 +2872,6 @@ function GoalCollabSummary({ collaboration }) {
   const budget = collaboration.budget && typeof collaboration.budget === 'object' ? collaboration.budget : {}
   const usedTokens = Math.max(0, Number(budget.usedTokens) || 0)
   const usedRuns = Math.max(0, Number(budget.usedRuns) || 0)
-  const maxTokens = Number(budget.maxTokens) > 0 ? ` / ${budget.maxTokens}` : ''
   const maxRuns = Number(budget.maxRuns) > 0 ? ` / ${budget.maxRuns}` : ''
   const latestRun = collaboration.coordinatorRun ?? null
   const taskRows = Array.isArray(collaboration.tasks) ? collaboration.tasks : []
@@ -3114,7 +2940,7 @@ function GoalCollabSummary({ collaboration }) {
       <div className="sa-ck-goal-collab-item">
         <dt>{pt(t, 'ck.goalCollab.usage')}</dt>
         <dd className="sa-ck-goal-collab-times">
-          <span>{pt(t, 'ck.goalCollab.budgetTokens', { used: usedTokens, max: maxTokens })} · {pt(t, 'ck.goalCollab.budgetRuns', { used: usedRuns, max: maxRuns })}</span>
+          <span>{pt(t, 'ck.goalCollab.budgetTokens', { used: usedTokens })} · {pt(t, 'ck.goalCollab.budgetRuns', { used: usedRuns, max: maxRuns })}</span>
           <span>
             {pt(t, 'ck.goalCollab.latestRun')}：
             {latestRun
@@ -3293,12 +3119,7 @@ function DeliverablePackage({ goal, open, onClose, onOpenTicket, onOpenAc }) {
         <ul>
           <li>{pt(t, 'ck.package.acs', { passed: progress.passed ?? 0, total: progress.total ?? 0 })}</li>
           <li>{pt(t, 'ck.package.round', { round: goal.round ?? 0, max: goal.maxRounds ?? 5 })}</li>
-          {Number(goal.budget?.budgetTokens ?? 0) > 0
-            ? <li>{Number(goal.budget?.usedTokens ?? 0) > 0
-              ? pt(t, 'ck.package.budgetUsed', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'),
-                runs: Number(goal.budget.reportedRuns ?? 0), limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })
-              : pt(t, 'ck.package.budgetUnreported', { limit: Number(goal.budget.budgetTokens).toLocaleString('zh-CN') })}</li>
-            : Number(goal.budget?.usedTokens ?? 0) > 0
+          {Number(goal.budget?.usedTokens ?? 0) > 0
               ? <li>{pt(t, 'ck.package.usedTokens', { tokens: Number(goal.budget.usedTokens).toLocaleString('zh-CN'), runs: Number(goal.budget.reportedRuns ?? 0) })}</li>
               : null}
           {met.length ? <li>{pt(t, 'ck.package.met', { count: met.length })}</li> : null}
@@ -3456,19 +3277,13 @@ function RangeModal({ goal, open, onClose, onSaved }) {
       mode: goal.mode === 'delivery' ? 'delivery' : 'loop',
       maxRounds: maxRoundsOf(goal) || '',
       maxTickets: maxTicketsOf(goal) || '',
-      budget: Number(goal.budget?.budgetTokens ?? 0) > 0 ? String(goal.budget.budgetTokens) : '',
     })
   }, [open, goal])
   const save = useAction(async () => {
     const scope = scopeOfText(form.scope)
-    // Only send the budget when it changed: an untouched empty field on a goal that never had one must not read as
-    //「clear the budget」, and a goal's existing cap must survive a range edit that had nothing to do with it.
-    const wasBudget = Number(goal?.budget?.budgetTokens ?? 0)
-    const nextBudget = form.budget.trim() === '' ? 0 : Math.max(0, Number(form.budget) || 0)
     await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.range', payload: {
       scope, env: form.env.trim(), mode: form.mode,
       maxRounds: Number(form.maxRounds) || undefined, maxTickets: Number(form.maxTickets) || undefined,
-      ...(nextBudget === wasBudget ? {} : { budgetTokens: nextBudget }),
     } } })
     // §13.5 v0: this edits the goal in place (a stopped goal resumes); nothing reopens, so the toast says that. The
     // 「打开确认卡草稿」form of `goal.range` is not implemented in v0 and the doc says so.
@@ -3503,8 +3318,6 @@ function RangeModal({ goal, open, onClose, onSaved }) {
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
-      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.range.budget')}</span>
-        <Input type="number" min="0" value={form.budget} onChange={event => setForm({ ...form, budget: event.target.value })} /></label>
     </div>
   </Modal>
 }
@@ -3778,8 +3591,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       <div className="confirm-foot">{pt(t, 'ck.new.caps', {
         rounds: Math.min(draft.maxRounds ?? 5, draft.auto?.plan?.maxRounds ?? Infinity),
         tickets: Math.min(draft.maxTickets ?? 8, draft.auto?.plan?.maxTickets ?? Infinity) })}
-        {draft.auto?.plan?.budgetTokens ? ' · ' + pt(t, 'ck.new.tokens', {
-          tokens: Math.min(draft.budgetTokens || Infinity, draft.auto.plan.budgetTokens) }) : null}</div>
+      </div>
       {draft.auto
         ? <div className="confirm-auto sa-hint">{pt(t, 'ck.new.auto', {
           merge: pt(t, draft.auto.merge ? 'ck.new.autoMergeOn' : 'ck.new.autoMergeOff'),
@@ -4210,7 +4022,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <ComplianceCard goal={goal} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
-      acceptWorkflow={actions.acceptWorkflow} waiveUsage={actions.waiveUsage} reconcileProgram={actions.reconcileProgram}
+      acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
       highlightAcId={focusAc?.id} />
@@ -4397,12 +4209,6 @@ export function CockpitPage({ route }) {
     confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
     acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
     acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
-    // G-000011：豁免成功后的刷新失败不能把已落账的决定误报为失败。
-    waiveUsage: async payload => {
-      const data = await act('workflow.waive-usage', payload)
-      try { await reloadAll() } catch (error) { notifyError(error) }
-      return data
-    },
     // P0：未知程序槽位核对成功后的刷新失败同样不能把已落账的决定误报为失败。
     reconcileProgram: async payload => {
       const data = await act('workflow.reconcile-program', payload)
