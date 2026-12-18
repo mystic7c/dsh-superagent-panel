@@ -3,6 +3,45 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.5] — 2026-12-18
+
+### 新建目标按描述自动匹配仓库规格，未命中按交付型处理
+
+背景：群里发「目标：<一句话>」不带 UC/AC 编号时，`goalDraft` 会把空 scope 当成整张 AC 表，确认卡列出全部 AC 并报整表人工 AC 数（G-000050 在 ml-ebs 列出了 433 条 AC、159 条人工 AC）。要求人自己翻规格找 UC 也不现实：仓库里常有大量既有 UC，而目标描述未必知道对应的 UC 编号。
+
+修改点：
+- 新增 `lib/live/spec-match.js`：纯函数确定性词法匹配。目标与仓库 UC id/标题分别切成 ASCII 词与中文二元组，去掉通用开发词，按语料 IDF 加权；最高分候选需覆盖目标词至少 35% 或命中 3 个词才成立，分数接近（>=65%）且命中 2 词以上的候选一并给出。无模型调用，同输入同结果。
+- `lib/live/goals.js` 新增 `updateDraft`：把引擎确定的 scope/mode/scopeMatch 写回 pending 草案，「开」沿用同一范围。
+- `lib/live/engine.js` `goalDraft`：仓库有 AC 表而目标未写范围时自动匹配——命中则把对应 UC 写入草案 scope（`scopeMatch.hit='spec'`）；未命中则草案转为交付型（`scopeMatch.hit='delivery'`），不再抛 400、不再把整张 AC 表冻进目标。显式写 UC/AC 或面板选交付型的行为不变。
+- 群确认卡与面板确认卡展示匹配结果与命中说明（`规格匹配：按目标描述选出 …` / `未找到相关 UC，按交付型处理`）；群卡的范围行按 UC 范围列出该 UC 的 AC，不再拿整表前三条充数；面板范围提示改为「可以留空，自动匹配；匹配不到按交付型」。
+- 仍可显式写「交付目标：<一句话>」或面板选交付型并留空，直接交付；无规格仓库仍留空自举。
+
+验证：`node --test lib/live/spec-match.test.js` 2/2；Host `lib/live/engine-goals.test.js` 82/82；完整门禁见交付说明。
+
+### 工作流目标在确认被测版本前不再把人工 AC 列为待确认待办
+
+背景：已确认契约但未绑定候选的工作流目标会把范围内全部未决人工 AC 当成 `needsHumanKind: ac-confirm`，在「需要你」工作台铺出上百条「审阅 AC」待办并提示去验收证据点击通过/不通过；但验收证据的按钮在候选未确认时是禁用的，后端 `ac.confirm` 也会 409 拒绝（`goals.workflow-target-unconfirmed-ac-record`），把人引到点不了的位置。
+
+修改点：`lib/live/goals.js` 的 `project()` 对工作流目标只在 `contract.confirmedAt` 与 `contract.target` 都已确认、且无 `specDrift`/`readProblem` 时才把未决人工 AC 报为 `ac-confirm`；绑定候选前不再生成 `attention` 条目或 `ac.confirm` 动作。旧目标（无 `workflowRef`）行为不变；`docs/reference/goal-contract.md` 同步说明。
+
+验证：`node --test lib/live/goals.test.js` 148/148；`node --test lib/live/goals-attention.test.js` 通过；`node --test lib/live/*.test.js` 2183/2183。
+
+### 确认候选版本前显示冻结候选并预填完整提交
+
+背景：工作流目标把被测版本绑到实施冻结的候选提交上，但「确认候选版本」弹窗只有一个空白输入框，目标投影也不带候选信息；用户只能去工单抽屉找 10 位短码，而后续复核/交付按完整 SHA 全等匹配，短码或候选 id 会静默对不上。
+
+修改点：`lib/live/goals.js` 的工作流投影新增 `candidate`（implement 节点的 `outputs.candidate` 优先，节点停在等待外部时回退到关联工单的 `workflowHold.candidate`），只暴露 id、完整 commit、tree/digest/baseSha 与来源节点/工单；`client/src/cockpit.js` 在验证台账候选字段旁展示「冻结候选 id · 完整提交 · 来自工单」，未绑定或与当前 target 不同时可见，「确认候选版本」弹窗打开时预填该完整提交并说明可改；新增中英文词条；`docs/pages.md` 同步。
+
+验证：`node --test lib/live/goals.test.js` 148/148；`node --test lib/live/*.test.js` 2183/2183；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 775/775（另 1 项既有跳过，含冻结候选展示、弹窗预填与提交完整 SHA 断言）；`node scripts/check-keys.mjs` 通过（2041 literal / 1260 shared / 2984 page-local / 697 Host reason codes）；`npm run types`、`npm run check:js`、`node scripts/build-client.mjs --check`、`node scripts/check-method.mjs` 通过；`node scripts/gates.mjs` 15/15（291.1 秒）。
+
+### 环境失败停在 waiting-external 的实施节点在工单恢复跑完后自动推进
+
+背景：预算等环境失败把工作流节点停在 `waiting-external` 后，操作者恢复同一张工单并跑完（冻结候选、闸门通过、工单 workflow-held），控制器却只重读 `dispatching/running` 节点或 `run-interrupted` 等待节点，实施节点永远停在旧错误上，复核与候选绑定都不派发。
+
+修改点：`lib/live/workflow-run.js` 的推进器把 `waiting-external` 的 bot 节点（保留 `run-interrupted` 原有路径，排除 `pendingAssign` 与 program 节点）在关联工单离开在飞状态、结果已不是等待时重新求值；非 `run-interrupted` 的等待节点只采纳成功结果，避免失败结果每 tick 重放。同工单恢复不重开新尝试，原工单/run 继续留作审计。
+
+验证：`node --test lib/live/workflow-run.test.js` 101/101；`node --test lib/live/*.test.js` 2183/2183；`node --test scripts/release.test.mjs` 12/12。
+
 ## [1.8.4] — 2026-12-17
 
 ### 完成条件证据链接只滚动目标抽屉，不再顶起整个 DSH 面板
