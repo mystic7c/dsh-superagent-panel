@@ -5725,6 +5725,219 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   t.lang = 'zh'
 }
 {
+  // UC-RUN-RECONCILE / AC-RUN-RECONCILE-03: 未知 worker 运行预留区块与「核对运行槽位」弹窗——
+  // 列表、中英双语、结论/依据校验、失败保留输入与同一 requestId 重试、幂等回执与投影刷新，既有程序槽位入口不回退。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const programSlot = { id: 'program:deliver:P-1', nodeId: 'deliver', kind: 'program', state: 'unknown', tokens: 0, settledAt: nowIso }
+  const runReservation = { id: 'run-action-1', nodeId: 'implement', kind: 'worker', state: 'unknown',
+    ticketId: 'tkt-run-9', runId: 'run-9', tokens: 30, usageReported: true, settledAt: nowIso }
+  const snapshot = { id: 'run-action-1', goalId: item.id, nodeId: 'implement', ticketId: 'tkt-run-9',
+    runId: 'run-9', kind: 'worker', state: 'unknown', tokens: 30, usageReported: true, settledAt: nowIso }
+  item.workflow = {
+    ...item.workflow,
+    contract: { ...(item.workflow.contract ?? {}), revision: 2, target: 'abc1234' },
+    budget: { ...item.workflow.budget, waivableReservations: [], reservations: [programSlot, runReservation] },
+    unknownRunSlots: [{
+      id: 'run-action-1', nodeId: 'implement', nodeLabel: 'implement', ticketId: 'tkt-run-9', runId: 'run-9',
+      reason: '原工单 tkt-run-9 的运行 run-9 已终止（interrupted），等待核对后重试',
+      reasonI18n: { code: 'workflow.ticket-run-interrupted-waiting',
+        values: { ticket: 'tkt-run-9', runId: 'run-9', status: 'interrupted' } },
+      snapshot,
+    }],
+    nodes: [
+      { id: 'implement', kind: 'bot', lifecycleStage: 'implement', taskRole: 'implement', status: 'waiting-external',
+        ticketId: 'tkt-run-9', runId: 'run-9',
+        lastError: { class: 'environment', code: 'run-interrupted', reason: '运行退出未确认' } },
+      { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver', status: 'waiting-external',
+        lastError: { class: 'environment', reason: '上一轮程序活动结果未知',
+          reasonI18n: { code: 'workflow.program-reconcile' } } },
+    ],
+  }
+  let lastAction = null
+  let rejectNext = false
+  let goalReads = 0
+  const seenRequests = new Set()
+  const applyRunReconcile = payload => {
+    const replayed = seenRequests.has(payload.requestId)
+    seenRequests.add(payload.requestId)
+    Object.assign(item.workflow, {
+      unknownRunSlots: (item.workflow.unknownRunSlots ?? []).filter(slot => slot.id !== payload.slotId),
+      budget: {
+        ...item.workflow.budget,
+        reservations: item.workflow.budget.reservations.map(slot => slot.id === payload.slotId
+          ? { ...slot, state: payload.outcome, tokens: payload.outcome === 'released' ? 0 : slot.tokens }
+          : slot),
+      },
+      nodes: item.workflow.nodes.map(node => node.id === 'implement'
+        ? { ...node, status: 'pending', lastError: null } : node),
+    })
+    return replayed
+  }
+  const stubCall = async (routeName, options) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) { goalReads += 1; return { goals: [item], queue: [] } }
+    if (/engine\/inbox/.test(name)) return { items: [] }
+    if (/\/action$/.test(name)) {
+      const body = options?.body ?? {}
+      lastAction = body
+      if (body.action === 'workflow.reconcile-run') {
+        const payload = body.payload ?? {}
+        const replayed = applyRunReconcile(payload)
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('回归：运行预留状态已变，请重新核对')
+        }
+        return { ok: true, receipt: { recordId: 'decision-ui-run-reconcile-1', slotId: payload.slotId,
+          outcome: payload.outcome, actor: { kind: 'local-operator', id: 'local-operator' },
+          at: nowIso, reason: payload.reason, replayed } }
+      }
+      return { ok: true }
+    }
+    return {}
+  }
+  const route = { page: 'cockpit', goal: item.id }
+  const renderUi = async lang => {
+    t.lang = lang
+    root.render(React.createElement(Panel.Provider, { value: { t, call: stubCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+  }
+  const section = () => host.querySelector('.sa-wf-run-reconcile')
+  const programSection = () => host.querySelector('.sa-wf-program-reconcile')
+  const modalCard = () => host.querySelector('.sa-modal')
+  const buttonsNamed = (scope, names) => [...(scope?.querySelectorAll('button') ?? [])]
+    .filter(node => names.includes((node.textContent ?? '').trim()))
+  const openRunButtons = () => buttonsNamed(section(), ['核对运行槽位', 'Reconcile run slot'])
+  const confirmRunButton = () => buttonsNamed(modalCard(), ['确认核对', '正在提交…'])[0]
+  const runTextarea = () => modalCard()?.querySelector('textarea[aria-label="核对依据（必填）"]')
+  const outcomeSelect = () => modalCard()?.querySelector('select')
+  const setField = (selector, value) => {
+    const input = modalCard()?.querySelector(selector)
+    const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+    if (key) input[key].onChange({ target: { value } })
+  }
+  await renderUi('en')
+  const enSection = section()?.textContent ?? ''
+  check('AC-RUN-RECONCILE-03 未知运行预留区块与按钮跟随英文界面',
+    /Unknown run reservations awaiting reconciliation/.test(enSection) && /run-action-1/.test(enSection)
+      && /tkt-run-9/.test(enSection) && /run-9/.test(enSection) && /Reconcile run slot/.test(enSection)
+      && !/待核对的未知运行预留|核对运行槽位|结果未知/.test(enSection),
+    enSection.slice(0, 200))
+  openRunButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 运行核对弹窗英文文案齐全且无中文混用',
+    Boolean(modalCard()) && /Reconcile unknown run slot/.test(modalCard()?.textContent ?? '')
+      && /Reason for reconciliation \(required\)/.test(modalCard()?.textContent ?? '')
+      && /confirmed the run never started/.test(modalCard()?.textContent ?? '')
+      && /confirmed the run started or exited/.test(modalCard()?.textContent ?? '')
+      && /Unknown run reservations awaiting reconciliation|Snapshot: state unknown/.test(modalCard()?.textContent ?? '')
+      && !/核对|确认运行|核对依据|工单：|运行：/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 260))
+  buttonsNamed(modalCard(), ['Cancel'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  await renderUi('zh')
+  check('AC-RUN-RECONCILE-03 未知运行预留区块列出 id、节点、工单、Run、原因、快照与入口，且既有程序槽位区块保留',
+    Boolean(section()) && /待核对的未知运行预留/.test(section()?.textContent ?? '')
+      && /run-action-1/.test(section()?.textContent ?? '')
+      && /implement/.test(section()?.textContent ?? '')
+      && /tkt-run-9/.test(section()?.textContent ?? '')
+      && /run-9/.test(section()?.textContent ?? '')
+      && /等待核对后重试/.test(section()?.textContent ?? '')
+      && /unknown/.test(section()?.textContent ?? '')
+      && /30 tokens/.test(section()?.textContent ?? '')
+      && /结果未知/.test(section()?.textContent ?? '')
+      && openRunButtons().length === 1
+      && Boolean(programSection()) && /program:deliver:P-1/.test(programSection()?.textContent ?? ''),
+    (section()?.textContent ?? 'no section').slice(-260))
+  openRunButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 运行核对弹窗展示目标修订/被测版本、槽位/节点/工单/Run/快照与默认 released 结论',
+    Boolean(modalCard()) && /核对未知的运行槽位/.test(modalCard()?.textContent ?? '')
+      && /abc1234 · 修订 2/.test(modalCard()?.textContent ?? '')
+      && /run-action-1/.test(modalCard()?.textContent ?? '')
+      && /implement/.test(modalCard()?.textContent ?? '')
+      && /tkt-run-9/.test(modalCard()?.textContent ?? '')
+      && /run-9/.test(modalCard()?.textContent ?? '')
+      && /30 tokens/.test(modalCard()?.textContent ?? '')
+      && outcomeSelect()?.value === 'released'
+      && Boolean(runTextarea())
+      && /确认运行未发生\/未启动/.test(modalCard()?.textContent ?? '')
+      && /确认运行已发生\/已退出/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 280))
+  check('AC-RUN-RECONCILE-03 运行核对空原因时确认按钮禁用', confirmRunButton()?.disabled === true)
+  buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 运行核对取消关闭弹窗且不发请求',
+    !host.querySelector('.sa-modal') && lastAction === null)
+  openRunButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  setField('textarea[aria-label="核对依据（必填）"]', '   ')
+  await sleep(80)
+  check('AC-RUN-RECONCILE-03 运行核对空白原因按 trim 后为空，确认按钮仍禁用',
+    confirmRunButton()?.disabled === true)
+  setField('textarea[aria-label="核对依据（必填）"]', 'x'.repeat(501))
+  await sleep(80)
+  check('AC-RUN-RECONCILE-03 运行核对超过 500 字限制并禁用确认且提示',
+    confirmRunButton()?.disabled === true && /依据最多 500 字/.test(modalCard()?.textContent ?? ''))
+  setField('select', 'consumed')
+  setField('textarea[aria-label="核对依据（必填）"]', '  核对记录：运行已退出并确认用量  ')
+  await sleep(80)
+  check('AC-RUN-RECONCILE-03 选择 consumed 并填写依据后启用确认',
+    outcomeSelect()?.value === 'consumed' && confirmRunButton()?.disabled === false)
+  rejectNext = true
+  confirmRunButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const firstRequest = lastAction
+  check('AC-RUN-RECONCILE-03 运行核对发送槽位 id、结论、trim 原因、修订/目标/快照与 requestId，且不带 actor',
+    firstRequest?.action === 'workflow.reconcile-run'
+      && firstRequest?.payload?.slotId === 'run-action-1'
+      && firstRequest?.payload?.outcome === 'consumed'
+      && firstRequest?.payload?.reason === '核对记录：运行已退出并确认用量'
+      && firstRequest?.payload?.expectedRevision === 2
+      && firstRequest?.payload?.expectedTarget === 'abc1234'
+      && firstRequest?.payload?.expectedSnapshot?.id === 'run-action-1'
+      && typeof firstRequest?.payload?.requestId === 'string'
+      && firstRequest.payload.requestId.startsWith('run-reconcile-')
+      && !('actor' in (firstRequest?.payload ?? {})),
+    JSON.stringify(firstRequest).slice(0, 260))
+  check('AC-RUN-RECONCILE-03 服务端拒绝时显示 role=alert 错误、弹窗不关且输入保留',
+    Boolean(modalCard())
+      && Boolean([...modalCard().querySelectorAll('[role="alert"]')]
+        .find(node => /回归：运行预留状态已变，请重新核对/.test(node.textContent ?? '')))
+      && runTextarea()?.value === '  核对记录：运行已退出并确认用量  '
+      && !/核对已记录/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'closed').slice(-220))
+  const readsBeforeSuccess = goalReads
+  confirmRunButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('AC-RUN-RECONCILE-03 失败重试复用同一 requestId，展示 role=status 回执与幂等重放并刷新投影',
+    Boolean(modalCard()) && /核对已记录/.test(modalCard()?.textContent ?? '')
+      && /decision-ui-run-reconcile-1/.test(modalCard()?.textContent ?? '')
+      && /run-action-1/.test(modalCard()?.textContent ?? '')
+      && /确认已发生（consumed）/.test(modalCard()?.textContent ?? '')
+      && Boolean(modalCard()?.querySelector('[role="status"]'))
+      && Boolean(modalCard()?.querySelector('time[datetime]'))
+      && /幂等重放/.test(modalCard()?.textContent ?? '')
+      && lastAction?.payload?.requestId === firstRequest?.payload?.requestId
+      && goalReads > readsBeforeSuccess,
+    `reads=${goalReads - readsBeforeSuccess} card=${(modalCard()?.textContent ?? '').slice(0, 260)}`)
+  buttonsNamed(modalCard(), ['关闭'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 关闭回执后已非 unknown 的运行预留区块消失、节点回到待派，程序槽位区块仍在',
+    !host.querySelector('.sa-modal') && !host.querySelector('.sa-wf-run-reconcile')
+      && /待派/.test(host.querySelector('.sa-ck-node-row')?.textContent ?? '')
+      && Boolean(programSection()) && /program:deliver:P-1/.test(programSection()?.textContent ?? ''),
+    (host.querySelector('.sa-ck-node-row')?.textContent ?? 'no node row').slice(0, 160))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
   // UI-01/UI-02: when the Host sends projection.attention, the board renders those items verbatim (no client re-derivation),
   // opens the goal, moves focus to the waiting workflow node, and switches labels with the active UI language.
   const host = document.createElement('div')
