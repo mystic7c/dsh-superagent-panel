@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 非工作流旧目标轮次推进与旧 HTTP 受控写代理
 ---
 

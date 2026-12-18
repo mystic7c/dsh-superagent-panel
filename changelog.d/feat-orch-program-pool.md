@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 工作流外部程序节点纳入统一并发池且不占模型预算
 ---
 背景：P0 停止与执行许可要求独立派发的程序活动也计入并发边界。工作流 `deliver/pr-ready/await-deploy/full-verify` 节点会执行发布、远端查询/合并或全范围验证命令，此前不占 Host 并发池，可能与协同/成员/工作流 Agent 运行同时超限。

@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 旧领域兼容层首片：只读投影、旧 Bot 岗位快照、确定性旧工单动作与旧 HTTP 只读代理
 ---
 

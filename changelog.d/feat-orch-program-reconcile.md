@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 未知程序槽位提供人工核对入口并补真实强杀反例
 ---
 背景：P0 停止与执行许可要求未知程序槽位可人工核对。工作流 `deliver/pr-ready/await-deploy/full-verify` 程序节点预留 `kind:'program'` 槽位后，若进程中断，接管会把遗留预留转为 `unknown` 并继续占用并发池、以 `workflow.program-reconcile` 阻止自动重放；此前没有让操作者查看外部事实后解除占用的入口，节点会一直停在等待。

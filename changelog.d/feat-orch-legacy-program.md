@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 程序节点真实执行与其余受控旧 HTTP 写路由
 ---
 

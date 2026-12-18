@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 旧工作流 full-verify/final-check 内建执行与更多旧 HTTP 受控写路由
 ---
 

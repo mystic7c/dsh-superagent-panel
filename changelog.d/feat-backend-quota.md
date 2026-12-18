@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 移除 Agent Token 上限，识别后端额度耗尽
 ---
 背景：后端用量上报不完整会让已正常退出的任务阻塞后续工作。
