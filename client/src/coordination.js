@@ -271,7 +271,7 @@ Object.assign(PAGE_TEXT, {
   'members.collab.conclusion.impact': ['影响范围（每行一条）', 'Impact (one per line)'],
   'members.collab.conclusion.verification': ['验证方法（每行一条）', 'Verification methods (one per line)'],
   'members.collab.conclusion.nextSteps': ['后继任务（每行一条）', 'Next steps (one per line)'],
-  'members.collab.conclusion.deliverables': ['必需产物交付（每行：任务ID | 产物 | 证据引用，任务ID 可省略）', 'Required-output deliverables (one per line: taskId | output | evidenceRef; taskId optional)'],
+  'members.collab.conclusion.deliverables': ['必需产物交付（每行：任务ID | 产物 | 证据引用；证据用 ticket:<任务工单> 或 artifact:<文件>）', 'Required-output deliverables (one per line: taskId | output | evidenceRef; use ticket:<task ticket> or artifact:<file>)'],
   'members.collab.conclusion.problems': ['待解决问题（每行一条；调查交接）', 'Problems (one per line; investigation handoff)'],
   'members.collab.conclusion.options': ['备选方案（每行一条；调查交接）', 'Options (one per line; investigation handoff)'],
   'members.collab.conclusion.acIds': ['涉及 AC（逗号或换行分隔；设计交接）', 'Affected ACs (comma or line separated; design handoff)'],

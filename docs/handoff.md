@@ -18,6 +18,8 @@
 
 2026-12-18 续轮继续推进协同收口与版本：结论包新增必需产物交付 `deliverables`（任务/产物/证据引用）及调查/设计交接字段 `problems/options/acIds/risks/steps`，提交与接受都校验 succeeded 任务的必需产物与证据引用，未解决冲突仍阻断；协同支持 `parent: { nodeId, taskRole }` 绑定，工作流父节点在结论验收前停在 `waiting-external`，验收后携带交接记录与摘要工件继续后继节点，等待审计事件不再把已成功计划任务降级为等待。验证：`node --test lib/live/*.test.js` 2225/2225、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未做真实多成员/真实子协同与浏览器实测。
 
+2026-12-18 P0 漏洞修复：`collab-handoff.js` 以工作流节点权威 `taskRole` 校验交接，拒绝 `parent.taskRole` 请求覆盖/不一致；协同台账读取异常或损坏时阻断父节点推进，不再默认放行；`coordination.js` 要求交付条目必须带 `taskId`、只能匹配该任务的必需产物、同名产物不能跨任务复用，证据必须为该任务自有工单（`ticket:<ticketId>`）或任务名下实际存在且非空的 `artifact:<stateDir/artifacts 路径>` 原件，提交与接受均校验并禁止跨任务复用；协调者与执行器同步写入任务工单/产物证据引用。失败反例见 [E-HANDOFF](ac-orch-progress.md#e-handoff) 与 `lib/live/collab-handoff.test.js`；`node --test lib/live/*.test.js` 2229/2229、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具）。
+
 下一步用获准的新样本验证真实父节点交接、真实多成员产物/取消/未决交接、迟到结果与真实停止/重启组合；继续处理 A0-A 的兼容入口、旧 JSON 迁移回滚、真实业务产物与服务重启/未确认退出核对。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-HANDOFF](ac-orch-progress.md#e-handoff)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)、[E-RESUME](ac-orch-progress.md#e-resume)。
 
 ## 历史接续摘要（2026-12-14 核对）
