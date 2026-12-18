@@ -12,7 +12,9 @@
 
 本地分支 `fix/orch-p0-closure` 基于 `origin/develop` 的 `a582596`。以[本轮 P0 进展](ac-orch-progress.md#本轮-p0-进展)为当前状态，下方旧版本记录仅供回查。AC-020 旧计划和未决冲突两条反例已有修复。结论提交需刷新客户端并带计划 ID。必需任务取消按目标核对 Host Peer 许可。协同与工作流分别持久预留，有限 token 余额独占到结算。[独立命令](plans/a0/storage-slice.md)已用真实 Codex 固定算术题完成中断、确认退出、新 Run 重做与重复请求回读。未发布或迁移桌面数据。
 
-下一步用获准的新样本验证真实父节点交接、跨台账中断核对和统一并发池，再接独立受信配置、业务产物及迁移回滚。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-RESUME](ac-orch-progress.md#e-resume)。
+2026-12-18 续轮补齐停止与执行许可的三个缺口：协同与工作流节点派发共用 Host 并发池（`live.json` 的 `executor.maxConcurrent` 默认 2，与协同预算 `maxConcurrent` 取更严值；配对预留只计一次，unknown 持续占用）；引擎加载时把遗留的协同 `reserved` 与工作流 `collaboration:` 尝试转为 `unknown`，保留用量占用；协调者与成员运行按有效结果记录连续无进展，连续 3 次（可由 `budget.maxNoProgress` 配置）没有计划采纳、任务成功或阻断问题/冲突解决时暂停协同，操作者显式恢复会重置计数。回归证据见台账 [E-START](ac-orch-progress.md#e-start) 与 [E-RESERVE](ac-orch-progress.md#e-reserve)；`node --test lib/live/*.test.js` 2217/2217、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未做真实进程强杀、真实并发停止/重启组合或浏览器实测；独立派发的程序任务尚未纳入同一池。
+
+下一步用获准的新样本验证真实父节点交接、迟到结果与真实停止/重启组合，并把独立程序任务纳入统一池；再接独立受信配置、业务产物及迁移回滚。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-RESUME](ac-orch-progress.md#e-resume)。
 
 ## 历史接续摘要（2026-12-14 核对）
 
