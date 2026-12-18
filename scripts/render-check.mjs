@@ -642,6 +642,30 @@ window.fetch = global.fetch = async (input, init = {}) => {
         report: { acCount: 0, byType: {}, manualCount: 0, ucs: [], scopeUcs: ['UC-300'], missingUcs: [] },
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('交付型新能力')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy,
+        mode: 'delivery', scope: [], spec: { level: 'complete', specsPath: 'docs/specs/uc-300.md', acCount: 5, acs: [] },
+        acs: [], scenarios: [], pending: [],
+        report: { acCount: 0, byType: {}, manualCount: 0, scopedManualCount: 0, ucs: [], scopeUcs: [], missingUcs: [] },
+        doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
+          { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'unknown', detail: '交付型：不按 AC 表判定，按合并+部署判定' }],
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('自动匹配规格演示')) {
+      return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
+        scope: [{ uc: 'UC-GL-QUERY-001', acIds: [] }],
+        scopeMatch: { auto: true, hit: 'spec', hits: [{ uc: 'UC-GL-QUERY-001', title: 'GL 授权范围内的日记账只读查询', terms: ['gl', '只读', '查询'] }] },
+        spec: { level: 'complete', specsPath: 'docs/specs/uc-gl.md', acCount: 1, acs: [], uses: [] },
+        acs: [{ id: 'AC-GL-QUERY-001', title: '只读查询日记账', type: '单测', inScope: true }],
+        scenarios: [{ id: 'AC-GL-QUERY-001', title: '只读查询日记账', kind: 'H', evidence: '单测' }],
+        conflicts: [], pending: [],
+        report: { acCount: 1, byType: { 单测: 1 }, manualCount: 0, scopedManualCount: 0,
+          ucs: [{ uc: 'UC-GL-QUERY-001', title: 'GL 授权范围内的日记账只读查询', acCount: 1 }],
+          scopeUcs: ['UC-GL-QUERY-001'], missingUcs: [] },
+        doneWhen: [{ id: 'uat_deployed_ok', label: 'UAT 部署成功', state: 'waiting' },
+          { id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
+    }
     if (String(lastGoalDraftRequest.objective ?? '').includes('方法阻断')) {
       return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy,
         preflight: { repoId: 'web', checks: [
@@ -2316,6 +2340,34 @@ check('cockpit opens on the goal that needs you',
         && /尚未绑定候选版本/.test(emptyTargetWf?.querySelector('.sa-ck-wf-fact[data-field="candidate"]')?.textContent ?? '')
         && !/未确认候选版本/.test(emptyTargetWf?.textContent ?? ''),
       emptyTargetWf?.querySelector('.sa-ck-wf-contract')?.textContent ?? 'no contract')
+    // 冻结候选来自 Host 投影：候选字段旁显示完整提交与来源工单，确认弹窗预填完整 SHA，不再让用户自己找。
+    const frozenCommit = '4'.repeat(40)
+    goalsState.items[0].workflow = { ...originalWorkflow,
+      contract: { ...(originalWorkflow.contract ?? {}), target: '', confirmedAt: nowIso },
+      candidate: { id: 'cand_ui', commit: frozenCommit, tree: '5'.repeat(40), nodeId: 'implement', ticketId: 'tkt_impl_ui' } }
+    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+    await sleep(400)
+    const frozenWf = main?.querySelector('.sa-ck-wf')
+    const frozenFact = frozenWf?.querySelector('[data-field="frozen-candidate"]')
+    check('冻结候选显示候选 id、完整提交与来源工单',
+      Boolean(frozenFact) && /冻结候选/.test(frozenFact?.textContent ?? '')
+        && /cand_ui/.test(frozenFact?.textContent ?? '') && (frozenFact?.textContent ?? '').includes(frozenCommit)
+        && /来自工单 tkt_impl_ui/.test(frozenFact?.textContent ?? ''),
+      frozenFact?.textContent ?? 'no frozen candidate')
+    ;[...(frozenWf?.querySelectorAll('button') ?? [])].find(node => node.textContent === '确认候选版本')?.click()
+    await sleep(120)
+    const prefillDialog = rootElement.querySelector('.sa-modal')
+    const prefillInput = prefillDialog?.querySelector('input')
+    check('确认候选版本弹窗预填冻结候选完整提交并说明可修改',
+      prefillInput?.value === frozenCommit && /已预填最近冻结候选的完整提交/.test(prefillDialog?.textContent ?? '')
+        && prefillInput?.disabled !== true,
+      `value=${prefillInput?.value ?? 'none'}`)
+    ;[...(prefillDialog?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '确认')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(700)
+    check('预填的确认提交完整候选 SHA 并关闭弹窗',
+      lastGoalAction?.action === 'workflow.confirm' && lastGoalAction?.payload?.target === frozenCommit
+        && !rootElement.querySelector('.sa-modal'), JSON.stringify(lastGoalAction))
     goalsState.items[0].workflow = originalWorkflow
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(400)
@@ -3161,6 +3213,77 @@ check('cockpit opens on the goal that needs you',
     Boolean(lastGoalStartRequest?.draft) && lastGoalStartRequest?.draft?.autonomy === true
       && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
+}
+{
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const modeField = [...(modal?.querySelectorAll('label.sa-field') ?? [])]
+    .find(node => (node.textContent ?? '').includes('模式'))
+  const modeSelect = modeField?.querySelector('select')
+  const modeKey = modeSelect && Object.keys(modeSelect).find(name => name.startsWith('__reactProps'))
+  if (modeSelect) modeSelect[modeKey].onChange({ target: { value: 'delivery' } })
+  await sleep(150)
+  const hintDelivery = modal?.textContent ?? ''
+  check('New Goal: delivery mode explains that an empty scope is for new capabilities outside the AC table',
+    /交付型可以留空范围/.test(hintDelivery) && /现有 UC\/AC 不计入本目标/.test(hintDelivery),
+    hintDelivery.slice(0, 300))
+  const objective = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('textarea') ?? [])][0]
+  const objKey = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (objective) objective[objKey].onChange({ target: { value: '交付型新能力：实现 GL 只读查询' } })
+  await sleep(150)
+  const draftButton = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const deliveryDraft = rootElement.querySelector('.sa-modal')
+  const deliveryText = deliveryDraft?.textContent ?? ''
+  check('Delivery confirmation card hides existing ACs and says acceptance is merge/deploy, not per-AC',
+    lastGoalDraftRequest?.mode === 'delivery' && JSON.stringify(lastGoalDraftRequest?.scope) === '[]'
+      && /未限定（交付型，按合并与部署验收）/.test(deliveryText) && /交付型：不逐条核对 AC/.test(deliveryText)
+      && !/沿用仓库的规格范围/.test(deliveryText)
+      && !/范围内 AC 全部有通过证据/.test(deliveryText) && !/人工 AC/.test(deliveryText)
+      && !deliveryDraft?.querySelector('.ac-table') && !deliveryDraft?.querySelector('.confirm-report')
+      && !/docs\/specs\/uc-300\.md · 5 AC/.test(deliveryText),
+    `${JSON.stringify(lastGoalDraftRequest)} | ${deliveryText.slice(0, 400)}`)
+  const cancel = [...(deliveryDraft?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '返回修改')
+  cancel?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const close = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '取消')
+  close?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+}
+{
+  const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  const modal = rootElement.querySelector('.sa-modal')
+  const objective = modal?.querySelector('textarea')
+  const objectiveKey = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
+  if (objective) objective[objectiveKey].onChange({ target: { value: '自动匹配规格演示：GL 只读查询能力' } })
+  await sleep(150)
+  const draftButton = [...(modal?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '查看确认卡')
+  draftButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(800)
+  const matchedDraft = rootElement.querySelector('.sa-modal')
+  const matchedText = matchedDraft?.textContent ?? ''
+  check('auto-matched goal draft shows the matched spec and its terms, with an empty scope request',
+    lastGoalDraftRequest?.objective === '自动匹配规格演示：GL 只读查询能力'
+      && JSON.stringify(lastGoalDraftRequest?.scope) === '[]'
+      && /已按目标自动匹配规格/.test(matchedText)
+      && /UC-GL-QUERY-001 GL 授权范围内的日记账只读查询/.test(matchedText)
+      && /gl \/ 只读 \/ 查询/.test(matchedText),
+    `${JSON.stringify(lastGoalDraftRequest)?.slice(0, 160)} | ${matchedText.slice(0, 400)}`)
+  const close = [...(matchedDraft?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '返回修改')
+  close?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const cancelModal = [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => (node.textContent ?? '').trim() === '取消')
+  cancelModal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
 }
 {
   // Method preflight (UC-METHOD-CONTRACT): enforce + incomplete spec-v1 blocks starting; shadow only warns.

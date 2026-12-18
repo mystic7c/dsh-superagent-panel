@@ -50,7 +50,7 @@
 **`needsHumanKind`**，共 13 种：
 `none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown | workflow-human`。
 
-`needsHuman` 表达是否需要介入，`needsHumanReason` 给出具体原因。`workflow-human` 等待工作流决定时也进入需要你。原因码与 `lib/live/goals.js` 的 `NEEDS_HUMAN_none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown | workflow-human` 一起由 `scripts/check-states.mjs` 核对。
+`needsHuman` 表达是否需要介入，`needsHumanReason` 给出具体原因。`workflow-human` 等待工作流决定时也进入需要你。工作流目标只有确认被测版本后才把未决人工 AC 报为 `ac-confirm`（绑定候选前人工结论不可记录，不进入待办）。原因码与 `lib/live/goals.js` 的 `NEEDS_HUMAN_none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown | workflow-human` 一起由 `scripts/check-states.mjs` 核对。
 
 ## 兼容与新界面接线
 
