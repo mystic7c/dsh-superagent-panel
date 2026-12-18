@@ -196,8 +196,8 @@ export function apply(ctx, config = {}) {
       // Live-engine control and observation surface (separate from the demo management API).
       if (first === 'engine') {
         if (!engine && kernelStatePresent(stateDir)) {
-          // Independent kernel directory: old HTTP calls are proxied to the compatibility entry (read-only).
-          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments })
+          // Independent kernel directory: old HTTP calls are proxied to the compatibility entry (reads + allowlisted writes).
+          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments, body })
           send(res, proxied.status, proxied.body)
           return
         }
