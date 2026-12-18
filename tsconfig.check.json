@@ -34,6 +34,7 @@
     "lib/orchestration/legacy.js",
     "lib/orchestration/legacy-compat.js",
     "lib/orchestration/legacy-goals.js",
+    "lib/orchestration/legacy-records.js",
     "lib/orchestration/legacy-program.js",
     "lib/orchestration/legacy-runtime.js",
     "lib/orchestration/legacy-http.js",
