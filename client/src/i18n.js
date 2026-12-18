@@ -634,6 +634,7 @@ export const TEXT = {
     'workflow.collab-handoff-unreadable': ["协同台账读取失败：无法确认父节点交接状态，已阻止推进（{detail}）", "The coordination ledger could not be read, so the parent handoff state cannot be verified and progression is blocked ({detail})"],
     'workflow.collab-handoff-role-mismatch': ["协同绑定的父节点角色 {declared} 与工作流权威角色 {authoritative} 不一致：拒绝交接", "The collaboration parent role {declared} does not match the authoritative workflow role {authoritative}; handoff refused"],
     'workflow.pool-full': ["并发池已满（{active}/{limit}）：等待在飞运行结束后再派发", "Concurrency pool is full ({active}/{limit}); wait for in-flight runs to finish before dispatching"],
+    'workflow.program-reconcile': ["上一轮程序活动结果未知：保留占用，先核对原执行，不能自动重放", "Previous program activity outcome is unknown: keep its slot and reconcile before replaying"],
     'workflow.candidate-summary': ["候选 {candidate}", "Candidate {candidate}"],
     'workflow.candidate-summary-pending-review': ["候选 {candidate}（待复核）", "Candidate {candidate} (pending review)"],
     'workflow.checks-failed': ["必需检查未通过：{failed}（PR #{number}，head {sha}）", "Required checks failed: {failed} (PR #{number}, head {sha})"],

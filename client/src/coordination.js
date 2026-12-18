@@ -178,6 +178,7 @@ Object.assign(PAGE_TEXT, {
   'members.collab.events.modelAction.conclusion': ['结论包', 'conclusion'],
   'members.collab.events.modelAction.invalid': ['无效输出', 'invalid output'],
   'members.collab.events.modelAction.failed': ['失败', 'failed'],
+  'members.collab.events.modelAction.late': ['迟到结果已归档（未应用）', 'late result archived (not applied)'],
   'members.collab.event.unknown': ['事件：{kind}', 'Event: {kind}'],
   'members.collab.event.collaboration.created': ['创建协同', 'Collaboration created'],
   'members.collab.event.coordinator.assigned': ['指派协调者', 'Coordinator assigned'],
@@ -314,7 +315,7 @@ const RUN_STATUS_KEYS = {
   failed: 'members.collab.run.failed',
 }
 const runStatusKey = status => RUN_STATUS_KEYS[status] ?? null
-const MODEL_ACTIONS = ['plan', 'note', 'conclusion', 'invalid', 'failed']
+const MODEL_ACTIONS = ['plan', 'note', 'conclusion', 'invalid', 'failed', 'late']
 
 function PlanTaskCard({ t, task }) {
   return <div className="sa-plan-task">
