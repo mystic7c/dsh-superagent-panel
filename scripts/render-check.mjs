@@ -7994,6 +7994,30 @@ console.log('STEP pure projections')
     /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
       && /42 tokens/.test(text) && /预算：token 42 \/ 200 · 运行 1 \/ 10/.test(text)
       && /实例任务 T-000002/.test(text), text.slice(0, 500))
+  const taskSelect = host.querySelector('.sa-plan-tasks .sa-plan-task select')
+  if (taskSelect) {
+    taskSelect.value = 'stopped'
+    taskSelect.dispatchEvent(new window.Event('change', { bubbles: true }))
+  }
+  await sleep(150)
+  const cancelDialog = host.querySelector('.sa-modal')
+  const saveCancellation = () => [...(cancelDialog?.querySelectorAll('button') ?? [])]
+    .find(button => button.textContent === '记录取消说明')
+  check('AC-020 cancellation requires both reason and impact before submission',
+    saveCancellation()?.disabled && !callsMade.some(item => item.options?.body?.action === 'task.update'),
+    cancelDialog?.textContent)
+  for (const [index, input] of [...(cancelDialog?.querySelectorAll('input') ?? [])].entries()) {
+    const key = Object.keys(input).find(name => name.startsWith('__reactProps'))
+    input[key].onChange({ target: { value: index === 0 ? '重复调查' : '主任务覆盖' } })
+    await sleep(60)
+  }
+  saveCancellation()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  const cancellation = callsMade.find(item => item.options?.body?.action === 'task.update')?.options.body.payload
+  check('AC-020 cancellation posts task, plan, reason and impact together',
+    cancellation?.taskId === 'PT-000001' && cancellation.planId === currentPlan.id && cancellation.status === 'stopped'
+      && cancellation.cancellationReason === '重复调查' && cancellation.cancellationImpact === '主任务覆盖',
+    JSON.stringify(cancellation))
   const autoDispatchLabel = [...host.querySelectorAll('.sa-role-detail label.sa-check')]
     .find(node => /自动把就绪任务转为工单/.test(node.textContent ?? ''))
   autoDispatchLabel?.querySelector('input')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -8131,6 +8155,8 @@ console.log('STEP pure projections')
   await sleep(250)
   check('submitting a conclusion package posts conclusion.submit with the summary',
     callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'conclusion.submit'
+      && item.options?.body?.payload?.planId === currentPlan.id
+      && ['designChoices', 'impact', 'verification', 'nextSteps'].every(key => Array.isArray(item.options.body.payload[key]))
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()

@@ -20,3 +20,34 @@ schema 2 的存储/请求/回执专项合计 61/61（原存储 30 + 请求编码
 JSON 文本按 UTF-8、256 KiB 和深度限制解析，拒绝重复键含 Unicode 转义；按排序键冻结快照并生成完整 SHA-256，数组顺序保留，长事件序号用十进制字符串。命令族字段规则、可信入口身份及实际权限来源尚未接入，内部 authorize/perform 是仓库受信同步回调，不能作为通用 SQL 或外部执行接口。角色/计划等完整领域表及旧数据迁移器仍待后续切片。
 
 当前边界：未接 Engine、HTTP、CLI worker、DSH 桥和迁移器；未核验真实运行退出、外部动作及预算延续。完整 AC-ORCH-039/043/044、A0-A 和 A0.1 均不能因此关闭。
+
+## 2026-12-18 独立本机控制入口
+
+本次在存储层之上增加 [KernelControl](../../../lib/orchestration/service.js) 和 [本机命令](../../../scripts/kernel-control.mjs)。从包根目录用支持 node:sqlite 的 Node 启动，状态目录使用独立绝对路径。控制入口以当前操作系统用户为主体，复用目录权限、独占锁、模式检查与持久回执。只接受固定任务，不开放监听端口、任意命令、提示词或仓库写操作。
+
+```sh
+state_dir=$(mktemp -d)
+node scripts/kernel-control.mjs "$state_dir" init
+node scripts/kernel-control.mjs "$state_dir" status
+node scripts/kernel-control.mjs "$state_dir" run preflight-1 check-panel
+node scripts/kernel-control.mjs "$state_dir" run backend-1 codex-version
+node scripts/kernel-control.mjs "$state_dir" show preflight-1
+```
+
+- 每条命令短时持有控制权，包含 status 和 show，重新取得所有权会递增 epoch。运行中其他进程不能接管。不得使用内嵌 Engine 或 Desktop 的现有目录。
+- check-panel 执行本包 index.js 的语法检查。codex-version 依照本包 CLI 解析顺序探测版本，可能与终端 PATH 不同。两者都不调用模型。
+- 同一 ID 和任务返回原结果，重新检测必须用新 ID。同 ID 换任务拒绝。先保存预留，再启动子进程，确认退出后保存结果。运行进程收到 SIGINT 或 SIGTERM 会请求终止直接子进程，上述两项检查超时为 15 秒。只有预留而没有结果时返回 unknown，须另行核对，不能据此认为已经退出。成功返回 0，任务失败、取消、超时或未知返回 2，控制错误返回 1。
+- [自动化](../../../lib/live/orchestration-control.test.js)覆盖独立进程重启回读、冲突、双控制者、仅预留和停止。尚无长期运行的服务、跨进程停止指令、旧数据迁移和宿主交接。后续先绑定受信配置、核验后端与预算，再演练运行中重启和外部动作核对。
+
+### 固定模型任务中断与恢复
+
+仅在获准使用本机 Codex 凭据和额度时运行。沿用上面初始化的临时目录。在空工作目录以只读、临时会话执行固定算术题，探测版本超时 10 秒，模型调用超时 90 秒。每次实际执行都可能计费。
+
+```sh
+node scripts/kernel-control.mjs "$state_dir" run probe-1 codex-probe
+# 出现 MODEL_STARTED 后按 Ctrl+C 并等待退出，再用同一目录核对
+node scripts/kernel-control.mjs "$state_dir" show probe-1
+node scripts/kernel-control.mjs "$state_dir" resume probe-1
+```
+
+MODEL_STARTED 表示首个标准输出。只有原回执为 cancelled 或 timeout 且 exitConfirmed 为真时才允许恢复。恢复以新 Run 重做同版本固定任务，保留原请求和预留序号。重复恢复同一父请求只回读已有后继。若后继再次中断，使用后继 ID 核对。若控制进程被强杀且仅留预留，状态为 unknown，禁止盲重试。没有用量报告时保留 null。验收记录见 [E-RESUME](../../ac-orch-progress.md#e-resume)。

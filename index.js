@@ -504,7 +504,7 @@ export function apply(ctx, config = {}) {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          send(res, 200, await engine.collaborationAction(third, body.action, body?.payload ?? {})); return
+          send(res, 200, await engine.collaborationAction(third, body.action, body?.payload ?? {}, { peer })); return
         }
         // "核验": ask one backend whether it can take work right now instead of trusting a cached answer (§4).
         if (method === 'POST' && second === 'bots' && third === 'verify') {
