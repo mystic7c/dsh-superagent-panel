@@ -32,6 +32,8 @@
     "lib/orchestration/policy.js",
     "lib/orchestration/artifacts.js",
     "lib/orchestration/legacy.js",
+    "lib/orchestration/legacy-compat.js",
+    "lib/orchestration/legacy-http.js",
     "lib/orchestration/migrations.js",
     "lib/orchestration/request.js",
     "lib/orchestration/receipts.js",

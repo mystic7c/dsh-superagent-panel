@@ -96,3 +96,25 @@ node scripts/kernel-control.mjs "$state_dir" rollback-migration "试点暂停，
 - **未完成**：迁移只冻结快照与迁移身份；内核内尚无旧领域的兼容执行层（把旧 HTTP 调用代理到迁移后的旧台账、在内核内继续推进旧目标/工单、旧 Bot 正式映射为 `legacy-bot` 岗位快照并接回执行器），也没有带在飞任务的交接（在飞/未知会阻塞预览）。真实业务后端/产物、长期服务、服务重启与未确认退出仍未实测。完整 AC-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
 
 验证：新增只读预览计数/摘要/不改源目录、各阻塞注入（在飞工单与 Run、保留/未知预留、未知与摘要不符模板、缺失依赖、阻塞台账、损坏记录、未知条目、符号链接、不安全源目录）、显式迁移与幂等重放、篡改与不匹配、目标繁忙/冲突/重叠、回滚门槛与幂等、CLI 端到端、schema v3→v4 升级、内嵌 Engine 与插件入口拒绝内核目录等回归；Host 2267/2267、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；Node 24.22.2。真实业务后端/产物与服务重启沿用未验边界。
+
+### 旧领域兼容层：只读投影、旧 Bot 岗位快照与确定性旧工单动作（schema 5）
+
+2026-12-18 续片在迁移快照之上加入旧领域兼容层第一片。快照 `legacy/state/` 保持不可变证据，兼容事实只写内核 SQLite。schema 升到 5，新增 `kernel_legacy_roles`（旧 Bot → 不可变 `legacy-bot` 岗位快照）与 `kernel_legacy_actions`（确定性旧工单动作台账）；schema 1/2/3/4 都须显式 `upgrade: true`（v4→v5 仅补两张表并保留既有运行与迁移行）。
+
+```sh
+node scripts/kernel-control.mjs "$state_dir" legacy-state
+node scripts/kernel-control.mjs "$state_dir" map-legacy-roles
+node scripts/kernel-control.mjs "$state_dir" legacy-roles
+node scripts/kernel-control.mjs "$state_dir" legacy-ticket act-0001 /absolute/input.json
+node scripts/kernel-control.mjs "$state_dir" legacy-actions
+node scripts/kernel-control.mjs "$state_dir" reconcile-legacy
+```
+
+- **只读投影（`legacy-state`）**：要求迁移已完成且 `verify-migration` 通过；已回滚的目录仍可只读查看（`migration.state: rolled_back`）。从快照读出目标（含 `workflowRef`）、工单（含 `workflow.key`/节点）、工作流节点、旧 Bot、旧 `roles.json` 岗位/实例、受影响仓库与群及计数，不写源目录也不改写快照；快照或清单被篡改按 `KERNEL_MIGRATION_CORRUPT` 拒绝。
+- **旧 Bot 岗位快照（`map-legacy-roles` / `legacy-roles`）**：按旧 Engine `importLegacyBots` 相同映射把 `worker-bots.json` 的每个 Bot 规约为岗位内容（名称/摘要/工作类型/职责/技能/提示词/交付/后端/模型），以确定性角色 ID `R-legacy-<hash10>` 写入 `kernel_legacy_roles`，保存内容与来源摘要；重复映射幂等，已存快照与旧 Bot 定义不一致时 409 `KERNEL_LEGACY_ROLE_CONFLICT`，旧 Bot 定义不合法时 422 `KERNEL_LEGACY_ROLE_INVALID` 且不写任何行。**不创建任何实例**（`instances: []`）；旧 `roles.json` 里既有实例只作快照投影，不重新实例化。
+- **确定性旧工单动作（`legacy-ticket` / `legacy-actions` / `reconcile-legacy`）**：动作 ID 须为 2–80 位 `[A-Za-z0-9._:-]`，输入只允许 `title`（必填）、`body`、`repoId`、`goalId`、`channelId`、`deliverable(change|report)`；确定性工单 ID 为 `tkt_<sha256(canonicalJson({schema,actionId,kind,input}))[:16]>`。分发前先查动作台账：同动作同输入返回原行且不重复执行，同动作异输入 409 `KERNEL_LEGACY_ACTION_CONFLICT`；再查迁移快照中是否已有确定性工单 ID 或 `ticket.workflow.key === 动作 ID` 的工单，命中则直接登记 `completed`（`result.reconciled: true`）而不执行；否则先落 `planned` 行，再由注入执行器（或后续内核内执行层）至多执行一次并结算 `completed`/`unknown`。执行器抛错或未确认都记 `unknown`，新控制者打开目录时把旧 `ownerEpoch` 的 `planned` 转 `unknown`（不盲重试）；`reconcile-legacy` 再按快照核对 `planned`/`unknown` 行，命中则完成，否则保持未决（`ok: false`、退出码 2）。CLI 不内置执行器，`legacy-ticket` 只做先查后登记。
+- **回滚门槛**：迁移后出现的岗位快照或旧动作行同样阻止 `rollback-migration`（`KERNEL_ROLLBACK_BLOCKED`）；回滚后兼容写命令一律 409 `KERNEL_MIGRATION_ROLLED_BACK`。
+- **旧 HTTP 兼容代理**：`lib/orchestration/legacy-http.js` 在插件入口处理含内核存储的目录：`GET /superagent/api/engine/{status,goals,tickets,ticket/:id,roles,instances,bots}` 由兼容只读入口回答（`compat: legacy-http.v1`）；非 GET 的 `/engine/*` 写调用返回 409 `KERNEL_COMPAT_READ_ONLY`，其余查询 404 `KERNEL_COMPAT_ENDPOINT_UNKNOWN`。每次代理请求短时打开内核存储并成为控制者（递增 `ownerEpoch`，把旧 epoch 预留/计划转 `unknown`），与内核控制命令并发时按 `KERNEL_BUSY` 返回 503；未迁移的目录返回 409 `KERNEL_LEGACY_NOT_MIGRATED`。不创建 `live.json`/`live-state.json`，不启动内嵌 Engine。
+- **未完成**：旧领域状态机尚未在内核内继续推进（`planned` 动作没有内建旧执行器，旧 HTTP 写调用未代理），旧目标/工单尚未写入内核侧工作副本，旧 `roles.json` 既有岗位/实例未并入新内核表；带在飞任务交接、长期 HTTP 服务、DSH 桥与跨后端、真实业务后端/产物、服务重启与未确认退出实测仍缺。完整 AC-ORCH-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
+
+验证：新增 `lib/live/legacy-compat.test.js` 9 项（含子断言）：未迁移/篡改快照拒绝、只读投影、旧 Bot 岗位映射字段/幂等/冲突/非法定义/不造实例、确定性 ID 与输入校验、先查后发与幂等/冲突、执行器成功/抛错/未确认、快照确定性 ID 与动作键采用、接管转 unknown 与不重发、恢复对账、回滚门槛与回滚后拒绝写、CLI 端到端、旧 HTTP 代理与插件路由代理（只读 200、写 409、锁占用 503、未迁移 409）、schema v4→v5 升级；Host 2276/2276、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；Node 24.22.2。
