@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { openKernelStore } from '../lib/orchestration/store.js'
 import { KernelControl } from '../lib/orchestration/service.js'
 import { parseCommandJSON } from '../lib/orchestration/request.js'
@@ -15,12 +15,14 @@ const arity = new Map([
 ])
 const controller = new AbortController()
 const stop = () => controller.abort()
+const MAX_INPUT_BYTES = 64 * 1024
 
 function readJsonInput(path, failureCode) {
   const fail = message => Object.assign(new Error(message), { code: failureCode ?? 'KERNEL_CONTROL_ERROR' })
   if (typeof path !== 'string' || !isAbsolute(path)) throw fail('输入文件须为绝对路径')
   let fd
-  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)) }
+  // Open non-blocking first so a FIFO cannot hang the CLI; only a regular file may be read.
+  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)) }
   catch (error) {
     throw fail(error?.code === 'ELOOP' ? '输入文件不能是符号链接' : '输入文件须为当前用户拥有且不可被他人写入的普通文件')
   }
@@ -31,9 +33,22 @@ function readJsonInput(path, failureCode) {
     if (!info.isFile() || !own || (info.mode & 0o022)) {
       throw fail('输入文件须为当前用户拥有且不可被他人写入的普通文件')
     }
-    if (info.size > 64 * 1024) throw fail('输入文件超过 64 KiB')
-    raw = readFileSync(fd)
-    if (raw.length > 64 * 1024) throw fail('输入文件超过 64 KiB')
+    if (info.size > MAX_INPUT_BYTES) throw fail('输入文件超过 64 KiB')
+    // Read at most the limit plus one byte into a fixed buffer: a file growing after fstat is still bounded.
+    const buffer = Buffer.allocUnsafe(MAX_INPUT_BYTES + 1)
+    let total = 0
+    while (total < buffer.length) {
+      let count
+      try { count = readSync(fd, buffer, total, buffer.length - total, null) }
+      catch (error) {
+        if (error?.code === 'EINTR') continue
+        throw fail('输入文件无法读取')
+      }
+      if (count === 0) break
+      total += count
+    }
+    if (total > MAX_INPUT_BYTES) throw fail('输入文件超过 64 KiB')
+    raw = buffer.subarray(0, total)
   } finally { closeSync(fd) }
   try { return parseCommandJSON(raw).value }
   catch (error) {
