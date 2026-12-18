@@ -32,7 +32,7 @@
 | `ticket.stop` | 工单停止请求与实际确认分开；`ticket.pause` 尚无独立路由 |
 | `notes.save` / `repo.probe` / `settings.save` | 分别使用现有笔记、仓库探测和配置动作的接口与许可 |
 
-动作说明和当前错误语义见 [快速开始](../quickstart.md)，精确候选读取、停机保护、结果未知及预算冻结按该入口实际实现核对。
+动作说明和当前错误语义见 [快速开始](../quickstart.md)，精确候选读取、停机保护、退出未知时的运行占用及后端额度耗尽按该入口实际实现核对。
 `POST engine/repo/:id/probe` 在保留 `level`、`gaps`、`acCount`、`specsPath`、`error`、`nextAction` 等旧字段的同时，返回 `method` 合规报告（`profile`、`digest`、`mode`、`specKind`、`probeLevel`、`risk`、`allowHighRisk`、`gaps`、`error`、`checks`），错误路径相对仓库根目录。
 
 ## 规格读取
@@ -47,10 +47,10 @@
 
 ## 需要你原因码
 
-**`needsHumanKind`**，共 13 种：
-`none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown | workflow-human`。
+**`needsHumanKind`**，共 12 种：
+`none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | spec-drift | ac-confirm | ac-unknown | workflow-human`。
 
-`needsHuman` 表达是否需要介入，`needsHumanReason` 给出具体原因。`workflow-human` 等待工作流决定时也进入需要你。工作流目标只有确认被测版本后才把未决人工 AC 报为 `ac-confirm`（绑定候选前人工结论不可记录，不进入待办）。原因码与 `lib/live/goals.js` 的 `NEEDS_HUMAN_none | stopped | repo-missing | spec-missing | spec-incomplete | spec-parse-error | round-limit | ticket-limit | budget-limit | spec-drift | ac-confirm | ac-unknown | workflow-human` 一起由 `scripts/check-states.mjs` 核对。
+`needsHuman` 表达是否需要介入，`needsHumanReason` 给出具体原因。`workflow-human` 等待工作流决定时也进入需要你。工作流目标只有确认被测版本后才把未决人工 AC 报为 `ac-confirm`（绑定候选前人工结论不可记录，不进入待办）。原因码与 `lib/live/goals.js` 的 `NEEDS_HUMAN_KINDS` 一起由 `scripts/check-states.mjs` 核对。
 
 ## 兼容与新界面接线
 
