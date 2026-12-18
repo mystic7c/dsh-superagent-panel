@@ -924,6 +924,54 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.reconcile.receiptOutcome': ['核对结论', 'Outcome'],
   'ck.wf.reconcile.receiptAt': ['记录时间', 'Recorded at'],
   'ck.wf.reconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
+  // UC-RUN-RECONCILE：未知 worker 运行预留（退出未确认）人工核对——只结算预留，不伪造用量或成功，节点下一拍按事实重判。
+  'ck.wf.runReconcile.title': ['待核对的未知运行预留', 'Unknown run reservations awaiting reconciliation'],
+  'ck.wf.runReconcile.hint': ['工作流尝试的 worker 运行退出未确认，预留保持未知并继续占用名额与 token。核对实际结果后选定结论并写明依据；核对不伪造用量或成功，节点下一拍按事实重判。',
+    'A workflow attempt\'s worker run exited unconfirmed, so its reservation stays unknown and keeps occupying its run slot and tokens. Check what actually happened, then pick an outcome and record why; reconciliation never invents usage or success, and the node re-reads facts on the next tick.'],
+  'ck.wf.runReconcile.unknown': ['结果未知', 'Outcome unknown'],
+  'ck.wf.runReconcile.open': ['核对运行槽位', 'Reconcile run slot'],
+  'ck.wf.runReconcile.openLabel': ['核对运行槽位 {id}', 'Reconcile run slot {id}'],
+  'ck.wf.runReconcile.dialogTitle': ['核对未知的运行槽位', 'Reconcile unknown run slot'],
+  'ck.wf.runReconcile.confirmHint': ['核对只结算这条运行预留：不会补写运行结果、伪造用量或推进后继；结论与依据会写入不可变决定记录。',
+    'Reconciliation only settles this run reservation: it does not invent a run result or usage, and does not advance successors. The outcome and reason are recorded as an immutable decision.'],
+  'ck.wf.runReconcile.version': ['目标修订与候选', 'Target revision & candidate'],
+  'ck.wf.runReconcile.selected': ['所选槽位', 'Selected slot'],
+  'ck.wf.runReconcile.node': ['节点或阶段', 'Node or stage'],
+  'ck.wf.runReconcile.ticket': ['工单：{id}', 'Ticket: {id}'],
+  'ck.wf.runReconcile.run': ['运行：{id}', 'Run: {id}'],
+  'ck.wf.runReconcile.snapshot': ['预留快照', 'Reservation snapshot'],
+  'ck.wf.runReconcile.snapshotSummary': ['快照：状态 {state} · {tokens} tokens · 用量：{usage}',
+    'Snapshot: state {state} · {tokens} tokens · usage: {usage}'],
+  'ck.wf.runReconcile.usageReported': ['已上报', 'reported'],
+  'ck.wf.runReconcile.usageUnknown': ['未知', 'unknown'],
+  'ck.wf.runReconcile.reasonLabelWait': ['等待原因', 'Waiting reason'],
+  'ck.wf.runReconcile.outcomeLabel': ['核对结论（必选）', 'Outcome (required)'],
+  'ck.wf.runReconcile.outcome.releasedOption': ['released：确认运行未发生/未启动，归还运行名额与占用',
+    'released: confirmed the run never started; return the run slot and occupancy'],
+  'ck.wf.runReconcile.outcome.consumedOption': ['consumed：确认运行已发生/已退出，保持并结算既有用量，缺失仍记未知，不自动重放',
+    'consumed: confirmed the run started or exited; keep and settle recorded usage, keep missing usage unknown, and do not replay automatically'],
+  'ck.wf.runReconcile.outcome.released': ['确认未发生（released）', 'Confirmed not started (released)'],
+  'ck.wf.runReconcile.outcome.consumed': ['确认已发生（consumed）', 'Confirmed it happened (consumed)'],
+  'ck.wf.runReconcile.outcomeHint': ['released 确认运行未发生/未启动：归还运行名额与占用，节点回到待派由下一拍按事实重判；consumed 确认运行已发生/已退出：保持并结算既有用量，缺失用量仍记未知，不自动重放。',
+    'released confirms the run never started: it returns the run slot and occupancy and the node returns to pending for the next tick to re-read facts. consumed confirms the run started or exited: existing usage stays settled, missing usage stays unknown, and the run is not replayed automatically.'],
+  'ck.wf.runReconcile.noteLabel': ['核对依据（必填）', 'Reason for reconciliation (required)'],
+  'ck.wf.runReconcile.notePlaceholder': ['例如：已核对原运行日志与进程状态，确认运行在启动前退出',
+    'For example: checked the run log and process state and confirmed the run exited before starting'],
+  'ck.wf.runReconcile.noteHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, at most 500 characters; explain the basis for the decision and the receipt keeps this reason.'],
+  'ck.wf.runReconcile.tooLong': ['依据最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.runReconcile.confirm': ['确认核对', 'Confirm reconciliation'],
+  'ck.wf.runReconcile.cancel': ['取消', 'Cancel'],
+  'ck.wf.runReconcile.close': ['关闭', 'Close'],
+  'ck.wf.runReconcile.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.runReconcile.receiptTitle': ['核对已记录', 'Reconciliation recorded'],
+  'ck.wf.runReconcile.receiptHint': ['运行预留已按核对结论结算；节点下一拍按事实重判，核对本身不判成功、不推进后继。',
+    'The run reservation is settled by the recorded outcome; the node re-reads facts on the next tick, and reconciliation itself neither marks success nor advances successors.'],
+  'ck.wf.runReconcile.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.runReconcile.receiptSlot': ['运行槽位', 'Run slot'],
+  'ck.wf.runReconcile.receiptOutcome': ['核对结论', 'Outcome'],
+  'ck.wf.runReconcile.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.runReconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -2081,17 +2129,20 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, reconcileRun, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
   const [reconcile, setReconcile] = useState(undefined)
+  const [runReconcile, setRunReconcile] = useState(undefined)
   const [expandedNodes, setExpandedNodes] = useState({})
   const reconcileInFlight = useRef(false)
+  const runReconcileInFlight = useRef(false)
   useEffect(() => {
     setReconcile(current => current && current.goalId === goal?.id ? current : undefined)
+    setRunReconcile(current => current && current.goalId === goal?.id ? current : undefined)
   }, [goal?.id])
   if (!wf) return null
   if (wf.legacy) {
@@ -2144,6 +2195,83 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const reconcileReceipt = activeReconcile?.receipt ?? undefined
   const reconcileReasonText = String(activeReconcile?.reason ?? '').trim()
   const reconcileTooLong = reconcileReasonText.length > 500
+  // UC-RUN-RECONCILE：未知 worker 运行预留（退出未确认）由 Host 投影列出，独立状态与弹窗避免影响程序槽位核对。
+  const reconcilableRuns = Array.isArray(wf.unknownRunSlots)
+    ? wf.unknownRunSlots.filter(item => item && typeof item.id === 'string' && item.id.trim())
+    : []
+  const runSnapshotText = snapshot => {
+    if (!snapshot || typeof snapshot !== 'object') return ''
+    const usage = snapshot.usageReported === true
+      ? pt(t, 'ck.wf.runReconcile.usageReported') : pt(t, 'ck.wf.runReconcile.usageUnknown')
+    return pt(t, 'ck.wf.runReconcile.snapshotSummary', {
+      state: String(snapshot.state ?? 'unknown'), tokens: Number(snapshot.tokens ?? 0), usage,
+    })
+  }
+  const activeRunReconcile = runReconcile && runReconcile.goalId === goal?.id ? runReconcile : undefined
+  const runReceipt = activeRunReconcile?.receipt ?? undefined
+  const runNoteText = String(activeRunReconcile?.note ?? '').trim()
+  const runNoteTooLong = runNoteText.length > 500
+  const openRunReconcile = item => {
+    setRunReconcile({
+      goalId: goal?.id,
+      slotId: item.id,
+      nodeId: item.nodeId,
+      nodeLabel: item.nodeLabel || '',
+      ticketId: item.ticketId || '',
+      runId: item.runId || '',
+      runReason: item.reason || '',
+      reasonI18n: item.reasonI18n,
+      snapshot: item.snapshot ?? null,
+      expectedRevision: contract.revision,
+      expectedTarget: contract.target,
+      expectedSnapshot: item.snapshot ?? null,
+      outcome: 'released',
+      requestId: `run-reconcile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      note: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeRunReconcile = () => {
+    if (runReconcileInFlight.current) return
+    setRunReconcile(undefined)
+  }
+  const submitRunReconcile = async () => {
+    const current = runReconcile
+    if (!current || current.goalId !== goal?.id || current.receipt || runReconcileInFlight.current) return
+    const text = String(current.note ?? '').trim()
+    if (busy || disabled || !text || text.length > 500) return
+    runReconcileInFlight.current = true
+    setRunReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await reconcileRun?.({
+        slotId: current.slotId,
+        outcome: current.outcome,
+        reason: text,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        expectedSnapshot: current.expectedSnapshot,
+        requestId: current.requestId,
+      })
+      const source = data?.receipt ?? {}
+      const receipt = {
+        recordId: String(source.recordId ?? source.id ?? data?.record?.id ?? ''),
+        slotId: String(source.slotId ?? current.slotId),
+        outcome: String(source.outcome ?? current.outcome),
+        at: source.at ?? data?.record?.at ?? '',
+        replayed: source.replayed === true,
+      }
+      setRunReconcile(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: '', receipt } : entry)
+    } catch (error) {
+      const message = reconcileErrorText(error)
+      setRunReconcile(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      runReconcileInFlight.current = false
+    }
+  }
   const openReconcile = item => {
     setReconcile({
       goalId: goal?.id,
@@ -2299,6 +2427,26 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <Button size="sm" variant="outline" disabled={busy || disabled}
           aria-label={pt(t, 'ck.wf.reconcile.openLabel', { id: item.id })}
           onClick={() => openReconcile(item)}>{pt(t, 'ck.wf.reconcile.open')}</Button>
+      </div>)}
+    </div> : null}
+    {reconcilableRuns.length ? <div className="sa-ck-wf-rows sa-wf-run-reconcile">
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.runReconcile.title')}</span>
+        <Tag tone="warning">{reconcilableRuns.length}</Tag>
+      </div>
+      <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.runReconcile.hint')}</p>
+      {reconcilableRuns.map(item => <div key={item.id} className="sa-ck-manual-row"
+        data-state={item.snapshot?.state ?? 'unknown'}>
+        <span className="sa-mono">{item.id}</span>
+        <span className="sa-ck-manual-title">{item.nodeLabel || slotNodeLabel(item)}</span>
+        <span className="sa-hint sa-mono">{pt(t, 'ck.wf.runReconcile.ticket', { id: item.ticketId || '—' })}</span>
+        <span className="sa-hint sa-mono">{pt(t, 'ck.wf.runReconcile.run', { id: item.runId || '—' })}</span>
+        <span className="sa-hint">{codedText(t, item.reason ?? '', item.reasonI18n)}</span>
+        {item.snapshot ? <span className="sa-hint sa-mono">{runSnapshotText(item.snapshot)}</span> : null}
+        <Tag tone="warning">{pt(t, 'ck.wf.runReconcile.unknown')}</Tag>
+        <Button size="sm" variant="outline" disabled={busy || disabled}
+          aria-label={pt(t, 'ck.wf.runReconcile.openLabel', { id: item.id })}
+          onClick={() => openRunReconcile(item)}>{pt(t, 'ck.wf.runReconcile.open')}</Button>
       </div>)}
     </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
@@ -2554,6 +2702,83 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
           <p className="sa-hint">{pt(t, 'ck.wf.reconcile.reasonHint')}</p>
           {reconcileTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.reconcile.tooLong')}</p> : null}
           {activeReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeReconcile.error}</p> : null}
+        </> : null}
+    </Modal>
+    <Modal open={Boolean(activeRunReconcile)} onClose={closeRunReconcile}
+      title={pt(t, runReceipt ? 'ck.wf.runReconcile.receiptTitle' : 'ck.wf.runReconcile.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.runReconcile.cancel')}
+      footer={runReceipt
+        ? <Button variant="primary" size="sm" onClick={closeRunReconcile}>{pt(t, 'ck.wf.runReconcile.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeRunReconcile?.submitting}
+            onClick={closeRunReconcile}>{pt(t, 'ck.wf.runReconcile.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeRunReconcile?.submitting || busy || disabled || !runNoteText || runNoteTooLong)}
+            onClick={() => { void submitRunReconcile() }}>
+            {pt(t, activeRunReconcile?.submitting ? 'ck.wf.runReconcile.submitting' : 'ck.wf.runReconcile.confirm')}
+          </Button>
+        </>}>
+      {activeRunReconcile && runReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.receiptHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptRecord')}</dt><dd className="sa-mono">{runReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptSlot')}</dt><dd className="sa-mono">{runReceipt.slotId || activeRunReconcile.slotId}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptOutcome')}</dt>
+            <dd>{pt(t, runReceipt.outcome === 'consumed'
+              ? 'ck.wf.runReconcile.outcome.consumed' : 'ck.wf.runReconcile.outcome.released')}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptAt')}</dt><dd>{runReceipt.at ? <When at={runReceipt.at} /> : '—'}</dd>
+          </dl>
+          {runReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.replayed')}</p> : null}
+        </div>
+        : activeRunReconcile ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.runReconcile.version')}</dt>
+            <dd className="sa-mono">{activeRunReconcile.expectedTarget
+              ? pt(t, 'ck.wf.target', { target: activeRunReconcile.expectedTarget, revision: activeRunReconcile.expectedRevision ?? '—' })
+              : pt(t, 'ck.wf.noTarget')}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.selected')}</dt><dd className="sa-mono">{activeRunReconcile.slotId}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.node')}</dt>
+            <dd>{activeRunReconcile.nodeLabel || slotNodeLabel(activeRunReconcile)}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.ticket', { id: '' })}</dt>
+            <dd className="sa-mono">{activeRunReconcile.ticketId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.run', { id: '' })}</dt>
+            <dd className="sa-mono">{activeRunReconcile.runId || '—'}</dd>
+            {activeRunReconcile.runReason ? <>
+              <dt>{pt(t, 'ck.wf.runReconcile.reasonLabelWait')}</dt>
+              <dd>{codedText(t, activeRunReconcile.runReason, activeRunReconcile.reasonI18n)}</dd>
+            </> : null}
+            {activeRunReconcile.snapshot ? <>
+              <dt>{pt(t, 'ck.wf.runReconcile.snapshot')}</dt>
+              <dd className="sa-mono">{runSnapshotText(activeRunReconcile.snapshot)}</dd>
+            </> : null}
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.runReconcile.outcomeLabel')}</span>
+            <Select value={activeRunReconcile.outcome}
+              label={pt(t, 'ck.wf.runReconcile.outcomeLabel')}
+              disabled={activeRunReconcile.submitting}
+              options={[
+                { value: 'released', label: pt(t, 'ck.wf.runReconcile.outcome.releasedOption') },
+                { value: 'consumed', label: pt(t, 'ck.wf.runReconcile.outcome.consumedOption') },
+              ]}
+              onChange={value => setRunReconcile(entry => entry && entry.requestId === activeRunReconcile.requestId
+                ? { ...entry, outcome: value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.outcomeHint')}</p>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.runReconcile.noteLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeRunReconcile.note}
+              disabled={activeRunReconcile.submitting}
+              aria-label={pt(t, 'ck.wf.runReconcile.noteLabel')}
+              placeholder={pt(t, 'ck.wf.runReconcile.notePlaceholder')}
+              onChange={event => setRunReconcile(entry => entry && entry.requestId === activeRunReconcile.requestId
+                ? { ...entry, note: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.noteHint')}</p>
+          {runNoteTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.runReconcile.tooLong')}</p> : null}
+          {activeRunReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeRunReconcile.error}</p> : null}
         </> : null}
     </Modal>
   </section>
@@ -4023,6 +4248,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     <ComplianceCard goal={goal} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
+      reconcileRun={actions.reconcileRun}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
       highlightAcId={focusAc?.id} />
@@ -4212,6 +4438,12 @@ export function CockpitPage({ route }) {
     // P0：未知程序槽位核对成功后的刷新失败同样不能把已落账的决定误报为失败。
     reconcileProgram: async payload => {
       const data = await act('workflow.reconcile-program', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
+    // UC-RUN-RECONCILE：未知运行预留核对成功后刷新失败同样不能把已落账的决定误报为失败。
+    reconcileRun: async payload => {
+      const data = await act('workflow.reconcile-run', payload)
       try { await reloadAll() } catch (error) { notifyError(error) }
       return data
     },
