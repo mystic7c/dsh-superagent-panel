@@ -67,6 +67,7 @@
     "lib/live/engine.js",
     "lib/live/roles.js",
     "lib/live/coordination.js",
+    "lib/live/collab-handoff.js",
     "lib/live/concurrency.js",
     "lib/live/shadow.js",
     "lib/live/workflow-store.js",

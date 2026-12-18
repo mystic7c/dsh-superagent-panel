@@ -16,7 +16,9 @@
 
 2026-12-18 再续轮推进 A0-A 独立运行：独立控制入口升到 schema 3，支持一次性受信策略 `configure`（允许任务、`maxRuns`/`maxTokens`、固定 Codex 版本，幂等且不可静默改写）、持久运行预算行（预留/结算、未上报用量与未知退出冻结、旧 ownerEpoch 遗留预留转 unknown）、以及结果产物原子写入 `artifacts/<sha256>.json` 并通过 `artifact` 命令校验摘要读取；schema 1/2 显式升级到 3，artifacts 目录纳入私有目录校验。说明见 [存储分片](plans/a0/storage-slice.md)，证据见台账 [E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)。全量验证：`node --test lib/live/*.test.js` 2223/2223、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未实现旧 Engine JSON 单写者迁移/兼容入口/回滚，未做真实业务后端或业务产物、真实服务重启或浏览器实测；独立派发的程序任务尚未纳入统一池。
 
-下一步用获准的新样本验证真实父节点交接、迟到结果与真实停止/重启组合；继续处理 A0-A 的兼容入口、旧 JSON 迁移回滚、真实业务产物与服务重启/未确认退出核对。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)、[E-RESUME](ac-orch-progress.md#e-resume)。
+2026-12-18 续轮继续推进协同收口与版本：结论包新增必需产物交付 `deliverables`（任务/产物/证据引用）及调查/设计交接字段 `problems/options/acIds/risks/steps`，提交与接受都校验 succeeded 任务的必需产物与证据引用，未解决冲突仍阻断；协同支持 `parent: { nodeId, taskRole }` 绑定，工作流父节点在结论验收前停在 `waiting-external`，验收后携带交接记录与摘要工件继续后继节点，等待审计事件不再把已成功计划任务降级为等待。验证：`node --test lib/live/*.test.js` 2225/2225、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未做真实多成员/真实子协同与浏览器实测。
+
+下一步用获准的新样本验证真实父节点交接、真实多成员产物/取消/未决交接、迟到结果与真实停止/重启组合；继续处理 A0-A 的兼容入口、旧 JSON 迁移回滚、真实业务产物与服务重启/未确认退出核对。冻结 G-000002 保持只读。回归和边界见台账 [E-CANCEL](ac-orch-progress.md#e-cancel)、[E-HANDOFF](ac-orch-progress.md#e-handoff)、[E-START](ac-orch-progress.md#e-start)、[E-RESERVE](ac-orch-progress.md#e-reserve)、[E-KERNEL](ac-orch-progress.md#e-kernel)、[E-CONTROL](ac-orch-progress.md#e-control)、[E-RESUME](ac-orch-progress.md#e-resume)。
 
 ## 历史接续摘要（2026-12-14 核对）
 

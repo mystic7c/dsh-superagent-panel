@@ -271,6 +271,12 @@ Object.assign(PAGE_TEXT, {
   'members.collab.conclusion.impact': ['影响范围（每行一条）', 'Impact (one per line)'],
   'members.collab.conclusion.verification': ['验证方法（每行一条）', 'Verification methods (one per line)'],
   'members.collab.conclusion.nextSteps': ['后继任务（每行一条）', 'Next steps (one per line)'],
+  'members.collab.conclusion.deliverables': ['必需产物交付（每行：任务ID | 产物 | 证据引用，任务ID 可省略）', 'Required-output deliverables (one per line: taskId | output | evidenceRef; taskId optional)'],
+  'members.collab.conclusion.problems': ['待解决问题（每行一条；调查交接）', 'Problems (one per line; investigation handoff)'],
+  'members.collab.conclusion.options': ['备选方案（每行一条；调查交接）', 'Options (one per line; investigation handoff)'],
+  'members.collab.conclusion.acIds': ['涉及 AC（逗号或换行分隔；设计交接）', 'Affected ACs (comma or line separated; design handoff)'],
+  'members.collab.conclusion.risks': ['风险（每行一条；设计交接）', 'Risks (one per line; design handoff)'],
+  'members.collab.conclusion.steps': ['实施步骤（每行一条；设计交接）', 'Implementation steps (one per line; design handoff)'],
   'members.collab.conclusion.submittedDone': ['结论包已提交，等待验收', 'Conclusion submitted and awaiting acceptance'],
   'members.collab.conclusion.accept': ['接受结论并收口', 'Accept and close'],
   'members.collab.conclusion.reject': ['退回结论包', 'Reject conclusion'],
@@ -449,7 +455,8 @@ export function CollaborationsView({ route }) {
   const [messageForm, setMessageForm] = useState({ fromInstanceId: '', kind: 'observation', taskId: '', body: '' })
   const [conclusionOpen, setConclusionOpen] = useState(false)
   const [conclusionForm, setConclusionForm] = useState({ summary: '', confirmed: '', counterEvidence: '',
-    openQuestions: '', evidenceRefs: '', designChoices: '', impact: '', verification: '', nextSteps: '' })
+    openQuestions: '', evidenceRefs: '', designChoices: '', impact: '', verification: '', nextSteps: '',
+    deliverables: '', problems: '', options: '', acIds: '', risks: '', steps: '' })
   const selected = collaborations.find(collab => collab.id === selectedId) ?? collaborations[0]
   const members = useMemo(() => {
     const map = new Map()
@@ -708,9 +715,16 @@ export function CollaborationsView({ route }) {
   }
   const openConclusion = () => {
     setConclusionForm({ planId: selected.currentPlanId, summary: '', confirmed: '', counterEvidence: '', openQuestions: '', evidenceRefs: '',
-      designChoices: '', impact: '', verification: '', nextSteps: '' })
+      designChoices: '', impact: '', verification: '', nextSteps: '',
+      deliverables: '', problems: '', options: '', acIds: '', risks: '', steps: '' })
     setError(''); setConclusionOpen(true)
   }
+  const deliverablesOf = text => String(text ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+    const parts = line.split('|').map(part => part.trim()).filter(Boolean)
+    return parts.length >= 3
+      ? { taskId: parts[0], output: parts[1], evidenceRef: parts[2] }
+      : { output: parts[0] ?? '', evidenceRef: parts[1] ?? '' }
+  })
   const submitConclusion = async () => {
     if (!selected) return
     if (!conclusionForm.summary.trim()) { setError(pt(t, 'members.collab.conclusion.summaryRequired')); return }
@@ -725,6 +739,12 @@ export function CollaborationsView({ route }) {
       counterEvidence: listOf(conclusionForm.counterEvidence),
       openQuestions: listOf(conclusionForm.openQuestions),
       evidenceRefs: listOf(conclusionForm.evidenceRefs),
+      deliverables: deliverablesOf(conclusionForm.deliverables),
+      problems: listOf(conclusionForm.problems),
+      options: listOf(conclusionForm.options),
+      acIds: listOf(conclusionForm.acIds),
+      risks: listOf(conclusionForm.risks),
+      steps: listOf(conclusionForm.steps),
     })
     if (result) { setConclusionOpen(false); notify(pt(t, 'members.collab.conclusion.submittedDone')) }
   }
@@ -1140,6 +1160,12 @@ export function CollaborationsView({ route }) {
                 {selected.latestConclusion.impact?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.impact')}：{selected.latestConclusion.impact.join('；')}</p> : null}
                 {selected.latestConclusion.verification?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.verification')}：{selected.latestConclusion.verification.join('；')}</p> : null}
                 {selected.latestConclusion.nextSteps?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.nextSteps')}：{selected.latestConclusion.nextSteps.join('；')}</p> : null}
+                {selected.latestConclusion.deliverables?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.deliverables')}：{selected.latestConclusion.deliverables.map(item => `${item.taskId ? item.taskId + ' · ' : ''}${item.output} → ${item.evidenceRef}`).join('；')}</p> : null}
+                {selected.latestConclusion.problems?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.problems')}：{selected.latestConclusion.problems.join('；')}</p> : null}
+                {selected.latestConclusion.options?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.options')}：{selected.latestConclusion.options.join('；')}</p> : null}
+                {selected.latestConclusion.acIds?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.acIds')}：{selected.latestConclusion.acIds.join('；')}</p> : null}
+                {selected.latestConclusion.risks?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.risks')}：{selected.latestConclusion.risks.join('；')}</p> : null}
+                {selected.latestConclusion.steps?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.steps')}：{selected.latestConclusion.steps.join('；')}</p> : null}
                 {selected.latestConclusion.evidenceRefs?.length ? <p className="sa-hint sa-mono">{selected.latestConclusion.evidenceRefs.join(', ')}</p> : null}
               </div> : <p className="sa-hint">{pt(t, 'members.collab.conclusion.none')}</p>}
             </div>
@@ -1368,6 +1394,24 @@ export function CollaborationsView({ route }) {
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.nextSteps')}</span>
             <textarea className="sa-textarea" rows={3} value={conclusionForm.nextSteps}
               onChange={event => setConclusionForm(current => ({ ...current, nextSteps: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.deliverables')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.deliverables}
+              onChange={event => setConclusionForm(current => ({ ...current, deliverables: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.problems')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.problems}
+              onChange={event => setConclusionForm(current => ({ ...current, problems: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.options')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.options}
+              onChange={event => setConclusionForm(current => ({ ...current, options: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.acIds')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.acIds}
+              onChange={event => setConclusionForm(current => ({ ...current, acIds: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.risks')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.risks}
+              onChange={event => setConclusionForm(current => ({ ...current, risks: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.steps')}</span>
+            <textarea className="sa-textarea" rows={3} value={conclusionForm.steps}
+              onChange={event => setConclusionForm(current => ({ ...current, steps: event.target.value }))} /></label>
         </div>
         {error ? <p className="sa-error" role="alert">{error}</p> : null}
       </div>

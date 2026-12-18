@@ -8140,9 +8140,11 @@ console.log('STEP pure projections')
   conclusionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(180)
   const conclusionModal = host.querySelector('.sa-modal')
-  check('conclusion dialog exposes the extended package fields',
+  check('conclusion dialog exposes the extended package fields and required-output deliverables',
     /设计选择/.test(conclusionModal?.textContent ?? '') && /影响范围/.test(conclusionModal?.textContent ?? '')
-      && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? ''),
+      && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? '')
+      && /必需产物交付/.test(conclusionModal?.textContent ?? '') && /待解决问题/.test(conclusionModal?.textContent ?? '')
+      && /涉及 AC/.test(conclusionModal?.textContent ?? ''),
     (conclusionModal?.textContent ?? '').slice(0, 260))
   const conclusionSummary = conclusionModal?.querySelector('textarea')
   if (conclusionSummary) {
@@ -8156,7 +8158,8 @@ console.log('STEP pure projections')
   check('submitting a conclusion package posts conclusion.submit with the summary',
     callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'conclusion.submit'
       && item.options?.body?.payload?.planId === currentPlan.id
-      && ['designChoices', 'impact', 'verification', 'nextSteps'].every(key => Array.isArray(item.options.body.payload[key]))
+      && ['designChoices', 'impact', 'verification', 'nextSteps', 'deliverables', 'problems', 'options', 'acIds', 'risks', 'steps']
+        .every(key => Array.isArray(item.options.body.payload[key]))
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
