@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { lstatSync, readFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs'
 import { openKernelStore } from '../lib/orchestration/store.js'
 import { KernelControl } from '../lib/orchestration/service.js'
 import { parseCommandJSON } from '../lib/orchestration/request.js'
@@ -11,26 +11,43 @@ const arity = new Map([
   ['preview-legacy', 3], ['migrate-legacy', 3], ['verify-migration', 2], ['rollback-migration', 3],
   ['legacy-state', 2], ['map-legacy-roles', 2], ['legacy-roles', 2], ['legacy-actions', 2],
   ['legacy-ticket', 4], ['reconcile-legacy', 2], ['advance-legacy', 2], ['legacy-settle', 4],
+  ['access-show', 2], ['access-set', 3],
 ])
 const controller = new AbortController()
 const stop = () => controller.abort()
 
-function readJsonInput(path) {
-  if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('输入文件须为绝对路径')
-  const info = lstatSync(path)
-  const own = typeof process.getuid !== 'function' || info.uid === process.getuid()
-  if (!info.isFile() || info.isSymbolicLink() || !own || (info.mode & 0o022)) {
-    throw new Error('输入文件须为当前用户拥有且不可被他人写入的普通文件')
+function readJsonInput(path, failureCode) {
+  const fail = message => Object.assign(new Error(message), { code: failureCode ?? 'KERNEL_CONTROL_ERROR' })
+  if (typeof path !== 'string' || !isAbsolute(path)) throw fail('输入文件须为绝对路径')
+  let fd
+  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)) }
+  catch (error) {
+    throw fail(error?.code === 'ELOOP' ? '输入文件不能是符号链接' : '输入文件须为当前用户拥有且不可被他人写入的普通文件')
   }
-  if (info.size > 64 * 1024) throw new Error('输入文件超过 64 KiB')
-  return parseCommandJSON(readFileSync(path, 'utf8')).value
+  let raw
+  try {
+    const info = fstatSync(fd)
+    const own = typeof process.getuid !== 'function' || info.uid === process.getuid()
+    if (!info.isFile() || !own || (info.mode & 0o022)) {
+      throw fail('输入文件须为当前用户拥有且不可被他人写入的普通文件')
+    }
+    if (info.size > 64 * 1024) throw fail('输入文件超过 64 KiB')
+    raw = readFileSync(fd)
+    if (raw.length > 64 * 1024) throw fail('输入文件超过 64 KiB')
+  } finally { closeSync(fd) }
+  try { return parseCommandJSON(raw).value }
+  catch (error) {
+    if (failureCode) throw fail(error instanceof Error ? error.message : '输入文件不是有效 JSON')
+    throw error
+  }
 }
 
 let store
 try {
   if (!root || !isAbsolute(root) || arity.get(action) !== process.argv.length - 2) {
-    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json')
+    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
   }
+  const accessInput = action === 'access-set' ? readJsonInput(requestId, 'KERNEL_ACCESS_INPUT_INVALID') : undefined
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   if (action === 'preview-legacy') {
@@ -68,6 +85,8 @@ try {
       : action === 'reconcile-legacy' ? await control.reconcileLegacy()
       : action === 'advance-legacy' ? await control.advanceLegacy()
       : action === 'legacy-settle' ? await control.settleLegacyTicket(requestId, readJsonInput(task))
+      : action === 'access-show' ? await control.accessShow()
+      : action === 'access-set' ? await control.accessSet(accessInput)
       : control.status()
     console.log(JSON.stringify(result))
     if (typeof result?.ok === 'boolean') {
