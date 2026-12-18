@@ -178,3 +178,19 @@ node scripts/kernel-control.mjs "$state_dir" legacy-settle TICKET_ID /absolute/o
 - **仍未完成**：旧 HTTP 其余写路由（工单运行/发布/关卡/回答/改派，目标自主推进/规格自举/修正，工作流签收/验证导入/程序槽位核对，实例/岗位/协同/设置等）、旧 `roles.json` 岗位/实例并入、在飞任务交接、真实旧执行器进程、长期服务与真实业务后端/产物、真实服务重启与未确认退出实测。完整 AC-ORCH-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
 
 验证：新增 `lib/live/legacy-program.test.js` 2 项（真实 `runCommand` 执行 `workflow.fullVerify` 并写入工件/记录、converge@2 终检按部署与定向复验后新证据收口；无配置等待、命令失败退出码、定向复验报告缺 target 重置复验节点与缺部署批次重置复验/全检节点）和 `lib/live/legacy-http-write.test.js` 2 项（`goal.range`/`goal.notify`/工单 `automation`；`workflow.confirm`/工作流 `ac.confirm`/`ac.request-evidence`/`workflow.decide`/`workflow.retry`/`workflow.resolve-finding` 与修订递增/幂等/冲突/守卫），并扩展插件路由测试覆盖自动化与目标范围；更新 `legacy-compat.test.js`/`legacy-http-write.test.js` 的不支持路由断言。Host 2301/2301、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；Node 24.22.2。
+
+### 独立内核目标访问策略变更入口
+
+2026-12-19 续片补上独立内核目录的目标访问授权变更入口，沿用既有 `goal-access.json` version 1 语义与 HTTP 读取边界，不新增 Web UI、业务路由或数据库 schema。
+
+```sh
+node scripts/kernel-control.mjs "$state_dir" access-show
+node scripts/kernel-control.mjs "$state_dir" access-set /absolute/policy.json
+```
+
+- **命令与校验**：`kernel-control.mjs` 增加 `access-show`（2 参）与 `access-set`（3 参），`KernelControl` 增加 `accessShow()` / `accessSet(input)`。输入文件固定为 `{operator, reason, policy}`，操作者与原因必填；输入文件先以 `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` 单次打开（FIFO 等非普通文件不阻塞并立即拒绝），经 `fstat` 校验普通文件、当前用户所有、不可被组/其他写入，再以固定 64 KiB+1 字节缓冲循环读取（`fstat` 后文件增长竞态仍以 64 KiB 上限拒绝，不整文件读入内存）。策略严格为 v1：`version` 恒为 1、`goals` 为普通对象、goal ID 非空、peer 列表为去重且无首尾空白的非空字符串数组（允许空数组表示全部拒绝），可选 `requiredTaskCancellers` 同规则校验；未知顶层/策略字段、坏结构、重复或非法 peer 均以 `KERNEL_ACCESS_INPUT_INVALID` 拒绝。输入省略 `requiredTaskCancellers` 时继承当前有效策略，显式 `{}` 清空，空映射规范化为省略。共享纯规则在 `lib/goal-access-policy.js`，Host HTTP `lib/live/goal-access.js` 同步复用，坏策略继续 503 失败关闭。
+- **单控制者与生效位置**：两个命令均要求迁移已完成且未回滚，未迁移返回 `KERNEL_LEGACY_NOT_MIGRATED`，已回滚返回 `KERNEL_MIGRATION_ROLLED_BACK`，关闭/失效句柄沿用 `KERNEL_CLOSED`/`KERNEL_FENCED`，锁占用沿用 `KERNEL_BUSY`；全部读写在同一控制者排他锁内完成并串行化。实际变更只写私有运行副本 `legacy/runtime/state/goal-access.json`（目录 0700、文件 0600，临时文件写入并 fsync 后原子替换、目录 fsync），按需复用既有验证过的运行副本装配入口，不在根目录写旧 Engine `goal-access.json`，不改 `legacy/state` 快照、清单、工单、Run 或迁移快照；规范策略相同（键序与 peer 顺序无关）直接幂等返回 `changed: false`，不写文件、不增审计、不装配运行副本。若根目录存在有效策略，`access-show` 报告该实际来源（revision 0），`access-set` 以 `KERNEL_ACCESS_SHADOWED` 拒绝写入被遮蔽的位置而非写无效文件。
+- **审计与恢复**：私有 `lib/orchestration/access-policy.js` 维护追加式审计账本 `goal-access-ledger.json`（`version`、`revision`、`policyDigest` 与 entries；每条含 `revision`、`at`、`operator`、`reason`、`beforeDigest`、`afterDigest`、前条摘要 `prevDigest` 与自身摘要 `digest`，无更新/删除入口）与提交日志 `.goal-access-journal.json`（旧/新摘要、新规范策略与待追加审计）。提交顺序为日志落盘 → 原子替换策略 → 替换账本 → 删除日志；下次 show/set 在锁内恢复：策略仍是旧摘要则丢弃日志，已是新摘要则补齐缺失审计后删日志，出现第三种摘要、日志损坏或账本链不符返回 `KERNEL_ACCESS_RECOVERY_REQUIRED` 失败关闭；坏策略返回 `KERNEL_ACCESS_POLICY_CORRUPT`，账本损坏或与策略摘要不符返回 `KERNEL_ACCESS_LEDGER_CORRUPT`，均不静默覆盖。`access-show` 返回策略、来源相对路径、规范摘要、revision 与完整审计历史；`access-set` 返回 `changed`、`revision`、`digest` 与本次审计；无策略时为 revision 0、空策略与空审计。
+- **读取边界**：插件 HTTP 与 `canCancelRequiredTask` 每次重读策略文件，`goal-access.js` 仍按根目录 → `legacy/runtime/state` → `legacy/state` 解析并从运行副本/快照 `live-state.json` 解析工单/Run 目标归属；`access-set` 后已认证 Peer 与旧链接立即受约束（未授权目标 404、跨目标全局响应 403、坏策略 503），撤权后旧链接不可读，重启后保持；无策略沿用宿主认证边界，独立模式 `live-state.json` 归属与 `canCancelRequiredTask` 行为不回退。实际变更后运行副本存在，沿用既有规则阻止回滚。
+
+验证：新增 `lib/live/kernel-access.test.js` 6 项覆盖 access-show/access-set 授予、收紧、`goals:{}` 恢复、`requiredTaskCancellers` 继承/清空、键序与 peer 顺序幂等且审计不增、revision 与不可变审计回读、坏结构/非法 peer/未知字段/超大与不安全输入文件拒绝、锁占用/关闭句柄/未迁移/回滚/根遮蔽拒绝、坏策略/坏账本/待恢复日志各拒绝分支与崩溃恢复（策略替换前丢弃、替换后补账、已记账重放、第三摘要失败关闭）、迁移目录插件路由即时生效/撤权/坏策略 503/重启保持、根目录无旧文件与快照/manifest 未变、`live-state.json` 工单/Run 归属与 `canCancelRequiredTask` 回归，以及 changelog 碎片与 A0/进度文档更新检查。Host 全量 2333/2333、发布工具 12/12、渲染 791 项通过（另跳过 1 项 UAT 归属夹具），语法/构建一致性/词条/类型/checkJs/文档/方法检查通过；不升 `package.json` 版本、不改 `CHANGELOG.md`、不改 `client/src` 与构建产物。
