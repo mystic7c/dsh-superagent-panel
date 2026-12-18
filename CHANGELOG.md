@@ -3,6 +3,186 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.6] — 2026-12-18
+
+### 移除 Agent Token 上限，识别后端额度耗尽
+
+背景：后端用量上报不完整会让已正常退出的任务阻塞后续工作。
+
+修改点：Token 仅用于统计，移除上限、冻结和人工豁免。后端明确报告额度耗尽时标出原因并暂停对应后端自动调用。保留运行次数、并发与退出确认约束。
+
+验证：双模式回归覆盖缺失用量、旧上限、退出确认和迟到用量去重。模拟后端覆盖额度耗尽、普通限流与恢复。
+
+### 独立内核控制入口支持受信配置、持久预算与摘要产物
+
+背景：A0-A 独立控制入口此前只执行无配置的固定任务，缺少可信策略、运行预算和可核对产物，旧 schema 也没有承载这些状态的表。
+
+修改点：SQLite schema 升到 3，新增 `kernel_policy` 与 `kernel_runs` 表，schema 1/2 仍须显式升级，并支持 v2 升级保留原回执；状态目录允许私有 `artifacts/` 目录。`KernelControl` 新增 `configure`（允许任务、`maxRuns`/`maxTokens`、固定 Codex 版本；规范化摘要保存，同内容幂等、不同内容拒绝）、`status` 预算摘要、`artifact` 摘要读取；claim 与回执同事务检查允许任务和预算并写预留行，完成回执结算用量与产物引用；模型预留、未知退出或未上报用量在有限 token 额度下冻结余额；新控制者接管时把旧 ownerEpoch 的遗留预留转 `unknown`；模型探测在版本不匹配时于调用模型前失败。每次完成运行把规范化结果原子写入 `artifacts/<sha256>.json`（目录 0700、文件 0600）并在回执登记，`artifact` 重新校验路径、权限、字节数、摘要与规范 JSON。`scripts/kernel-control.mjs` 增加 `configure`/`artifact` 并让 `status` 返回策略与预算。
+
+验证：Host 2223/2223、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具）；新增配置限定/幂等/冲突、`maxRuns` 与 token 预算、未上报用量冻结、版本不匹配前置拒绝、产物读取与篡改反例、遗留预留接管、schema v2→v3 升级、artifacts 目录权限测试；`node --check index.js`、`build-client --check`、`check-keys`、`types`、`check:js` 与完整 gates 通过。未实现旧 Engine JSON 单写者迁移/回滚、真实业务后端或业务产物，也未重新调用真实模型。
+
+### 旧领域兼容层首片：只读投影、旧 Bot 岗位快照、确定性旧工单动作与旧 HTTP 只读代理
+
+背景：A0-A 已能只读预览并显式迁移旧 Engine JSON 快照，但迁移后的旧目标、工单、旧 Bot 与旧 HTTP 调用没有内核侧兼容入口。快照必须保持不可变证据，兼容事实只能写内核 SQLite，且旧工单派发要能以稳定动作 ID 找回原结果，不能在重启或恢复后重复创建。
+
+修改点：schema 升至 5，新增 `kernel_legacy_roles`（旧 Bot → 不可变 `legacy-bot` 岗位快照）与 `kernel_legacy_actions`（确定性旧工单动作台账）；schema 1/2/3/4 须显式 `upgrade: true`，v4→v5 仅补表并保留既有运行与迁移行。新增 `lib/orchestration/legacy-compat.js`：`readLegacyMigratedState` 要求迁移完成并重算快照/清单摘要（回滚后允许只读）；`legacyStateView` 只读投影旧目标、工单、工作流节点、旧 Bot、旧 `roles.json` 岗位/实例与计数；`mapLegacyBotsToRoleSnapshots` 沿用旧 `importLegacyBots` 映射把旧 Bot 规约为 `R-legacy-<hash10>` 岗位内容快照，幂等、冲突/非法定义拒绝且不创建实例；`legacyTicketIdentity`/`dispatchLegacyTicket` 用稳定动作 ID 与确定性 `tkt_<hash16>`，先查动作台账再查快照中同 ID 或 `workflow.key` 工单（命中直接采用），否则先落 `planned` 再通过注入执行器至多执行一次并结算 `completed`/`unknown`，同动作异输入 409，执行异常/未确认与新控制者接管旧 epoch 计划都保持 `unknown` 不盲重试；`reconcileLegacyActions` 按快照对账并报告未决；`legacyRolesView`/`legacyActionsView` 读取内核侧兼容表。`KernelControl` 与 `scripts/kernel-control.mjs` 新增 `legacyState`/`mapLegacyRoles`/`legacyRoles`/`legacyActions`/`legacyTicket`/`reconcileLegacy` 及 CLI `legacy-state`/`map-legacy-roles`/`legacy-roles`/`legacy-actions`/`legacy-ticket`/`reconcile-legacy`。`legacy.js` 的回滚门槛把兼容岗位快照与动作行计为迁移后事实。新增 `lib/orchestration/legacy-http.js` 并在 `index.js` 接入：独立内核目录的旧 HTTP 只读查询（`engine/status|goals|tickets|ticket/:id|roles|instances|bots`）代理到兼容只读入口，非 GET 写调用 409 `KERNEL_COMPAT_READ_ONLY`，未迁移 409 `KERNEL_LEGACY_NOT_MIGRATED`，并发控制 503 `KERNEL_BUSY`，不启动内嵌 Engine 也不创建旧状态文件。
+
+验证：新增 `lib/live/legacy-compat.test.js` 9 项：未迁移/篡改快照拒绝、只读投影与不写源目录、旧 Bot 岗位映射字段/幂等/冲突/非法定义/不创建实例、确定性 ID 与输入校验、先查后发与幂等/冲突、执行器成功/抛错/未确认、快照确定性 ID 与动作键采用、恢复对账、旧 epoch 接管不重发、回滚门槛与回滚后拒绝写、CLI 端到端、旧 HTTP 代理与插件路由代理（只读 200、写 409、锁冲突 503、未迁移 409）、schema v4→v5 升级。Host 2276/2276、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。兼容层仍为第一片：内核内尚无旧状态机推进与旧执行器派发，旧 HTTP 写调用未代理，旧 `roles.json` 岗位/实例未并入新内核表，真实业务后端/产物与服务重启仍未验。
+
+### 旧工作流 full-verify/final-check 内建执行与更多旧 HTTP 受控写路由
+
+背景：A0-A 兼容层的旧工作流在未注入钩子时把 `full-verify`/`final-check` 停在等待，旧 HTTP 写代理也只覆盖工单创建/验收/忽略/停止与少量目标动作；需要让部署后全范围验证与终检按旧规则真实执行并写入台账证据，并继续把旧面板的本地写操作安全映射到内核兼容操作。
+
+修改点：`lib/orchestration/legacy-program.js` 为 `full-verify`/`final-check` 增加内建执行（仍保留注入钩子覆盖）：`full-verify` 核对实施工单部署身份/批次与定向复验 `deploymentKey`，按仓库 `workflow.fullVerify` 核对程序 AC 覆盖并用 `runCommand`（或 `deps.runCommand`）在仓库内执行命令、传入 `SUPERAGENT_AC_TARGET/ENVIRONMENT/DEPLOYMENT_KEY`，解析 `acResults`、写入 `artifacts/full-*.log` 工件并逐 AC 校验后追加 `verification` 记录；`final-check` 核对 full-verify 部署批次、解析定向复验报告（缺 target/environment/checked 或错版本时重开 `re-verify` 记 `report-invalid`）、合并 findings 并校验人工处理决定原件、核对部署与定向复验之后同版本/同部署批次的新验证证据或例外，最后在当前 target 把 fixed findings 标 `verified` 并完成台账。新增 `lib/orchestration/legacy-records.js` 负责运行副本台账记录的幂等追加、冲突拒绝与 `recordRefs` 维护；运行副本派发 `re-verify` 时写入 `workflow.deploymentKey`，`legacyNodeOutcome` 输出 `deploymentKey`。`legacy-runtime.js`/`legacy-http.js` 扩展受控旧写：新增 `POST engine/ticket/:id/automation` 与 `goal/:id/action` 的 `goal.range`、`goal.notify`、`ac.request-evidence`、`workflow.confirm`、`workflow.decide`、`workflow.retry`、`workflow.resolve-finding`；工作流目标的 `ac.confirm` 改为追加人工 `verification` 记录并返回回执；修订递增、幂等/冲突、活动与等待节点放回按旧规则实现，其余旧写继续 409 `KERNEL_COMPAT_WRITE_UNSUPPORTED`。
+
+验证：新增 `lib/live/legacy-program.test.js` 2 项（真实 `runCommand` 执行 `workflow.fullVerify`、工件与记录落盘及 converge@2 终检收口；无配置等待、命令失败退出码、定向复验报告缺 target 重置复验节点与缺部署批次重置复验/全检节点）和 `lib/live/legacy-http-write.test.js` 2 项（`goal.range`/`goal.notify`/工单自动化的边界、幂等与持久化；`workflow.confirm`/工作流 `ac.confirm`/`ac.request-evidence`/`workflow.decide`/`workflow.retry`/`workflow.resolve-finding` 与修订递增、幂等、冲突、状态守卫），并扩展插件路由测试；更新 `legacy-compat.test.js`/`legacy-http-write.test.js` 不支持断言。Host 2301/2301、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。仍未完成：旧 HTTP 其余写路由（工单运行/发布/关卡/回答/改派、目标自主推进/规格自举/修正、工作流签收/验证导入/用量豁免/程序槽位核对、实例/协同/设置等）、旧 `roles.json` 岗位/实例并入、带在飞任务交接、真实旧执行器进程、真实业务后端/产物与服务重启。
+
+### 非工作流旧目标轮次推进与旧 HTTP 受控写代理
+
+背景：A0-A 兼容层已能推进旧工作流目标并代理旧 HTTP 只读查询，但迁移后的非工作流旧目标（loop/delivery 轮次）不会前进，旧面板对内核目录的写调用仍一律 409；需要在不探测仓库规格、不启动内嵌 Engine 的前提下继续推进旧目标轮次，并把安全的旧写调用映射到内核兼容操作。
+
+修改点：新增 `lib/orchestration/legacy-goals.js`，由 `advanceLegacyRuntime`/`advance-legacy` 调用：对工作副本 `goals.json` 中无 `workflowRef` 且非 `done`/`queued`/`stopped` 的目标，按本轮（`ticket.round === goal.round`）已结算工单推进 `round`，检查轮次/每轮工单/token 预算硬上限（轮次按已结算最高轮次 + 1，工单按本轮数量，token 从工作副本 `runs` 累计），触发时置 `blocked`+`blockReason` 并只写一次对应活动，上限放宽后自动 `active`+`unblocked`；记录关联工单、验收（`links.acceptance.ok`）与部署活动；人工验收工单只为显式 `ticket.acIds` ∩ `goal.specs.acIds` 标记 AC 通过并维护 `acSources`（不按正文猜 AC）；失败工单按 `findingCategoryOfRun` 区分环境/代码缺陷，代码缺陷才把已通过 AC 降级为 `failed` 并转 `fixing`，同标题正文失败复用 issue 并累计 `occurrences`；按仓库 `acceptance` 识别终点证据与 `uat_deployed_ok`/`all_acs_verified`，维护 `testing`/`waiting-deploy`/`fixing`/`verifying`/`verdict` 与目标 `done`（缺 `doneWhen` 保守不自动收口）；每轮末尾按创建顺序提升无同仓活跃 loop 目标阻挡的 `queued` 目标。`legacy-runtime.js` 新增 `acceptLegacyTicket`/`dismissLegacyTicket`：验收按仓库 `acceptance` 校验（`merged` 需 merged/deployed 或 `verification.merged`，`deployed` 需 deployed）、相同决定重复提交幂等、支持 `intents`；忽略仅允许 `failed/ci-failed/deploy-failed/queued/ready/awaiting-answer` 并写 `dismissed`/`dismissal`/`dismiss` 活动。`legacy-http.js` 与 `index.js`：旧 HTTP 代理新增受控写白名单——`POST engine/ticket` 走 `legacy-ticket` 动作台账（`requestId`/`actionId` 生成 `http-ticket-<requestId>`，否则规范化输入摘要 `http-ticket-<hash16>`，同内容幂等、异内容 409、限制输入字段与 `route.deliverable`、拒绝 `route.backend` 等覆盖），`POST engine/ticket/:id/accept` 与 `POST engine/ticket/:id/dismiss` 写入工作副本并返回旧形状 `{ticket, cleanup}`（幂等 `unchanged`，前置条件/冲突返回 409 `KERNEL_COMPAT_ACCEPT_BLOCKED`/`KERNEL_COMPAT_DISMISS_BLOCKED`/`KERNEL_LEGACY_TICKET_CONFLICT`）；其余非 GET `/engine/*` 统一 409 `KERNEL_COMPAT_WRITE_UNSUPPORTED`；插件路由把请求体透传给写代理。
+
+验证：新增 `lib/live/legacy-http-write.test.js` 4 项（确定性建单/幂等/冲突/输入校验/快照不可变、验收与忽略前置条件/幂等/冲突、未迁移/回滚/锁占用/不支持写路由、插件路由写请求透传），`lib/live/legacy-runtime.test.js` 增补 4 项非工作流目标测试（轮次推进/上限阻塞与放宽/重复活动抑制、合并仓验收与显式 AC 完成、失败 issue 去重/代码缺陷降级/工单与预算上限、排队目标提升），更新 `legacy-compat.test.js` 旧写断言。Host 2291/2291、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。仍未完成：程序节点真实执行、旧 HTTP 其余写路由（运行/发布/闸门/目标动作等）、旧 `roles.json` 岗位/实例并入、在飞任务交接、真实业务后端/产物与服务重启。
+
+### 旧 Engine JSON 支持只读预览、显式快照迁移与内嵌兼容入口守卫
+
+背景：A0-A 仍缺旧 Engine JSON 的单写者迁移、兼容入口与回滚。旧状态目录是多个 JSON 台账与目录的集合，迁移必须先确认没有在飞工作与未知预留、生成可核对的一致性快照，并保证迁移失败/回滚不会覆盖新事实或让内嵌 Engine 成为第二个写者。
+
+修改点：schema 升至 4，新增 `kernel_migrations` 表记录迁移身份（快照摘要、清单摘要、源目录、条目数/字节数、完成/回滚状态与原因）；schema 1/2/3 须显式 `upgrade: true`，v3→v4 仅补表并保留既有运行；状态目录允许私有 `legacy/` 目录并按 `artifacts/` 同样校验。新增 `lib/orchestration/legacy.js`：`previewLegacyState` 只读遍历已知旧材料并计算排序清单与 SHA-256 快照摘要，输出版本/计数/来源水位/受影响仓库与群/旧 Bot 身份/排除项/告警，并把在飞工单、打开实例 Run、协调唤醒、`reserved`/`unknown` 预留、阻塞台账、未知或摘要不符模板、缺失依赖、损坏 JSON、未识别条目与符号链接列为阻塞；`migrateLegacyState` 在空闲独立目标持锁复制快照到 `legacy/state/`、写 `legacy/manifest.json` 并逐文件复核后记录迁移行（同快照幂等，异快照/目标繁忙/路径重叠拒绝，失败保留快照与 `legacy/failure.json`）；`verifyLegacyMigration` 重算清单与文件摘要并拒绝篡改；`rollbackLegacyMigration` 仅在无迁移后配置/运行/事件/回执时标记 `rolled_back` 并保留快照，之后该目录拒绝新运行/配置与再次迁移。`KernelControl`/`scripts/kernel-control.mjs` 新增 `migrateLegacy`/`verifyMigration`/`rollbackMigration`/`migration` 与 CLI `preview-legacy`/`migrate-legacy`/`verify-migration`/`rollback-migration`、`status.migration`。兼容入口：`kernelStatePresent` 识别含 `kernel.sqlite`/`kernel-owner.sqlite` 的目录，内嵌 `Engine.load()` 在任何读写前抛 `KERNEL_INDEPENDENT_MODE`，插件入口对未就绪状态返回带原因 503 且不启动第二写者；`openKernelStore` 继续拒绝旧 Engine 材料目录。
+
+验证：新增 `lib/live/legacy-migration.test.js` 25 项：只读预览计数/摘要/不改源目录、各阻塞注入（在飞工单与 Run、预留/唤醒、未知与摘要不符模板、缺失依赖、阻塞台账、损坏记录、未知条目、符号链接、不安全源目录）、显式迁移与幂等重放、篡改与不匹配、目标繁忙/冲突/源目标重叠、回滚门槛与幂等、回滚后拒绝新运行/配置、CLI 端到端、schema v3→v4 升级、内嵌 Engine 与插件入口拒绝内核目录。Host 2267/2267、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。迁移只冻结快照与迁移身份，旧领域兼容执行层、带在飞任务交接、真实业务后端/产物与真实服务重启未做。
+
+### 程序节点真实执行与其余受控旧 HTTP 写路由
+
+背景：A0-A 兼容层的旧工作流状态机此前把所有程序节点一律停在 `waiting-external`，旧 HTTP 代理也只允许建单/验收/忽略，其余旧写调用一律 409；需要在不伪造通过、不启动内嵌 Engine 的前提下让程序节点按工作副本记录、契约与证据工件真实推进，并把安全的停止与目标动作映射到内核兼容操作。
+
+修改点：新增 `lib/orchestration/legacy-program.js`，由 `advanceLegacyRuntime`/`advance-legacy` 通过 `programDeps` 调用：`gates` 核对实施节点成功与冻结候选；`validate-acs`/`verify-acs` 读取工作副本 `workflow/<goalId>/records/*.json`（校验文件名/JSON/`recordRefs`）用纯 `evaluateAcs` 对照契约求值并核验 `artifacts/` 证据文件存在/非空/声明摘要；`merge-findings` 解析测试报告 JSON、校验 target/environment 并合并台账，不合格报告把测试节点退回 `pending`（`report-invalid`），按路线区分业务/环境/代码缺陷；`deliver` 对已交付状态直接成功，`workflow-held` 调注入 `deps.publish`（返回状态对象或工单补丁），未注入等待，抛错记环境失败 `publish-failed` 停车且不重试远端副作用；`pr-ready` 对 `merged`/`deployed` 直接终点成功或调 `deps.prReady`；`await-deploy` 按仓库 `acceptance` 与部署记录身份（state/deployJob/commit/matchesHead/契约 target/environment）判定并把开放代码缺陷 finding 标 `fixed`；`full-verify`/`final-check` 通过 `deps.fullVerify`/`deps.finalCheck` 钩子执行，未注入保持等待；`advance-goal` 的 `paused` 检查提前到所有节点类型之前。`legacy-runtime.js` 新增 `stopLegacyTicket`（排队转 `ready`+`stop`，运行中写 `stopRequested`，等回答/终态 409 `KERNEL_COMPAT_STOP_BLOCKED`，重复幂等）与 `legacyGoalAction` 白名单：`goal.stop`（停止目标并停同目标排队/在飞工单）、`goal.resume`（同仓活跃 loop 阻挡时排到其后 `queued`）、`goal.close`（置 `done`、清 `stopped`、幂等）、`goal.cancel`（仅 `queued`）、`ac.confirm`（仅非工作流目标：校验 AC 属于 `goal.specs.acIds`、写 `acResults`/`acSources`/`acEvidence` 与活动并重算 `all_acs_verified`；工作流目标 409）。`legacy-goals.js` 新增 `recomputeLegacyGoalConditions`；`legacy-http.js` 新增 `POST engine/ticket/:id/stop` 与 `POST engine/goal/:id/action` 受控写路由，其余旧写继续 409 `KERNEL_COMPAT_WRITE_UNSUPPORTED`；`service.js` 透传 `programDeps`。
+
+验证：新增 `lib/live/legacy-program.test.js` 4 项（gates/validate-acs 通过/失败/过期等待与证据工件核对、merge-findings 合并与不合格报告退回、await-deploy 部署身份匹配/不一致与 findings 标记 fixed、deliver/pr-ready 本地状态/注入钩子/发布失败停车/合并仓本地终点、final-check 钩子与 converge 完成），`lib/live/legacy-http-write.test.js` 新增 2 项（工单停止按状态与幂等；目标 stop/resume/close/cancel/ac.confirm 白名单、排队恢复、错误与工作流目标拒绝）并扩展插件路由测试；更新 `lib/live/legacy-runtime.test.js` 与 `lib/live/legacy-compat.test.js`。Host 2297/2297、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。仍未完成：`full-verify`/`final-check` 内建命令执行、旧 HTTP 其余写路由（运行/发布/闸门/目标范围/工作流决定、实例/协同/设置等）、旧 `roles.json` 岗位/实例并入、带在飞任务交接、真实业务后端/产物与服务重启。
+
+### 内核内旧领域运行副本、旧工作流状态机推进与旧执行器派发/结果回写
+
+背景：A0-A 兼容层此前只做只读投影、旧 Bot 岗位快照和确定性旧工单的先查后登记，没有内核侧工作副本或内建旧执行器；迁移后的旧工作流目标停在原状态，旧工单也无法在内核里继续推进。快照仍须保持不可变证据，旧状态文件只能由内核兼容层写入，派发必须保持稳定动作 ID/确定性工单 ID 与崩溃恢复语义。
+
+修改点：新增 `lib/orchestration/legacy-runtime.js`。首次会写旧领域的兼容操作把验证过的快照一次性装配为私有运行副本 `legacy/runtime/state/`（0700/0600，`legacy/runtime/runtime.json` 记录来源快照摘要与迁移 ID，快照 `legacy/state/` 保持不变并继续通过 `verify-migration`）；`legacy-compat.js` 的 `readLegacyMigratedState`/`legacyStateView` 在副本存在时投影副本（`source: 'runtime'`，否则 `snapshot`），`store.js` 打开时校验 `legacy/runtime` 与 `legacy/runtime/state` 私有目录，`legacy.js` 回滚门槛把运行副本计为迁移后事实。默认旧工单执行器 `executeLegacyTicket` 把 `legacy-ticket` 的确定性工单写入工作副本 `live-state.json`（旧字段形状、`queued`、`routeSelection`、`origin`/`activity`、`ticketOrder`），同动作/同工单先查后采用；`KernelControl.legacyTicket` 默认使用它，`{ execute: null }` 保留纯计划，`reconcile-legacy` 同步在工作副本中按确定性 ID 或 `workflow.key` 找回崩溃遗留。`advanceLegacyRuntime`（CLI `advance-legacy`）按旧纯函数 `nextActionOf`/`nodeInputDigestOf` 推进旧工作流目标：`legacyNodeOutcome` 对账 `dispatching`/`running` 节点（报告需 `links.report.text`，变更需 `workflowHold.candidate.commit`，否则失败停车并置台账 `waiting`），就绪 Bot 节点以 `actionKeyOf` 动作键与确定性 `tkt_<hash16>` 派发（复用已存在 ticket、写 `intention`/`attemptIds`/`inputDigest`、递增 `budget.tickets`），遵守 `budget.limits.tickets/iterations` 与旧 `live.json` 的 `paused`/`pausedDispatch`，人工节点转 `waiting-human`、程序节点转 `waiting-external`（不伪造通过），全部成功按旧终点规则写台账 `completed`+`endpoint` 并标记目标 `done`/`verdict`/`endpoint`；服务层 `advanceLegacy({ execute })` 支持注入旧执行器回调在同一次调用内连续对账推进（受 `maxPasses` 上限）。`settleLegacyTicket`（CLI `legacy-settle TICKET_ID outcome.json`）校验并回写旧执行器结果 `status`/`report`/`candidate`/`runId`/`error`：未知工单 404、终态同结果幂等、异结果 409、非法输入 400。`scripts/kernel-control.mjs` 增加 `advance-legacy`/`legacy-settle`。
+
+验证：新增 `lib/live/legacy-runtime.test.js` 7 项：运行副本一次性装配/私有权限/标记/快照不可变/回滚阻止/不安全副本目录拒绝、确定性旧工单默认派发与幂等、运行时工单恢复对账、无执行器单步派发与幂等、结算校验/幂等/终态冲突、报告与变更产物判定及失败停车、暂停开关与注入执行器单次推进、台账与目标完成、CLI 端到端（`legacy-ticket`/`advance-legacy`/`legacy-settle`/`legacy-state`）；更新 `lib/live/legacy-compat.test.js` 覆盖默认执行器与纯计划模式。Host 2283/2283、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。仍未完成：非工作流旧目标轮次/收敛状态机、程序节点真实执行、旧 HTTP 写调用受控代理、旧 `roles.json` 岗位/实例并入新内核表、在飞任务交接、长期服务与真实业务后端/产物、真实服务重启与未确认退出实测。
+
+### 独立本机控制命令支持固定检查、模型中断与跨进程恢复
+
+背景：独立 SQLite 存储缺少可运行的本机控制入口。
+
+修改点：新增 scripts/kernel-control.mjs，对专用目录执行 init、status、run、show、resume。允许本包语法检查、Codex 版本探测和固定只读算术题，先预留后运行，结果未知不自动重试。
+
+验证：控制入口专项 6/6 通过，隔离目录执行两种固定任务并跨进程回读。另用真实 Codex 中断后新 Run 重做，同一请求重复恢复不再启动。未接管生产引擎。
+
+### 工作流外部程序节点纳入统一并发池且不占模型预算
+
+背景：P0 停止与执行许可要求独立派发的程序活动也计入并发边界。工作流 `deliver/pr-ready/await-deploy/full-verify` 节点会执行发布、远端查询/合并或全范围验证命令，此前不占 Host 并发池，可能与协同/成员/工作流 Agent 运行同时超限。
+
+修改点：`lib/live/workflow-store.js` 新增 `reserveProgramSlot`/`settleProgramSlot`，以 `kind:'program'` 预留占池槽位，不计 `agentRuns`、不占 token 余额、不进入用量豁免列表；显式重试可重新武装 consumed/released 槽位，未知槽位拒绝自动重放；接管工作流目录时遗留程序预留转 `unknown` 并继续占池。`lib/live/workflow-run.js` 仅让执行外部/命令活动的程序节点在统一池锁内准入，池满时停在 pending 并保留 `workflow.pool-full` 原因，成功/等待后结算槽位，异常保留 unknown 并在后续 tick 以 `workflow.program-reconcile` 停下等待核对；纯台账/缓存投影不占池。补中英文原因词条并重建客户端产物。
+
+验证：新增程序槽位预算隔离/接管转 unknown/占池反例、池满时交付程序节点不发布且释放后成功反例、遗留 unknown 程序槽位阻止自动重放反例，修复前失败、修复后通过。Host 2236/2236、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；未做真实强杀、跨进程接管联调或浏览器实测。
+
+### 未知程序槽位提供人工核对入口并补真实强杀反例
+
+背景：P0 停止与执行许可要求未知程序槽位可人工核对。工作流 `deliver/pr-ready/await-deploy/full-verify` 程序节点预留 `kind:'program'` 槽位后，若进程中断，接管会把遗留预留转为 `unknown` 并继续占用并发池、以 `workflow.program-reconcile` 阻止自动重放；此前没有让操作者查看外部事实后解除占用的入口，节点会一直停在等待。
+
+修改点：`lib/live/workflow-store.js` 新增 `reconcileProgramSlot`，仅允许核对 `unknown` 状态的程序槽位：按 `consumed`（确认外部动作已发生）或 `released`（确认未发生、可安全重放）结算，写入 `programReconciliation`（决定引用、结论、操作者、时间、原因），同一决定引用幂等、另一决定拒绝，`reserved` 槽位须正常结算，过期快照拒绝；停在 `workflow.program-reconcile` 的节点回到 `pending` 并清除错误、台账 `waiting` 回到 `active`；槽位重新武装时清除上一轮核对标记。`lib/live/goals.js` 新增 `reconcileWorkflowProgramSlot`（`slotId`/`outcome`/`reason`/`requestId` 校验、不可变决定记录 `program-slot-reconcile` 与原件索引、请求幂等/冲突、目标与台账状态守卫、槽位快照变化检测），`lib/live/engine.js` 新增 `workflow.reconcile-program` 动作并注入服务端操作者。`client/src/cockpit.js` 在验证台账列出未知程序槽位并提供「核对程序槽位」确认弹窗（结论选择、必填依据、取消不发请求、失败保留输入与 requestId 重试、回执展示），`client/src/i18n.js` 与中英文案同步并重建客户端产物。
+
+验证：新增台账层核对语义/幂等/快照/放回节点单测、真实子进程 SIGKILL 强杀预留程序槽位后接管转 `unknown` 占池并可核对的回归、程序节点核对后重新武装并成功交付的 workflow-run 回归、`workflow.reconcile-program` 动作的输入校验/服务端操作者/幂等冲突/状态守卫/决定原件回读回归、API 路由 4xx 双语 code 回归，以及 jsdom 渲染 12 项核对区块/对话框/双语/回执断言。Host 2240/2240、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未做真实 Host 停止/重启组合、长期服务或真实外部平台副作用唯一性验证。
+
+### 协同结论校验必需产物与父节点交接材料，工作流父节点等待验收后接力
+
+背景：协同结论只检查任务收尾、未决问题和取消说明，不检查任务必需产物是否交付；调查节点绑定的成员工单完成后工作流父节点可直接推进，未经结论包验收。
+
+修改点：结论包新增 `deliverables`（任务 ID 可选、产物名与证据引用必填，证据引用须在 `evidenceRefs` 中）及 `problems/options/acIds/risks/steps` 字段；提交与接受都校验 succeeded 任务的必需产物，取消/作废任务以取消说明代替，父节点绑定调查/设计时还须具备对应交接字段；协调者输出解析与面板结论表单同步支持这些字段。协同可声明 `parent: { nodeId, taskRole }`；工作流对绑定父节点的节点增加交接门禁：结论验收前停在 `waiting-external`，验收后输出 `collaborationHandoff` 与摘要工件并继续后继节点；等待审计事件不再把已成功的计划任务降级为等待。
+
+验证：Host 2225/2225、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具）；新增缺失必需产物、错误证据引用、未解决冲突、父节点字段缺失、直接交付被拒与正常接力测试；完整 gates 通过。未做真实多成员协同、真实子协同或浏览器实测。
+
+### 协同结论按当前计划验收，未决冲突和缺少取消说明时阻止关闭
+
+背景：结论提交仅检查任务状态，接受时未核对计划换版与迟到冲突。
+
+修改点：提交结论须带当前 planId，旧客户端请刷新。提交与接受在协同台账事务内检查任务、问题、冲突和取消说明，拒绝过期结论。自动收口保留等待，普通备注仍可交接。未补齐取消说明时阻止计划后继派单，补齐后传递给后继工单。成员页面支持录入和回读取消理由及影响，结论表单提交设计选择、影响、验证和后继任务。
+
+必需任务取消须在 goal-access.json 的 requiredTaskCancellers 中按目标显式授权。硬节点不可豁免，计划换版重新核对。
+
+验证：HTTP 与存储回归覆盖越权、撤权、硬节点和在飞任务。存储层 3 条 AC-020 新增回归先失败后通过，后继提前就绪的反例也先失败后通过。另有目标联动自动验收与 HTTP 路由反例。真实多成员验收待做。
+
+### 修复退出未确认 Run 仍判定节点成功并推进后继的问题
+
+背景：代码审查复现 P0 问题：工单已关闭且报告完整，但 Run 的 `exitConfirmed=false` 时，预算虽标记为 `unknown`，内嵌与旧兼容工作流仍把当前节点判为 `succeeded`，后继节点继续推进，存在把未确认退出当作完成证据并重复推进的风险。
+
+修改点：`lib/live/workflow-store.js` 新增共享 `runExitUnconfirmed`（同时识别顶层/worker 的 `exitConfirmed === false` 与 interrupted/unknown/lost 运行状态）并用于 `settlementOutcomeOfTicket`；`settleAttemptInState` 支持在可信迟到确认（明确 `consumed`）时把 `unknown` 预留安全转为 `consumed`，已计入的用量不重复收费、首次拿到用量时只补计一次，并保留 `reconciledFrom: 'unknown'` 审计。`lib/live/workflow-run.js` 的 `nodeOutcomeOf` 在工单成功/失败判定前拦截退出未确认的运行（保留闸门等待优先级），返回可恢复等待：节点停 `waiting-external`（`run-interrupted`），后继不推进，step 1.1 继续重读直到可信确认到达。`lib/orchestration/legacy-runtime.js` 的 `legacyNodeOutcome` 接收并校验 Run，推进循环重读停在 `waiting-external` 的 `run-interrupted` 节点，退出未确认时节点不发散、后继不推进、不自动重放新尝试，迟到确认后恢复节点成功与预算单次结算。`lib/live/shared-constraints.test.js` 新增两项双模式回归，覆盖正常完成、退出未知阻塞/预算占用/重复幂等、迟到确认恢复后继及重启恢复。
+
+验证：先补反例确认修复前失败（退出未确认时节点被判定 `succeeded`），修复后 `lib/live/shared-constraints.test.js` 11/11 通过；Host 2313/2313、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。均为本地夹具/独立目录自动化，不是真实业务验收。剩余风险：尚无操作者显式核对未确认 worker 退出并把 `unknown` 预留人工结算/释放的入口，目前恢复依赖可信迟到 Run 确认；真实服务重启/未确认退出组合、真实旧执行器进程与真实业务 UAT 未验。
+
+### 收紧父节点交接角色与证据归属，台账读取失败阻止推进
+
+背景：已复现三个 P0 漏洞：协同请求可通过 `parent.taskRole` 覆盖工作流父节点角色以绕过交接字段校验；协同台账读取异常时 `collab-handoff` 默认放行父节点推进；结论交付条目可省略 `taskId` 用同名产物跨任务满足要求，证据仅自报在 `evidenceRefs` 中而不核验真实性与归属。
+
+修改点：`collab-handoff.js` 以工作流节点权威 `taskRole` 为准，请求角色不一致或缺失直接阻断，台账 `listViews` 异常或 `readProblem` 返回 `workflow.collab-handoff-unreadable`；引擎创建协同父节点绑定须指向该目标工作流节点并拒绝未知节点或角色不一致。`coordination.js` 要求 `deliverables` 必带 `taskId` 且只能匹配该任务的必需产物，同名产物不可跨任务复用；证据须为任务自有 `ticket:<ticketId>` 或任务名下实际存在、非空、无路径越界的 `artifact:*` 原件，提交与接受均核验，禁止同一证据跨任务复用，执行器结算把工单与产物引用写入任务证据；同步更新协调者解析/提示词、面板结论表单和错误词条。
+
+验证：新增父节点角色覆盖、台账读取异常、缺失 taskId、跨任务同名/复用证据、伪造/越权/缺失原件失败反例并修复；Host 2229/2229、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具）；完整 gates 通过。未做真实多成员/真实子协同或浏览器实测。
+
+### 迟到执行与协调者结果不覆盖新计划或停止后的协同
+
+背景：P0 停止与执行许可仍缺迟到结果反例。执行器结算只按任务 ID 更新，未携带工单原计划版本，旧计划在飞结果可能覆盖新计划同名任务状态或证据；协调者模型在停止/暂停、目标停止、协同关闭或计划换版后才返回时，仍会提交计划/结论或向已关闭协同写结果。
+
+修改点：`lib/live/executor.js` 结算成员任务时携带 `ticket.collaboration.planId`，由 `CoordinationStore.updateTask` 校验当前计划，过期计划结果被拒并保留新任务状态。`lib/live/engine.js` 在协调者 worker 返回后重读协同、目标与当前计划版本：停止/暂停/目标停止/关闭/换版时不再应用计划或结论，原始结果归档为备注（关闭时仅保留运行记录），结束唤醒并返回 `coordinatorRun.action='late'`（含 `lateReason`）；正常路径以及归档写入失败不使协调者运行崩溃。`client/src/coordination.js` 补「迟到结果已归档（未应用）」动作文案并重建客户端产物。
+
+验证：新增旧计划更新陈旧反例、旧计划执行器结算 planId 断言、停止后迟到结论归档反例与换版后迟到结论归档反例，修复前失败、修复后通过。Host 2236/2236、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；未做真实进程强杀、长期服务或浏览器实测。
+
+### 收紧普通只读自动采用边界，拦截扩大范围与伪装只读调整
+
+背景：AC-005 剩余条件要求补范围扩大与伪装只读调整的组合验收。`_classifyCoordinationPlan` 此前只比较标题/说明、岗位与状态，把改写既有只读任务说明、给既有只读任务新增必需产物/必需标记/工作流绑定/岗位版本、移除既有依赖、删除必需任务，以及新增带必需标记或 `nodeId`/`taskRole` 的只读任务都当作普通只读调整；打开 `autoAdopt: ['ordinary']` 时会自动采用。`checkRequiredRevision` 的必需任务/产物移除保护也没有测试。
+
+修改点：`lib/live/engine.js` 的 `_classifyCoordinationPlan` 把上述改变验收条件、工作流绑定、必需标记、岗位版本、既有依赖或任务说明的修订归为 `protected`（等待人工），删除必需任务同样受保护；内容不变的只读任务增减、同态只读任务调整与补充等待关系仍为 `ordinary`。`checkRequiredRevision` 继续在采纳前拒绝移除必需任务、节点/角色绑定或必需产物。
+
+验证：新增 AC-005 组合验收测试（删除必需任务受保护且采纳被 `coordination.required-removal` 拒绝；新增写任务、只读岗位必需/绑定任务、改写既有只读说明、既有只读任务新增必需产物/必需标记/工作流绑定/岗位版本、移除既有依赖均不自动采用；纯只读新增与补充等待关系仍自动采用）与 `checkRequiredRevision` 直接反例。Host 2242/2242、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。未做自然语言任务说明的语义裁决。
+
+### 协同与工作流共用并发池，重启核对占用并按无进展停车
+
+背景：协同运行与工作流节点各自按台账预留，一个目标内并发没有统一上限；Host 重启后协同预留保持 reserved 会永久冻结预算；连续无新结果的协调者/成员运行不会停车。
+
+修改点：新增 `lib/live/concurrency.js`，按系统 `executor.maxConcurrent`（默认 2）与协同 `budget.maxConcurrent` 取更严上限统计协同与工作流预留，配对尝试只计一次，unknown 继续占用；执行器准入、工作流节点派发、协同自动派发与自动唤醒统一先检查并发池。`CoordinationStore.reconcileReservedRuns` 在引擎加载时把遗留 reserved 记为 unknown 并保留用量占用，`WorkflowStore.claim` 同步把中断的 `collaboration:` 尝试记为 unknown。协调者与成员运行结束后记录连续无进展窗口，连续 3 次（可由 `budget.maxNoProgress` 配置）没有采纳计划、任务成功或阻断问题/冲突解决时暂停协同；操作者显式恢复会重置连续计数。协同详情返回 `budget.maxConcurrent`、`budget.maxNoProgress` 与 `noProgress` 状态。
+
+验证：Host 2217/2217、发布工具 12/12、渲染 780 项通过（另跳过 1 项 UAT 归属夹具）；新增并发池去重/更严上限、真实协同运行竞争、工作流节点等待并发槽、跨台账重启核对、无进展停车与各类进展重置测试；`node --check index.js`、`build-client --check`、`check-keys`、`types`、`check:js` 与完整 gates 通过。未做真实进程强杀、真实并发停止/重启组合或浏览器实测；独立派发的程序任务尚未纳入同一池。
+
+### 修复并发兼容推进重复发布、Run 归属校验与工单失败预留不结算
+
+背景：代码审查复现三个问题：并发调用旧工作流兼容 `advanceLegacy` 会重复发布同一外部动作，且执行前未持久化预留/重启可能重放；兼容预算结算读取 Run 用量时未校验目标、工单、节点与运行身份，可能跨工单归属或重复计量；工单明确失败后尝试预留仍停在 `reserved`，成功、失败、未启动与退出未知缺少统一结算规则。
+
+修改点：`lib/live/workflow-store.js` 新增内嵌与兼容共用的业务约束 `runUsageTokensOf`、`runOwnershipProblem`、`ticketConfirmedNotStarted`、`settlementOutcomeOfTicket` 与 `bindAttemptInState`；`reserveAttemptInState`/`settleAttemptInState` 持久化并校验 goalId/nodeId/ticketId/runId 绑定，结算只对归属当前预留的 Run 计量一次（修复轮独立预留可共用同一 Run），`released` 重新武装重置运行绑定，跨工单/目标/节点引用返回 `owner-mismatch`/`duplicate-run`。`lib/live/workflow-run.js` 为每个台账串行化 `advanceWorkflow`，派单时绑定尝试工单并在结算时解析归属 Run（含校验操作台账 `ticketId`）；成功、失败、确认未启动、退出未知与交接等待统一按共享规则结算，归属不符时保留节点停车等待核对且不采纳外部用量。`lib/live/executor.js` 在工作流尝试（含修复轮）预留与结算携带目标/工单/节点/Run 身份。`lib/orchestration/legacy-runtime.js` 为运行副本的全部写入口加入可重入互斥队列；程序节点调用外部钩子前先持久化节点 `running`、意图与程序槽位预留，重启恢复把遗留 `reserved` 程序槽位转 `unknown` 并停在 `workflow.program-reconcile`，不自动重放；Bot 派发/结算复用共享身份与结算约束，旧执行器异常记 `unknown` 并停车待核对，退出未知/未启动/成功/失败统一结算并在台账记录 `run-owner-mismatch`、`legacy-executor-unconfirmed` 状态，忽略工单记录 `fromStatus` 以识别排队期未启动。`lib/live/shared-constraints.test.js` 补齐双模式并发、Run 归属/重复计量、四类结算规则与异常/重启/幂等反例。
+
+验证：先补失败反例确认修复前失败（内嵌并发发布 2 次、预留缺少 `runId` 绑定、内嵌与兼容显式失败后预留仍为 `reserved`），修复后 `lib/live/shared-constraints.test.js` 9/9 通过；Host 2311/2311、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。均为本地夹具与独立目录自动化，不代表真实业务验收或真实服务重启/UAT。仍未完成：旧兼容 HTTP/动作白名单尚未开放程序槽位人工核对入口，旧执行器真实进程用量上报、真实服务重启与未确认退出组合、真实业务产物与业务 UAT 待验。
+
+### 修复目标读权限、兼容工作流预算/父节点交接与程序槽位重复预留
+
+背景：已复现四个越权/绕过问题：独立内核迁移后未加载迁移快照/运行副本中的目标读权限，未授权 Peer 仍可读取目标；旧工作流兼容执行自行实现预算检查而漏掉 `agentRuns`/`tokens` 限制，额度为零仍可启动执行；兼容路径在节点完成时未复用父节点协同交接门禁，子协同未验收时父节点仍可成功；程序槽位被人工核对为 `consumed`（确认外部动作已发生）后，同一动作键仍可重新预留，存在重复执行风险。
+
+修改点：`lib/live/goal-access.js` 统一解析内嵌根目录与独立内核迁移快照/运行副本中的 `goal-access.json`，并在独立模式下从 `legacy/runtime/state` 或 `legacy/state` 的旧工单/Run 解析目标归属，缺策略保留原认证边界、坏策略失败关闭；`canCancelRequiredTask` 复用同一策略解析。`lib/live/workflow-store.js` 抽出内嵌与兼容路径共用的纯约束 `planIntentionInState`、`reserveAttemptInState`、`settleAttemptInState`、`reserveProgramSlotInState`、`settleProgramSlotInState`：`reserveProgramSlotInState` 对已由人工核对为 `consumed` 的槽位拒绝重新武装（`released` 可按规则重新武装），`workflow-run.js` 将拒绝映射为 `workflow.program-consumed` 并停回节点，重读循环跳过被阻止的程序节点；`legacy-runtime.js` 的 Bot 派发改用共享意图/尝试预留与结算（含未上报用量保守冻结），程序节点改用共享程序槽位预留/结算，并新增 `workflow.program-consumed` 中英文案（重建客户端）。`legacy-runtime.js` 复用 `collaborationHandoffForNode` 与运行副本 `CoordinationStore`：父节点工单完成后须等绑定协同验收并输出交接包，协同台账不可读时阻断，支持停留在等待后重试恢复。新增 `lib/live/shared-constraints.test.js` 以同一场景驱动内嵌与独立两种模式（正常、异常/拒绝、重启/重开、幂等），并补旧 HTTP 插件路由的授权/撤权/重启回归。
+
+验证：新增 `lib/live/shared-constraints.test.js` 5 项（目标读权限、预算零额度与未上报用量、正常预算计数/重开幂等、父节点交接等待/验收/损坏/重启、程序槽位 consumed 核对拒绝/正常路径/重启），`lib/live/legacy-http-write.test.js` 增 1 项（迁移目录插件路由未授权 Peer、撤权、坏策略与重启），更新 `lib/live/workflow-store.test.js` 与旧兼容测试夹具记录上报用量。Host 2307/2307、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过。仍未完成：独立内核授权变更入口与真实服务重启、真实业务后端/产物与业务验收；旧 HTTP 其余写路由仍待接。
+
+### 协同唤醒和成员执行前复核暂停、目标状态和额度
+
+背景：排队目标可唤醒协调者，协同台账读取失败时执行器仍可能放行，额度耗尽会挡住已执行任务的状态回写。
+
+修改点：启动、派单和成员执行前检查当前许可。限制为零也阻止新启动。成员执行器计入同一轮内的返工次数和 token，未启动不扣协同次数，允许终态回写。协同及目标台账分别在启动前预留，有限 token 余额由一次调用独占到结算。
+
+验证：新增 2 条协同联动反例并扩展执行器回归。协调者、成员及返工竞争最后一个名额、有限余额互斥、重载、未启动释放和未知冻结有自动化覆盖。跨台账故障核对仍待验。
+
+### 同步目标待办原因码与 Token 统计规则
+
+背景：取消 Token 上限后，目标契约仍列出已停用的 budget-limit，导致分支和 PR 的状态检查失败。
+
+修改点：移除过期原因码，修正总数及对应常量名称，区分退出未知与后端额度耗尽。
+
+验证：check:states 核对目标契约与代码中的 12 种原因码，均一致。
+
 ## [1.8.5] — 2026-12-18
 
 ### 新建目标按描述自动匹配仓库规格，未命中按交付型处理

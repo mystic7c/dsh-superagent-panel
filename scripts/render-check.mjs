@@ -580,7 +580,6 @@ let rejectNextGoalAction = null
 let lastAcReceipt = null
 const lastEvidenceReceipts = new Map()
 let restoreWorkflowAfterAcceptance = null
-const seenWaiveRequests = new Set()
 // §13.6: the host posts a nudge when it knows the goal's group and only records it otherwise; the fake host flips this to
 // stand in for a goal without a chat client.
 let nudgeUnsent = false
@@ -788,23 +787,6 @@ window.fetch = global.fetch = async (input, init = {}) => {
       return json({ ok: true, sent: nudgeUnsent !== true, reply: '催一下规格 MR：Web 的用例规格已到合入阶段吗？' })
     }
     if (lastGoalAction?.action === 'spec.ask') return json({ ok: true, sent: true, reply: '目标 G-000003 需要补用例规格' })
-    if (lastGoalAction?.action === 'workflow.waive-usage') {
-      const payload = lastGoalAction.payload ?? {}
-      const budget = goalsState.items[0].workflow?.budget
-      if (budget && Array.isArray(budget.waivableReservations)) {
-        budget.waivableReservations = budget.waivableReservations.filter(entry => entry.id !== payload.reservationId)
-      }
-      if (Array.isArray(budget?.reservations)) {
-        budget.reservations = budget.reservations.map(entry => entry.id === payload.reservationId
-          ? { ...entry, usageWaiver: { decisionRef: 'decision-ui-waiver-1',
-            actor: { kind: 'local-operator', id: 'local-operator' }, reason: payload.reason, at: nowIso } }
-          : entry)
-      }
-      const replayed = seenWaiveRequests.has(payload.requestId)
-      seenWaiveRequests.add(payload.requestId)
-      return json({ ok: true, receipt: { recordId: 'decision-ui-waiver-1', reservationId: payload.reservationId,
-        actor: { kind: 'local-operator', id: 'local-operator' }, at: nowIso, reason: payload.reason, replayed }, budget })
-    }
     return json({ ok: true })
   }
   if (method === 'POST' && p === 'engine/notes') return json({ ok: true })
@@ -1207,9 +1189,7 @@ check('UC-I18N-GOALS-ERRORS-02 goal CRUD error renders in English',
   codedText(tEn, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } })
     === 'Unknown goal: G-000001',
   codedText(tEn, '未知目标：G-000001', { code: 'goals.goal-unknown', values: { id: 'G-000001' } }))
-check('UC-I18N-GOALS-ERRORS-02 waiver validation error renders in English',
-  codedText(tEn, '目标 G-000001 没有预留 r1', { code: 'goals.waiver-reservation-unknown', values: { goal: 'G-000001', id: 'r1' } })
-    === 'Goal G-000001 has no reservation r1')
+
 check('UC-I18N-GOALS-ERRORS-02 ledger and workflow wrapper errors render in English',
   codedText(tEn, '目标的验证台账建立失败：ENOENT', { code: 'goals.ledger-init-failed', values: { detail: 'ENOENT' } })
     === 'Failed to create the goal verification ledger: ENOENT'
@@ -2125,149 +2105,7 @@ check('cockpit opens on the goal that needs you',
   ;[...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(400)
-  // G-000011 / UC-UI-USAGE-WAIVE-01/02/03：待豁免提示、确认式豁免、必填原因、回执与刷新、取消无请求、旧 Host 兼容。
-  {
-    const actionCalls = () => calls.filter(entry => /^POST .*\/engine\/goal\/[^/]+\/action$/.test(entry)).length
-    const goalReads = () => calls.filter(entry => /^GET .*\/engine\/goals(\?|$)/.test(entry)).length
-    const waiverWf = () => main?.querySelector('.sa-ck-wf')
-    const waiveButtons = () => [...(waiverWf()?.querySelectorAll('button') ?? [])]
-      .filter(node => (node.textContent ?? '').trim() === '豁免未上报用量')
-    const waiverCard = () => rootElement.querySelector('.sa-modal')
-    const cancelWaiveButton = () => [...(waiverCard()?.querySelectorAll('button') ?? [])]
-      .find(node => (node.textContent ?? '').trim() === '取消')
-    const confirmWaiveButton = () => [...(waiverCard()?.querySelectorAll('button') ?? [])]
-      .find(node => ['确认豁免', '正在提交…'].includes((node.textContent ?? '').trim()))
-    const closeReceiptButton = () => [...(waiverCard()?.querySelectorAll('button') ?? [])]
-      .find(node => (node.textContent ?? '').trim() === '关闭')
-    const setWaiveReason = value => {
-      const input = waiverCard()?.querySelector('textarea')
-      const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
-      if (key) input[key].onChange({ target: { value } })
-    }
-    const openWaiveButton = index => {
-      waiveButtons()[index]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    }
-    const closeModalByCancel = () => {
-      cancelWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    }
-    check('UC-UI-USAGE-WAIVE-01 待豁免预留列出 id、节点/阶段、状态与未上报事实，不渲染已上报/已豁免/释放项',
-      /待豁免的未上报用量/.test(waiverWf()?.textContent ?? '')
-        && /res-pending-1/.test(waiverWf()?.textContent ?? '') && /res-pending-2/.test(waiverWf()?.textContent ?? '')
-        && !/res-reported/.test(waiverWf()?.textContent ?? '')
-        && !/res-waived/.test(waiverWf()?.textContent ?? '')
-        && !/res-released/.test(waiverWf()?.textContent ?? '')
-        && /已消耗/.test(waiverWf()?.textContent ?? '') && /未知/.test(waiverWf()?.textContent ?? '')
-        && /review-code/.test(waiverWf()?.textContent ?? '') && /deliver/.test(waiverWf()?.textContent ?? '')
-        && /未上报用量/.test(waiverWf()?.textContent ?? '') && /12 tokens/.test(waiverWf()?.textContent ?? '')
-        && /只解除该预留的保守冻结/.test(waiverWf()?.textContent ?? '')
-        && /不伪造 0 用量/.test(waiverWf()?.textContent ?? '')
-        && /不是批量豁免/.test(waiverWf()?.textContent ?? '') && waiveButtons().length === 2,
-      (waiverWf()?.textContent ?? 'no waiver block').slice(-260))
-    const beforeCancel = { actions: actionCalls(), reads: goalReads() }
-    openWaiveButton(0)
-    await sleep(120)
-    check('UC-UI-USAGE-WAIVE-02 豁免入口打开确认弹窗并展示目标修订/候选与所选预留',
-      Boolean(waiverCard()) && /确认豁免未上报用量/.test(waiverCard()?.textContent ?? '')
-        && /abc1234 · 修订 2/.test(waiverCard()?.textContent ?? '')
-        && /res-pending-1/.test(waiverCard()?.textContent ?? '')
-        && /review-code/.test(waiverCard()?.textContent ?? '')
-        && /未上报用量/.test(waiverCard()?.textContent ?? '')
-        && Boolean(waiverCard()?.querySelector('textarea[aria-label="豁免原因（必填）"]')),
-      (waiverCard()?.textContent ?? 'no card').slice(0, 200))
-    check('UC-UI-USAGE-WAIVE-02 空原因时确认按钮禁用',
-      Boolean(confirmWaiveButton()) && confirmWaiveButton()?.disabled === true)
-    closeModalByCancel()
-    await sleep(120)
-    check('UC-UI-USAGE-WAIVE-02 取消关闭弹窗，不发请求也不刷新',
-      !rootElement.querySelector('.sa-modal')
-        && actionCalls() === beforeCancel.actions && goalReads() === beforeCancel.reads,
-      `actions=${actionCalls() - beforeCancel.actions} reads=${goalReads() - beforeCancel.reads}`)
-    openWaiveButton(0)
-    await sleep(120)
-    setWaiveReason('   ')
-    await sleep(80)
-    check('UC-UI-USAGE-WAIVE-02 空白原因按 trim 后为空处理，确认按钮仍禁用',
-      confirmWaiveButton()?.disabled === true)
-    setWaiveReason('x'.repeat(501))
-    await sleep(80)
-    check('UC-UI-USAGE-WAIVE-02 超过 500 字说明限制并禁用确认',
-      confirmWaiveButton()?.disabled === true && /原因最多 500 字/.test(waiverCard()?.textContent ?? ''))
-    setWaiveReason('  核对记录：worker 未启动  ')
-    await sleep(80)
-    check('UC-UI-USAGE-WAIVE-02 填写必填原因后启用确认',
-      confirmWaiveButton()?.disabled === false)
-    rejectNextGoalAction = { action: 'workflow.waive-usage', status: 409 }
-    confirmWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(300)
-    const failedWaiverRequest = lastGoalAction?.payload
-    check('UC-UI-USAGE-WAIVE-02 确认发送预留 id、trim 原因、修订/候选与 requestId，且不带 actor',
-      lastGoalAction?.action === 'workflow.waive-usage'
-        && failedWaiverRequest?.reservationId === 'res-pending-1'
-        && failedWaiverRequest?.reason === '核对记录：worker 未启动'
-        && failedWaiverRequest?.expectedRevision === 2 && failedWaiverRequest?.expectedTarget === 'abc1234'
-        && typeof failedWaiverRequest?.requestId === 'string' && failedWaiverRequest.requestId.startsWith('waive-')
-        && !('actor' in (failedWaiverRequest ?? {})),
-      JSON.stringify(lastGoalAction))
-    check('UC-UI-USAGE-WAIVE-02 服务端拒绝时显示错误、弹窗不关且原因保留',
-      Boolean(waiverCard()) && /回归：当前版本已变，请重新核对/.test(waiverCard()?.textContent ?? '')
-        && waiverCard()?.querySelector('textarea')?.value === '  核对记录：worker 未启动  '
-        && !/豁免已记录/.test(waiverCard()?.textContent ?? ''),
-      (waiverCard()?.textContent ?? 'card closed').slice(-200))
-    const readsBeforeSuccess = goalReads()
-    confirmWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(500)
-    check('UC-UI-USAGE-WAIVE-02 失败重试复用同一 requestId，成功后展示回执并刷新投影',
-      Boolean(waiverCard()) && /豁免已记录/.test(waiverCard()?.textContent ?? '')
-        && /decision-ui-waiver-1/.test(waiverCard()?.textContent ?? '')
-        && /res-pending-1/.test(waiverCard()?.textContent ?? '')
-        && Boolean(waiverCard()?.querySelector('time[datetime]'))
-        && !waiverCard()?.querySelector('[role="alert"]')
-        && lastGoalAction?.action === 'workflow.waive-usage'
-        && lastGoalAction.payload.requestId === failedWaiverRequest?.requestId
-        && goalReads() > readsBeforeSuccess,
-      `reads=${goalReads() - readsBeforeSuccess} card=${(waiverCard()?.textContent ?? '').slice(0, 160)}`)
-    closeReceiptButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(120)
-    check('UC-UI-USAGE-WAIVE-02 关闭回执后待豁免列表已移除该预留',
-      !rootElement.querySelector('.sa-modal')
-        && !/res-pending-1/.test(waiverWf()?.textContent ?? '')
-        && /res-pending-2/.test(waiverWf()?.textContent ?? '')
-        && waiveButtons().length === 1)
-    openWaiveButton(0)
-    await sleep(120)
-    setWaiveReason('第二次豁免：未知结算')
-    await sleep(80)
-    confirmWaiveButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(500)
-    check('UC-UI-USAGE-WAIVE-02 刷新后重新打开生成新的 requestId，成功后再豁免另一条预留',
-      lastGoalAction?.action === 'workflow.waive-usage'
-        && lastGoalAction.payload.reservationId === 'res-pending-2'
-        && lastGoalAction.payload.reason === '第二次豁免：未知结算'
-        && lastGoalAction.payload.requestId !== failedWaiverRequest?.requestId
-        && /豁免已记录/.test(waiverCard()?.textContent ?? ''),
-      JSON.stringify(lastGoalAction?.payload ?? null))
-    closeReceiptButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(120)
-    check('UC-UI-USAGE-WAIVE-01 无待豁免时隐藏整个待豁免区块',
-      !main?.querySelector('.sa-wf-waive')
-        && !/待豁免的未上报用量/.test(waiverWf()?.textContent ?? ''))
-    const savedBudget = JSON.parse(JSON.stringify(goalsState.items[0].workflow.budget))
-    goalsState.items[0].workflow = { ...goalsState.items[0].workflow,
-      budget: { ...savedBudget, reservations: [
-        { id: 'res-old-host', nodeId: 'review', kind: 'worker', state: 'consumed', tokens: 9, usageReported: false },
-      ], waivableReservations: undefined } }
-    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
-    await sleep(400)
-    check('UC-UI-USAGE-WAIVE-02 旧 Host 缺 waivableReservations 时不渲染待豁免且台账仍正常',
-      !main?.querySelector('.sa-wf-waive')
-        && !/待豁免的未上报用量/.test(waiverWf()?.textContent ?? '')
-        && !/res-old-host/.test(waiverWf()?.textContent ?? '')
-        && /验证台账/.test(waiverWf()?.textContent ?? ''))
-    goalsState.items[0].workflow = { ...goalsState.items[0].workflow,
-      budget: { ...savedBudget, reservations: savedBudget.reservations, waivableReservations: [] } }
-    rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
-    await sleep(400)
-  }
+  check('Legacy usage data never requests a waiver', !main?.querySelector('.sa-wf-waive'))
   // AC-FIX-LEDGER-01: 契约范围与候选版本分组、来源兜底、节点/AC 语义化表头与长总结折叠。
   {
     const wfNow = main?.querySelector('.sa-ck-wf')
@@ -2657,21 +2495,13 @@ check('cockpit opens on the goal that needs you',
     if (propsKey) restoredField[propsKey].onChange?.({ target: { value: 'UC-200 AC-200-1' } })
   }
   await sleep(150)
-  // §13.8: the budget-limit reason sends people to「改预算」, so the range form has to carry the cap and send it back.
-  const budgetInput = [...(rangeModal?.querySelectorAll('input[type=number]') ?? [])].at(-1)
-  check('the range form shows the goal\'s token budget, so a blocked goal can be widened from here (§13.8)',
-    (budgetInput?.value ?? '') === '30000', budgetInput?.value ?? 'no budget field')
-  if (budgetInput) {
-    const propsKey = Object.keys(budgetInput).find(key => key.startsWith('__reactProps$'))
-    if (propsKey) budgetInput[propsKey].onChange?.({ target: { value: '60000' } })
-  }
-  await sleep(150)
+  check('range form omits deprecated token cap', !rangeModal?.textContent.includes('预算（tokens'))
   saveRangeButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(400)
   check('saving the range keeps the AC narrowing instead of widening it to the whole UC',
     lastGoalAction?.action === 'goal.range'
       && JSON.stringify(lastGoalAction?.payload?.scope) === JSON.stringify([{ uc: 'UC-200', acIds: ['AC-200-1'] }])
-      && lastGoalAction?.payload?.budgetTokens === 60000
+      && !Object.hasOwn(lastGoalAction?.payload ?? {}, 'budgetTokens')
       && !document.querySelector('.sa-modal'),
     JSON.stringify(lastGoalAction?.payload ?? null))
   const rangeToast = document.querySelector('.sa-toast')?.textContent ?? ''
@@ -5507,7 +5337,7 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && navigations.some(target => target?.page === 'members' && target?.member === 'instances' && target?.id === 'A-000003'),
     JSON.stringify(navigations))
   check('UC-COLLAB-GOAL-SYNC goal sheet shows coordinator usage/latest run, member tasks, events and conclusions',
-    /协调者用量/.test(zhText) && /token 12 \/ 100 · 运行 1 \/ 5/.test(zhText)
+    /协调者用量/.test(zhText) && /token 12 · 运行 1 \/ 5/.test(zhText)
       && /最近运行/.test(zhText) && /已完成/.test(zhText) && /12 tokens/.test(zhText)
       && /成员任务/.test(zhText) && /调查员/.test(zhText) && /待命/.test(zhText)
       && /×2/.test(zhText) && /结论包/.test(zhText) && /待验收/.test(zhText)
@@ -5520,7 +5350,7 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /Running/.test(enText) && /Auto-start/.test(enText) && /Auto-run/.test(enText)
       && /Auto-adopt ordinary/.test(enText) && /2\/3 tasks open · 2 instances/.test(enText)
       && /Latest event/.test(enText) && /No conclusion yet/.test(enText)
-      && /Coordinator usage/.test(enText) && /tokens 12 \/ 100 · 1 \/ 5 runs/.test(enText)
+      && /Coordinator usage/.test(enText) && /tokens 12 · 1 \/ 5 runs/.test(enText)
       && /Latest run/.test(enText) && /Succeeded/.test(enText) && /Member tasks/.test(enText)
       && /Conclusions/.test(enText) && /Submitted/.test(enText)
       && !/协同与协调者|自动运行|暂无结论包|已完成|待验收/.test(enText),
@@ -5732,11 +5562,164 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
         return Boolean(row) && !row.querySelector('.sa-ck-node-summary .sa-hint') && !/undefined|null/.test(row.textContent ?? '')
       })(),
     `rows=${enRows.length} empty=${enRows.find(node => /empty-node/.test(node.textContent ?? ''))?.textContent ?? 'missing'}`)
-  check('UC-UI-USAGE-WAIVE-03 待豁免提示、状态与说明跟随当前界面语言',
-    /待豁免的未上报用量/.test(zh) && /res-blue-1/.test(zh) && /已消耗/.test(zh)
-      && /Unreported usage awaiting waiver/.test(en) && /res-blue-1/.test(en) && /Consumed/.test(en)
-      && !/待豁免的未上报用量/.test(en) && !/已消耗/.test(en),
-    `${zh.slice(-160)} / ${en.slice(-160)}`)
+  check('Legacy waiver fields are ignored in both languages', !/res-blue-1/.test(zh + en))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // P0/AC-054: 未知程序槽位人工核对——区块、确认弹窗、结论选择、必填依据、失败保留与幂等重试、回执与中英双语。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const slot = { id: 'program:deliver:P-1', nodeId: 'deliver', kind: 'program', state: 'unknown', tokens: 0, settledAt: nowIso }
+  item.workflow = {
+    ...item.workflow,
+    budget: { ...item.workflow.budget, waivableReservations: [], reservations: [slot] },
+    nodes: [
+      { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver', status: 'waiting-external',
+        lastError: { class: 'environment', reason: '上一轮程序活动结果未知：保留占用，先核对原执行，不能自动重放',
+          reasonI18n: { code: 'workflow.program-reconcile' } } },
+    ],
+  }
+  let lastAction = null
+  let rejectNext = false
+  let goalReads = 0
+  const seenRequests = new Set()
+  const stubCall = async (routeName, options) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) { goalReads += 1; return { goals: [item], queue: [] } }
+    if (/engine\/inbox/.test(name)) return { items: [] }
+    if (/\/action$/.test(name)) {
+      const body = options?.body ?? {}
+      lastAction = body
+      if (body.action === 'workflow.reconcile-program') {
+        const payload = body.payload ?? {}
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('回归：程序槽位状态已变，请重新核对')
+        }
+        const replayed = seenRequests.has(payload.requestId)
+        seenRequests.add(payload.requestId)
+        slot.state = payload.outcome
+        slot.programReconciliation = { decisionRef: 'decision-ui-reconcile-1', outcome: payload.outcome,
+          actor: { kind: 'local-operator', id: 'local-operator' }, reason: payload.reason, at: nowIso }
+        item.workflow.nodes[0] = { ...item.workflow.nodes[0], status: 'pending', lastError: null }
+        return { ok: true, receipt: { recordId: 'decision-ui-reconcile-1', slotId: payload.slotId, outcome: payload.outcome,
+          actor: { kind: 'local-operator', id: 'local-operator' }, at: nowIso, reason: payload.reason, replayed } }
+      }
+      return { ok: true }
+    }
+    return {}
+  }
+  const route = { page: 'cockpit', goal: item.id }
+  const renderUi = async lang => {
+    t.lang = lang
+    root.render(React.createElement(Panel.Provider, { value: { t, call: stubCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+  }
+  const section = () => host.querySelector('.sa-wf-program-reconcile')
+  const modalCard = () => host.querySelector('.sa-modal')
+  const buttonsNamed = (scope, names) => [...(scope?.querySelectorAll('button') ?? [])]
+    .filter(node => names.includes((node.textContent ?? '').trim()))
+  const openReconcileButtons = () => buttonsNamed(section(), ['核对程序槽位'])
+  const confirmReconcileButton = () => buttonsNamed(modalCard(), ['确认核对', '正在提交…'])[0]
+  const reconcileTextarea = () => modalCard()?.querySelector('textarea[aria-label="核对依据（必填）"]')
+  const outcomeSelect = () => modalCard()?.querySelector('select')
+  const setReconcileField = (selector, value) => {
+    const input = modalCard()?.querySelector(selector)
+    const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+    if (key) input[key].onChange({ target: { value } })
+  }
+  await renderUi('en')
+  const enSection = section()?.textContent ?? ''
+  check('P0-UI-PROGRAM-03 未知程序槽位区块与按钮跟随英文界面',
+    /Program activity slots awaiting reconciliation/.test(enSection) && /program:deliver:P-1/.test(enSection)
+      && /Reconcile slot/.test(enSection) && /Unknown occupant/.test(enSection)
+      && !/待核对的程序活动槽位|核对程序槽位|未知占用/.test(enSection),
+    enSection.slice(0, 180))
+  await renderUi('zh')
+  check('P0-UI-PROGRAM-01 未知程序槽位列表示槽位 id、节点与未知占用，并提供核对入口',
+    Boolean(section()) && /待核对的程序活动槽位/.test(section()?.textContent ?? '')
+      && /program:deliver:P-1/.test(section()?.textContent ?? '')
+      && /deliver/.test(section()?.textContent ?? '')
+      && /未知占用/.test(section()?.textContent ?? '')
+      && openReconcileButtons().length === 1,
+    (section()?.textContent ?? 'no section').slice(-200))
+  openReconcileButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('P0-UI-PROGRAM-02 核对入口打开确认弹窗并展示目标修订/候选、槽位、节点与默认 released 结论',
+    Boolean(modalCard()) && /核对未知的程序活动槽位/.test(modalCard()?.textContent ?? '')
+      && /abc1234 · 修订 2/.test(modalCard()?.textContent ?? '')
+      && /program:deliver:P-1/.test(modalCard()?.textContent ?? '')
+      && /deliver/.test(modalCard()?.textContent ?? '')
+      && outcomeSelect()?.value === 'released'
+      && Boolean(reconcileTextarea())
+      && /确认未发生，可安全重试/.test(modalCard()?.textContent ?? '')
+      && /确认已发生，按台账事实重新判定/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 220))
+  check('P0-UI-PROGRAM-02 空原因时确认按钮禁用', confirmReconcileButton()?.disabled === true)
+  buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('P0-UI-PROGRAM-02 取消关闭弹窗，不发请求',
+    !host.querySelector('.sa-modal') && lastAction === null)
+  openReconcileButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  setReconcileField('textarea[aria-label="核对依据（必填）"]', '   ')
+  await sleep(80)
+  check('P0-UI-PROGRAM-02 空白原因按 trim 后为空，确认按钮仍禁用',
+    confirmReconcileButton()?.disabled === true)
+  setReconcileField('textarea[aria-label="核对依据（必填）"]', 'x'.repeat(501))
+  await sleep(80)
+  check('P0-UI-PROGRAM-02 超过 500 字依据限制并禁用确认',
+    confirmReconcileButton()?.disabled === true && /依据最多 500 字/.test(modalCard()?.textContent ?? ''))
+  setReconcileField('select', 'consumed')
+  setReconcileField('textarea[aria-label="核对依据（必填）"]', '  核对记录：PR 已创建并指向该候选  ')
+  await sleep(80)
+  check('P0-UI-PROGRAM-02 选择 consumed 并填写依据后启用确认',
+    outcomeSelect()?.value === 'consumed' && confirmReconcileButton()?.disabled === false)
+  rejectNext = true
+  confirmReconcileButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const firstRequest = lastAction
+  check('P0-UI-PROGRAM-02 确认发送槽位 id、结论、trim 原因、修订/候选与 requestId，且不带 actor',
+    firstRequest?.action === 'workflow.reconcile-program'
+      && firstRequest?.payload?.slotId === 'program:deliver:P-1'
+      && firstRequest?.payload?.outcome === 'consumed'
+      && firstRequest?.payload?.reason === '核对记录：PR 已创建并指向该候选'
+      && firstRequest?.payload?.expectedRevision === 2
+      && firstRequest?.payload?.expectedTarget === 'abc1234'
+      && typeof firstRequest?.payload?.requestId === 'string'
+      && firstRequest.payload.requestId.startsWith('prog-reconcile-')
+      && !('actor' in (firstRequest?.payload ?? {})),
+    JSON.stringify(firstRequest))
+  check('P0-UI-PROGRAM-02 服务端拒绝时显示错误、弹窗不关且输入保留',
+    Boolean(modalCard()) && /回归：程序槽位状态已变，请重新核对/.test(modalCard()?.textContent ?? '')
+      && reconcileTextarea()?.value === '  核对记录：PR 已创建并指向该候选  '
+      && !/核对已记录/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'closed').slice(-200))
+  const readsBeforeSuccess = goalReads
+  confirmReconcileButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('P0-UI-PROGRAM-02 失败重试复用同一 requestId，成功后展示回执并刷新投影',
+    Boolean(modalCard()) && /核对已记录/.test(modalCard()?.textContent ?? '')
+      && /decision-ui-reconcile-1/.test(modalCard()?.textContent ?? '')
+      && /program:deliver:P-1/.test(modalCard()?.textContent ?? '')
+      && /确认已发生（consumed）/.test(modalCard()?.textContent ?? '')
+      && Boolean(modalCard()?.querySelector('time[datetime]'))
+      && lastAction?.payload?.requestId === firstRequest?.payload?.requestId
+      && goalReads > readsBeforeSuccess,
+    `reads=${goalReads - readsBeforeSuccess} card=${(modalCard()?.textContent ?? '').slice(0, 220)}`)
+  buttonsNamed(modalCard(), ['关闭'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('P0-UI-PROGRAM-01 关闭回执后未知槽位区块消失、节点回到待派',
+    !host.querySelector('.sa-modal') && !host.querySelector('.sa-wf-program-reconcile')
+      && /待派/.test(host.querySelector('.sa-ck-node-row')?.textContent ?? ''),
+    host.querySelector('.sa-ck-node-row')?.textContent ?? 'no node row')
   root.unmount()
   host.remove()
   t.lang = 'zh'
@@ -7992,8 +7975,32 @@ console.log('STEP pure projections')
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
   check('UC-COLLAB-GOAL-SYNC collaboration view shows coordinator run status, token usage and budget',
     /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
-      && /42 tokens/.test(text) && /预算：token 42 \/ 200 · 运行 1 \/ 10/.test(text)
+      && /42 tokens/.test(text) && /用量：42 tokens · 运行 1 \/ 10/.test(text)
       && /实例任务 T-000002/.test(text), text.slice(0, 500))
+  const taskSelect = host.querySelector('.sa-plan-tasks .sa-plan-task select')
+  if (taskSelect) {
+    taskSelect.value = 'stopped'
+    taskSelect.dispatchEvent(new window.Event('change', { bubbles: true }))
+  }
+  await sleep(150)
+  const cancelDialog = host.querySelector('.sa-modal')
+  const saveCancellation = () => [...(cancelDialog?.querySelectorAll('button') ?? [])]
+    .find(button => button.textContent === '记录取消说明')
+  check('AC-020 cancellation requires both reason and impact before submission',
+    saveCancellation()?.disabled && !callsMade.some(item => item.options?.body?.action === 'task.update'),
+    cancelDialog?.textContent)
+  for (const [index, input] of [...(cancelDialog?.querySelectorAll('input') ?? [])].entries()) {
+    const key = Object.keys(input).find(name => name.startsWith('__reactProps'))
+    input[key].onChange({ target: { value: index === 0 ? '重复调查' : '主任务覆盖' } })
+    await sleep(60)
+  }
+  saveCancellation()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  const cancellation = callsMade.find(item => item.options?.body?.action === 'task.update')?.options.body.payload
+  check('AC-020 cancellation posts task, plan, reason and impact together',
+    cancellation?.taskId === 'PT-000001' && cancellation.planId === currentPlan.id && cancellation.status === 'stopped'
+      && cancellation.cancellationReason === '重复调查' && cancellation.cancellationImpact === '主任务覆盖',
+    JSON.stringify(cancellation))
   const autoDispatchLabel = [...host.querySelectorAll('.sa-role-detail label.sa-check')]
     .find(node => /自动把就绪任务转为工单/.test(node.textContent ?? ''))
   autoDispatchLabel?.querySelector('input')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -8116,9 +8123,11 @@ console.log('STEP pure projections')
   conclusionButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(180)
   const conclusionModal = host.querySelector('.sa-modal')
-  check('conclusion dialog exposes the extended package fields',
+  check('conclusion dialog exposes the extended package fields and required-output deliverables',
     /设计选择/.test(conclusionModal?.textContent ?? '') && /影响范围/.test(conclusionModal?.textContent ?? '')
-      && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? ''),
+      && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? '')
+      && /必需产物交付/.test(conclusionModal?.textContent ?? '') && /待解决问题/.test(conclusionModal?.textContent ?? '')
+      && /涉及 AC/.test(conclusionModal?.textContent ?? ''),
     (conclusionModal?.textContent ?? '').slice(0, 260))
   const conclusionSummary = conclusionModal?.querySelector('textarea')
   if (conclusionSummary) {
@@ -8131,6 +8140,9 @@ console.log('STEP pure projections')
   await sleep(250)
   check('submitting a conclusion package posts conclusion.submit with the summary',
     callsMade.some(item => item.route === 'POST engine/collaboration/:id/action' && item.options?.body?.action === 'conclusion.submit'
+      && item.options?.body?.payload?.planId === currentPlan.id
+      && ['designChoices', 'impact', 'verification', 'nextSteps', 'deliverables', 'problems', 'options', 'acIds', 'risks', 'steps']
+        .every(key => Array.isArray(item.options.body.payload[key]))
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
