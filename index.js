@@ -197,7 +197,8 @@ export function apply(ctx, config = {}) {
       if (first === 'engine') {
         if (!engine && kernelStatePresent(stateDir)) {
           // Independent kernel directory: old HTTP calls are proxied to the compatibility entry (reads + allowlisted writes).
-          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments, body })
+          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments, body,
+            actor: peer?.id ? { kind: 'operator', id: String(peer.id) } : undefined })
           send(res, proxied.status, proxied.body)
           return
         }
