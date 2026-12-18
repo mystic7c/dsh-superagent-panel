@@ -9,7 +9,7 @@ const [root, action, requestId, task] = process.argv.slice(2)
 const arity = new Map([
   ['init', 2], ['status', 2], ['show', 3], ['run', 4], ['resume', 3], ['configure', 3], ['artifact', 3],
   ['preview-legacy', 3], ['migrate-legacy', 3], ['verify-migration', 2], ['rollback-migration', 3],
-  ['legacy-state', 2], ['map-legacy-roles', 2], ['legacy-roles', 2], ['legacy-actions', 2],
+  ['legacy-state', 2], ['map-legacy-roles', 2], ['merge-legacy-roles', 2], ['legacy-roles', 2], ['legacy-actions', 2],
   ['legacy-ticket', 4], ['reconcile-legacy', 2], ['advance-legacy', 2], ['legacy-settle', 4],
   ['access-show', 2], ['access-set', 3],
 ])
@@ -60,7 +60,7 @@ function readJsonInput(path, failureCode) {
 let store
 try {
   if (!root || !isAbsolute(root) || arity.get(action) !== process.argv.length - 2) {
-    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
+    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|merge-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
   }
   const accessInput = action === 'access-set' ? readJsonInput(requestId, 'KERNEL_ACCESS_INPUT_INVALID') : undefined
   process.on('SIGINT', stop)
@@ -94,6 +94,7 @@ try {
       : action === 'rollback-migration' ? control.rollbackMigration(requestId)
       : action === 'legacy-state' ? await control.legacyState()
       : action === 'map-legacy-roles' ? await control.mapLegacyRoles()
+      : action === 'merge-legacy-roles' ? await control.mergeLegacyRoles()
       : action === 'legacy-roles' ? control.legacyRoles()
       : action === 'legacy-actions' ? control.legacyActions()
       : action === 'legacy-ticket' ? await control.legacyTicket(requestId, readJsonInput(task))
