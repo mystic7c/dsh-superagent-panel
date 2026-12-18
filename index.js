@@ -142,6 +142,7 @@ export function apply(ctx, config = {}) {
   // The live engine is the plugin: it only starts when live.json exists and enabled=true. Every route below it is
   // the engine's own API; there is no second "demo" document behind it.
   let engine
+  let engineStartError
   const ready = (async () => {
     try {
       engine = await createEngine({ stateDir, ctx, log: line => ctx.logger?.info?.('superagent engine: %s', line) })
@@ -150,6 +151,7 @@ export function apply(ctx, config = {}) {
       ctx.logger?.info?.('superagent live engine: %s', engine.status().engine.phase)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      engineStartError = message
       // The route table stays up (the status document is what tells a person what is wrong); an engine that exists but
       // failed to start reports that in its status instead of sitting at `starting`, which the panel shows as running.
       engine?.setStartError?.(message)
@@ -191,7 +193,8 @@ export function apply(ctx, config = {}) {
       const [first, second, third] = segments
       // Live-engine control and observation surface (separate from the demo management API).
       if (first === 'engine') {
-        if (!engine) throw new ActionError(503, 'live engine is not ready')
+        if (!engine) throw new ActionError(503, engineStartError
+          ? `live engine is not ready: ${engineStartError}` : 'live engine is not ready')
         if (method === 'GET' && second === 'access' && third === undefined) {
           send(res, 200, { peerId: peer?.id ?? null })
           return

@@ -73,6 +73,26 @@ node scripts/kernel-control.mjs "$state_dir" artifact probe-2
 
 - **预算**：claim 与回执同事务先检查允许任务与预算、插入 `reserved` 运行行，再启动子进程；未获准入时不写回执、不产生运行记录。完成回执同事务结算为 `consumed` 或 `unknown` 并登记产物。`maxRuns` 计全部预留/已耗/未知运行；`maxTokens` 仅约束模型运行，有限余额遇到模型预留、未知退出或已耗但未上报用量时冻结（`availableTokens: 0`）并阻止新模型运行；单次调用仍可能超余额。新控制者打开目录时把旧 ownerEpoch 遗留的 `reserved` 行转为 `unknown` 并保持占用。
 - **产物**：每次完成运行把规范化结果（任务、状态、答案/版本/用量/错误与时间）原子写入 `artifacts/<sha256>.json`（目录 0700、文件 0600），并在完成回执登记 `{ref, sha256, bytes, mediaType}`。`artifact <runId>` 重新读取并核对路径、权限、字节数、摘要与规范 JSON；缺失或篡改拒绝。产物写入失败时记录 `artifactError`，运行预算仍正常结算。模型答案仍仅限固定算术题，不代表真实业务产物。
-- **未完成**：未实现旧 Engine JSON 的单写者迁移、兼容入口与回滚；未实现长期服务、跨进程停止或服务重启演练；未做真实业务后端配置与真实业务产物。完整 AC-ORCH-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
+- **未完成**：旧 Engine JSON 的只读预览、快照迁移、兼容入口守卫与回滚门槛见下节；兼容执行层、长期服务、跨进程停止或服务重启演练、真实业务后端配置与真实业务产物仍未实现。完整 AC-ORCH-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
 
 验证：本轮新增配置限定/幂等/冲突、maxRuns 与 token 预算、未上报用量冻结、版本不匹配前置拒绝、运行产物读取与篡改反例、接管遗留预留转 unknown、schema v2→v3 升级及 artifacts 目录权限测试。全量 Host 2223/2223、发布工具 12/12，完整 gates 通过；Node 24.22.2。真实 Codex 模型中断与恢复记录沿用上节，不宣称本轮重新调用真实模型。
+
+### 旧 Engine JSON 预览、迁移与兼容入口守卫（schema 4）
+
+2026-12-18 续片把独立目录接到停写后的旧 Engine 状态目录：只读预览与一致性快照、一次性显式迁移、可核对的回滚门槛，以及内嵌 Engine 的兼容入口守卫。schema 升到 4，新增 `kernel_migrations` 表记录迁移身份（快照摘要、清单摘要、源目录、条目数与字节数、完成/回滚状态）；schema 1/2/3 都须显式 `upgrade: true`（v3→v4 仅补表并保留既有运行）。状态目录允许存在私有 `legacy/` 目录（与 `artifacts/` 同样的属主、权限与无链接检查）。
+
+```sh
+node scripts/kernel-control.mjs "$state_dir" preview-legacy /absolute/legacy-source
+node scripts/kernel-control.mjs "$state_dir" migrate-legacy /absolute/legacy-source
+node scripts/kernel-control.mjs "$state_dir" verify-migration
+node scripts/kernel-control.mjs "$state_dir" status
+node scripts/kernel-control.mjs "$state_dir" rollback-migration "试点暂停，回到旧目录"
+```
+
+- **预览（只读）**：源目录须为当前用户拥有且不可被其他用户写入的普通目录。按已知 Engine 状态材料生成排序后的文件清单与 SHA-256 快照摘要：`live.json`、`live-state.json`、`goals.json`、`coordination.json`、`roles.json`、`worker-bots.json`、`inbox.json`、`notify.json`、`operations.json`、`acceptance.json`、`signal-log.json`、`shadow-samples.json`、`goal-access.json`、`backend-verify.json` 以及 `workflow/`、`evidence/`、`artifacts/`、`live-history/`、`patches/` 与 `*.corrupt-<n>.json` 备份；`*.token`、`worktrees/`、`bot-notes/`、`runs/`、`worker-results/` 不复制并在清单 `excluded` 记录原因；隐藏临时文件忽略；其他未识别条目、符号链接、损坏 JSON、不支持的 schema、阻塞台账、未知或摘要不符的模板、缺失依赖、在飞工单/Run/唤醒、`reserved`/`unknown` 预留均列为阻塞（`blockers`），预览退出码 2。预览输出计数（目标/工单/工作流台账与记录/协同/岗位与实例/旧 Bot/操作数与来源水位）、受影响仓库与群、`legacyBots` 历史身份与告警（例如旧配置仍 `enabled=true`）。源目录不被修改。
+- **迁移**：`migrate-legacy` 先做只读预览（有阻塞时不创建目标目录并退出码 2），再持有目标目录排他锁、确认目标为空闲独立内核（无运行、受信配置、事件、回执与既有迁移行，否则 409 `KERNEL_MIGRATION_TARGET_BUSY`）、确认源与目标不重叠，然后把快照复制到 `legacy/state/…`（0600/0700，逐文件核对源未变化）、写 `legacy/manifest.json` 并重新校验完整清单与摘要，最后在同一事务写入 `kernel_migrations` 行后才返回。同一源快照重放幂等返回原迁移身份；另一快照写入同一目标被 409 `KERNEL_MIGRATION_CONFLICT` 拒绝；复制或校验失败保留已复制快照与 `legacy/failure.json`（阶段、错误码、消息、阻塞），不写完成行。
+- **核对与回滚**：`verify-migration` 重读清单字节摘要、清单内快照摘要，并逐文件重算 `legacy/state` 的字节数与 SHA-256；缺失、多出、篡改清单或文件均报 503 `KERNEL_MIGRATION_CORRUPT`。`rollback-migration` 只在迁移后尚未产生任何受信配置、运行、事件或回执时允许：把迁移行标为 `rolled_back`（原因与时间），保留快照原件，不删除、不覆盖源目录；此后该目录拒绝新的运行/配置（409 `KERNEL_MIGRATION_ROLLED_BACK`）并拒绝再次迁移（`KERNEL_MIGRATION_CONFLICT`）。已有迁移后事实时回滚被 409 `KERNEL_ROLLBACK_BLOCKED` 拒绝，独立目录保持只读待处置；回滚的含义是回到未被触碰的旧源目录，而不是用旧备份覆盖新事实。
+- **兼容入口守卫**：含 `kernel.sqlite` / `kernel-owner.sqlite` 的目录由 `kernelStatePresent` 识别，内嵌 `Engine.load()` 在任何存储读写或 reconcile 前拒绝并抛 `KERNEL_INDEPENDENT_MODE`；插件入口把该原因作为 503 返回而不是启动第二写者。反向同样保持：`openKernelStore` 仍拒绝含旧 Engine 材料的目录（`KERNEL_MIGRATION_REQUIRED`），不自动把插件切入独立模式。
+- **未完成**：迁移只冻结快照与迁移身份；内核内尚无旧领域的兼容执行层（把旧 HTTP 调用代理到迁移后的旧台账、在内核内继续推进旧目标/工单、旧 Bot 正式映射为 `legacy-bot` 岗位快照并接回执行器），也没有带在飞任务的交接（在飞/未知会阻塞预览）。真实业务后端/产物、长期服务、服务重启与未确认退出仍未实测。完整 AC-039/040/043/044、A0-A 和 A0.1 仍不能据此关闭。
+
+验证：新增只读预览计数/摘要/不改源目录、各阻塞注入（在飞工单与 Run、保留/未知预留、未知与摘要不符模板、缺失依赖、阻塞台账、损坏记录、未知条目、符号链接、不安全源目录）、显式迁移与幂等重放、篡改与不匹配、目标繁忙/冲突/重叠、回滚门槛与幂等、CLI 端到端、schema v3→v4 升级、内嵌 Engine 与插件入口拒绝内核目录等回归；Host 2267/2267、发布工具 12/12、渲染 792 项通过（另跳过 1 项 UAT 归属夹具），完整 gates 通过；Node 24.22.2。真实业务后端/产物与服务重启沿用未验边界。
