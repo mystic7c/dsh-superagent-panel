@@ -10,7 +10,7 @@ const arity = new Map([
   ['init', 2], ['status', 2], ['show', 3], ['run', 4], ['resume', 3], ['configure', 3], ['artifact', 3],
   ['preview-legacy', 3], ['migrate-legacy', 3], ['verify-migration', 2], ['rollback-migration', 3],
   ['legacy-state', 2], ['map-legacy-roles', 2], ['legacy-roles', 2], ['legacy-actions', 2],
-  ['legacy-ticket', 4], ['reconcile-legacy', 2],
+  ['legacy-ticket', 4], ['reconcile-legacy', 2], ['advance-legacy', 2], ['legacy-settle', 4],
 ])
 const controller = new AbortController()
 const stop = () => controller.abort()
@@ -29,7 +29,7 @@ function readJsonInput(path) {
 let store
 try {
   if (!root || !isAbsolute(root) || arity.get(action) !== process.argv.length - 2) {
-    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy')
+    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json')
   }
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
@@ -66,6 +66,8 @@ try {
       : action === 'legacy-actions' ? control.legacyActions()
       : action === 'legacy-ticket' ? await control.legacyTicket(requestId, readJsonInput(task))
       : action === 'reconcile-legacy' ? await control.reconcileLegacy()
+      : action === 'advance-legacy' ? await control.advanceLegacy()
+      : action === 'legacy-settle' ? await control.settleLegacyTicket(requestId, readJsonInput(task))
       : control.status()
     console.log(JSON.stringify(result))
     if (typeof result?.ok === 'boolean') {
