@@ -136,6 +136,9 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.kind.accept': ['等待验收', 'Awaiting acceptance'],
   'ck.needs.kind.publish': ['等待确认发布', 'Awaiting publish'],
   'ck.needs.kind.merge': ['合并被阻塞', 'Merge blocked'],
+  'ck.needs.kind.staleDecision': ['换版旧输入失效', 'Stale after version change'],
+  'ck.stale.inbox.title': ['旧版本 {old} 的输入已失效，不能授权 {new}，请重新确认', 'Old version {old} input is stale and cannot authorize {new}; reconfirm'],
+  'ck.stale.inbox.detail': ['旧{kind}输入 · 原因：{reason} · 已归档，未生效', 'Old {kind} input · reason: {reason} · archived, not applied'],
   'ck.needs.kind.ticket': ['工单等待', 'Ticket waiting'],
   'ck.needs.action.reviewAc': ['审阅 AC', 'Review AC'],
   'ck.needs.action.openNode': ['查看节点', 'Open node'],
@@ -710,6 +713,32 @@ Object.assign(PAGE_TEXT, {
   'ck.autonomy.resumed': ['已开启自主推进。', 'Autonomous run enabled.'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
   'ck.wf.title': ['验证台账', 'Verification ledger'],
+  'ck.stale.summary.title': ['版本变化：旧输入已失效', 'Version changed: old input invalidated'],
+  'ck.stale.summary.fromTo': ['失效 {from} → 当前 {to}', 'Stale {from} → current {to}'],
+  'ck.stale.summary.affected': ['{count} 项任务/实例受影响，请在待办中重新确认', '{count} task(s)/instance(s) affected; reconfirm from your inbox'],
+  'ck.stale.summary.reason': ['旧版批准、回应、验证与任务引用不参与当前判定，也不能授权新版本。', 'Old approvals, responses, verification and task references neither count for the current version nor authorize a new one.'],
+  'ck.stale.summary.item': ['{kind} · {id} · 原因 {reason}', '{kind} · {id} · reason {reason}'],
+  'ck.stale.summary.status': ['已失效（仅可审计）', 'Invalidated (audit only)'],
+  'ck.stale.archive.title': ['迟到归档（已归档，未生效）', 'Late records (archived, not applied)'],
+  'ck.stale.archive.empty': ['暂无迟到记录', 'No late records'],
+  'ck.stale.archive.show': ['展开迟到归档（{count}）', 'Show late archive ({count})'],
+  'ck.stale.archive.hide': ['收起迟到归档', 'Hide late archive'],
+  'ck.stale.archive.target': ['目标', 'Target'],
+  'ck.stale.archive.version': ['原版本', 'Old version'],
+  'ck.stale.archive.kind': ['类型', 'Kind'],
+  'ck.stale.archive.arrivedAt': ['到达时间', 'Arrived at'],
+  'ck.stale.archive.source': ['来源', 'Source'],
+  'ck.stale.archive.reason': ['拒绝原因', 'Rejection reason'],
+  'ck.stale.archive.approval': ['批准', 'Approval'],
+  'ck.stale.archive.response': ['回应', 'Response'],
+  'ck.stale.archive.verification': ['验证', 'Verification'],
+  'ck.stale.archive.planDecision': ['计划决定', 'Plan decision'],
+  'ck.stale.archive.message': ['消息', 'Message'],
+  'ck.stale.archive.externalDecision': ['外部决定', 'External decision'],
+  'ck.stale.archive.note': ['已归档（未生效）：到达于 {at}，原因：{reason}', 'Archived (not applied): arrived {at}, reason: {reason}'],
+  'ck.stale.conflict.title': ['版本已变化，本次提交未生效（409）', 'Version changed; this submission was not applied (409)'],
+  'ck.stale.conflict.keep': ['已保留你填写的依据草稿，旧版本的确认状态已清除。请刷新核对当前版本后手动重试。', 'Your draft input is kept and the old-version selection was cleared. Review the current version and retry manually.'],
+  'ck.stale.conflict.retry': ['采用当前版本后重试', 'Use current version and retry'],
   'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
   'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
   'ck.wf.unavailable': ['验证台账暂不可用。恢复台账原件后刷新核对；当前不能确认候选或签收报告。', 'The verification ledger is unavailable. Restore the original ledger and refresh to review it before confirming a candidate or signing the report.'],
@@ -1295,6 +1324,18 @@ const attentionItemView = (t, goal, raw) => {
 }
 const inboxAttentionItemView = (t, raw, ticketId, goalId, ticketTitles) => {
   const kind = String(raw?.kind ?? 'ticket')
+  if (kind === 'stale-decision') {
+    const oldVersion = String(raw?.refs?.oldVersion ?? '')
+    const newVersion = String(raw?.refs?.newVersion ?? '')
+    const inputKind = String(raw?.refs?.inputKind ?? '')
+    const reason = String(raw?.refs?.reasonCode ?? '')
+    return { key: `inbox:${raw?.id ?? ''}:stale-decision`, id: String(raw?.id ?? ''), source: 'inbox', kind,
+      scope: 'ticket', ticketId, runId: '', goalId: goalId ?? '', title: pt(t, 'ck.stale.inbox.title', { old: oldVersion, new: newVersion }),
+      label: pt(t, 'ck.needs.kind.staleDecision'),
+      action: goalId ? pt(t, 'ck.needs.action.openGoal') : pt(t, 'ck.needs.action.openTicket'),
+      detail: pt(t, 'ck.stale.inbox.detail', { kind: inputKind, reason }),
+      target: newVersion, revision: null, since: raw?.createdAt ?? raw?.updatedAt ?? null }
+  }
   const labelKey = kind === 'gate' ? 'ck.needs.kind.gate'
     : kind === 'accept' ? 'ck.needs.kind.accept'
       : kind === 'publish' ? 'ck.needs.kind.publish'
@@ -2140,6 +2181,12 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const [reconcile, setReconcile] = useState(undefined)
   const [runReconcile, setRunReconcile] = useState(undefined)
   const [expandedNodes, setExpandedNodes] = useState({})
+  const [showArchive, setShowArchive] = useState(false)
+  const [staleConflict, setStaleConflict] = useState(undefined)
+  const staleAlertRef = useRef(null)
+  useEffect(() => {
+    if (staleConflict && typeof staleAlertRef.current?.focus === 'function') staleAlertRef.current.focus()
+  }, [staleConflict])
   const reconcileInFlight = useRef(false)
   const runReconcileInFlight = useRef(false)
   useEffect(() => {
@@ -2171,6 +2218,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
     : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
   const open = (kind, acId, findingId) => {
+    setStaleConflict(undefined)
     setTarget(kind === 'confirm' && frozenCandidate ? frozenCandidate.commit : ''); setReason('')
     setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
@@ -2329,19 +2377,34 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   }
   const submit = async () => {
     if (!dialog) return
-    let saved = false
+    // 409 之后旧版本的可提交状态已清除；再次点击提交是用户确认后的手动重试，绑定刷新后的当前版本。
+    const expected = dialog.stale
+      ? { expectedRevision: contract.revision, expectedTarget: contract.target }
+      : { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget }
+    /** @type {any} */
+    let result = false
     if (dialog.kind === 'accept') {
-      saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
-        expectedTarget: dialog.expectedTarget, expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
+      result = await acceptWorkflow?.({ note: reason.trim(), ...expected,
+        expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
     }
-    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
-      { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget })
-    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim(), {
-      expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget,
+    else if (dialog.kind === 'confirm') result = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
+      expected)
+    else if (dialog.kind === 'finding') result = await resolveFinding?.(dialog.findingId, reason.trim(), {
+      ...expected,
       expectedFindingDigest: dialog.expectedFindingDigest, requestId: dialog.requestId })
-    else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
-      expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
-    if (saved) setDialog(undefined)
+    else result = await acceptException?.(dialog.acId, reason.trim(), { ...expected,
+      expectedFailureDigest: dialog.expectedFailureDigest })
+    const outcome = result && typeof result === 'object' ? result : null
+    const saved = result === true || outcome?.ok === true
+    if (saved) { setStaleConflict(undefined); setDialog(undefined) }
+    else if (outcome && outcome.ok === false) {
+      const failure = outcome.error
+      if (Number(failure?.status) === 409) {
+        setStaleConflict({ message: errorTextOf(failure), code: String(failure?.details?.code ?? '') })
+        // 保留 target/reason 草稿；清掉旧版本的可提交状态，等用户核对当前版本后手动重试。
+        setDialog(entry => entry ? { ...entry, stale: true, expectedRevision: undefined, expectedTarget: undefined } : entry)
+      }
+    }
   }
   const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
   const acceptNode = (wf.nodes ?? []).find(node => node.taskRole === 'accept' && node.kind === 'human')
@@ -2413,6 +2476,79 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
     </div>
+    {(() => {
+      const invalidations = Array.isArray(wf.invalidations) ? wf.invalidations : []
+      const archive = Array.isArray(wf.staleArchive) ? wf.staleArchive : []
+      const versionText = value => {
+        if (!value || typeof value !== 'object') return '—'
+        return [value.contractRevision !== undefined ? `r${value.contractRevision}` : '',
+          value.target ? String(value.target) : '',
+          value.planId ? String(value.planId) : '',
+          value.planRevision !== undefined ? `p${value.planRevision}` : ''].filter(Boolean).join(' · ') || '—'
+      }
+      const first = invalidations[0]
+      const affected = new Set(invalidations.map(fact => fact.taskId || fact.instanceId || fact.collaborationId || fact.goalId || fact.key)).size
+      const kindKey = kind => kind === 'approval' ? 'ck.stale.archive.approval'
+        : kind === 'response' ? 'ck.stale.archive.response'
+          : kind === 'verification' ? 'ck.stale.archive.verification'
+            : kind === 'plan-decision' ? 'ck.stale.archive.planDecision'
+              : kind === 'message' ? 'ck.stale.archive.message'
+                : kind === 'external-decision' ? 'ck.stale.archive.externalDecision' : kind
+      const rows = archive.slice(0, showArchive ? archive.length : 3)
+      return <>
+        {invalidations.length ? <div className="sa-ck-wf-stale" role="status" aria-live="polite">
+          <div className="sa-ck-manual-head">
+            <Tag tone="warning">{pt(t, 'ck.stale.summary.title')}</Tag>
+            {first ? <span className="sa-hint sa-ck-wf-stale-versions">
+              {pt(t, 'ck.stale.summary.fromTo', { from: versionText(first.from), to: versionText(first.to) })}
+            </span> : null}
+          </div>
+          <span className="sa-hint">{pt(t, 'ck.stale.summary.affected', { count: affected })}</span>
+          <span className="sa-hint">{pt(t, 'ck.stale.summary.reason')}</span>
+          <ul className="sa-ck-wf-stale-list">
+            {invalidations.map(fact => <li key={fact.key} className="sa-ck-wf-stale-item">
+              <Tag tone="danger">{pt(t, 'ck.stale.summary.status')}</Tag>
+              <span className="sa-mono sa-ck-wrap">
+                {pt(t, 'ck.stale.summary.item', { kind: String(fact.inputKind ?? ''), id: String(fact.taskId ?? fact.inputId ?? ''), reason: String(fact.reasonCode ?? '') })}
+              </span>
+              <span className="sa-hint">{pt(t, 'ck.stale.summary.fromTo', { from: versionText(fact.from), to: versionText(fact.to) })}</span>
+            </li>)}
+          </ul>
+        </div> : null}
+        <div className="sa-ck-wf-archive" data-field="stale-archive">
+          <div className="sa-ck-manual-head">
+            <span className="sa-ck-evidence-title">{pt(t, 'ck.stale.archive.title')}</span>
+            {archive.length > 3 ? <Button size="sm" variant="outline" aria-expanded={showArchive}
+              onClick={() => setShowArchive(value => !value)}>
+              {showArchive ? pt(t, 'ck.stale.archive.hide') : pt(t, 'ck.stale.archive.show', { count: archive.length })}
+            </Button> : null}
+          </div>
+          {!archive.length ? <p className="sa-hint">{pt(t, 'ck.stale.archive.empty')}</p>
+            : <table className="sa-ck-wf-archive-table">
+              <thead><tr>
+                <th scope="col">{pt(t, 'ck.stale.archive.target')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.version')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.kind')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.arrivedAt')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.source')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.reason')}</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(entry => <tr key={entry.id ?? `${entry.inputKind}:${entry.requestId ?? entry.messageId}`} data-stale-archived="true">
+                  <td className="sa-mono sa-ck-wrap">{String(entry.target ?? '')}</td>
+                  <td className="sa-mono sa-ck-wrap">{versionText(entry.version)}</td>
+                  <td>{pt(t, kindKey(String(entry.inputKind ?? '')))}</td>
+                  <td>{String(entry.arrivedAt ?? '')}</td>
+                  <td className="sa-mono sa-ck-wrap">{String(entry.source ?? '')}</td>
+                  <td className="sa-ck-wrap">
+                    <span className="sa-hint">{pt(t, 'ck.stale.archive.note', { at: String(entry.arrivedAt ?? '—'), reason: String(entry.reasonCode ?? '') })}</span>
+                  </td>
+                </tr>)}
+              </tbody>
+            </table>}
+        </div>
+      </>
+    })()}
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
@@ -2634,6 +2770,16 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <Button variant="primary" size="sm" disabled={busy || (dialog?.kind === 'confirm' ? !target.trim() : !reason.trim())}
           onClick={submit}>{pt(t, 'ck.wf.submit')}</Button>
       </>}>
+      {staleConflict ? <div className="sa-ck-wf-stale-conflict" role="alert" tabIndex={-1} ref={staleAlertRef}>
+        <Tag tone="danger">{pt(t, 'ck.stale.conflict.title')}</Tag>
+        <p className="sa-hint">{staleConflict.message}</p>
+        <p className="sa-hint">{pt(t, 'ck.stale.conflict.keep')}</p>
+        <span className="sa-mono sa-ck-wrap">{contract.target ?? ''} · r{contract.revision ?? 1}</span>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+          setDialog(entry => entry ? { ...entry, stale: false, expectedRevision: contract.revision, expectedTarget: contract.target } : entry)
+          setStaleConflict(undefined)
+        }}>{pt(t, 'ck.stale.conflict.retry')}</Button>
+      </div> : null}
       {dialog?.kind === 'confirm'
         ? <>
           <p className="sa-hint">{pt(t, 'ck.wf.confirmHint')}</p>
@@ -4346,6 +4492,19 @@ export function CockpitPage({ route }) {
       return true
     } catch (error) { notifyError(error); return false }
   })
+  // 工作流写动作把失败对象交还弹窗，409 时保留草稿、清旧版本可提交状态并刷新当前版本，由用户手动重试。
+  const runWorkflow = useCallback(async (action, body, successKey, values) => {
+    try {
+      const data = await act(action, body)
+      if (successKey) notify(pt(t, successKey, values))
+      await reloadAll().catch(() => {})
+      return { ok: true, data }
+    } catch (error) {
+      notifyError(error)
+      await reloadAll().catch(() => {})
+      return { ok: false, error }
+    }
+  }, [act, notify, reloadAll, notifyError, t])
   const correction = useCallback(async (correctionKind, text) => {
     try {
       const saved = await act('correction.create', { kind: correctionKind, text })
@@ -4452,9 +4611,9 @@ export function CockpitPage({ route }) {
     },
     refresh: () => { void reloadAll().catch(notifyError) },
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
-    confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
-    acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
-    acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
+    confirmTarget: (target, environment, expected) => runWorkflow('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
+    acceptException: (acId, reason, expected) => runWorkflow('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
+    acceptWorkflow: payload => runWorkflow('workflow.accept', payload, 'ck.wf.acceptedToast'),
     // P0：未知程序槽位核对成功后的刷新失败同样不能把已落账的决定误报为失败。
     reconcileProgram: async payload => {
       const data = await act('workflow.reconcile-program', payload)

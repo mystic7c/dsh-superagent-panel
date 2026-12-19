@@ -8,7 +8,7 @@ import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
 import { RoleGuardPanel } from "./ticket-detail.js"
-import { React, h, useMemo, useRef, useState } from "./react.js"
+import { React, h, useEffect, useMemo, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
   'members.tab.collaborations': ['协同', 'Collaborations'],
@@ -910,6 +910,9 @@ export function CollaborationsView({ route }) {
   const [reviseReason, setReviseReason] = useState('')
   const [planNotice, setPlanNotice] = useState('')
   const planNoticeRef = useRef(null)
+  const [staleConflict, setStaleConflict] = useState(undefined)
+  const staleAlertRef = useRef(null)
+  const [showArchive, setShowArchive] = useState(false)
   const [suggestionOpen, setSuggestionOpen] = useState(false)
   const [suggestionForm, setSuggestionForm] = useState({ instanceId: '', kind: 'reinforce', note: '' })
   const [messageOpen, setMessageOpen] = useState(false)
@@ -943,6 +946,19 @@ export function CollaborationsView({ route }) {
     setBusy(true); setError('')
     try { return await fn() }
     catch (failure) {
+      const code = String(failure?.details?.errorI18n?.code ?? failure?.details?.code ?? '')
+      if (Number(failure?.status) === 409 && /stale|superseded/i.test(code)) {
+        const message = errText(failure)
+        const staleAction = reviseTarget ? 'plan-revise' : rejectTarget ? 'plan-reject'
+          : planForm ? 'plan-propose' : replyTarget ? 'reply' : messageOpen ? 'message'
+            : conclusionOpen ? 'conclusion' : cancellation ? 'cancellation' : 'other'
+        setStaleConflict({ message, code, action: staleAction })
+        setError('')
+        setReplyForm(current => ({ ...current, resolved: false }))
+        notify(message)
+        await reload()
+        return undefined
+      }
       const decision = failure?.details?.planDecision
       const resultKey = decision?.action === 'adopt' ? 'members.collab.plan.result.adopt'
         : decision?.action === 'revise' ? 'members.collab.plan.result.revise'
@@ -959,6 +975,29 @@ export function CollaborationsView({ route }) {
     const result = await act(fn)
     if (result !== undefined) await reload()
     return result
+  }
+  useEffect(() => {
+    if (staleConflict && typeof staleAlertRef.current?.focus === 'function') staleAlertRef.current.focus()
+  }, [staleConflict])
+  const retryStale = async () => {
+    const conflict = staleConflict
+    setStaleConflict(undefined)
+    setError('')
+    setReplyForm(current => ({ ...current, resolved: false }))
+    const plans = [...(selected?.currentPlan ? [selected.currentPlan] : []),
+      ...(selected?.plans ?? []), ...(selected?.proposedPlans ?? [])]
+    const freshPlan = id => plans.find(plan => plan.id === id)
+    if (conflict?.action === 'plan-revise' && reviseTarget) {
+      const fresh = freshPlan(reviseTarget.id)
+      if (fresh) setReviseTarget(fresh)
+      else { setReviseTarget(undefined); setReviseReason(''); announcePlan(pt(t, 'members.collab.stale.conflict.targetGone')) }
+    }
+    if (conflict?.action === 'plan-reject' && rejectTarget) {
+      const fresh = freshPlan(rejectTarget.id)
+      if (fresh) setRejectTarget(fresh)
+      else { setRejectTarget(undefined); setRejectReason(''); announcePlan(pt(t, 'members.collab.stale.conflict.targetGone')) }
+    }
+    await reload()
   }
   const openCreate = () => {
     const goal = goals.find(item => item.state === 'active') ?? goals[0]
@@ -1474,6 +1513,38 @@ export function CollaborationsView({ route }) {
     maxRuns: Number.isFinite(collabBudget.maxRuns) ? ` / ${collabBudget.maxRuns}` : '',
   })
   const coordinatorRuns = Array.isArray(selected?.coordinator?.runs) ? selected.coordinator.runs.slice(-5).reverse() : []
+  const archiveEntries = Array.isArray(selected?.staleArchive) ? selected.staleArchive.slice().reverse() : []
+  const visibleArchive = showArchive ? archiveEntries : archiveEntries.slice(0, 3)
+  const archiveKindText = kind => {
+    const map = { approval: 'approval', response: 'response', verification: 'verification',
+      'plan-decision': 'planDecision', 'plan-reply': 'planReply', message: 'message',
+      'wait-resolution': 'waitResolution', 'external-decision': 'externalDecision' }
+    return map[kind] ? pt(t, `members.collab.stale.archive.${map[kind]}`) : String(kind ?? '—')
+  }
+  const archiveVersionText = version => {
+    const parts = []
+    if (version?.contractRevision !== undefined && version?.contractRevision !== null) parts.push(`r${version.contractRevision}`)
+    if (version?.target) parts.push(String(version.target))
+    if (version?.planRevision !== undefined && version?.planRevision !== null) parts.push(`p${version.planRevision}`)
+    return parts.join(' · ') || '—'
+  }
+  const archiveSourceText = source => {
+    if (source === undefined || source === null || source === '') return '—'
+    if (typeof source === 'string') return source
+    return source.instanceId ?? source.id ?? source.kind ?? JSON.stringify(source)
+  }
+  const decisionModalOpen = Boolean(planForm || reviseTarget || rejectTarget || cancellation
+    || messageOpen || replyTarget || conclusionOpen)
+  const staleNotice = staleConflict
+    ? <div className="sa-role-warning sa-ck-stale-conflict" role="alert" tabIndex={-1} ref={staleAlertRef} data-stale-conflict="true">
+      <strong>{pt(t, 'members.collab.stale.conflict.title')}</strong>
+      <span>{staleConflict.message}</span>
+      <span>{pt(t, 'members.collab.stale.conflict.keep')}</span>
+      <div className="sa-actions">
+        <Button size="sm" variant="outline" onClick={() => { void retryStale() }}>{pt(t, 'members.collab.stale.conflict.retry')}</Button>
+      </div>
+    </div>
+    : null
   return <>
     <Section title={pt(t, 'members.collab.title')} hint={pt(t, 'members.collab.hint')}>
       <div className="sa-role-toolbar">
@@ -1485,6 +1556,7 @@ export function CollaborationsView({ route }) {
       </div>
       {data.readProblem ? <p className="sa-error" role="alert">{data.readProblem}</p> : null}
       {error ? <p className="sa-error" role="alert">{error}</p> : null}
+      {!decisionModalOpen ? staleNotice : null}
       {planNotice ? <p className="sa-hint" role="status" aria-live="polite" tabIndex={-1} ref={planNoticeRef} data-plan-notice>{planNotice}</p> : null}
       <div className="sa-panes">
         <div className="sa-pane sa-pane-aside">
@@ -1529,6 +1601,48 @@ export function CollaborationsView({ route }) {
                   : <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void markUnavailable(true) }}>{pt(t, 'members.collab.coordinator.markUnavailable')}</Button>)}
                 {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openReplace}>{pt(t, 'members.collab.coordinator.replace')}</Button> : null}
               </div>
+            </div>
+            {Array.isArray(selected.invalidations) && selected.invalidations.length
+              ? <div className="sa-role-warning" role="status" aria-live="polite" data-wait-invalidations="true">
+                <strong>{pt(t, 'members.collab.stale.summary', { count: selected.invalidations.length })}</strong>
+                <span>{pt(t, 'members.collab.stale.reason')}</span>
+                <ul className="sa-wait-invalidations">
+                  {selected.invalidations.map(fact => <li key={fact.key} data-invalidation-key={fact.key}>
+                    <Tag tone="danger">{pt(t, 'members.collab.stale.invalid')}</Tag>{' '}
+                    <span className="sa-mono sa-ck-wrap">{`r${fact.from?.planRevision ?? '—'} / ${fact.from?.planId ?? '—'} → r${fact.to?.planRevision ?? '—'} / ${fact.to?.planId ?? '—'} · ${fact.inputKind ?? ''} · ${fact.reasonCode ?? ''}`}</span>
+                  </li>)}
+                </ul>
+              </div> : null}
+            <div className="sa-instance-section" data-field="coord-stale-archive">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.stale.archive.title')}</span>
+                {archiveEntries.length > 3 ? <Button size="sm" variant="outline" aria-expanded={showArchive}
+                  onClick={() => setShowArchive(current => !current)}>
+                  {pt(t, showArchive ? 'members.collab.stale.archive.hide' : 'members.collab.stale.archive.show', { count: archiveEntries.length })}
+                </Button> : null}
+              </div>
+              {!archiveEntries.length
+                ? <p className="sa-hint">{pt(t, 'members.collab.stale.archive.empty')}</p>
+                : <table className="sa-ck-wf-archive-table sa-ck-wrap">
+                  <thead><tr>
+                    <th>{pt(t, 'members.collab.stale.archive.target')}</th>
+                    <th>{pt(t, 'members.collab.stale.archive.version')}</th>
+                    <th>{pt(t, 'members.collab.stale.archive.kind')}</th>
+                    <th>{pt(t, 'members.collab.stale.archive.arrivedAt')}</th>
+                    <th>{pt(t, 'members.collab.stale.archive.source')}</th>
+                    <th>{pt(t, 'members.collab.stale.archive.reason')}</th>
+                  </tr></thead>
+                  <tbody>
+                    {visibleArchive.map(entry => <tr key={entry.id ?? entry.key} data-stale-archive-key={entry.key}>
+                      <td><span className="sa-mono">{entry.goalId ?? '—'}</span>{entry.target ? <><br /><span className="sa-mono">{entry.target}</span></> : null}</td>
+                      <td className="sa-mono">{archiveVersionText(entry.version)}</td>
+                      <td>{archiveKindText(entry.inputKind)}</td>
+                      <td className="sa-mono">{entry.arrivedAt ?? '—'}</td>
+                      <td className="sa-mono">{archiveSourceText(entry.source)}</td>
+                      <td>{pt(t, 'members.collab.stale.archive.note', { at: entry.arrivedAt ?? '—', reason: entry.reason ?? entry.reasonCode ?? '—' })}</td>
+                    </tr>)}
+                  </tbody>
+                </table>}
             </div>
             {unavailable ? <div className="sa-role-warning" role="status">
               {selected.coordinatorNote
@@ -1932,7 +2046,7 @@ export function CollaborationsView({ route }) {
       className="sa-role-editor-modal"
       footer={<>
         <Button variant="ghost" onClick={() => setPlanForm(undefined)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => { void submitPlan() }}>{pt(t, 'members.collab.plan.propose')}</Button>
+        <Button variant="primary" disabled={busy || Boolean(staleConflict)} onClick={() => { void submitPlan() }}>{pt(t, 'members.collab.plan.propose')}</Button>
       </>}>
       <div className="sa-settings-stack">
         <div className="sa-field-grid">
@@ -1945,6 +2059,7 @@ export function CollaborationsView({ route }) {
               onChange={event => setPlanForm(current => ({ ...current, rationale: event.target.value }))} /></label>
         </div>
         <PlanTasksEditor t={t} form={planForm} setForm={setPlanForm} roles={executionRoles.length ? executionRoles : roles} />
+        {staleNotice}
         {error ? <p className="sa-error" role="alert">{error}</p> : null}
       </div>
     </Modal> : null}
@@ -1985,7 +2100,7 @@ export function CollaborationsView({ route }) {
       ? <Modal open onClose={() => setCancellation(undefined)} title={pt(t, 'members.collab.cancel.record')}
         footer={<>
           <Button variant="ghost" onClick={() => setCancellation(undefined)}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={busy || !cancellation.cancellationReason.trim() || !cancellation.cancellationImpact.trim()}
+          <Button variant="primary" disabled={busy || Boolean(staleConflict) || !cancellation.cancellationReason.trim() || !cancellation.cancellationImpact.trim()}
             onClick={async () => {
               if (await action(selected, 'task.update', cancellation)) setCancellation(undefined)
             }}>{pt(t, 'members.collab.cancel.record')}</Button>
@@ -1994,6 +2109,7 @@ export function CollaborationsView({ route }) {
           {selected.currentPlan?.tasks?.some(task => task.id === cancellation.taskId &&
             (task.required || task.requiredOutputs?.length || task.nodeId || task.taskRole))
             ? <p className="sa-hint">{pt(t, 'members.collab.cancel.required')}</p> : null}
+          {staleNotice}
           {error ? <p className="sa-error" role="alert">{error}</p> : null}
           <span>{cancellation.taskId} · {pt(t, taskStatusKey(cancellation.status))}</span>
           <label className="sa-field">{pt(t, 'members.collab.cancel.reason')}
@@ -2007,9 +2123,10 @@ export function CollaborationsView({ route }) {
     {reviseTarget ? <Modal open onClose={() => setReviseTarget(undefined)} title={pt(t, 'members.collab.plan.requestChangesTitle')}
       footer={<>
         <Button variant="ghost" onClick={() => setReviseTarget(undefined)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy || !reviseReason.trim()} onClick={() => { void revisePlan() }}>{pt(t, 'members.collab.plan.requestChangesSubmit')}</Button>
+        <Button variant="primary" disabled={busy || Boolean(staleConflict) || !reviseReason.trim()} onClick={() => { void revisePlan() }}>{pt(t, 'members.collab.plan.requestChangesSubmit')}</Button>
       </>}>
       <div className="sa-settings-stack">
+        {staleNotice}
         <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.plan.requestChangesReason')}</span>
           <textarea className="sa-textarea" rows={4} value={reviseReason} maxLength={2000}
             aria-required="true" onChange={event => setReviseReason(event.target.value)} /></label>
@@ -2019,9 +2136,10 @@ export function CollaborationsView({ route }) {
     {rejectTarget ? <Modal open onClose={() => setRejectTarget(undefined)} title={pt(t, 'members.collab.plan.rejectTitle')}
       footer={<>
         <Button variant="ghost" onClick={() => setRejectTarget(undefined)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => { void rejectPlan() }}>{pt(t, 'members.collab.plan.rejectSubmit')}</Button>
+        <Button variant="primary" disabled={busy || Boolean(staleConflict)} onClick={() => { void rejectPlan() }}>{pt(t, 'members.collab.plan.rejectSubmit')}</Button>
       </>}>
       <div className="sa-settings-stack">
+        {staleNotice}
         <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.plan.rejectReason')}</span>
           <Input value={rejectReason} maxLength={2000} onChange={event => setRejectReason(event.target.value)} /></label>
       </div>
@@ -2051,9 +2169,10 @@ export function CollaborationsView({ route }) {
     {messageOpen ? <Modal open onClose={() => setMessageOpen(false)} title={pt(t, 'members.collab.messages.addTitle')}
       footer={<>
         <Button variant="ghost" onClick={() => setMessageOpen(false)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy || !messageForm.body.trim()} aria-busy={busy} onClick={() => { void submitMessage() }}>{pt(t, 'members.collab.messages.submit')}</Button>
+        <Button variant="primary" disabled={busy || Boolean(staleConflict) || !messageForm.body.trim()} aria-busy={busy} onClick={() => { void submitMessage() }}>{pt(t, 'members.collab.messages.submit')}</Button>
       </>}>
       <div className="sa-settings-stack">
+        {staleNotice}
         <div className="sa-field-grid">
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.from')}</span>
             <Select value={messageForm.fromInstanceId} onChange={value => setMessageForm(current => ({ ...current, fromInstanceId: value }))}
@@ -2089,12 +2208,13 @@ export function CollaborationsView({ route }) {
       footer={<>
         <Button variant="ghost" onClick={() => setReplyTarget(undefined)}>{t('cancel')}</Button>
         <Button variant="primary" aria-busy={busy}
-          disabled={busy || !replyForm.body.trim()
+          disabled={busy || Boolean(staleConflict) || !replyForm.body.trim()
             || (Boolean(replyTarget.toInstanceId) && (!listOf(replyForm.evidenceRefs).length
               || (Boolean(replyTarget.expectedAction) && !replyForm.actionResult.trim())))}
           onClick={() => { void submitReply() }}>{pt(t, 'members.collab.messages.submit')}</Button>
       </>}>
       <div className="sa-settings-stack">
+        {staleNotice}
         <p className="sa-hint">{pt(t, 'members.collab.messages.replyTo')}: <span className="sa-mono">{replyTarget.id}</span>{replyTarget.expectedAction ? ` · ${replyTarget.expectedAction}` : ''}</p>
         <p style={{ overflowWrap: 'anywhere' }}>{replyTarget.body}</p>
         <div className="sa-field-grid">
@@ -2122,9 +2242,10 @@ export function CollaborationsView({ route }) {
       className="sa-role-editor-modal"
       footer={<>
         <Button variant="ghost" onClick={() => setConclusionOpen(false)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => { void submitConclusion() }}>{pt(t, 'members.collab.conclusion.submit')}</Button>
+        <Button variant="primary" disabled={busy || Boolean(staleConflict)} onClick={() => { void submitConclusion() }}>{pt(t, 'members.collab.conclusion.submit')}</Button>
       </>}>
       <div className="sa-settings-stack">
+        {staleNotice}
         <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.summary')}</span>
           <textarea className="sa-textarea" rows={3} value={conclusionForm.summary}
             onChange={event => setConclusionForm(current => ({ ...current, summary: event.target.value }))} /></label>

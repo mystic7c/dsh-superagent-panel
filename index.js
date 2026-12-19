@@ -506,7 +506,19 @@ export function apply(ctx, config = {}) {
         }
         // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）：协同/计划/事件唤醒/替换/成员建议/结论包。
         if (method === 'GET' && second === 'collaborations') {
-          send(res, 200, engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
+          send(res, 200, await engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
+          return
+        }
+        // 迟到决定/消息与旧版本写请求的只读 stale 归档（按 scope/goal/target/版本筛选，永不参与授权）。
+        if (method === 'GET' && (second === 'stale-decisions' || second === 'stale-archive')) {
+          const options = {}
+          for (const key of ['scope', 'target', 'inputKind', 'requestId', 'messageId', 'status', 'versionKey', 'planId', 'planRevision', 'contractRevision']) {
+            const value = url.searchParams.get(key)
+            if (value !== null && value !== '') options[key] = value
+          }
+          const goalId = url.searchParams.get('goal') ?? url.searchParams.get('goalId')
+          if (goalId) options.goalId = goalId
+          send(res, 200, { entries: await engine.staleDecisions(options) })
           return
         }
         if (method === 'POST' && second === 'collaborations') {
@@ -1195,9 +1207,13 @@ export function apply(ctx, config = {}) {
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
         sendResponse(res, error.httpStatus, { error: error.message,
           ...(error?.code ? { code: error.code } : {}),
+          ...(error?.i18n?.values ? { values: error.i18n.values } : {}),
           ...(error?.dispatchGuard ? { dispatchGuard: error.dispatchGuard } : {}),
           ...(error?.planDecision ? { planDecision: error.planDecision } : {}),
           ...(error?.plan ? { plan: error.plan } : {}),
+          ...(error?.currentVersion ? { currentVersion: error.currentVersion } : {}),
+          ...(error?.expectedVersion ? { expectedVersion: error.expectedVersion } : {}),
+          ...(error?.reasonCode ? { reasonCode: error.reasonCode } : {}),
           ...(error?.i18n?.code ? { errorI18n: error.i18n } : {}) })
         return
       }
