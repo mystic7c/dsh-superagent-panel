@@ -351,6 +351,7 @@ Object.assign(PAGE_TEXT, {
   'members.collab.messages.bodyRetry': ['重试', 'Retry'],
   'members.collab.messages.bodyRef': ['原文引用', 'Original reference'],
   'members.collab.messages.bodyComplete': ['完整原文', 'Full original'],
+  'members.collab.messages.bodyPartial': ['已加载部分原文', 'Partially loaded original'],
   'members.collab.messages.bodyProgress': ['已加载 {chars} / {total} 字符', 'Loaded {chars} / {total} chars'],
   'members.collab.claims.evidenceRejected': ['拒绝作为通过证据', 'Rejected as passing evidence'],
   'members.collab.evidence.reason.evidence.missing': ['原件缺失', 'Original missing'],
@@ -2510,7 +2511,10 @@ export function CollaborationsView({ route }) {
         <div className="sa-plan-task-head">
           <span className="sa-hint">{pt(t, 'members.collab.messages.bodyRef')}:</span>
           <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{bodyViewer.bodyRef}</span>
-          <Tag tone="outline">{pt(t, 'members.collab.messages.bodyComplete')}</Tag>
+          {!bodyViewer.loading && !bodyViewer.error && bodyViewer.done && bodyViewer.bodyStatus === 'complete'
+            ? <Tag tone="outline">{pt(t, 'members.collab.messages.bodyComplete')}</Tag>
+            : !bodyViewer.loading && !bodyViewer.error && bodyViewer.bodyStatus === 'complete'
+              ? <Tag tone="outline">{pt(t, 'members.collab.messages.bodyPartial')}</Tag> : null}
           {typeof bodyViewer.totalChars === 'number' ? <span className="sa-hint">{pt(t, 'members.collab.messages.bodyProgress', {
             chars: bodyViewer.text.length, total: bodyViewer.totalChars })}</span> : null}
         </div>

@@ -8744,6 +8744,9 @@ console.log('STEP pure projections')
   const archivePayload = { collaborations: [archiveCollab],
     goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }], roles: [] }
   let failSecondPage = true
+  let firstPageDelayed = true
+  let releaseFirstPage
+  const firstPageGate = new Promise(resolve => { releaseFirstPage = resolve })
   const archiveCalls = []
   const archiveCall = async (route, options = {}) => {
     archiveCalls.push({ route, options })
@@ -8752,8 +8755,11 @@ console.log('STEP pure projections')
       const body = options.body ?? {}
       if (body.action === 'message.page') {
         const cursor = body.payload?.cursor
-        if (!cursor) return { text: '第一页内容\n', nextCursor: 'cur-1', hasMore: true, done: false,
-          totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
+        if (!cursor) {
+          if (firstPageDelayed) { firstPageDelayed = false; await firstPageGate }
+          return { text: '第一页内容\n', nextCursor: 'cur-1', hasMore: true, done: false,
+            totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
+        }
         if (failSecondPage) throw new Error('临时读取失败')
         return { text: '第二页尾段内容', nextCursor: null, hasMore: false, done: true,
           totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
@@ -8790,13 +8796,21 @@ console.log('STEP pure projections')
     legacyBody?.textContent?.slice(0, 160) ?? 'missing')
   longBody?.querySelector('[data-view-original="M-000030"]')?.focus()
   clickIn(longBody, '查看原文')
-  await sleep(220)
+  await sleep(40)
   let viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  check('UC-MESSAGE-ARCHIVE-01 loading state announces progress and does not claim the full original',
+    /原文加载中/.test(viewer?.textContent ?? '') && !/完整原文/.test(viewer?.textContent ?? '')
+      && !/已加载部分原文/.test(viewer?.textContent ?? '') && !viewer?.querySelector('[data-message-body-text]'),
+    viewer?.textContent?.slice(0, 160) ?? 'missing viewer')
+  releaseFirstPage()
+  await sleep(220)
+  viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
   let firstPageCall = archiveCalls.map(entry => entry.options?.body).find(body => body?.action === 'message.page')
   check('UC-MESSAGE-ARCHIVE-01 opening the original fetches the first bounded page without cursor',
     firstPageCall?.payload?.messageId === 'M-000030' && firstPageCall?.payload?.cursor === undefined
       && /第一页内容/.test(viewer?.querySelector('[data-message-body-text]')?.textContent ?? '')
-      && /message:C-000030:M-000030/.test(viewer?.textContent ?? '') && /完整原文/.test(viewer?.textContent ?? '')
+      && /message:C-000030:M-000030/.test(viewer?.textContent ?? '') && !/完整原文/.test(viewer?.textContent ?? '')
+      && /已加载部分原文/.test(viewer?.textContent ?? '')
       && /已加载 6 \/ 20 字符/.test(viewer?.textContent ?? '')
       && !/第二页尾段内容/.test(viewer?.textContent ?? ''),
     viewer?.textContent?.slice(0, 220) ?? 'missing viewer')
@@ -8808,6 +8822,7 @@ console.log('STEP pure projections')
     moreCall?.payload?.cursor === 'cur-1' && viewer?.querySelector('[data-message-body-error]')?.getAttribute('role') === 'alert'
       && /原文加载失败/.test(viewer?.querySelector('[data-message-body-error]')?.textContent ?? '')
       && /第一页内容/.test(viewer?.querySelector('[data-message-body-text]')?.textContent ?? '')
+      && !/完整原文/.test(viewer?.textContent ?? '')
       && Boolean([...archiveHost.querySelectorAll('.sa-modal button')].find(button => button.textContent === '重试')),
     viewer?.textContent?.slice(0, 240) ?? 'missing viewer')
   failSecondPage = false
@@ -8817,6 +8832,7 @@ console.log('STEP pure projections')
   const appended = viewer?.querySelector('[data-message-body-text]')?.textContent ?? ''
   check('UC-MESSAGE-ARCHIVE-01 retry appends the next page in order and reports end-of-original with no load-more',
     /第一页内容[\s\S]*第二页尾段内容/.test(appended) && /已到末尾/.test(viewer?.textContent ?? '')
+      && /完整原文/.test(viewer?.textContent ?? '')
       && ![...archiveHost.querySelectorAll('.sa-modal button')].find(button => button.textContent === '加载更多')
       && viewer?.querySelector('.sa-modal-body [role="status"][aria-live="polite"]') !== null,
     `${appended.length} chars text=${viewer?.textContent?.slice(0, 200)}`)
