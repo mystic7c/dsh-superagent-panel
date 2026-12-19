@@ -1766,6 +1766,16 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-ck-wf > .sa-ck-manual-head > .sa-btn { flex: none; }
 .sa-ck-wf > .sa-ck-manual-head > .sa-mono { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .sa-ck-wf > p { overflow-wrap: anywhere; }
+.sa-ck-wf-stale { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-8); }
+.sa-ck-wf-stale-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sa-sp-4); }
+.sa-ck-wf-stale-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sa-sp-4) var(--sa-sp-8); min-width: 0; }
+.sa-ck-wrap { overflow-wrap: anywhere; min-width: 0; }
+.sa-ck-wf-archive { display: flex; flex-direction: column; gap: var(--sa-sp-4); min-width: 0; }
+.sa-ck-wf-archive-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--sa-fs-meta); }
+.sa-ck-wf-archive-table th, .sa-ck-wf-archive-table td { text-align: left; padding: var(--sa-sp-4); border-bottom: 0.5px solid var(--sa-line); vertical-align: top; overflow-wrap: anywhere; }
+.sa-ck-wf-archive-table th { color: var(--sa-label-tertiary); font-weight: 500; }
+.sa-ck-wf-stale-conflict { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8); border: 0.5px solid var(--sa-danger, currentColor); border-radius: var(--sa-r-8); margin-bottom: var(--sa-sp-8); }
+.sa-ck-wf-stale-conflict:focus { outline: 2px solid var(--sa-focus, currentColor); outline-offset: 2px; }
 /* §7.7 S4：合规卡与探测报告里的长基线/缺口/JSON 在窄屏（390px）换行，不撑出横向滚动。 */
 .sa-wrap { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .sa-compliance .sa-ck-manual-row { align-items: flex-start; }

@@ -413,6 +413,19 @@ const goalsState = {
       contract: { revision: 2, specDigest: '4f2a1c9be77d', target: 'abc1234', environment: 'uat',
         confirmedAt: nowIso, acIds: ['AC-1', 'AC-2', 'AC-3', 'AC-4'], specDrift: false },
       outcome: 'accepted-with-exceptions',
+      // UC-STALE-DECISION：换版失效事实与迟到归档只读投影（不参与当前判定，不显示为通过或删除）。
+      invalidations: [{
+        key: 'goal:G-000001:1->2:approval:G-000001', scope: 'goal', goalId: 'G-000001',
+        inputKind: 'approval', inputId: 'G-000001', reasonCode: 'contract-revision-changed',
+        reason: '旧版批准已失效', dedupeKey: 'G-000001:1->2:approval:G-000001',
+        from: { contractRevision: 1, target: 'old0001' }, to: { contractRevision: 2, target: 'abc1234' },
+      }],
+      staleArchive: [{
+        id: 'stale_fixture_1', scope: 'goal', goalId: 'G-000001', target: 'old0001',
+        version: { contractRevision: 1, target: 'old0001' }, inputKind: 'response', requestId: 'req-old',
+        arrivedAt: nowIso, source: 'client', reasonCode: 'contract-revision-changed',
+        reason: '契约修订已变，迟到回应只归档',
+      }],
       counts: { passed: 1, failed: 1, excepted: 1, pending: 1 },
       acs: [
         { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '',
@@ -1942,6 +1955,15 @@ check('cockpit opens on the goal that needs you',
       && /请补 UAT 导出的合计行截图和日期/.test(wf?.textContent ?? '')
       && /操作者：local-operator/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? 'no workflow block').slice(0, 420))
+  check('UC-STALE-DECISION 工作区展示失效摘要与只读迟到归档（已失效/未生效，不显示为通过或删除）',
+    /版本变化：旧输入已失效/.test(wf?.textContent ?? '')
+      && /已失效（仅可审计）/.test(wf?.textContent ?? '')
+      && /迟到归档（已归档，未生效）/.test(wf?.textContent ?? '')
+      && /已归档（未生效）/.test(wf?.textContent ?? '')
+      && Boolean(wf?.querySelector('[data-stale-archived="true"]'))
+      && /old0001/.test(wf?.querySelector('[data-field="stale-archive"]')?.textContent ?? '')
+      && !/已通过/.test(wf?.querySelector('[data-field="stale-archive"]')?.textContent ?? ''),
+    (wf?.querySelector('[data-field="stale-archive"]')?.textContent ?? 'no archive').slice(0, 260))
   check('a node waiting on the environment renders its reason text, not the lastError object',
     /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? '').slice(0, 260))
@@ -8496,6 +8518,160 @@ console.log('STEP pure projections')
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
+  t.lang = 'zh'
+}
+
+// UC-STALE-DECISION: 协同工作区只读迟到归档、409 保留草稿、清除旧勾选、刷新与手动重试。
+{
+  t.lang = 'zh'
+  const staleTasks = [{ id: 'PT-000001', title: '实现改动', description: '实现', roleId: 'role-builtin-developer',
+    roleName: '开发岗', roleVersion: 1, instanceId: 'A-000003', instanceName: '开发员', status: 'active',
+    dependsOn: [], requiredOutputs: [] }]
+  const oldPlan = { id: 'P-000009', revision: 1, status: 'superseded', changeClass: 'initial',
+    title: '旧计划', summary: '旧', rationale: '', tasks: staleTasks }
+  const newPlan = { id: 'P-000010', revision: 2, status: 'adopted', changeClass: 'ordinary',
+    title: '新计划', summary: '新', rationale: '', tasks: staleTasks }
+  const staleMessage = { id: 'M-000010', fromInstanceId: 'A-000002', toInstanceId: 'A-000003', kind: 'question',
+    taskId: 'PT-000001', expectedAction: '补充回归测试', evidenceRefs: ['artifact:design.md'],
+    body: '请补充回归测试', status: 'open', at: nowIso,
+    snapshot: { seq: 1, planRevision: 2, taskSnapshot: { id: 'PT-000001', title: '实现改动' } }, receipts: [] }
+  const archiveRows = [
+    { id: 'SD-1', key: 'k1', scope: 'goal', goalId: 'G-000001', target: 'old0001',
+      version: { contractRevision: 1, target: 'old0001', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'response', requestId: 'R-1', reasonCode: 'plan-superseded', reason: '计划修订已被替代',
+      source: 'octo', status: 'stale', arrivedAt: '2026-01-01T00:00:00.000Z' },
+    { id: 'SD-2', key: 'k2', scope: 'goal', goalId: 'G-000001', target: 'old0002',
+      version: { contractRevision: 2, target: 'old0002', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'approval', requestId: 'R-2', reasonCode: 'plan-superseded', reason: '旧批准不授权新版本',
+      source: 'panel', status: 'stale', arrivedAt: '2026-01-02T00:00:00.000Z' },
+    { id: 'SD-3', key: 'k3', scope: 'goal', goalId: 'G-000001', target: 'old0003',
+      version: { contractRevision: 2, target: 'old0003', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'verification', requestId: 'R-3', reasonCode: 'contract-changed', reason: '验证输入已失效',
+      source: 'autonomy', status: 'stale', arrivedAt: '2026-01-03T00:00:00.000Z' },
+    { id: 'SD-4', key: 'k4', scope: 'goal', goalId: 'G-000001', target: 'old0004',
+      version: { contractRevision: 2, target: 'old0004', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'message', requestId: 'M-000011', reasonCode: 'stale-version', reason: '迟到消息只归档',
+      source: 'octo', status: 'stale', arrivedAt: '2026-01-04T00:00:00.000Z' },
+  ]
+  const staleCoordinator = { id: 'A-000001', name: '协同协调者', roleId: 'role-builtin-coordinator',
+    roleVersion: 1, role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000010' },
+    handoff: null, runs: [] }
+  const staleCollab = { id: 'C-000010', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '换版协同', objective: '处理换版遗留', status: 'active', coordinatorInstanceId: 'A-000001',
+    coordinator: staleCoordinator, coordinatorUnavailable: false, coordinatorNote: '',
+    policy: { autoAdopt: [], autoWake: false }, budget: { usedTokens: 0, maxTokens: 200, usedRuns: 0, maxRuns: 10 },
+    currentPlanId: newPlan.id, currentPlanRevision: 2, currentPlan: newPlan, proposedPlans: [], plans: [oldPlan, newPlan],
+    pendingEvents: [], events: [], wakeups: [], runningWakeup: null, suggestions: [], messages: [staleMessage],
+    messageGaps: [], conclusions: [], latestConclusion: null, createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true },
+    invalidations: [{ key: 'inv-1', from: { planRevision: 1, planId: 'P-000009' },
+      to: { planRevision: 2, planId: 'P-000010' }, inputKind: 'response', reasonCode: 'plan-superseded' }],
+    staleArchive: archiveRows }
+  const stalePayload = { collaborations: [staleCollab],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [
+      { id: 'role-builtin-coordinator', name: '协同协调岗', source: 'builtin', workType: 'coordination', currentVersion: 1, summary: '协调' },
+      { id: 'role-builtin-developer', name: '开发岗', source: 'builtin', workType: 'development', currentVersion: 1, summary: '实现' },
+    ] }
+  let failStaleAction = true
+  const staleCalls = []
+  const staleCall = async (route, options = {}) => {
+    staleCalls.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(stalePayload))
+    if (route === 'POST engine/collaboration/:id/action') {
+      if (failStaleAction) {
+        throw Object.assign(new Error('该计划修订已被替代'), { status: 409,
+          details: { errorI18n: { code: 'coordination.plan-stale' } }, errorI18n: { code: 'coordination.plan-stale' } })
+      }
+      return JSON.parse(JSON.stringify({ ...staleCollab, planDecisionOutcome: 'applied' }))
+    }
+    return {}
+  }
+  const staleHost = document.createElement('div')
+  document.body.appendChild(staleHost)
+  const staleRoot = ReactDOM.createRoot(staleHost)
+  staleRoot.render(React.createElement(Panel.Provider, { value: { t, call: staleCall, navigate() {}, notify() {},
+    back() {}, openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const archiveSection = () => staleHost.querySelector('[data-field="coord-stale-archive"]')
+  const archiveText = archiveSection()?.textContent ?? ''
+  check('UC-STALE-DECISION collaboration shows read-only stale archive with version, arrival time, source and reason',
+    /迟到归档（已归档，未生效）/.test(archiveText) && /old0004/.test(archiveText) && /r2 · old0004 · p1/.test(archiveText)
+      && /2026-01-04T00:00:00.000Z/.test(archiveText) && /octo/.test(archiveText)
+      && /已归档（未生效）：到达于 2026-01-04T00:00:00.000Z，原因：迟到消息只归档/.test(archiveText)
+      && !/已通过/.test(archiveText) && archiveSection()?.querySelectorAll('tbody tr').length === 3,
+    archiveText.slice(0, 320))
+  check('UC-STALE-DECISION collaboration shows invalidation summary for old inputs',
+    /计划换版：1 项旧输入已失效/.test(staleHost.textContent ?? '') && /已失效/.test(staleHost.textContent ?? ''),
+    (staleHost.textContent ?? '').slice(0, 320))
+  const archiveToggle = [...(archiveSection()?.querySelectorAll('button') ?? [])].find(button => /展开迟到归档/.test(button.textContent ?? ''))
+  check('UC-STALE-DECISION long archive collapses behind an aria-expanded toggle',
+    archiveToggle?.getAttribute('aria-expanded') === 'false', archiveToggle?.outerHTML?.slice(0, 200) ?? 'missing toggle')
+  archiveToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const archiveToggleOpen = [...(archiveSection()?.querySelectorAll('button') ?? [])].find(button => /收起迟到归档/.test(button.textContent ?? ''))
+  check('UC-STALE-DECISION expanding the archive reveals all rows and reports aria-expanded',
+    archiveToggleOpen?.getAttribute('aria-expanded') === 'true' && archiveSection()?.querySelectorAll('tbody tr').length === 4
+      && /2026-01-01T00:00:00.000Z/.test(archiveSection()?.textContent ?? '')
+      && /r1 · old0001 · p1/.test(archiveSection()?.textContent ?? ''),
+    `${archiveToggleOpen?.getAttribute('aria-expanded')} rows=${archiveSection()?.querySelectorAll('tbody tr').length}`)
+  const replyButton = [...(staleHost.querySelectorAll('[data-message-id="M-000010"] button') ?? [])]
+    .find(button => button.textContent === '回应')
+  replyButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const setReactValue = (node, value) => {
+    const key = Object.keys(node).find(name => name.startsWith('__reactProps'))
+    if (key) node[key].onChange({ target: { value } })
+  }
+  const setModalTexts = values => {
+    const areas = [...(staleHost.querySelectorAll('.sa-modal textarea') ?? [])]
+    values.forEach((value, index) => { if (areas[index]) setReactValue(areas[index], value) })
+  }
+  const replyCheckbox = staleHost.querySelector('.sa-modal input[type="checkbox"]')
+  const checkboxKey = replyCheckbox ? Object.keys(replyCheckbox).find(name => name.startsWith('__reactProps')) : ''
+  if (replyCheckbox && checkboxKey) replyCheckbox[checkboxKey].onChange({ target: { checked: true } })
+  setModalTexts(['artifact:test.log', '已补充回归测试', '这是我保留的依据草稿'])
+  await sleep(180)
+  const modalSubmit = () => [...(staleHost.querySelectorAll('.sa-modal button') ?? [])].find(button => button.textContent === '发送')
+  check('UC-STALE-DECISION reply draft and old checkbox are enabled before submission',
+    modalSubmit()?.disabled === false && replyCheckbox?.checked === true,
+    `disabled=${modalSubmit()?.disabled} checked=${replyCheckbox?.checked}`)
+  const getsBeforeConflict = staleCalls.filter(item => item.route === 'GET engine/collaborations').length
+  modalSubmit()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(350)
+  const staleAlert = staleHost.querySelector('[data-stale-conflict="true"]')
+  const modalAfterConflict = staleHost.querySelector('.sa-modal')
+  const areasAfter = [...(modalAfterConflict?.querySelectorAll('textarea') ?? [])].map(node => node.value)
+  const checkboxAfter = staleHost.querySelector('.sa-modal input[type="checkbox"]')
+  check('UC-STALE-DECISION 409 keeps the draft, clears the old checkbox, disables submit and focuses an alert after refresh',
+    staleAlert?.getAttribute('role') === 'alert' && /版本已变化，本次提交未生效（409）/.test(staleAlert?.textContent ?? '')
+      && /已保留你填写的依据草稿/.test(staleAlert?.textContent ?? '') && document.activeElement === staleAlert
+      && Boolean(modalAfterConflict) && areasAfter[2] === '这是我保留的依据草稿' && areasAfter[0] === 'artifact:test.log'
+      && checkboxAfter?.checked === false && modalSubmit()?.disabled === true
+      && staleCalls.filter(item => item.route === 'GET engine/collaborations').length > getsBeforeConflict,
+    JSON.stringify({ alert: staleAlert?.textContent?.slice(0, 120), focused: document.activeElement === staleAlert,
+      areas: areasAfter, checked: checkboxAfter?.checked, disabled: modalSubmit()?.disabled }))
+  const retryButton = [...(staleAlert?.querySelectorAll('button') ?? [])].find(button => /刷新核对后重试/.test(button.textContent ?? ''))
+  retryButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(280)
+  check('UC-STALE-DECISION manual retry clears the conflict while keeping the draft and re-enabling submit',
+    !staleHost.querySelector('[data-stale-conflict="true"]') && Boolean(staleHost.querySelector('.sa-modal'))
+      && modalSubmit()?.disabled === false
+      && [...(staleHost.querySelectorAll('.sa-modal textarea') ?? [])][2]?.value === '这是我保留的依据草稿',
+    `disabled=${modalSubmit()?.disabled} text=${[...(staleHost.querySelectorAll('.sa-modal textarea') ?? [])][2]?.value}`)
+  failStaleAction = false
+  modalSubmit()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const replyCall = staleCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').at(-1)
+  check('UC-STALE-DECISION retried reply sends the kept draft without the stale resolved checkbox',
+    replyCall?.options?.body?.action === 'message.add' && replyCall?.options?.body?.payload?.body === '这是我保留的依据草稿'
+      && replyCall?.options?.body?.payload?.resolved === undefined && staleHost.querySelector('.sa-modal') === null,
+    JSON.stringify(replyCall?.options?.body ?? {}))
+  staleRoot.unmount()
+  staleHost.remove()
   t.lang = 'zh'
 }
 
