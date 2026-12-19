@@ -1277,6 +1277,7 @@ export const TEXT = {
     "routes.repo-uat-url-missing": ["{repo} 没有配置 UAT 地址", "No UAT URL is configured for {repo}"],
     "routes.settings-history-id-required": ["缺少历史版本 id", "Missing history version id"],
     "routes.settings-restore-failed": ["恢复配置失败：{detail}", "Failed to restore the configuration: {detail}"],
+    "routes.settings-restore-preview-failed": ["预览恢复影响失败：{detail}", "Failed to preview the restore impact: {detail}"],
     "routes.settings-watch-chats-invalid": ["octo.watchChatIds 必须是非空字符串数组", "octo.watchChatIds must be an array of non-empty strings"],
     "routes.settings-chat-repos-invalid": ["octo.chatRepos 必须是从非空字符串到非空字符串的映射", "octo.chatRepos must map non-empty strings to non-empty strings"],
     "routes.repo-unknown": ["未知仓库：{repo}", "Unknown repository: {repo}"],

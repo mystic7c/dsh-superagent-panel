@@ -47,6 +47,7 @@ import { React, h, useCallback, useMemo } from "./react.js"
  *   addRepo: (repo: any, options?: any) => Promise<any>,
  *   updateRepo: (repoId: string, patch: any) => Promise<any>,
  *   settingsHistory: () => Promise<any>,
+ *   previewRestoreSettings: (id: string) => Promise<any>,
  *   restoreSettings: (id: string) => Promise<any>,
  *   pause: (paused: boolean) => Promise<any>,
  *   updateSetting: (key: string, value: any) => Promise<any>
@@ -182,6 +183,7 @@ export function useEngineActions(call) {
     updateRepo: (repoId, patch) => call('POST engine/repo/:id', { id: repoId, body: { patch } }),
     // Saved live.json versions and rollback; entries are configuration-only (no token values).
     settingsHistory: () => call('GET engine/settings/history'),
+    previewRestoreSettings: id => call(`POST engine/settings/history/${encodeURIComponent(id)}/preview`),
     restoreSettings: id => call(`POST engine/settings/history/${encodeURIComponent(id)}/restore`),
     pause: (paused) => call('POST engine/settings', { body: { paused } }),
     // Kept for callers of the old single-key setter; new code should use patchSettings.
