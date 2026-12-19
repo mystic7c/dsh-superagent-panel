@@ -189,6 +189,36 @@ Object.assign(PAGE_TEXT, {
   'members.collab.event.plan.proposed': ['提出计划', 'Plan proposed'],
   'members.collab.event.plan.adopted': ['采纳计划', 'Plan adopted'],
   'members.collab.event.plan.rejected': ['拒绝计划', 'Plan rejected'],
+  'members.collab.observation.title': ['计划观察', 'Plan observation'],
+  'members.collab.observation.rounds': ['观察轮次 {count}/{threshold}', 'Observation {count}/{threshold}'],
+  'members.collab.observation.promptOnly': ['仅提示', 'Prompt only'],
+  'members.collab.observation.notAuthorized': ['不构成授权，不自动采纳', 'does not authorize or auto-adopt'],
+  'members.collab.observation.status.observing': ['观察中', 'Observing'],
+  'members.collab.observation.status.prompted': ['待读提示', 'Prompt pending'],
+  'members.collab.observation.status.read': ['已读', 'Read'],
+  'members.collab.observation.status.ignored': ['已忽略', 'Ignored'],
+  'members.collab.observation.status.timedOut': ['已超时', 'Timed out'],
+  'members.collab.observation.status.closed': ['已失效', 'Closed'],
+  'members.collab.observation.markRead': ['已读', 'Mark read'],
+  'members.collab.observation.ignore': ['忽略提示', 'Ignore prompt'],
+  'members.collab.observation.markReadAria': ['标记提示已读（仅提示，不授权，不自动采纳，不采纳计划）', 'Mark prompt as read (prompt only; does not authorize or adopt the plan)'],
+  'members.collab.observation.ignoreAria': ['忽略提示（仅提示，不授权，不自动采纳，不采纳计划）', 'Ignore prompt (prompt only; does not authorize or adopt the plan)'],
+  'members.collab.observation.diffTitle': ['修订差异', 'Revision differences'],
+  'members.collab.observation.added': ['新增任务', 'Added tasks'],
+  'members.collab.observation.removed': ['移除任务', 'Removed tasks'],
+  'members.collab.observation.dependencyChanges': ['依赖变化', 'Dependency changes'],
+  'members.collab.observation.dependencyLine': ['{id} {title}：新增 {added}；移除 {removed}', '{id} {title}: added {added}; removed {removed}'],
+  'members.collab.observation.scope': ['范围说明', 'Scope'],
+  'members.collab.observation.scopeClass': ['类别 {from} → {to}', 'Class {from} → {to}'],
+  'members.collab.observation.scopeFields': ['标题{title} · 摘要{summary} · 理由{rationale}', 'title {title} · summary {summary} · rationale {rationale}'],
+  'members.collab.observation.changed': ['已变化', 'changed'],
+  'members.collab.observation.unchanged': ['未变化', 'unchanged'],
+  'members.collab.observation.none': ['无', 'None'],
+  'members.collab.observation.impactTitle': ['影响摘要', 'Impact summary'],
+  'members.collab.observation.affected': ['受影响任务：{items}', 'Affected tasks: {items}'],
+  'members.collab.observation.impactAdded': ['新增任务：{items}', 'Added tasks: {items}'],
+  'members.collab.observation.waiting': ['等待任务：{items}', 'Waiting tasks: {items}'],
+  'members.collab.event.plan.observation': ['计划观察提示', 'Plan observation prompt'],
   'members.collab.event.task.updated': ['更新任务状态', 'Task updated'],
   'members.collab.event.task.succeeded': ['任务完成', 'Task succeeded'],
   'members.collab.event.task.failed': ['任务失败', 'Task failed'],
@@ -295,7 +325,7 @@ const TASK_STATUS_TONE = { planned: 'quiet', waiting: 'warning', ready: 'outline
 const TASK_STATUSES = ['planned', 'waiting', 'ready', 'active', 'succeeded', 'failed', 'stopped', 'obsolete']
 const SUGGESTION_KINDS = ['reinforce', 'exit', 'replace']
 const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinator.unavailable', 'coordinator.available',
-  'coordinator.replaced', 'policy.updated', 'plan.proposed', 'plan.adopted', 'plan.rejected', 'task.updated',
+  'coordinator.replaced', 'policy.updated', 'plan.proposed', 'plan.adopted', 'plan.rejected', 'plan.observation', 'task.updated',
   'task.succeeded', 'task.failed', 'task.stopped', 'member.message', 'member.suggestion', 'member.suggestion-resolved', 'coordinator.woke',
   'coordinator.wakeup-done', 'conclusion.submitted', 'conclusion.accepted', 'conclusion.rejected',
   'collaboration.preparing', 'collaboration.active', 'collaboration.paused', 'collaboration.closed',
@@ -316,6 +346,67 @@ const RUN_STATUS_KEYS = {
 }
 const runStatusKey = status => RUN_STATUS_KEYS[status] ?? null
 const MODEL_ACTIONS = ['plan', 'note', 'conclusion', 'invalid', 'failed', 'late']
+
+function ObservationPanel({ t, observation, busy, onAction }) {
+  if (!observation || typeof observation !== 'object') return null
+  const count = Number(observation.count ?? 0)
+  const threshold = Number(observation.threshold ?? 0)
+  const prompt = observation.prompt && typeof observation.prompt === 'object' ? observation.prompt : null
+  const status = observation.status ?? prompt?.status ?? (threshold > 0 && count >= threshold ? 'prompted' : 'observing')
+  const states = ['prompted', 'read', 'ignored', 'timedOut', 'closed']
+  const prompted = Boolean(prompt) || states.includes(status)
+  const actionable = Boolean(prompt?.id) && prompt.status === 'prompted' && status === 'prompted'
+  const diff = observation.diff && typeof observation.diff === 'object' ? observation.diff : {}
+  const impact = observation.impact && typeof observation.impact === 'object' ? observation.impact : {}
+  const scope = diff.scope && typeof diff.scope === 'object' ? diff.scope : {}
+  const changeLabel = value => value ? pt(t, `members.collab.change.${value}`) : '—'
+  const taskLabel = task => [task?.id, task?.title].filter(Boolean).join(' ')
+  const itemsText = list => Array.isArray(list) && list.length
+    ? list.map(item => typeof item === 'object' ? taskLabel(item) : String(item)).join('；')
+    : pt(t, 'members.collab.observation.none')
+  const flagText = changed => pt(t, changed ? 'members.collab.observation.changed' : 'members.collab.observation.unchanged')
+  const depRows = Array.isArray(diff.dependencyChanges) ? diff.dependencyChanges : []
+  return <div className="sa-collab-observation">
+    <div className="sa-plan-task-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'members.collab.observation.title')}</span>
+      <span className="sa-hint">{pt(t, 'members.collab.observation.rounds', { count, threshold })}</span>
+      {prompted ? <span className="sa-tag" data-tone="info" role="status" aria-live="polite">
+        {pt(t, 'members.collab.observation.promptOnly')} · {pt(t, 'members.collab.observation.notAuthorized')}
+      </span> : null}
+      {prompted ? <span className="sa-hint">{pt(t, `members.collab.observation.status.${status in { prompted: 1, read: 1, ignored: 1, timedOut: 1, closed: 1 } ? status : 'prompted'}`)}</span> : null}
+    </div>
+    <div>
+      <div className="sa-ck-evidence-title">{pt(t, 'members.collab.observation.diffTitle')}</div>
+      <p className="sa-hint">{pt(t, 'members.collab.observation.added')}: {itemsText(diff.addedTasks)}</p>
+      <p className="sa-hint">{pt(t, 'members.collab.observation.removed')}: {itemsText(diff.removedTasks)}</p>
+      <p className="sa-hint">{pt(t, 'members.collab.observation.dependencyChanges')}:</p>
+      {depRows.length ? <ul className="sa-collab-observation-list">{depRows.map((row, index) => <li key={`${row.taskId ?? index}-${index}`} className="sa-hint">
+        {pt(t, 'members.collab.observation.dependencyLine', {
+          id: row.taskId ?? '', title: row.title ?? '',
+          added: Array.isArray(row.added) && row.added.length ? row.added.join(', ') : '—',
+          removed: Array.isArray(row.removed) && row.removed.length ? row.removed.join(', ') : '—',
+        })}
+      </li>)}</ul> : <p className="sa-hint">{pt(t, 'members.collab.observation.none')}</p>}
+      <p className="sa-hint">{pt(t, 'members.collab.observation.scope')}: {pt(t, 'members.collab.observation.scopeClass', {
+        from: changeLabel(scope.changeClass?.from), to: changeLabel(scope.changeClass?.to),
+      })} · {pt(t, 'members.collab.observation.scopeFields', {
+        title: flagText(scope.titleChanged), summary: flagText(scope.summaryChanged), rationale: flagText(scope.rationaleChanged),
+      })}</p>
+    </div>
+    <div>
+      <div className="sa-ck-evidence-title">{pt(t, 'members.collab.observation.impactTitle')}</div>
+      <p className="sa-hint">{pt(t, 'members.collab.observation.affected', { items: itemsText(impact.affectedTasks) })}</p>
+      <p className="sa-hint">{pt(t, 'members.collab.observation.impactAdded', { items: itemsText(impact.addedTasks) })}</p>
+      <p className="sa-hint">{pt(t, 'members.collab.observation.waiting', { items: itemsText(impact.waitingTasks) })}</p>
+    </div>
+    {actionable ? <div className="sa-collab-observation-actions">
+      <Button size="sm" variant="outline" disabled={busy} aria-label={pt(t, 'members.collab.observation.markReadAria')}
+        onClick={() => onAction('observation.read', prompt.id)}>{pt(t, 'members.collab.observation.markRead')}</Button>
+      <Button size="sm" variant="ghost" disabled={busy} aria-label={pt(t, 'members.collab.observation.ignoreAria')}
+        onClick={() => onAction('observation.ignore', prompt.id)}>{pt(t, 'members.collab.observation.ignore')}</Button>
+    </div> : null}
+  </div>
+}
 
 function PlanTaskCard({ t, task }) {
   return <div className="sa-plan-task">
@@ -617,6 +708,10 @@ export function CollaborationsView({ route }) {
     if (!selected) return
     const result = await action(selected, 'plan.adopt', { planId: plan.id })
     if (result) notify(pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision }))
+  }
+  const observationAction = async (name, promptId) => {
+    if (!selected || !promptId) return
+    await action(selected, name, { promptId })
   }
   const rejectPlan = async () => {
     if (!selected || !rejectTarget) return
@@ -1042,6 +1137,12 @@ export function CollaborationsView({ route }) {
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRejectTarget(plan); setRejectReason('') }}>{pt(t, 'members.collab.plan.reject')}</Button>
                   </> : null}
                 </div>
+                {selected.observation && plan.changeClass === 'ordinary'
+                  && (selected.observation.planId
+                    ? selected.observation.planId === plan.id
+                    : plan.id === (selected.proposedPlans ?? [])[0]?.id)
+                  ? <ObservationPanel t={t} observation={selected.observation} busy={busy}
+                    onAction={(name, promptId) => { void observationAction(name, promptId) }} /> : null}
                 {plan.summary ? <p className="sa-hint">{plan.summary}</p> : null}
                 {plan.rationale ? <p className="sa-hint">{plan.rationale}</p> : null}
                 <div className="sa-plan-tasks">{(plan.tasks ?? []).map(task => <PlanTaskCard key={task.id} t={t} task={task} />)}</div>

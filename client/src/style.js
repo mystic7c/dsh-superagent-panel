@@ -661,6 +661,9 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-coordination-card, .sa-plan-card, .sa-plan-proposal { display: flex; flex-direction: column; gap: var(--sa-sp-8);
   padding: var(--sa-sp-12); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-fill-subtle); }
 .sa-plan-proposal { margin-top: var(--sa-sp-8); }
+.sa-collab-observation { display: flex; flex-direction: column; gap: var(--sa-sp-4); margin-top: var(--sa-sp-8); padding: var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); overflow-wrap: anywhere; }
+.sa-collab-observation-list { margin: 0; padding-left: var(--sa-sp-16); }
+.sa-collab-observation-actions { display: flex; flex-wrap: wrap; gap: var(--sa-sp-4); }
 .sa-plan-tasks { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
 .sa-plan-task { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8);
   border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); list-style: none; }
