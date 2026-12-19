@@ -338,6 +338,32 @@ Object.assign(PAGE_TEXT, {
   'members.collab.messages.backfillNone': ['无', 'none'],
   'members.collab.messages.collapse': ['收起', 'Collapse'],
   'members.collab.messages.expand': ['展开全文', 'Show full message'],
+  'members.collab.messages.truncated': ['已截断', 'Truncated'],
+  'members.collab.messages.truncatedNotice': ['已截断：此处仅为摘要预览，非完整原文', 'Truncated: summary preview only, not the full original'],
+  'members.collab.messages.legacyUnverified': ['历史消息未留存完整原文标记，无法确认或恢复完整原文', 'Legacy message has no full-original marker; the full original cannot be confirmed or restored'],
+  'members.collab.messages.viewOriginal': ['查看原文', 'View original'],
+  'members.collab.messages.bodyTitle': ['消息原文', 'Message original'],
+  'members.collab.messages.bodyClose': ['关闭', 'Close'],
+  'members.collab.messages.bodyLoading': ['原文加载中…', 'Loading original…'],
+  'members.collab.messages.bodyLoadMore': ['加载更多', 'Load more'],
+  'members.collab.messages.bodyDone': ['已到末尾', 'End of original'],
+  'members.collab.messages.bodyLoadFailed': ['原文加载失败', 'Failed to load original'],
+  'members.collab.messages.bodyRetry': ['重试', 'Retry'],
+  'members.collab.messages.bodyRef': ['原文引用', 'Original reference'],
+  'members.collab.messages.bodyComplete': ['完整原文', 'Full original'],
+  'members.collab.messages.bodyProgress': ['已加载 {chars} / {total} 字符', 'Loaded {chars} / {total} chars'],
+  'members.collab.claims.evidenceRejected': ['拒绝作为通过证据', 'Rejected as passing evidence'],
+  'members.collab.evidence.reason.evidence.missing': ['原件缺失', 'Original missing'],
+  'members.collab.evidence.reason.evidence.unreadable': ['原件不可读', 'Original unreadable'],
+  'members.collab.evidence.reason.evidence.size-mismatch': ['原件大小不符', 'Original size mismatch'],
+  'members.collab.evidence.reason.evidence.digest-mismatch': ['原件摘要不符', 'Original digest mismatch'],
+  'members.collab.evidence.reason.evidence.truncated': ['原文被截断或未留存完整原文', 'Original truncated or not stored in full'],
+  'members.collab.evidence.reason.evidence.unbound': ['证据未绑定有效原件', 'Evidence not bound to a valid original'],
+  'members.collab.evidence.reason.evidence.stale': ['原件已变更或失效', 'Original changed or stale'],
+  'members.collab.evidence.reason.evidence.binding-mismatch': ['绑定与原件不一致', 'Binding does not match original'],
+  'members.collab.evidence.reason.evidence.artifact-missing': ['原件缺失', 'Original missing'],
+  'members.collab.conclusion.rejectionHistory': ['拒绝通过历史', 'Rejection history'],
+  'members.collab.conclusion.rejectedByEvidence': ['拒绝作为通过证据，不降级为通过，历史保留', 'Rejected as passing evidence; not downgraded to pass; history retained'],
   'members.collab.suggestions.none': ['没有成员建议', 'No suggestions'],
   'members.collab.suggestions.add': ['提出建议', 'Add suggestion'],
   'members.collab.suggestions.addTitle': ['向协调者提出建议', 'Suggest to coordinator'],
@@ -519,6 +545,9 @@ const parseClaimsInput = (value, defaultGoalId = '') => String(value ?? '').spli
 function ClaimsBlock({ t, claims, evaluation = null, evidenceBindings = [] }) {
   const kindLabel = kind => pt(t, `members.collab.claims.kind.${kind}`)
   const stateLabel = state => pt(t, `members.collab.claims.binding.${state}`)
+  const reasonText = code => code
+    ? `${pt(t, 'members.collab.claims.evidenceRejected')}: ${PAGE_TEXT[`members.collab.evidence.reason.${code}`] ? pt(t, `members.collab.evidence.reason.${code}`) : code}`
+    : ''
   const itemList = Array.isArray(claims) ? claims : []
   return <div className="sa-claims" data-claims={itemList.length}>
     {evaluation ? <div role="status" aria-live="polite" className="sa-plan-card" data-evaluation-status={evaluation.status}>
@@ -534,12 +563,16 @@ function ClaimsBlock({ t, claims, evaluation = null, evidenceBindings = [] }) {
         <span className="sa-hint">{pt(t, 'members.collab.claims.blockers')}:</span>
         <ul className="sa-list">{evaluation.blockers.map((blocker, index) => <li key={`${blocker.code}-${index}`} className="sa-hint">
           {blocker.code}{blocker.acId ? ` · ${blocker.acId}` : ''}{blocker.ref ? ` · ${blocker.ref}` : ''}{blocker.state ? ` · ${blocker.state}` : ''}
+          {blocker.reasonCode ? <span data-reason-code={blocker.reasonCode}> · {reasonText(blocker.reasonCode)}</span> : null}
         </li>)}</ul>
       </div> : null}
       {evaluation.acs?.length ? <div>
         <span className="sa-hint">{pt(t, 'members.collab.claims.acResults')}:</span>
         <ul className="sa-list">{evaluation.acs.map(ac => <li key={ac.acId} className="sa-hint" data-ac-id={ac.acId} data-ac-state={ac.state}>
           <span className="sa-mono">{ac.acId}</span> · {ac.state} · {ac.validity}{ac.reason ? ` · ${ac.reason}` : ''}
+          {ac.evidenceProblems?.length ? <ul className="sa-list">{ac.evidenceProblems.map((problem, index) => <li key={`${problem.ref}-${index}`} data-reason-code={problem.reasonCode}>
+            <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{problem.ref}</span> · {reasonText(problem.reasonCode)}
+          </li>)}</ul> : null}
         </li>)}</ul>
       </div> : null}
       <div>
@@ -582,6 +615,7 @@ function ClaimsBlock({ t, claims, evaluation = null, evidenceBindings = [] }) {
             <dd>{claim.evidence.map((binding, index) => <div key={`${binding.ref}-${index}`} data-binding-state={binding.state}>
               <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{binding.ref}</span>
               {binding.state ? <> · <Tag tone={binding.state === 'valid' ? 'outline' : 'warning'}>{stateLabel(binding.state)}</Tag></> : null}
+              {binding.reasonCode ? <span className="sa-hint" data-reason-code={binding.reasonCode}> · {reasonText(binding.reasonCode)}</span> : null}
               {binding.sha256 ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.digest')}: <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{binding.sha256}</span></span> : null}
               {binding.bytes ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.bytes')}: {binding.bytes}</span> : null}
               {binding.recordedAt ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.recordedAt')}: <When at={binding.recordedAt} /></span> : null}
@@ -594,6 +628,7 @@ function ClaimsBlock({ t, claims, evaluation = null, evidenceBindings = [] }) {
     {!itemList.length && Array.isArray(evidenceBindings) && evidenceBindings.length ? <ul className="sa-list">
       {evidenceBindings.map((binding, index) => <li key={index} className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
         <span className="sa-mono">{binding.ref}</span> · {stateLabel(binding.state ?? 'unbound')}
+        {binding.reasonCode ? <span data-reason-code={binding.reasonCode}> · {reasonText(binding.reasonCode)}</span> : null}
       </li>)}
     </ul> : null}
   </div>
@@ -1101,6 +1136,8 @@ export function CollaborationsView({ route }) {
   const [replyTarget, setReplyTarget] = useState(undefined)
   const [replyForm, setReplyForm] = useState({ evidenceRefs: '', actionResult: '', resolved: false, body: '' })
   const [messageNotice, setMessageNotice] = useState('')
+  const [bodyViewer, setBodyViewer] = useState(undefined)
+  const bodyRequestRef = useRef(0)
   const [conclusionOpen, setConclusionOpen] = useState(false)
   const [conclusionForm, setConclusionForm] = useState({ summary: '', confirmed: '', counterEvidence: '',
     openQuestions: '', evidenceRefs: '', designChoices: '', impact: '', verification: '', nextSteps: '',
@@ -1604,6 +1641,49 @@ export function CollaborationsView({ route }) {
     const element = typeof document !== 'undefined' && document.getElementById ? document.getElementById(`sa-msg-${id}`) : null
     if (element) { element.scrollIntoView?.({ block: 'center' }); element.focus?.() }
   }
+  const loadMessageBody = async (collabId, messageId, cursor, existingPages, replace = false) => {
+    const requestId = ++bodyRequestRef.current
+    setBodyViewer(current => current && current.collabId === collabId && current.messageId === messageId
+      ? { ...current, loading: true, error: '',
+        ...(replace ? { pages: [], text: '', nextCursor: undefined, hasMore: false, done: false } : {}) }
+      : current)
+    try {
+      const page = await call('POST engine/collaboration/:id/action', { id: collabId, body: {
+        action: 'message.page', payload: { messageId, ...(cursor ? { cursor } : {}) } } })
+      if (requestId !== bodyRequestRef.current) return
+      const pages = [...existingPages, page]
+      setBodyViewer(current => {
+        if (!current || current.collabId !== collabId || current.messageId !== messageId) return current
+        const nextCursor = typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : undefined
+        return { ...current, pages, text: pages.map(entry => entry.text ?? '').join(''),
+          nextCursor, hasMore: page.hasMore === true && Boolean(nextCursor), done: page.done === true || page.hasMore !== true,
+          loading: false, error: '', totalChars: page.totalChars ?? current.totalChars,
+          totalBytes: page.totalBytes ?? current.totalBytes, sha256: page.sha256 ?? current.sha256,
+          bodyStatus: page.bodyStatus ?? current.bodyStatus, bodyRef: page.bodyRef ?? current.bodyRef }
+      })
+    } catch (failure) {
+      if (requestId !== bodyRequestRef.current) return
+      setBodyViewer(current => current && current.collabId === collabId && current.messageId === messageId
+        ? { ...current, loading: false, error: errText(failure) || pt(t, 'members.collab.messages.bodyLoadFailed') } : current)
+    }
+  }
+  const openMessageBody = item => {
+    if (!selected) return
+    const view = { collabId: selected.id, messageId: item.id, pages: [], text: '', nextCursor: undefined, hasMore: false,
+      done: false, loading: true, error: '', totalChars: undefined, totalBytes: undefined, sha256: item.sha256 ?? undefined,
+      bodyStatus: item.bodyStatus ?? 'complete', bodyRef: item.bodyRef ?? `message:${selected.id}:${item.id}` }
+    setBodyViewer(view)
+    void loadMessageBody(view.collabId, view.messageId, undefined, [], true)
+  }
+  const closeMessageBody = () => {
+    bodyRequestRef.current += 1
+    setBodyViewer(undefined)
+  }
+  const loadMoreMessageBody = () => {
+    if (!bodyViewer || bodyViewer.loading) return
+    if (bodyViewer.nextCursor) void loadMessageBody(bodyViewer.collabId, bodyViewer.messageId, bodyViewer.nextCursor, bodyViewer.pages)
+    else void loadMessageBody(bodyViewer.collabId, bodyViewer.messageId, undefined, [], true)
+  }
   const runCoordinator = async () => {
     if (!selected) return
     setBusy(true); setError('')
@@ -2066,10 +2146,21 @@ export function CollaborationsView({ route }) {
                     <span className="sa-hint">{pt(t, 'members.collab.messages.replies')}:</span>
                     {replies.map(id => <Button key={id} size="sm" variant="ghost" onClick={() => jumpToMessage(id)}>{id}</Button>)}
                   </div> : null}
-                  {item.body.length > 240
-                    ? <details><summary>{item.body.slice(0, 160)}… · {pt(t, 'members.collab.messages.expand')}</summary>
-                      <p style={{ overflowWrap: 'anywhere' }}>{item.body}</p></details>
-                    : <p style={{ overflowWrap: 'anywhere' }}>{item.body}</p>}
+                  {(() => {
+                    const preview = typeof item.bodyPreview === 'string' ? item.bodyPreview : (typeof item.body === 'string' ? item.body : '')
+                    const legacy = item.originalAvailable === false || item.bodyStatus === 'legacy-unverified'
+                    const truncated = item.truncated === true || legacy
+                    const canFetch = item.originalAvailable === true
+                    return <div data-message-body={item.id} data-body-status={item.bodyStatus ?? 'complete'}>
+                      <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview}</p>
+                      {truncated ? <div className="sa-plan-task-head">
+                        <Tag tone="warning">{legacy ? pt(t, 'members.collab.messages.legacyUnverified') : pt(t, 'members.collab.messages.truncated')}</Tag>
+                        {!legacy ? <span className="sa-hint">{pt(t, 'members.collab.messages.truncatedNotice')}</span> : null}
+                        {canFetch ? <Button size="sm" variant="outline" data-view-original={item.id}
+                          onClick={() => openMessageBody(item)}>{pt(t, 'members.collab.messages.viewOriginal')}</Button> : null}
+                      </div> : null}
+                    </div>
+                  })()}
                   {item.evidenceRefs?.length ? <div className="sa-plan-task-head">
                     <span className="sa-hint">{pt(t, 'members.collab.messages.evidence')}:</span>
                     {item.evidenceRefs.map(ref => <Tag key={ref} tone="quiet">{ref}</Tag>)}
@@ -2172,6 +2263,18 @@ export function CollaborationsView({ route }) {
                 {selected.latestConclusion.risks?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.risks')}：{selected.latestConclusion.risks.join('；')}</p> : null}
                 {selected.latestConclusion.steps?.length ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.steps')}：{selected.latestConclusion.steps.join('；')}</p> : null}
                 {selected.latestConclusion.evidenceRefs?.length ? <p className="sa-hint sa-mono">{selected.latestConclusion.evidenceRefs.join(', ')}</p> : null}
+                {selected.latestConclusion.rejectionHistory?.length ? <div data-conclusion-rejections>
+                  <span className="sa-hint">{pt(t, 'members.collab.conclusion.rejectionHistory')}:</span>
+                  <ul className="sa-list">{selected.latestConclusion.rejectionHistory.map((entry, index) => <li key={index}
+                    className="sa-hint" data-rejection-entry style={{ overflowWrap: 'anywhere' }}>
+                    {entry.at ? <When at={entry.at} /> : null} · {pt(t, 'members.collab.conclusion.rejectedByEvidence')}
+                    {(entry.blockers ?? []).map((blocker, blockerIndex) => <span key={blockerIndex} data-reason-code={blocker.reasonCode ?? blocker.state ?? ''}>
+                      {` · ${blocker.acId ? `${blocker.acId} · ` : ''}${blocker.ref ? `${blocker.ref} · ` : ''}${blocker.code ?? ''}`}
+                      {blocker.reasonCode ? ` · ${pt(t, 'members.collab.claims.evidenceRejected')}: ${PAGE_TEXT[`members.collab.evidence.reason.${blocker.reasonCode}`] ? pt(t, `members.collab.evidence.reason.${blocker.reasonCode}`) : blocker.reasonCode}` : ''}
+                    </span>)}
+                    {entry.reasonCodes?.length ? <span> · {entry.reasonCodes.join(', ')}</span> : null}
+                  </li>)}</ul>
+                </div> : null}
               </div> : <p className="sa-hint">{pt(t, 'members.collab.conclusion.none')}</p>}
             </div>
           </> : <EmptyState title={pt(t, 'members.collab.empty')} hint={pt(t, 'members.collab.emptyHint')} />}
@@ -2395,6 +2498,30 @@ export function CollaborationsView({ route }) {
       </div>
     </Modal> : null}
 
+    {bodyViewer ? <Modal open onClose={closeMessageBody} title={pt(t, 'members.collab.messages.bodyTitle')}
+      closeLabel={pt(t, 'members.collab.messages.bodyClose')}
+      footer={<>
+        <Button variant="ghost" onClick={closeMessageBody}>{pt(t, 'members.collab.messages.bodyClose')}</Button>
+        {bodyViewer.error ? <Button variant="outline" onClick={loadMoreMessageBody}>{pt(t, 'members.collab.messages.bodyRetry')}</Button> : null}
+        {bodyViewer.hasMore && !bodyViewer.error ? <Button variant="outline" disabled={bodyViewer.loading || !bodyViewer.nextCursor}
+          onClick={loadMoreMessageBody}>{pt(t, 'members.collab.messages.bodyLoadMore')}</Button> : null}
+      </>}>
+      <div data-message-body-viewer={bodyViewer.messageId} data-body-status={bodyViewer.bodyStatus}>
+        <div className="sa-plan-task-head">
+          <span className="sa-hint">{pt(t, 'members.collab.messages.bodyRef')}:</span>
+          <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{bodyViewer.bodyRef}</span>
+          <Tag tone="outline">{pt(t, 'members.collab.messages.bodyComplete')}</Tag>
+          {typeof bodyViewer.totalChars === 'number' ? <span className="sa-hint">{pt(t, 'members.collab.messages.bodyProgress', {
+            chars: bodyViewer.text.length, total: bodyViewer.totalChars })}</span> : null}
+        </div>
+        {bodyViewer.text ? <pre data-message-body-text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+          margin: 0, fontFamily: 'inherit', maxHeight: '50vh', overflow: 'auto' }}>{bodyViewer.text}</pre> : null}
+        {bodyViewer.loading ? <p className="sa-hint" role="status" aria-live="polite">{pt(t, 'members.collab.messages.bodyLoading')}</p> : null}
+        {bodyViewer.error ? <p className="sa-hint" role="alert" data-message-body-error>{pt(t, 'members.collab.messages.bodyLoadFailed')}: {bodyViewer.error}</p> : null}
+        <p className="sa-hint" role="status" aria-live="polite">{!bodyViewer.loading && !bodyViewer.error && bodyViewer.done
+          ? pt(t, 'members.collab.messages.bodyDone') : ''}</p>
+      </div>
+    </Modal> : null}
     {replyTarget ? <Modal open onClose={() => setReplyTarget(undefined)} title={pt(t, 'members.collab.messages.replyTitle')}
       footer={<>
         <Button variant="ghost" onClick={() => setReplyTarget(undefined)}>{t('cancel')}</Button>
@@ -2407,7 +2534,7 @@ export function CollaborationsView({ route }) {
       <div className="sa-settings-stack">
         {staleNotice}
         <p className="sa-hint">{pt(t, 'members.collab.messages.replyTo')}: <span className="sa-mono">{replyTarget.id}</span>{replyTarget.expectedAction ? ` · ${replyTarget.expectedAction}` : ''}</p>
-        <p style={{ overflowWrap: 'anywhere' }}>{replyTarget.body}</p>
+        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{typeof replyTarget.bodyPreview === 'string' ? replyTarget.bodyPreview : replyTarget.body}</p>
         <div className="sa-field-grid">
           <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.replyEvidence')}</span>
             <textarea className="sa-textarea" rows={2} value={replyForm.evidenceRefs} placeholder={pt(t, 'members.collab.messages.evidencePlaceholder')}

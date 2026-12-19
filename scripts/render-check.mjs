@@ -8701,6 +8701,163 @@ console.log('STEP pure projections')
   t.lang = 'zh'
 }
 
+// UC-MESSAGE-ARCHIVE: 长消息截断标记/查看原文/分页加载与错误重试/末尾/旧消息不可回读/证据拒绝原因与历史。
+{
+  t.lang = 'zh'
+  const archiveTasks = [{ id: 'PT-000001', title: '实现改动', description: '实现', roleId: 'role-builtin-developer',
+    roleName: '开发岗', roleVersion: 1, instanceId: 'A-000003', instanceName: '开发员', status: 'active',
+    dependsOn: [], requiredOutputs: [] }]
+  const archivePlan = { id: 'P-000030', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '归档计划', summary: '归档', rationale: '', tasks: archiveTasks }
+  const archiveBlockers = [{ code: 'evidence-claim-stale', claimId: 'CL-000001', ref: 'artifact:report.md',
+    state: 'stale', reasonCode: 'evidence.digest-mismatch' }]
+  const archiveSha = 'a'.repeat(64)
+  const archiveConclusion = { id: 'CN-000030', status: 'submitted', planRevision: 1, planId: archivePlan.id,
+    summary: '调查结论摘要', submittedAt: nowIso, evidenceRefs: ['artifact:report.md'],
+    claims: [{ id: 'CL-000001', kind: 'verified', text: '证据结论', evidence: [{ ref: 'artifact:report.md',
+      state: 'stale', reasonCode: 'evidence.digest-mismatch', sha256: 'b'.repeat(64), bytes: 12, recordedAt: nowIso }] }],
+    evaluation: { status: 'blocked', ready: false, blockers: archiveBlockers, acs: [
+      { acId: 'AC-MESSAGE-ARCHIVE-02', state: 'unverified', validity: 'missing-evidence',
+        evidenceProblems: [{ ref: 'artifact:missing.md', reasonCode: 'evidence.missing' }] }] },
+    evidenceBindings: [{ ref: 'artifact:report.md', state: 'stale', reasonCode: 'evidence.digest-mismatch' }],
+    rejectionHistory: [{ at: nowIso, by: { kind: 'human', id: 'u1' }, action: 'accept', outcome: 'rejected',
+      blockers: archiveBlockers, reasonCodes: ['evidence.digest-mismatch'] }] }
+  const archiveLong = { id: 'M-000030', fromInstanceId: 'A-000002', kind: 'note', status: 'recorded', at: nowIso,
+    bodyPreview: '摘要预览（非完整）', truncated: true, bodyStatus: 'complete', originalAvailable: true,
+    bodyRef: 'message:C-000030:M-000030', sha256: archiveSha, bytes: 200, receipts: [] }
+  const archiveLegacy = { id: 'M-000031', fromInstanceId: 'A-000002', kind: 'note', status: 'recorded', at: nowIso,
+    bodyPreview: '旧消息摘要', truncated: true, bodyStatus: 'legacy-unverified', originalAvailable: false,
+    bodyRef: 'message:C-000030:M-000031', receipts: [] }
+  const archiveCoordinator = { id: 'A-000001', name: '协同协调者', roleId: 'role-builtin-coordinator',
+    roleVersion: 1, role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000030' },
+    handoff: null, runs: [] }
+  const archiveCollab = { id: 'C-000030', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '归档协同', objective: '验证消息归档', status: 'active', coordinatorInstanceId: 'A-000001',
+    coordinator: archiveCoordinator, coordinatorUnavailable: false, coordinatorNote: '',
+    policy: { autoAdopt: [], autoWake: false }, budget: { usedTokens: 0, maxTokens: 200, usedRuns: 0, maxRuns: 10 },
+    currentPlanId: archivePlan.id, currentPlanRevision: 1, currentPlan: archivePlan, proposedPlans: [],
+    plans: [archivePlan], pendingEvents: [], events: [], wakeups: [], runningWakeup: null, suggestions: [],
+    messages: [archiveLong, archiveLegacy], messageGaps: [], conclusions: [archiveConclusion],
+    latestConclusion: archiveConclusion, createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: false } }
+  const archivePayload = { collaborations: [archiveCollab],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }], roles: [] }
+  let failSecondPage = true
+  const archiveCalls = []
+  const archiveCall = async (route, options = {}) => {
+    archiveCalls.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(archivePayload))
+    if (route === 'POST engine/collaboration/:id/action') {
+      const body = options.body ?? {}
+      if (body.action === 'message.page') {
+        const cursor = body.payload?.cursor
+        if (!cursor) return { text: '第一页内容\n', nextCursor: 'cur-1', hasMore: true, done: false,
+          totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
+        if (failSecondPage) throw new Error('临时读取失败')
+        return { text: '第二页尾段内容', nextCursor: null, hasMore: false, done: true,
+          totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
+      }
+      return JSON.parse(JSON.stringify(archiveCollab))
+    }
+    return {}
+  }
+  const archiveHost = document.createElement('div')
+  document.body.appendChild(archiveHost)
+  const archiveRoot = ReactDOM.createRoot(archiveHost)
+  const archiveSurface = { current: archiveHost }
+  archiveRoot.render(React.createElement(Panel.Provider, { value: { t, call: archiveCall, surface: archiveSurface, navigate() {}, notify() {},
+    back() {}, openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const bodyFor = id => archiveHost.querySelector(`[data-message-body="${id}"]`)
+  const clickIn = (scope, label) => {
+    const button = [...(scope?.querySelectorAll('button') ?? [])].find(node => node.textContent === label)
+    button?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    return button
+  }
+  const longBody = bodyFor('M-000030')
+  const legacyBody = bodyFor('M-000031')
+  check('UC-MESSAGE-ARCHIVE-01 truncated message shows summary preview, explicit truncated marker and view-original button',
+    /摘要预览（非完整）/.test(longBody?.textContent ?? '') && /已截断/.test(longBody?.textContent ?? '')
+      && /非完整原文/.test(longBody?.textContent ?? '') && Boolean(longBody?.querySelector('[data-view-original="M-000030"]'))
+      && longBody?.getAttribute('data-body-status') === 'complete',
+    longBody?.textContent?.slice(0, 160) ?? 'missing')
+  check('UC-MESSAGE-ARCHIVE-01 legacy message without bodyMeta is marked unverified and offers no fetch',
+    /历史消息未留存完整原文标记/.test(legacyBody?.textContent ?? '')
+      && !legacyBody?.querySelector('[data-view-original]') && legacyBody?.getAttribute('data-body-status') === 'legacy-unverified',
+    legacyBody?.textContent?.slice(0, 160) ?? 'missing')
+  longBody?.querySelector('[data-view-original="M-000030"]')?.focus()
+  clickIn(longBody, '查看原文')
+  await sleep(220)
+  let viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  let firstPageCall = archiveCalls.map(entry => entry.options?.body).find(body => body?.action === 'message.page')
+  check('UC-MESSAGE-ARCHIVE-01 opening the original fetches the first bounded page without cursor',
+    firstPageCall?.payload?.messageId === 'M-000030' && firstPageCall?.payload?.cursor === undefined
+      && /第一页内容/.test(viewer?.querySelector('[data-message-body-text]')?.textContent ?? '')
+      && /message:C-000030:M-000030/.test(viewer?.textContent ?? '') && /完整原文/.test(viewer?.textContent ?? '')
+      && /已加载 6 \/ 20 字符/.test(viewer?.textContent ?? '')
+      && !/第二页尾段内容/.test(viewer?.textContent ?? ''),
+    viewer?.textContent?.slice(0, 220) ?? 'missing viewer')
+  clickIn(archiveHost.querySelector('.sa-modal'), '加载更多')
+  await sleep(220)
+  viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  const moreCall = archiveCalls.map(entry => entry.options?.body).filter(body => body?.action === 'message.page')[1]
+  check('UC-MESSAGE-ARCHIVE-01 load-more error announces failure with role=alert, keeps loaded text and offers retry',
+    moreCall?.payload?.cursor === 'cur-1' && viewer?.querySelector('[data-message-body-error]')?.getAttribute('role') === 'alert'
+      && /原文加载失败/.test(viewer?.querySelector('[data-message-body-error]')?.textContent ?? '')
+      && /第一页内容/.test(viewer?.querySelector('[data-message-body-text]')?.textContent ?? '')
+      && Boolean([...archiveHost.querySelectorAll('.sa-modal button')].find(button => button.textContent === '重试')),
+    viewer?.textContent?.slice(0, 240) ?? 'missing viewer')
+  failSecondPage = false
+  clickIn(archiveHost.querySelector('.sa-modal'), '重试')
+  await sleep(220)
+  viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  const appended = viewer?.querySelector('[data-message-body-text]')?.textContent ?? ''
+  check('UC-MESSAGE-ARCHIVE-01 retry appends the next page in order and reports end-of-original with no load-more',
+    /第一页内容[\s\S]*第二页尾段内容/.test(appended) && /已到末尾/.test(viewer?.textContent ?? '')
+      && ![...archiveHost.querySelectorAll('.sa-modal button')].find(button => button.textContent === '加载更多')
+      && viewer?.querySelector('.sa-modal-body [role="status"][aria-live="polite"]') !== null,
+    `${appended.length} chars text=${viewer?.textContent?.slice(0, 200)}`)
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(220)
+  check('UC-MESSAGE-ARCHIVE-01 Escape closes the original viewer dialog and returns focus to the opener',
+    archiveHost.querySelector('.sa-modal') === null
+      && document.activeElement === archiveHost.querySelector('[data-view-original="M-000030"]'),
+    `modal=${Boolean(archiveHost.querySelector('.sa-modal'))} focused=${document.activeElement?.getAttribute?.('data-view-original') ?? document.activeElement?.tagName}`)
+  const rejectionCard = archiveHost.querySelector('[data-conclusion-rejections]')
+  const reasonCodes = [...archiveHost.querySelectorAll('[data-reason-code]')].map(node => node.getAttribute('data-reason-code'))
+  check('UC-MESSAGE-ARCHIVE-02 rejected evidence shows reason codes and append-only rejection history without pass wording',
+    /拒绝通过历史/.test(rejectionCard?.textContent ?? '') && /拒绝作为通过证据/.test(rejectionCard?.textContent ?? '')
+      && /摘要不符/.test(rejectionCard?.textContent ?? '') && /artifact:missing.md/.test(archiveHost.textContent ?? '')
+      && /原件缺失/.test(archiveHost.textContent ?? '')
+      && reasonCodes.includes('evidence.digest-mismatch') && reasonCodes.includes('evidence.missing')
+      && archiveHost.querySelectorAll('[data-rejection-entry]').length === 1
+      && !archiveHost.querySelector('.sa-modal [data-reason-code="evidence.digest-mismatch"]'),
+    rejectionCard?.textContent?.slice(0, 220) ?? 'missing rejection card')
+  archiveRoot.unmount()
+  archiveHost.remove()
+  t.lang = 'en'
+  const enHost = document.createElement('div')
+  document.body.appendChild(enHost)
+  const enRoot = ReactDOM.createRoot(enHost)
+  enRoot.render(React.createElement(Panel.Provider, { value: { t, call: archiveCall, navigate() {}, notify() {},
+    back() {}, openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const enText = enHost.textContent ?? ''
+  check('UC-MESSAGE-ARCHIVE-01/02 English copy covers truncated notice, view original, rejection reason and history',
+    /Truncated/.test(enText) && /View original/.test(enText) && /Legacy message has no full-original marker/.test(enText)
+      && /Rejected as passing evidence/.test(enText) && /Original digest mismatch/.test(enText)
+      && /Rejection history/.test(enText) && /Original missing/.test(enText),
+    enText.slice(0, 260))
+  enRoot.unmount()
+  enHost.remove()
+  t.lang = 'zh'
+}
+
 // UC-COORD-OBSERVATION: 待采纳普通修订的观察轮次/阈值、差异与影响、仅提示徽标、已读/忽略不授权与旧字段回退。
 {
   t.lang = 'zh'
