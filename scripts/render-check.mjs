@@ -8343,6 +8343,44 @@ console.log('STEP pure projections')
     callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
       && item.options?.body?.action === 'plan.adopt' && item.options?.body?.payload?.planId === 'P-000002'),
     JSON.stringify(callsMade.slice(-3)))
+  const requestChangesButton = [...host.querySelectorAll('.sa-role-detail button')]
+    .find(node => /要求修改/.test(node.textContent ?? ''))
+  requestChangesButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const changesDialog = host.querySelector('.sa-modal')
+  const changesSubmit = [...(changesDialog?.querySelectorAll('button') ?? [])]
+    .find(button => /提交修改要求/.test(button.textContent ?? ''))
+  const changesArea = changesDialog?.querySelector('textarea')
+  check('AC-OCTO-PLAN-REPLY-01 plan request-changes modal requires a reason before submit',
+    /要求修改计划/.test(changesDialog?.textContent ?? '') && /修改理由（必填）/.test(changesDialog?.textContent ?? '')
+      && changesArea?.getAttribute('aria-required') === 'true' && changesSubmit?.disabled === true,
+    changesDialog?.textContent?.slice(0, 200))
+  const longReason = '请补充接口回归与边界用例并说明依赖变更的兼容策略；'.repeat(12)
+  const changesPropsKey = changesArea
+    ? Object.keys(changesArea).find(name => name.startsWith('__reactProps')) : undefined
+  if (changesArea && changesPropsKey) {
+    changesArea[changesPropsKey].onChange({ target: { value: longReason } })
+    await sleep(80)
+  }
+  const changesSubmitReady = [...(changesDialog?.querySelectorAll('button') ?? [])]
+    .find(button => /提交修改要求/.test(button.textContent ?? ''))
+  check('AC-OCTO-PLAN-REPLY-01 long reason enables request-changes submit',
+    changesSubmitReady?.disabled === false && changesArea?.value === longReason,
+    String(changesArea?.value?.length ?? 0))
+  changesSubmitReady?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  const reviseCall = callsMade.filter(item => item.route === 'POST engine/collaboration/:id/action'
+    && item.options?.body?.action === 'plan.revise').at(-1)
+  const planNoticeNode = host.querySelector('[data-plan-notice]')
+  check('AC-OCTO-PLAN-REPLY-01 request-changes posts plan.revise with plan id, reason, requestId and announces result',
+    reviseCall?.options?.body?.payload?.planId === 'P-000002'
+      && reviseCall?.options?.body?.payload?.reason === longReason.trim()
+      && typeof reviseCall?.options?.body?.payload?.requestId === 'string'
+      && reviseCall.options.body.payload.requestId.length > 0
+      && planNoticeNode?.getAttribute('role') === 'status'
+      && planNoticeNode?.getAttribute('aria-live') === 'polite'
+      && /已登记修改意见/.test(planNoticeNode?.textContent ?? ''),
+    JSON.stringify({ payload: reviseCall?.options?.body?.payload, notice: planNoticeNode?.textContent }))
   const reviseButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /提出计划修订/.test(node.textContent ?? ''))
   reviseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
