@@ -8512,6 +8512,15 @@ console.log('STEP pure projections')
     const key = Object.keys(conclusionSummary).find(name => name.startsWith('__reactProps'))
     conclusionSummary[key].onChange({ target: { value: '完成前端改造并通过独立复核' } })
   }
+  const claimsField = [...(conclusionModal?.querySelectorAll('label') ?? [])]
+    .find(node => /结构化主张/.test(node.querySelector('span')?.textContent ?? ''))
+  const claimsArea = claimsField?.querySelector('textarea')
+  const claimDigest = 'a'.repeat(64)
+  if (claimsArea) {
+    const key = Object.keys(claimsArea).find(name => name.startsWith('__reactProps'))
+    claimsArea[key].onChange({ target: { value:
+      `verified | 缓存降延迟 | | verifier-b | artifact:experiment.log | ${claimDigest} | 128 | 2026-12-20T00:00:00.000Z | G-000001` } })
+  }
   await sleep(120)
   const conclusionSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].filter(node => /提交结论包/.test(node.textContent ?? '')).at(-1)
   conclusionSubmit?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -8522,6 +8531,17 @@ console.log('STEP pure projections')
       && ['designChoices', 'impact', 'verification', 'nextSteps', 'deliverables', 'problems', 'options', 'acIds', 'risks', 'steps']
         .every(key => Array.isArray(item.options.body.payload[key]))
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
+  const claimPayload = callsMade.filter(item => item.options?.body?.action === 'conclusion.submit').at(-1)
+    ?.options?.body?.payload?.claims?.[0]
+  check('conclusion structured claim line carries artifact digest, bytes, recordedAt and goalId',
+    claimPayload?.kind === 'verified' && claimPayload?.target === 'G-000001'
+      && claimPayload?.verifierRole === 'verifier-b'
+      && claimPayload?.evidence?.[0]?.ref === 'artifact:experiment.log'
+      && claimPayload?.evidence?.[0]?.sha256 === claimDigest
+      && claimPayload?.evidence?.[0]?.bytes === 128
+      && claimPayload?.evidence?.[0]?.recordedAt === '2026-12-20T00:00:00.000Z'
+      && claimPayload?.evidence?.[0]?.goalId === 'G-000001',
+    JSON.stringify(claimPayload))
   root.unmount()
   host.remove()
   t.lang = 'zh'

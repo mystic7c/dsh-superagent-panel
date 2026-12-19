@@ -376,8 +376,8 @@ Object.assign(PAGE_TEXT, {
   'members.collab.conclusion.rejectedDone': ['结论包已退回，协同继续', 'Conclusion rejected; collaboration continues'],
   'members.collab.conclusion.closed': ['协同已关闭，历史与结论只读保留', 'Collaboration is closed; history and conclusion remain read-only'],
   'members.collab.conclusion.summaryRequired': ['请填写结论摘要', 'Enter a conclusion summary'],
-  'members.collab.conclusion.claims': ['结构化主张（每行：类型 | 主张 | 关联假设ID | 验证责任方 | 证据引用；类型：observation/hypothesis/verified/counter-evidence/unknown）', 'Structured claims (one per line: kind | text | relatedIds | verifier role | evidence refs; kind: observation/hypothesis/verified/counter-evidence/unknown)'],
-  'members.collab.messages.claims': ['结构化主张（每行：类型 | 主张 | 关联假设ID | 验证责任方 | 证据引用）', 'Structured claims (one per line: kind | text | relatedIds | verifier role | evidence refs)'],
+  'members.collab.conclusion.claims': ['结构化主张（每行：类型 | 主张 | 关联假设ID | 验证责任方 | 证据引用 | SHA-256 | 字节数 | 记录时间 | 所属目标；类型：observation/hypothesis/verified/counter-evidence/unknown；也可每行一条 JSON 对象）', 'Structured claims (one per line: kind | text | relatedIds | verifier role | evidence refs | SHA-256 | bytes | recordedAt | goalId; kind: observation/hypothesis/verified/counter-evidence/unknown; or one JSON object per line)'],
+  'members.collab.messages.claims': ['结构化主张（每行：类型 | 主张 | 关联假设ID | 验证责任方 | 证据引用 | SHA-256 | 字节数 | 记录时间 | 所属目标；也可每行一条 JSON 对象）', 'Structured claims (one per line: kind | text | relatedIds | verifier role | evidence refs | SHA-256 | bytes | recordedAt | goalId; or one JSON object per line)'],
   'members.collab.claims.heading': ['主张与证据绑定', 'Claims and evidence bindings'],
   'members.collab.claims.none': ['尚无结构化主张', 'No structured claims yet'],
   'members.collab.claims.kind.observation': ['观察', 'Observation'],
@@ -466,25 +466,53 @@ const listOf = value => String(value ?? '').split(/[\n,，、]+/).map(item => it
 const depList = value => String(value ?? '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean)
 const errText = error => error instanceof Error ? error.message : String(error ?? '')
 
-/** Parse structured claim lines: kind | text | relatedIds | verifierRole | evidenceRefs (or a JSON object per line). */
-const parseClaimsInput = value => String(value ?? '').split(/\r?\n/u).map(line => line.trim()).filter(Boolean).flatMap(line => {
+const claimWithDefaults = (claim, defaultGoalId) => {
+  const goalId = String(defaultGoalId ?? '').trim()
+  const next = { ...claim }
+  if (goalId && !next.target) next.target = goalId
+  if (Array.isArray(next.evidence)) {
+    next.evidence = next.evidence.map(item => {
+      const binding = typeof item === 'string' ? { ref: item } : (item && typeof item === 'object' ? { ...item } : item)
+      if (binding && typeof binding === 'object' && goalId && !binding.goalId) binding.goalId = goalId
+      return binding
+    })
+  }
+  return next
+}
+
+/**
+ * Parse structured claim lines:
+ * kind | text | relatedIds | verifierRole | evidenceRefs | sha256 | bytes | recordedAt | goalId
+ * or a JSON object per line. The bound artifact fields map onto the first/only evidence reference.
+ */
+const parseClaimsInput = (value, defaultGoalId = '') => String(value ?? '').split(/\r?\n/u).map(line => line.trim()).filter(Boolean).flatMap(line => {
   if (line.startsWith('{')) {
     try {
       const parsed = JSON.parse(line)
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? [parsed] : []
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? [claimWithDefaults(parsed, defaultGoalId)] : []
     } catch { return [] }
   }
   const parts = line.split('|').map(part => part.trim())
-  const [kind = '', text = '', related = '', verifierRole = '', refs = ''] = parts
+  const [kind = '', text = '', related = '', verifierRole = '', refs = '', sha256 = '', bytes = '', recordedAt = '', goalId = ''] = parts
   if (!kind || !text) return []
   const relatedIds = listOf(related)
   const evidenceRefs = listOf(refs)
-  return [{
+  const resolvedGoal = goalId || String(defaultGoalId ?? '').trim()
+  const parsedBytes = Number(bytes)
+  const evidence = evidenceRefs.map(ref => ({
+    ref,
+    ...(sha256 ? { sha256 } : {}),
+    ...(bytes && Number.isFinite(parsedBytes) && parsedBytes > 0 ? { bytes: parsedBytes } : {}),
+    ...(recordedAt ? { recordedAt } : {}),
+    ...(resolvedGoal ? { goalId: resolvedGoal } : {}),
+  }))
+  return [claimWithDefaults({
     kind: kind.toLowerCase(), text,
     ...(relatedIds.length ? { relatedIds } : {}),
     ...(verifierRole ? { verifierRole } : {}),
-    ...(evidenceRefs.length ? { evidence: evidenceRefs.map(ref => ({ ref })) } : {}),
-  }]
+    ...(resolvedGoal ? { target: resolvedGoal } : {}),
+    ...(evidence.length ? { evidence } : {}),
+  }, resolvedGoal)]
 })
 
 /** Read-only claims + bindings + ledger evaluation projection shared by messages and conclusion cards. */
@@ -1483,7 +1511,7 @@ export function CollaborationsView({ route }) {
       acIds: listOf(conclusionForm.acIds),
       risks: listOf(conclusionForm.risks),
       steps: listOf(conclusionForm.steps),
-      ...(parseClaimsInput(conclusionForm.claims).length ? { claims: parseClaimsInput(conclusionForm.claims) } : {}),
+      ...(parseClaimsInput(conclusionForm.claims, selected?.goalId).length ? { claims: parseClaimsInput(conclusionForm.claims, selected?.goalId) } : {}),
     })
     if (result) { setConclusionOpen(false); notify(pt(t, 'members.collab.conclusion.submittedDone')) }
   }
@@ -1504,7 +1532,7 @@ export function CollaborationsView({ route }) {
     const result = await action(selected, 'message.add', {
       ...(messageForm.fromInstanceId ? { fromInstanceId: messageForm.fromInstanceId } : {}),
       ...(messageForm.toInstanceId ? { toInstanceId: messageForm.toInstanceId } : {}),
-      ...(parseClaimsInput(messageForm.claims).length ? { claims: parseClaimsInput(messageForm.claims) } : {}),
+      ...(parseClaimsInput(messageForm.claims, selected?.goalId).length ? { claims: parseClaimsInput(messageForm.claims, selected?.goalId) } : {}),
       kind: messageForm.kind,
       ...(messageForm.taskId ? { taskId: messageForm.taskId } : {}),
       ...(messageForm.expectedAction.trim() ? { expectedAction: messageForm.expectedAction.trim() } : {}),
