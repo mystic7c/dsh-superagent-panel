@@ -58,6 +58,9 @@ Object.assign(PAGE_TEXT, {
   'members.collab.suggestion.exit': ['建议退出', 'Exit'],
   'members.collab.suggestion.replace': ['建议替换', 'Replace'],
   'members.collab.conclusion.submitted': ['待验收', 'Submitted'],
+  'members.collab.conclusion.pending': ['未决', 'Pending'],
+  'members.collab.conclusion.suggestion': ['仅建议实验', 'Suggestion only'],
+  'members.collab.conclusion.ready': ['可验收', 'Ready'],
   'members.collab.conclusion.accepted': ['已验收', 'Accepted'],
   'members.collab.conclusion.rejected': ['已退回', 'Rejected'],
   'members.collab.form.title': ['协同标题', 'Collaboration title'],
@@ -248,6 +251,8 @@ Object.assign(PAGE_TEXT, {
   'members.collab.event.conclusion.submitted': ['提交结论包', 'Conclusion submitted'],
   'members.collab.event.conclusion.accepted': ['接受结论包', 'Conclusion accepted'],
   'members.collab.event.conclusion.rejected': ['退回结论包', 'Conclusion rejected'],
+  'members.collab.event.conclusion.not-ready': ['结论未就绪：保持未决/建议', 'Conclusion not ready: kept pending/suggestion'],
+  'members.collab.event.conclusion.evidence-stale': ['证据失效：旧引用不能支撑验收', 'Evidence stale: old references cannot support acceptance'],
   'members.collab.event.collaboration.paused': ['暂停协同', 'Collaboration paused'],
   'members.collab.event.collaboration.active': ['协同进行中', 'Collaboration resumed'],
   'members.collab.event.collaboration.closed': ['关闭协同', 'Collaboration closed'],
@@ -371,6 +376,48 @@ Object.assign(PAGE_TEXT, {
   'members.collab.conclusion.rejectedDone': ['结论包已退回，协同继续', 'Conclusion rejected; collaboration continues'],
   'members.collab.conclusion.closed': ['协同已关闭，历史与结论只读保留', 'Collaboration is closed; history and conclusion remain read-only'],
   'members.collab.conclusion.summaryRequired': ['请填写结论摘要', 'Enter a conclusion summary'],
+  'members.collab.conclusion.claims': ['结构化主张（每行：类型 | 主张 | 关联假设ID | 验证责任方 | 证据引用；类型：observation/hypothesis/verified/counter-evidence/unknown）', 'Structured claims (one per line: kind | text | relatedIds | verifier role | evidence refs; kind: observation/hypothesis/verified/counter-evidence/unknown)'],
+  'members.collab.messages.claims': ['结构化主张（每行：类型 | 主张 | 关联假设ID | 验证责任方 | 证据引用）', 'Structured claims (one per line: kind | text | relatedIds | verifier role | evidence refs)'],
+  'members.collab.claims.heading': ['主张与证据绑定', 'Claims and evidence bindings'],
+  'members.collab.claims.none': ['尚无结构化主张', 'No structured claims yet'],
+  'members.collab.claims.kind.observation': ['观察', 'Observation'],
+  'members.collab.claims.kind.hypothesis': ['假设', 'Hypothesis'],
+  'members.collab.claims.kind.verified': ['已证实', 'Verified'],
+  'members.collab.claims.kind.counter-evidence': ['反证', 'Counter-evidence'],
+  'members.collab.claims.kind.unknown': ['未知', 'Unknown'],
+  'members.collab.claims.sources': ['来源', 'Sources'],
+  'members.collab.claims.verifier': ['验证责任方', 'Verification owner'],
+  'members.collab.claims.target': ['所属目标', 'Target goal'],
+  'members.collab.claims.artifact': ['原件版本', 'Artifact version'],
+  'members.collab.claims.digest': ['数据摘要', 'SHA-256 digest'],
+  'members.collab.claims.bytes': ['字节数', 'Bytes'],
+  'members.collab.claims.recordedAt': ['记录时间', 'Recorded at'],
+  'members.collab.claims.bindingState': ['绑定状态', 'Binding state'],
+  'members.collab.claims.related': ['关联主张', 'Related claims'],
+  'members.collab.claims.binding.valid': ['有效', 'Valid'],
+  'members.collab.claims.binding.stale': ['原件已变更 · 证据已失效', 'Artifact changed · evidence stale'],
+  'members.collab.claims.binding.missing': ['原件缺失 · 证据已失效', 'Artifact missing · evidence stale'],
+  'members.collab.claims.binding.unbound': ['未绑定版本', 'Unbound version'],
+  'members.collab.claims.evaluation': ['结论校验（验证台账独立裁决）', 'Conclusion check (independent verification ledger)'],
+  'members.collab.claims.blockers': ['未通过原因', 'Blocking reasons'],
+  'members.collab.claims.acResults': ['逐项验证结果', 'Per-AC verification'],
+  'members.collab.claims.notAutoAccept': ['缺少实验或有效证据支持的共识保持未决或建议，不可自动验收、不关闭协同。', 'Consensus without experiment or valid evidence stays pending or suggestion; it is never auto-accepted and does not close the collaboration.'],
+  'members.collab.claims.suggestions': ['建议实验', 'Suggested experiments'],
+  'members.collab.claims.suggestion.hypothesis': ['待区分假设', 'Hypothesis to distinguish'],
+  'members.collab.claims.suggestion.experiment': ['建议实验/观察方法', 'Suggested experiment / observation'],
+  'members.collab.claims.suggestion.expected': ['预期可区分结果', 'Expected distinguishing result'],
+  'members.collab.claims.suggestion.owner': ['责任方', 'Owner'],
+  'members.collab.claims.suggestionNone': ['尚无实验建议', 'No experiment suggestions yet'],
+  'members.collab.claims.ledger.outcome': ['台账结果', 'Ledger outcome'],
+  'members.collab.claims.ledger.passed': ['通过', 'Passed'],
+  'members.collab.claims.ledger.failed': ['失败', 'Failed'],
+  'members.collab.claims.ledger.blocked': ['阻塞', 'Blocked'],
+  'members.collab.claims.ledger.unverified': ['未验证', 'Unverified'],
+  'members.collab.claims.ledger.incomplete': ['未完成', 'Incomplete'],
+  'members.collab.claims.ledger.conflict': ['冲突', 'Conflict'],
+  'members.collab.claims.ledger.accepted-with-exceptions': ['带例外验收', 'Accepted with exceptions'],
+  'members.collab.claims.ledger.not-run': ['未运行', 'Not run'],
+  'members.collab.claims.staleNotified': ['结论尚未就绪：保持未决/建议，未验收也未关闭协同', 'Conclusion not ready: kept pending/suggestion; not accepted and collaboration remains open'],
   'members.collab.readonly': ['协同已关闭，不能继续修改', 'The collaboration is closed and read-only'],
   'members.collab.wait.title': ['等待链', 'Wait cycles'],
   'members.collab.wait.empty': ['当前没有互相等待的运行任务或成员', 'No running tasks or members are mutually waiting'],
@@ -409,6 +456,7 @@ const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinat
   'coordinator.replaced', 'policy.updated', 'plan.proposed', 'plan.adopted', 'plan.rejected', 'plan.observation', 'task.updated',
   'task.succeeded', 'task.failed', 'task.stopped', 'member.message', 'member.suggestion', 'member.suggestion-resolved', 'coordinator.woke',
   'coordinator.wakeup-done', 'conclusion.submitted', 'conclusion.accepted', 'conclusion.rejected',
+  'conclusion.evidence-stale', 'conclusion.not-ready',
   'collaboration.preparing', 'collaboration.active', 'collaboration.paused', 'collaboration.closed',
   'member.message-resolved', 'plan.adoption-cleared', 'coordinator.run.requested', 'coordinator.run-failed',
   'workflow.node.succeeded', 'workflow.node.failed', 'workflow.node.waiting-human', 'workflow.node.waiting-external',
@@ -417,6 +465,111 @@ const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinat
 const listOf = value => String(value ?? '').split(/[\n,，、]+/).map(item => item.trim()).filter(Boolean)
 const depList = value => String(value ?? '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean)
 const errText = error => error instanceof Error ? error.message : String(error ?? '')
+
+/** Parse structured claim lines: kind | text | relatedIds | verifierRole | evidenceRefs (or a JSON object per line). */
+const parseClaimsInput = value => String(value ?? '').split(/\r?\n/u).map(line => line.trim()).filter(Boolean).flatMap(line => {
+  if (line.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(line)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? [parsed] : []
+    } catch { return [] }
+  }
+  const parts = line.split('|').map(part => part.trim())
+  const [kind = '', text = '', related = '', verifierRole = '', refs = ''] = parts
+  if (!kind || !text) return []
+  const relatedIds = listOf(related)
+  const evidenceRefs = listOf(refs)
+  return [{
+    kind: kind.toLowerCase(), text,
+    ...(relatedIds.length ? { relatedIds } : {}),
+    ...(verifierRole ? { verifierRole } : {}),
+    ...(evidenceRefs.length ? { evidence: evidenceRefs.map(ref => ({ ref })) } : {}),
+  }]
+})
+
+/** Read-only claims + bindings + ledger evaluation projection shared by messages and conclusion cards. */
+function ClaimsBlock({ t, claims, evaluation = null, evidenceBindings = [] }) {
+  const kindLabel = kind => pt(t, `members.collab.claims.kind.${kind}`)
+  const stateLabel = state => pt(t, `members.collab.claims.binding.${state}`)
+  const itemList = Array.isArray(claims) ? claims : []
+  return <div className="sa-claims" data-claims={itemList.length}>
+    {evaluation ? <div role="status" aria-live="polite" className="sa-plan-card" data-evaluation-status={evaluation.status}>
+      <div className="sa-plan-task-head">
+        <span className="sa-hint">{pt(t, 'members.collab.claims.evaluation')}</span>
+        <Tag tone={evaluation.status === 'ready' ? 'outline' : evaluation.status === 'suggestion' ? 'warning' : 'info'}>
+          {pt(t, `members.collab.conclusion.${evaluation.status}`)}
+        </Tag>
+        <Tag tone="quiet">{pt(t, 'members.collab.claims.ledger.outcome')}: {pt(t, `members.collab.claims.ledger.${evaluation.ledger?.outcome ?? 'unverified'}`)}</Tag>
+      </div>
+      {evaluation.ready ? null : <p className="sa-hint">{pt(t, 'members.collab.claims.notAutoAccept')}</p>}
+      {evaluation.blockers?.length ? <div>
+        <span className="sa-hint">{pt(t, 'members.collab.claims.blockers')}:</span>
+        <ul className="sa-list">{evaluation.blockers.map((blocker, index) => <li key={`${blocker.code}-${index}`} className="sa-hint">
+          {blocker.code}{blocker.acId ? ` · ${blocker.acId}` : ''}{blocker.ref ? ` · ${blocker.ref}` : ''}{blocker.state ? ` · ${blocker.state}` : ''}
+        </li>)}</ul>
+      </div> : null}
+      {evaluation.acs?.length ? <div>
+        <span className="sa-hint">{pt(t, 'members.collab.claims.acResults')}:</span>
+        <ul className="sa-list">{evaluation.acs.map(ac => <li key={ac.acId} className="sa-hint" data-ac-id={ac.acId} data-ac-state={ac.state}>
+          <span className="sa-mono">{ac.acId}</span> · {ac.state} · {ac.validity}{ac.reason ? ` · ${ac.reason}` : ''}
+        </li>)}</ul>
+      </div> : null}
+      <div>
+        <span className="sa-hint">{pt(t, 'members.collab.claims.suggestions')}:</span>
+        {evaluation.suggestions?.length ? <ul className="sa-list">{evaluation.suggestions.map((suggestion, index) => <li key={`${suggestion.hypothesis}-${index}`} className="sa-plan-task">
+          <dl style={{ margin: 0, overflowWrap: 'anywhere' }}>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.suggestion.hypothesis')}</dt><dd>{suggestion.hypothesis}</dd>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.suggestion.experiment')}</dt><dd>{suggestion.experiment}</dd>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.suggestion.expected')}</dt><dd>{suggestion.expected}</dd>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.suggestion.owner')}</dt><dd>{suggestion.owner}</dd>
+          </dl>
+        </li>)}</ul> : <p className="sa-hint">{pt(t, 'members.collab.claims.suggestionNone')}</p>}
+      </div>
+    </div> : null}
+    {itemList.length ? <div>
+      <span className="sa-hint">{pt(t, 'members.collab.claims.heading')}</span>
+      <ul className="sa-list">{itemList.map(claim => <li key={claim.id} className="sa-plan-task" data-claim-id={claim.id} data-claim-kind={claim.kind}>
+        <div className="sa-plan-task-head">
+          <Tag tone={claim.kind === 'counter-evidence' ? 'warning' : claim.kind === 'verified' ? 'outline' : 'quiet'}>{kindLabel(claim.kind)}</Tag>
+          <span className="sa-mono">{claim.id}</span>
+          {claim.bindingStatus ? <Tag tone={claim.bindingStatus === 'valid' ? 'outline' : 'warning'}>{stateLabel(claim.bindingStatus)}</Tag> : null}
+          {claim.verifierRole ? <span className="sa-hint">{pt(t, 'members.collab.claims.verifier')}: {claim.verifierRole}</span> : null}
+          {claim.target ? <span className="sa-hint">{pt(t, 'members.collab.claims.target')}: {claim.target}</span> : null}
+          {claim.recordedAt ? <When at={claim.recordedAt} /> : null}
+        </div>
+        <p style={{ overflowWrap: 'anywhere' }}>{claim.text}</p>
+        <dl style={{ margin: 0, overflowWrap: 'anywhere' }}>
+          {claim.sources?.length ? <>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.sources')}</dt>
+            <dd>{claim.sources.map((source, index) => <span key={index} className="sa-hint">
+              {source.kind ?? 'member'}:{source.instanceId ?? '—'}{source.role ? ` (${source.role})` : ''}{index < claim.sources.length - 1 ? '；' : ''}
+            </span>)}</dd>
+          </> : null}
+          {claim.relatedIds?.length ? <>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.related')}</dt>
+            <dd className="sa-mono">{claim.relatedIds.join(', ')}</dd>
+          </> : null}
+          {claim.evidence?.length ? <>
+            <dt className="sa-hint">{pt(t, 'members.collab.claims.artifact')}</dt>
+            <dd>{claim.evidence.map((binding, index) => <div key={`${binding.ref}-${index}`} data-binding-state={binding.state}>
+              <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{binding.ref}</span>
+              {binding.state ? <> · <Tag tone={binding.state === 'valid' ? 'outline' : 'warning'}>{stateLabel(binding.state)}</Tag></> : null}
+              {binding.sha256 ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.digest')}: <span className="sa-mono" style={{ overflowWrap: 'anywhere' }}>{binding.sha256}</span></span> : null}
+              {binding.bytes ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.bytes')}: {binding.bytes}</span> : null}
+              {binding.recordedAt ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.recordedAt')}: <When at={binding.recordedAt} /></span> : null}
+              {binding.verifierRole ? <span className="sa-hint"> · {pt(t, 'members.collab.claims.verifier')}: {binding.verifierRole}</span> : null}
+            </div>)}</dd>
+          </> : null}
+        </dl>
+      </li>)}</ul>
+    </div> : evaluation ? null : <p className="sa-hint">{pt(t, 'members.collab.claims.none')}</p>}
+    {!itemList.length && Array.isArray(evidenceBindings) && evidenceBindings.length ? <ul className="sa-list">
+      {evidenceBindings.map((binding, index) => <li key={index} className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+        <span className="sa-mono">{binding.ref}</span> · {stateLabel(binding.state ?? 'unbound')}
+      </li>)}
+    </ul> : null}
+  </div>
+}
 
 // 面板提交的计划决定请求身份：按 协同+计划+动作 持久化，重试复用同一身份，成功后不重复生效。
 const planRequestId = (collabId, planId, action) => {
@@ -916,14 +1069,14 @@ export function CollaborationsView({ route }) {
   const [suggestionOpen, setSuggestionOpen] = useState(false)
   const [suggestionForm, setSuggestionForm] = useState({ instanceId: '', kind: 'reinforce', note: '' })
   const [messageOpen, setMessageOpen] = useState(false)
-  const [messageForm, setMessageForm] = useState({ fromInstanceId: '', toInstanceId: '', kind: 'observation', taskId: '', expectedAction: '', evidenceRefs: '', body: '' })
+  const [messageForm, setMessageForm] = useState({ fromInstanceId: '', toInstanceId: '', kind: 'observation', taskId: '', expectedAction: '', evidenceRefs: '', claims: '', body: '' })
   const [replyTarget, setReplyTarget] = useState(undefined)
   const [replyForm, setReplyForm] = useState({ evidenceRefs: '', actionResult: '', resolved: false, body: '' })
   const [messageNotice, setMessageNotice] = useState('')
   const [conclusionOpen, setConclusionOpen] = useState(false)
   const [conclusionForm, setConclusionForm] = useState({ summary: '', confirmed: '', counterEvidence: '',
     openQuestions: '', evidenceRefs: '', designChoices: '', impact: '', verification: '', nextSteps: '',
-    deliverables: '', problems: '', options: '', acIds: '', risks: '', steps: '' })
+    deliverables: '', problems: '', options: '', acIds: '', risks: '', steps: '', claims: '' })
   const selected = collaborations.find(collab => collab.id === selectedId) ?? collaborations[0]
   const members = useMemo(() => {
     const map = new Map()
@@ -1301,7 +1454,7 @@ export function CollaborationsView({ route }) {
   const openConclusion = () => {
     setConclusionForm({ planId: selected.currentPlanId, summary: '', confirmed: '', counterEvidence: '', openQuestions: '', evidenceRefs: '',
       designChoices: '', impact: '', verification: '', nextSteps: '',
-      deliverables: '', problems: '', options: '', acIds: '', risks: '', steps: '' })
+      deliverables: '', problems: '', options: '', acIds: '', risks: '', steps: '', claims: '' })
     setError(''); setConclusionOpen(true)
   }
   const deliverablesOf = text => String(text ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
@@ -1330,16 +1483,19 @@ export function CollaborationsView({ route }) {
       acIds: listOf(conclusionForm.acIds),
       risks: listOf(conclusionForm.risks),
       steps: listOf(conclusionForm.steps),
+      ...(parseClaimsInput(conclusionForm.claims).length ? { claims: parseClaimsInput(conclusionForm.claims) } : {}),
     })
     if (result) { setConclusionOpen(false); notify(pt(t, 'members.collab.conclusion.submittedDone')) }
   }
   const decideConclusion = async (conclusion, accept) => {
     if (!selected) return
     const result = await action(selected, 'conclusion.decide', { conclusionId: conclusion.id, accept, note: '' })
-    if (result) notify(pt(t, accept ? 'members.collab.conclusion.acceptedDone' : 'members.collab.conclusion.rejectedDone'))
+    if (result) notify(pt(t, accept
+      ? (result.accepted === false ? 'members.collab.claims.staleNotified' : 'members.collab.conclusion.acceptedDone')
+      : 'members.collab.conclusion.rejectedDone'))
   }
   const openMessage = () => {
-    setMessageForm({ fromInstanceId: '', toInstanceId: '', kind: 'observation', taskId: '', expectedAction: '', evidenceRefs: '', body: '' })
+    setMessageForm({ fromInstanceId: '', toInstanceId: '', kind: 'observation', taskId: '', expectedAction: '', evidenceRefs: '', claims: '', body: '' })
     setError(''); setMessageOpen(true)
   }
   const submitMessage = async () => {
@@ -1348,6 +1504,7 @@ export function CollaborationsView({ route }) {
     const result = await action(selected, 'message.add', {
       ...(messageForm.fromInstanceId ? { fromInstanceId: messageForm.fromInstanceId } : {}),
       ...(messageForm.toInstanceId ? { toInstanceId: messageForm.toInstanceId } : {}),
+      ...(parseClaimsInput(messageForm.claims).length ? { claims: parseClaimsInput(messageForm.claims) } : {}),
       kind: messageForm.kind,
       ...(messageForm.taskId ? { taskId: messageForm.taskId } : {}),
       ...(messageForm.expectedAction.trim() ? { expectedAction: messageForm.expectedAction.trim() } : {}),
@@ -1890,6 +2047,7 @@ export function CollaborationsView({ route }) {
                     {item.evidenceRefs.map(ref => <Tag key={ref} tone="quiet">{ref}</Tag>)}
                   </div> : null}
                   {item.actionResult ? <p className="sa-hint">{pt(t, 'members.collab.messages.actionResult')}: {item.actionResult}</p> : null}
+                  <ClaimsBlock t={t} claims={item.claims} evidenceBindings={item.evidenceBindings} />
                   {snapshot ? <div className="sa-plan-task-head">
                     <span className="sa-hint">{pt(t, 'members.collab.messages.snapshot')}: seq {snapshot.seq ?? '—'} · r{snapshot.planRevision ?? '—'}{taskSnapshot ? ` · ${taskSnapshot.id} ${taskSnapshot.title ?? ''}` : ''}</span>
                   </div> : null}
@@ -1960,13 +2118,15 @@ export function CollaborationsView({ route }) {
                   </Tag>
                   <span className="sa-hint">r{selected.latestConclusion.planRevision} · <When at={selected.latestConclusion.submittedAt} /></span>
                   {selected.latestConclusion.status === 'submitted' && selected.latestConclusion.planId === selected.currentPlanId && !closed ? <>
-                    <Button size="sm" variant="primary" disabled={busy}
-                      onClick={() => { void decideConclusion(selected.latestConclusion, true) }}>{pt(t, 'members.collab.conclusion.accept')}</Button>
+                    {selected.latestConclusion.evaluation?.ready === true ? <Button size="sm" variant="primary" disabled={busy}
+                      onClick={() => { void decideConclusion(selected.latestConclusion, true) }}>{pt(t, 'members.collab.conclusion.accept')}</Button> : null}
                     <Button size="sm" variant="ghost" disabled={busy}
                       onClick={() => { void decideConclusion(selected.latestConclusion, false) }}>{pt(t, 'members.collab.conclusion.reject')}</Button>
                   </> : null}
                 </div>
                 <p>{selected.latestConclusion.summary}</p>
+                <ClaimsBlock t={t} claims={selected.latestConclusion.claims} evaluation={selected.latestConclusion.evaluation}
+                  evidenceBindings={selected.latestConclusion.evidenceBindings} />
                 {selected.latestConclusion.cancellations?.map(item => <p className="sa-hint" key={item.taskId}>
                   {item.taskId} · {pt(t, 'members.collab.cancel.reason')} {item.reason} · {pt(t, 'members.collab.cancel.impact')} {item.impact}{item.approval?.peerId ? ' · ' + item.approval.peerId : ''}
                 </p>)}
@@ -2199,6 +2359,9 @@ export function CollaborationsView({ route }) {
           <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.body')}</span>
             <textarea className="sa-textarea" rows={3} value={messageForm.body}
               onChange={event => setMessageForm(current => ({ ...current, body: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.claims')}</span>
+            <textarea className="sa-textarea" rows={3} value={messageForm.claims ?? ''}
+              onChange={event => setMessageForm(current => ({ ...current, claims: event.target.value }))} /></label>
           <p className="sa-hint sa-field-wide">{pt(t, 'members.collab.messages.snapshotHint')}</p>
         </div>
       </div>
@@ -2292,6 +2455,9 @@ export function CollaborationsView({ route }) {
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.steps')}</span>
             <textarea className="sa-textarea" rows={3} value={conclusionForm.steps}
               onChange={event => setConclusionForm(current => ({ ...current, steps: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.conclusion.claims')}</span>
+            <textarea className="sa-textarea" rows={4} value={conclusionForm.claims ?? ''}
+              onChange={event => setConclusionForm(current => ({ ...current, claims: event.target.value }))} /></label>
         </div>
         {error ? <p className="sa-error" role="alert">{error}</p> : null}
       </div>

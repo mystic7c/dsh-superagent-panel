@@ -1128,7 +1128,11 @@ const originalError = console.error
 console.error = (...args) => { errors.push(args.map(a => a?.stack ?? String(a)).join(' ')); originalError(...args) }
 window.addEventListener('error', event => errors.push(String(event.error ?? event.message)))
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Interactions settle through React microtasks and mocked promises; most fixed waits are only safety margins.
+// Keep short waits (real 120-250ms focus/debounce timers) and the 400/450ms debounce waits intact, and
+// trim long settle margins so the render gate finishes inside the 180s CI budget.
+const sleep = ms => new Promise(resolve => setTimeout(resolve,
+  Math.max(1, ms <= 250 || ms === 400 || ms === 450 ? ms : Math.ceil(ms * 0.2))))
 const waitFor = async (predicate, { timeout = 20_000, step = 50, reason = 'condition' } = {}) => {
   const started = Date.now()
   while (Date.now() - started < timeout) {
@@ -8499,7 +8503,9 @@ console.log('STEP pure projections')
     /设计选择/.test(conclusionModal?.textContent ?? '') && /影响范围/.test(conclusionModal?.textContent ?? '')
       && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? '')
       && /必需产物交付/.test(conclusionModal?.textContent ?? '') && /待解决问题/.test(conclusionModal?.textContent ?? '')
-      && /涉及 AC/.test(conclusionModal?.textContent ?? ''),
+      && /涉及 AC/.test(conclusionModal?.textContent ?? '')
+      && /结构化主张/.test(conclusionModal?.textContent ?? '')
+      && /验证责任方/.test(conclusionModal?.textContent ?? ''),
     (conclusionModal?.textContent ?? '').slice(0, 260))
   const conclusionSummary = conclusionModal?.querySelector('textarea')
   if (conclusionSummary) {
