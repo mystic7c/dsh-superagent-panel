@@ -1116,6 +1116,7 @@ export const TEXT = {
     "coordination.coordinator-missing": ["协同没有协调者实例", "The collaboration has no coordinator instance"],
     "coordination.assignee-role-mismatch": ["实例 {instance} 的岗位与任务岗位 {role} 不一致", "Instance {instance} does not hold task role {role}"],
     "coordination.assignee-scope-mismatch": ["实例归属目标 {scope}，与协同目标 {goal} 不一致", "The instance belongs to goal {scope}, which does not match the collaboration goal {goal}"],
+    "coordination.message-member-outside-collaboration": ["实例 {instance} 不属于协同 {collaboration}：不能作为定向消息的发送方或接收方", "Instance {instance} is not a member of collaboration {collaboration} and cannot send or receive targeted messages"],
     "coordination.task-assignee-required": ["任务 {task} 未指定岗位或实例", "Task {task} has no role or instance assigned"],
     "coordination.task-active-removal": ["任务 {task} 仍在进行，不能从计划中移除；先收尾或停止", "Task {task} is still active and cannot be removed from the plan; finish or stop it first"],
     "coordination.task-dependencies-open": ["任务 {task} 的前置任务尚未完成：{deps}", "Task {task} has unfinished prerequisites: {deps}"],

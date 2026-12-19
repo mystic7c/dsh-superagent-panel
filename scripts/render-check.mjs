@@ -8278,6 +8278,16 @@ console.log('STEP pure projections')
   ;[...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(button => button.textContent === '取消')
     ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(120)
+  const targetedResolveButton = [...(failedRow?.querySelectorAll('button') ?? [])]
+    .find(button => /标记已解决/.test(button.textContent ?? ''))
+  targetedResolveButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(220)
+  const targetedResolveCall = callsMade.filter(item => item.route === 'POST engine/collaboration/:id/action'
+    && item.options?.body?.action === 'message.resolve').at(-1)
+  check('AC-TARGETED-MESSAGE-03 resolving a targeted message identifies the recipient instance',
+    targetedResolveCall?.options?.body?.payload?.messageId === 'M-000004'
+      && targetedResolveCall?.options?.body?.payload?.instanceId === 'A-000002',
+    JSON.stringify(targetedResolveCall?.options?.body?.payload ?? {}))
   const taskSelect = host.querySelector('.sa-plan-tasks .sa-plan-task select')
   if (taskSelect) {
     taskSelect.value = 'stopped'

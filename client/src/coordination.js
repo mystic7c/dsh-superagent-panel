@@ -1015,7 +1015,10 @@ export function CollaborationsView({ route }) {
   }
   const resolveMessage = async message => {
     if (!selected) return
-    const result = await action(selected, 'message.resolve', { messageId: message.id })
+    const result = await action(selected, 'message.resolve', {
+      messageId: message.id,
+      ...(message.toInstanceId ? { instanceId: message.toInstanceId } : {}),
+    })
     if (result) notify(pt(t, 'members.collab.messages.resolved'))
   }
   const eventSummary = event => {
