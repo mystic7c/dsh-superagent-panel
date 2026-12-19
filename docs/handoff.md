@@ -8,6 +8,10 @@ Token 仅作统计，旧配置中的上限不参与启动判断。未报告用�
 
 内嵌执行器依据后端错误回执识别 `backend_quota`，按后端暂停自动派发。普通 429、网络错误和回答正文不触发额度等待。仅在开启自动派发且有可信重置时间或同后端手动执行成功后，普通自动工单才可重试。工作流、协同、手动和演练任务不走通用自动重试。独立模型探针返回停机原因，按需手动重试。
 
+2026-12-19 A0-A 旧 HTTP 工作流写代理：`workflow.accept` 与 `workflow.validation.import` 加入 `legacy-http.js`/`legacy-runtime.js` 受控旧写白名单。签收按内嵌语义校验 `validation-only`/human accept 节点/目标状态/契约与上游/硬规则/验收快照，按 `requestId` 写不可变 `accept` 决定并更新台账与目标，同请求幂等、异内容冲突、决定/证据原件缺失或篡改以及 `recordRefs` 缺失/空/不符的 kind/at/digest 均 409 待核对且不自动回填、不伪造签名，决定先行落盘后同请求重放补齐台账；验证导入整批校验记录结构、时间与绑定，台账 `recordBatches` 显式记录每个 `requestId` 批次的成员数/顺序/ID/固定摘要，重放先核对全部批次成员原件与索引完整（成员缺失、不可解析、摘要或元数据不符均 409 零写入，缩短/扩展/内容变化 409 零写入），原子写 0600 不可变原件并单次提交 `recordRefs` 与批次元数据，重放不重写、已索引记录索引元数据不完整拒绝不回填、孤儿显式同内容重放补索引、陈旧/缺件/损坏拒绝。`legacy-records.js` 共享完整性读取与批次元数据校验供旧程序求值与签收校验使用；操作者由插件鉴权 peer 或直连 `local-operator` 注入，请求体 `actor` 忽略；不升版本、不改 `CHANGELOG.md`、不改客户端与内嵌行为。变更见 [存储分片](plans/a0/storage-slice.md) 与进度 [E-KERNEL](ac-orch-progress.md#e-kernel)。真实旧面板字段形态、跨进程并发与真实服务重启仍未验证。
+
+2026-12-19 加固：`workflow.accept` 拒绝数组/对象/布尔等非标量 `expectedRevision`；`workflow.validation.import` 拒绝 `ledger.specDrift` 或 `goal.specs.digest` 与契约 `specDigest` 不符的过期导入；跨 `requestId` 同 ID 同内容复用补齐批次 origin 元数据（正常成员形状不变）使重放与混合批次幂等且不重写历史原件。`legacy-http-write.test.js` 28/28（新增 3 项先红后绿）。
+
 按[开发和验收进度](ac-orch-progress.md)继续。历史记录中关于 Token 冻结、调高上限和用量豁免的要求已撤销。本轮未操作 Desktop，真实后端耗尽与恢复仍需单独验收。
 
 ## 项目要做什么
