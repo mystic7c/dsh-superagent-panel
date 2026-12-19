@@ -394,6 +394,8 @@ Object.assign(PAGE_TEXT, {
   'ck.goalCollab.adopt.ordinary': ['普通调整', 'ordinary'],
   'ck.goalCollab.adopt.initial': ['初始计划', 'initial'],
   'ck.goalCollab.counts': ['任务 {open}/{total} 未收尾 · 实例 {instances} 个', '{open}/{total} tasks open · {instances} instances'],
+  'ck.goalCollab.observation': ['观察 {count}/{threshold}', 'Observation {count}/{threshold}'],
+  'ck.goalCollab.observationPrompt': ['仅提示 · 不构成授权', 'Prompt only · does not authorize'],
   'ck.goalCollab.latestEvent': ['最近事件', 'Latest event'],
   'ck.goalCollab.latestConclusion': ['最近结论', 'Latest conclusion'],
   'ck.goalCollab.noEvents': ['暂无事件', 'No events yet'],
@@ -3090,6 +3092,12 @@ function GoalCollabSummary({ collaboration }) {
       : item === 'initial' ? pt(t, 'ck.goalCollab.adopt.initial') : String(item)).join(' / ')
     policyChips.push(<Tag key="autoAdopt" tone="outline">{pt(t, 'ck.goalCollab.policy.autoAdopt', { scope })}</Tag>)
   }
+  const observation = collaboration.observation && typeof collaboration.observation === 'object' ? collaboration.observation : null
+  const obsCount = Number(observation?.count)
+  const obsThreshold = Number(observation?.threshold)
+  const hasObservation = Boolean(observation) && Number.isFinite(obsCount) && Number.isFinite(obsThreshold) && obsThreshold > 0
+  const obsPrompted = hasObservation && (['prompted', 'read', 'ignored', 'timedOut', 'closed'].includes(observation.status)
+    || ['prompted', 'read', 'ignored', 'timedOut', 'closed'].includes(observation.prompt?.status) || obsCount >= obsThreshold)
   const coordinator = collaboration.coordinator
   const coordinatorStatus = coordinator?.status ? (GOAL_COLLAB_INSTANCE_KEYS[coordinator.status] ?? null) : null
   const event = collaboration.latestEvent
@@ -3141,6 +3149,10 @@ function GoalCollabSummary({ collaboration }) {
           {policyChips.length ? policyChips : <span className="sa-hint">{pt(t, 'ck.goalCollab.policyNone')}</span>}
         </dd>
       </div>
+      {hasObservation ? <div className="sa-ck-goal-collab-item sa-ck-goal-observation">
+        <dt>{pt(t, 'ck.goalCollab.observation', { count: obsCount, threshold: obsThreshold })}</dt>
+        <dd>{obsPrompted ? <Tag tone="info">{pt(t, 'ck.goalCollab.observationPrompt')}</Tag> : null}</dd>
+      </div> : null}
       <div className="sa-ck-goal-collab-item">
         <dt>{pt(t, 'ck.goalCollab.counts', {
           open: Number(collaboration.openTaskCount ?? 0),

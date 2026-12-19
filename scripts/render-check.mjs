@@ -5356,6 +5356,28 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && !/协同与协调者|自动运行|暂无结论包|已完成|待验收/.test(enText),
     enText.slice(0, 400))
 
+  const observing = JSON.parse(JSON.stringify(attached))
+  observing.collaboration.observation = { goalId: 'G-000001', changeClass: 'ordinary', count: 2, threshold: 3,
+    status: 'observing', prompt: null }
+  await renderCollab('zh', observing)
+  const observingText = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 goal sheet shows observing rounds without a prompt badge below threshold',
+    /观察 2\/3/.test(observingText) && !/仅提示/.test(observingText) && !/undefined/.test(observingText),
+    observingText.slice(0, 240))
+  const prompted = JSON.parse(JSON.stringify(observing))
+  prompted.collaboration.observation = { ...observing.collaboration.observation, count: 3, threshold: 3,
+    status: 'prompted', prompt: { id: 'OP-P-000002', planId: 'P-000002', status: 'prompted' } }
+  await renderCollab('zh', prompted)
+  const promptedText = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 goal sheet shows the prompt-only marker at threshold in Chinese',
+    /观察 3\/3/.test(promptedText) && /仅提示/.test(promptedText) && !/不构成授权/.test(promptedText) === false
+      && !/undefined/.test(promptedText), promptedText.slice(0, 260))
+  await renderCollab('en', prompted)
+  const promptedEn = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 goal sheet observation marker follows English copy',
+    /Observation 3\/3/.test(promptedEn) && /Prompt only/.test(promptedEn) && !/观察|仅提示/.test(promptedEn),
+    promptedEn.slice(0, 260))
+
   const empty = JSON.parse(JSON.stringify(item.projection))
   empty.collaboration = null
   await renderCollab('zh', empty)
@@ -8359,6 +8381,155 @@ console.log('STEP pure projections')
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
+  t.lang = 'zh'
+}
+
+// UC-COORD-OBSERVATION: 待采纳普通修订的观察轮次/阈值、差异与影响、仅提示徽标、已读/忽略不授权与旧字段回退。
+{
+  t.lang = 'zh'
+  const obsSession = { payload: null, calls: [] }
+  const obsPlanTasks = [
+    { id: 'PT-000001', title: '调查现状与约束', description: '梳理现状与约束', roleId: 'role-builtin-investigator',
+      roleName: '调查岗', roleVersion: 1, status: 'ready', dependsOn: [], requiredOutputs: ['调查结论'] },
+    { id: 'PT-000002', title: '实现改动', description: '实现并验证', roleId: 'R-000001',
+      roleName: '前端开发岗', roleVersion: 2, status: 'active', dependsOn: [], requiredOutputs: ['改动与验证证据'] },
+  ]
+  const obsCurrent = { id: 'P-000001', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '初始计划', summary: '初始安排', rationale: '先调查', tasks: obsPlanTasks }
+  const obsProposed = { id: 'P-000002', revision: 2, status: 'proposed', changeClass: 'ordinary',
+    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查', tasks: [...obsPlanTasks,
+      { id: 'PT-000004', title: '补充风险调查', roleId: 'role-builtin-investigator', roleName: '调查岗',
+        roleVersion: 1, status: 'planned', dependsOn: ['PT-000001'], requiredOutputs: ['风险清单'] }] }
+  const obsBase = { goalId: 'G-000001', changeClass: 'ordinary', count: 3, threshold: 3, status: 'prompted',
+    planId: 'P-000002',
+    prompt: { id: 'OP-P-000002', planId: 'P-000002', status: 'prompted', count: 3, threshold: 3, createdAt: nowIso },
+    diff: {
+      addedTasks: [{ id: 'PT-000004', title: '补充风险调查' }],
+      removedTasks: [{ id: 'PT-000009', title: '旧任务' }],
+      affectedTasks: [{ id: 'PT-000002', title: '实现改动' }],
+      dependencyChanges: [{ taskId: 'PT-000004', title: '补充风险调查', added: ['PT-000001'], removed: [] }],
+      scope: { changeClass: { from: 'initial', to: 'ordinary' }, titleChanged: true, summaryChanged: true,
+        rationaleChanged: false, title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查' },
+    },
+    impact: {
+      affectedTasks: [{ id: 'PT-000002', title: '实现改动' }],
+      addedTasks: [{ id: 'PT-000004', title: '补充风险调查' }],
+      waitingTasks: [{ id: 'PT-000004', title: '补充风险调查' }],
+      removedTasks: [{ id: 'PT-000009', title: '旧任务' }],
+      counts: { added: 1, removed: 1, affected: 1, waiting: 1 },
+    } }
+  const makeObsPayload = observation => ({
+    collaborations: [{
+      id: 'C-000001', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+      title: '前端改造协同', objective: '完成前端改造', status: 'active', coordinatorInstanceId: null, coordinator: null,
+      coordinatorUnavailable: false, coordinatorNote: '',
+      policy: { autoAdopt: [], autoWake: false }, budget: { usedTokens: 0, usedRuns: 0 },
+      currentPlanId: obsCurrent.id, currentPlanRevision: 1, currentPlan: obsCurrent,
+      proposedPlans: [obsProposed], plans: [obsCurrent, obsProposed], pendingEvents: [], events: [],
+      wakeups: [], runningWakeup: null, suggestions: [], messages: [], conclusions: [], latestConclusion: null,
+      ...(observation ? { observation: JSON.parse(JSON.stringify(observation)) } : {}),
+      createdAt: nowIso, updatedAt: nowIso,
+      capabilities: { canProposePlan: true, canWake: false, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true },
+    }],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [],
+  })
+  const obsCall = async (route, options = {}) => {
+    obsSession.calls.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(obsSession.payload))
+    if (route === 'POST engine/collaboration/:id/action') {
+      const action = options?.body?.action
+      const collab = obsSession.payload.collaborations[0]
+      if (action === 'observation.read' || action === 'observation.ignore') {
+        collab.observation.prompt.status = action === 'observation.read' ? 'read' : 'ignored'
+        collab.observation.status = collab.observation.prompt.status
+        collab.observation.prompt[action === 'observation.read' ? 'readAt' : 'ignoredAt'] = nowIso
+      }
+      return JSON.parse(JSON.stringify({ ...collab, autoAdopted: false, proposedPlan: collab.proposedPlans?.[0] ?? null }))
+    }
+    return {}
+  }
+  const obsHost = document.createElement('div')
+  document.body.appendChild(obsHost)
+  let obsRoot = ReactDOM.createRoot(obsHost)
+  const renderObservation = async (lang, payload) => {
+    t.lang = lang
+    obsSession.payload = payload
+    obsRoot.unmount()
+    obsRoot = ReactDOM.createRoot(obsHost)
+    obsRoot.render(React.createElement(Panel.Provider, { value: { t, call: obsCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CollaborationsView, { route: {} }))))
+    await sleep(350)
+  }
+  const obsButtons = () => [...(obsHost.querySelector('.sa-collab-observation')?.querySelectorAll('button') ?? [])]
+  await renderObservation('zh', makeObsPayload(obsBase))
+  const obsSection = obsHost.querySelector('.sa-collab-observation')
+  const obsText = obsSection?.textContent ?? ''
+  const statusBadge = obsSection?.querySelector('[role="status"]')
+  check('UC-COORD-OBSERVATION-02 pending ordinary revision shows observation rounds/threshold, diff, impact and prompt-only badge',
+    Boolean(obsSection) && /观察轮次 3\/3/.test(obsText) && /仅提示/.test(obsText) && /不构成授权/.test(obsText)
+      && /修订差异/.test(obsText) && /新增任务/.test(obsText) && /补充风险调查/.test(obsText)
+      && /移除任务/.test(obsText) && /旧任务/.test(obsText) && /依赖变化/.test(obsText) && /PT-000001/.test(obsText)
+      && /范围说明/.test(obsText) && /初始 → 普通只读调整|initial.*ordinary|类别/.test(obsText)
+      && /影响摘要/.test(obsText) && /受影响任务/.test(obsText) && /实现改动/.test(obsText)
+      && /等待任务/.test(obsText) && /待读提示/.test(obsText)
+      && statusBadge?.getAttribute('aria-live') === 'polite' && /仅提示/.test(statusBadge?.textContent ?? ''),
+    obsText.slice(0, 420))
+  const readButton = obsButtons().find(button => button.textContent === '已读')
+  const ignoreButton = obsButtons().find(button => button.textContent === '忽略提示')
+  check('UC-COORD-OBSERVATION-02 observation actions are native buttons with aria-labels stating no authorization',
+    Boolean(readButton) && readButton.tagName === 'BUTTON' && /不授权/.test(readButton.getAttribute('aria-label') ?? '')
+      && Boolean(ignoreButton) && ignoreButton.tagName === 'BUTTON' && /不授权/.test(ignoreButton.getAttribute('aria-label') ?? ''),
+    JSON.stringify(obsButtons().map(button => ({ text: button.textContent, aria: button.getAttribute('aria-label') }))))
+  readButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const readCall = obsSession.calls.find(item => item.options?.body?.action === 'observation.read')
+  const readSectionText = obsHost.querySelector('.sa-collab-observation')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 marking the prompt read does not authorize or adopt the plan and hides repeat actions',
+    readCall?.options?.body?.payload?.promptId === 'OP-P-000002'
+      && !obsSession.calls.some(item => item.options?.body?.action === 'plan.adopt')
+      && obsSession.payload.collaborations[0].proposedPlans[0].status === 'proposed'
+      && obsSession.payload.collaborations[0].currentPlanId === 'P-000001'
+      && JSON.stringify(obsSession.payload.collaborations[0].policy.autoAdopt) === '[]'
+      && /观察轮次 3\/3/.test(readSectionText) && /已读/.test(readSectionText)
+      && !obsButtons().some(button => /已读|忽略提示/.test(button.textContent ?? '')),
+    obsHost.querySelector('.sa-collab-observation')?.textContent?.slice(0, 300) ?? 'missing')
+  check('UC-COORD-OBSERVATION-02 after read the prompt does not post duplicate read actions',
+    obsSession.calls.filter(item => item.options?.body?.action === 'observation.read').length === 1,
+    JSON.stringify(obsSession.calls.filter(item => item.route?.includes('action')).map(item => item.options?.body?.action)))
+  await renderObservation('zh', makeObsPayload(JSON.parse(JSON.stringify(obsBase))))
+  const ignoreButton2 = obsButtons().find(button => button.textContent === '忽略提示')
+  ignoreButton2?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const ignoreCall = obsSession.calls.find(item => item.options?.body?.action === 'observation.ignore')
+  check('UC-COORD-OBSERVATION-02 ignoring the prompt only records the prompt state without authorizing',
+    ignoreCall?.options?.body?.payload?.promptId === 'OP-P-000002'
+      && obsSession.payload.collaborations[0].observation.prompt.status === 'ignored'
+      && obsSession.payload.collaborations[0].proposedPlans[0].status === 'proposed'
+      && obsSession.payload.collaborations[0].currentPlanId === 'P-000001'
+      && JSON.stringify(obsSession.payload.collaborations[0].policy.autoAdopt) === '[]'
+      && !obsSession.calls.some(item => item.options?.body?.action === 'plan.adopt'),
+    JSON.stringify(obsSession.calls.slice(-2)))
+  await renderObservation('en', makeObsPayload(JSON.parse(JSON.stringify(obsBase))))
+  const obsEnText = obsHost.querySelector('.sa-collab-observation')?.textContent ?? ''
+  const enButtons = obsButtons().map(button => button.textContent)
+  check('UC-COORD-OBSERVATION-02 observation card and actions follow English copy',
+    /Observation 3\/3/.test(obsEnText) && /Prompt only/.test(obsEnText) && /does not authorize/.test(obsEnText)
+      && /Revision differences/.test(obsEnText) && /Added tasks/.test(obsEnText) && /Removed tasks/.test(obsEnText)
+      && /Dependency changes/.test(obsEnText) && /Scope/.test(obsEnText) && /Impact summary/.test(obsEnText)
+      && /Affected tasks/.test(obsEnText) && /Waiting tasks/.test(obsEnText)
+      && enButtons.includes('Mark read') && enButtons.includes('Ignore prompt')
+      && !/观察轮次|修订差异|影响摘要/.test(obsEnText),
+    obsEnText.slice(0, 320))
+  await renderObservation('zh', makeObsPayload(null))
+  const legacyText = obsHost.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 old collaboration without observation hides the observation card and keeps the plan UI',
+    !obsHost.querySelector('.sa-collab-observation') && /待采纳计划 r2/.test(legacyText) && /采纳计划/.test(legacyText)
+      && !/undefined/.test(legacyText), legacyText.slice(0, 260))
+  obsRoot.unmount()
+  obsHost.remove()
   t.lang = 'zh'
 }
 
