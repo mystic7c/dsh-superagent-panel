@@ -8173,7 +8173,25 @@ console.log('STEP pure projections')
     messages: [{ id: 'M-000001', fromInstanceId: 'A-000002', kind: 'observation', taskId: 'PT-000001',
       body: '接口返回与预期不一致', status: 'recorded', at: nowIso },
     { id: 'M-000002', fromInstanceId: 'A-000003', kind: 'question', taskId: 'PT-000002',
-      body: '需要确认基准版本吗？', status: 'open', at: nowIso }],
+      body: '需要确认基准版本吗？', status: 'open', at: nowIso },
+    { id: 'M-000003', fromInstanceId: 'A-000002', toInstanceId: 'A-000003', kind: 'question', taskId: 'PT-000002',
+      expectedAction: '补充接口回归测试', evidenceRefs: ['artifact:design.md'], body: '请补充接口回归测试并回报结果',
+      status: 'replied', at: nowIso, replyIds: ['M-000005'],
+      snapshot: { seq: 3, planRevision: 1, taskSnapshot: { id: 'PT-000002', title: '实现改动' } },
+      receipts: [{ instanceId: 'A-000003', deliveryStatus: 'delivered', deliveredAt: nowIso, readAt: nowIso,
+        repliedAt: nowIso, resolvedAt: null }] },
+    { id: 'M-000004', fromInstanceId: 'A-000004', toInstanceId: 'A-000002', kind: 'note', taskId: 'PT-000001',
+      expectedAction: '确认缺失证据', evidenceRefs: ['file:report.md'], body: '请确认缺失证据', status: 'open', at: nowIso,
+      snapshot: { seq: 4, planRevision: 1, taskSnapshot: { id: 'PT-000001', title: '调查现状与约束' } },
+      receipts: [{ instanceId: 'A-000002', deliveryStatus: 'failed', deliveredAt: null, readAt: null,
+        repliedAt: null, resolvedAt: null, lastDeliveryError: '实例不可用' }] },
+    { id: 'M-000005', fromInstanceId: 'A-000003', toInstanceId: 'A-000002', kind: 'answer', taskId: 'PT-000002',
+      replyTo: 'M-000003', evidenceRefs: ['artifact:test.log'], actionResult: '已补充 3 个回归测试并全部通过',
+      body: '回归测试已补充', status: 'recorded', at: nowIso,
+      snapshot: { seq: 5, planRevision: 1, taskSnapshot: { id: 'PT-000002', title: '实现改动' } },
+      receipts: [{ instanceId: 'A-000002', deliveryStatus: 'delivered', deliveredAt: nowIso, readAt: null,
+        repliedAt: null, resolvedAt: null }] }],
+    messageGaps: [[6, 7]],
     conclusions: [], latestConclusion: null, createdAt: nowIso, updatedAt: nowIso,
     capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true } }
   const collabPayload = { collaborations: [collab],
@@ -8212,6 +8230,54 @@ console.log('STEP pure projections')
     /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
       && /42 tokens/.test(text) && /用量：42 tokens · 运行 1 \/ 10/.test(text)
       && /实例任务 T-000002/.test(text), text.slice(0, 500))
+  const targetedRow = host.querySelector('[data-message-id="M-000003"]')
+  const targetedText = targetedRow?.textContent ?? ''
+  const stageText = (row, name) => row?.querySelector(`[data-receipt-stage="${name}"]`)?.textContent ?? ''
+  check('AC-TARGETED-MESSAGE-03 targeted message shows recipient instance, task, expected action, evidence and snapshot',
+    /接收实例: 开发员 \(A-000003\)/.test(targetedText) && /任务 PT-000002/.test(targetedText)
+      && /期望动作: 补充接口回归测试/.test(targetedText) && /证据引用/.test(targetedText) && /artifact:design\.md/.test(targetedText)
+      && /版本快照: seq 3 · r1 · PT-000002 实现改动/.test(targetedText),
+    targetedText.slice(0, 500))
+  check('AC-TARGETED-MESSAGE-03 receipt stages show delivered/read/replied with times and leave resolved unreached',
+    /已投递/.test(stageText(targetedRow, 'delivered')) && !/未发生/.test(stageText(targetedRow, 'delivered'))
+      && /已读/.test(stageText(targetedRow, 'read')) && !/未发生/.test(stageText(targetedRow, 'read'))
+      && /已回应/.test(stageText(targetedRow, 'replied')) && !/未发生/.test(stageText(targetedRow, 'replied'))
+      && /已解决: 未发生/.test(stageText(targetedRow, 'resolved')),
+    JSON.stringify(['delivered', 'read', 'replied', 'resolved'].map(name => stageText(targetedRow, name))))
+  const failedRow = host.querySelector('[data-message-id="M-000004"]')
+  const failedText = failedRow?.textContent ?? ''
+  check('AC-TARGETED-MESSAGE-03 failed delivery shows failure reason and retry action',
+    /投递失败 · 实例不可用/.test(failedText) && [...(failedRow?.querySelectorAll('button') ?? [])].some(button => /重试投递/.test(button.textContent ?? '')),
+    failedText.slice(0, 400))
+  const replyRow = host.querySelector('[data-message-id="M-000005"]')
+  check('AC-TARGETED-MESSAGE-03 reply links back to original message and original links to reply',
+    /关联原消息/.test(replyRow?.textContent ?? '') && /动作结果: 已补充 3 个回归测试并全部通过/.test(replyRow?.textContent ?? '')
+      && [...(replyRow?.querySelectorAll('button') ?? [])].some(button => /M-000003/.test(button.textContent ?? ''))
+      && [...(targetedRow?.querySelectorAll('button') ?? [])].some(button => /M-000005/.test(button.textContent ?? '')),
+    `${replyRow?.textContent?.slice(0, 200)} | ${targetedRow?.textContent?.slice(0, 200)}`)
+  check('AC-TARGETED-MESSAGE-03 message gaps offer backfill control',
+    /缺失序号区间: 6–7/.test(text) && [...host.querySelectorAll('button')].some(button => /补读 6–7/.test(button.textContent ?? '')),
+    text.slice(-300))
+  ;[...host.querySelectorAll('button')].find(button => /补读 6–7/.test(button.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(220)
+  const backfillCall = callsMade.find(item => item.options?.body?.action === 'message.backfill')
+  check('AC-TARGETED-MESSAGE-03 backfill button posts the missing seq range',
+    backfillCall?.options?.body?.payload?.fromSeq === 6 && backfillCall?.options?.body?.payload?.toSeq === 7,
+    JSON.stringify(backfillCall?.options?.body ?? {}))
+  const replyButton = [...(targetedRow?.querySelectorAll('button') ?? [])].find(button => button.textContent === '回应')
+  replyButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const replyModalText = host.querySelector('.sa-modal')?.textContent ?? ''
+  const replySubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(button => button.textContent === '发送')
+  check('AC-TARGETED-MESSAGE-03 reply modal asks for evidence and action result and disables submit until filled',
+    /回应定向消息/.test(replyModalText) && /回应证据引用/.test(replyModalText) && /期望动作结果/.test(replyModalText)
+      && /同时标记原消息已解决/.test(replyModalText) && replySubmit?.disabled === true,
+    replyModalText.slice(0, 300))
+  ;[...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(button => button.textContent === '取消')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
   const taskSelect = host.querySelector('.sa-plan-tasks .sa-plan-task select')
   if (taskSelect) {
     taskSelect.value = 'stopped'
