@@ -661,6 +661,19 @@ export function apply(ctx, config = {}) {
           send(res, 200, { entries: await engine.settingsHistory() })
           return
         }
+        if (method === 'POST' && second === 'settings' && third === 'history' && segments[4] === 'preview') {
+          const id = segments[3]
+          if (!id) throw new ActionError(400, '缺少历史版本 id', { errorI18n: routeI18n('routes.settings-history-id-required') })
+          try {
+            const preview = await engine.previewRestoreSettings(id)
+            send(res, 200, { preview })
+            return
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `预览恢复影响失败：${detail}`,
+              { errorI18n: routeI18n('routes.settings-restore-preview-failed', { detail }) })
+          }
+        }
         if (method === 'POST' && second === 'settings' && third === 'history' && segments[4] === 'restore') {
           const id = segments[3]
           if (!id) throw new ActionError(400, '缺少历史版本 id', { errorI18n: routeI18n('routes.settings-history-id-required') })
@@ -710,7 +723,7 @@ export function apply(ctx, config = {}) {
                 { errorI18n: routeI18n('routes.settings-chat-not-watched', { chat: unboundChat }) })
             }
           }
-          const result = await updateLiveConfig(engine.stateDir, patch)
+          const result = await updateLiveConfig(engine.stateDir, patch, { context: engine.previewContext() })
           const reloaded = await engine.refresh()
           // §4: saving the backend configuration re-checks availability once, so the panel can render the new answer
           // without a second click (a CLI path or model change invalidates the old smoke evidence).
@@ -720,7 +733,8 @@ export function apply(ctx, config = {}) {
           // The save only reports states; the CLI smoke behind a "no evidence yet" answer runs in the background so
           // saving a backend never waits on a model call.
           if (backendTouched) void engine.smokeCliBackends()
-          send(res, 200, { applied: result.applied, ...reloaded, config: engine.configView(),
+          send(res, 200, { applied: result.applied, effective: result.effective, preview: result.preview,
+            ...reloaded, config: engine.configView(),
             ...(backends ? { backends } : {}) })
           return
         }

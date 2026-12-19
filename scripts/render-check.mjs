@@ -1010,7 +1010,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, settingsImpactOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, settingsImpactOf, impactPreviewOf, applySettingsPatch, impactLineText, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
@@ -1039,6 +1039,9 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
   settingsImpactOf: 'settings.js',
+  impactPreviewOf: 'settings.js',
+  applySettingsPatch: 'settings.js',
+  impactLineText: 'settings.js',
   prunePageQuery: 'router.js',
   parseRoute: 'router.js',
   RawSignalRows: 'source.js',
@@ -4405,6 +4408,47 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
     notifyImpact.notify?.values?.pending === 5, JSON.stringify(notifyImpact))
   check('settings impact preview stays empty for an unchanged draft (UI-05)',
     settingsImpactOf('run', {}, { data: impactData, goals: impactGoals }).length === 0)
+  // AC-CONFIG-PREVIEW-01: budget, pilot and role config changes preview impacts from the shared pure function;
+  // legacy configs missing the new fields fall back to defaults instead of throwing.
+  const configData = { ...impactData, config: {
+    executor: { maxConcurrent: 2, routing: { defaultBackend: 'dsh' }, workers: { dsh: { enabled: true } } },
+    repos: [{ id: 'ebs', workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} } }],
+  } }
+  const budgetImpact = byKey(settingsImpactOf('run', { 'executor.maxConcurrent': 4 }, { data: configData, goals: [] }))
+  check('budget cap patch previews affected target, from/to and running work (AC-CONFIG-PREVIEW-01)',
+    budgetImpact['config-budget']?.textKey === 'st.impactBudget'
+      && budgetImpact['config-budget']?.values?.from === 2 && budgetImpact['config-budget']?.values?.to === 4
+      && budgetImpact['config-budget']?.values?.running === 2,
+    JSON.stringify(budgetImpact['config-budget']))
+  const legacyData = { ...impactData, config: { executor: {}, repos: [{ id: 'ebs' }] } }
+  const pilotRows = impactPreviewOf(legacyData.config,
+    applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.coordination.enabled': true }),
+    { running: 2 })
+  const roleRows = impactPreviewOf(legacyData.config,
+    applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.nodeRoles': { implement: 'backend-dev' } }),
+    { running: 2 })
+  check('pilot and role changes preview rows with scope/history hints; legacy config falls back (AC-CONFIG-PREVIEW-01)',
+    pilotRows.some(row => row.key === 'pilot:ebs' && row.values.running === 2
+      && row.effectiveScope === 'new-runs' && row.historySnapshot === true)
+      && roleRows.some(row => row.key === 'roles:ebs:nodeRoles' && row.values.roles.includes('implement')
+        && row.values.running === 2),
+    JSON.stringify([pilotRows, roleRows]))
+  check('unchanged config produces no preview rows (AC-CONFIG-PREVIEW-01)',
+    impactPreviewOf(legacyData.config, applySettingsPatch(legacyData.config, {}), { running: 2 }).length === 0
+      && settingsImpactOf('run', { 'executor.maxConcurrent': 2 }, { data: configData, goals: [] })
+        .every(line => line.key !== 'config-budget'))
+  const riskBudget = riskChangesOf({ 'executor.maxConcurrent': 8 }, configData.config)
+  const riskPilot = riskChangesOf({ 'repos.ebs.workflow.coordination.enabled': true }, configData.config)
+  check('high-risk changes sync for budget and pilot patches (AC-CONFIG-PREVIEW-01)',
+    riskBudget.some(change => change.key === 'executor.maxConcurrent')
+      && riskPilot.some(change => change.key.includes('coordination.enabled')),
+    JSON.stringify([riskBudget, riskPilot]))
+  // AC-CONFIG-PREVIEW-02: previews count in-flight Runs (activeRuns), the same number the Host's previewContext uses.
+  const activeRunData = { ...configData, load: { ...impactData.load, running: 2, activeRuns: 5 } }
+  const activeBudget = byKey(settingsImpactOf('run', { 'executor.maxConcurrent': 4 }, { data: activeRunData, goals: [] }))
+  check('previews use activeRuns rather than the stage working-ticket count (AC-CONFIG-PREVIEW-02)',
+    activeBudget['config-budget']?.values?.running === 5,
+    JSON.stringify(activeBudget['config-budget']))
 }
 // 1.5.0 replaced the editable dispatch rules with a read-only 派单 group: it explains how the bot is decided, not how to
 // configure it. The two editable facts it points at are the default bot (Bot page) and backend availability (Worker).
@@ -7008,6 +7052,31 @@ console.log('STEP pure projections')
   await sleep(120)
   check('expanding a long history value shows it whole (R2-04)',
     /x{100}/.test(historyHost.textContent ?? ''), String((historyHost.textContent ?? '').length))
+  // AC-CONFIG-PREVIEW-02: saved history renders the recorded effective values and pre-save preview; legacy entries
+  // without preview/effective degrade gently instead of throwing.
+  const previewEntry = { id: 'hist_3', at: new Date().toISOString(), schemaVersion: 2, label: 'settings: executor.maxConcurrent',
+    changes: [{ key: 'executor.maxConcurrent', before: '2', after: '4' }], changesTruncated: false,
+    preview: [{ key: 'budget', textKey: 'st.impactBudget', values: { target: 'executor', from: 2, to: 4, running: 2 } }],
+    effective: { 'executor.maxConcurrent': 4 } }
+  historyRoot.render(React.createElement(Panel.Provider,
+    { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(HistoryChanges, { t, entry: previewEntry, open: true, onToggle() {} })))
+  await sleep(80)
+  const historyPreviewText = historyHost.textContent ?? ''
+  check('saved history shows effective values and the shared preview list (AC-CONFIG-PREVIEW-02)',
+    historyPreviewText.includes('生效值') && historyPreviewText.includes('executor.maxConcurrent')
+      && historyPreviewText.includes('保存前影响预览') && historyPreviewText.includes('2 → 4'),
+    historyPreviewText.slice(0, 300))
+  const legacyEntry = { id: 'hist_4', at: new Date().toISOString(), label: 'settings: pollSeconds',
+    changes: [{ key: 'pollSeconds', before: '10', after: '30' }], changesTruncated: false }
+  historyRoot.render(React.createElement(Panel.Provider,
+    { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(HistoryChanges, { t, entry: legacyEntry, open: true, onToggle() {} })))
+  await sleep(80)
+  const legacyText = historyHost.textContent ?? ''
+  check('legacy history snapshots degrade without error (AC-CONFIG-PREVIEW-02)',
+    legacyText.includes('旧快照未记录生效值与影响预览') && legacyText.includes('30'),
+    legacyText.slice(0, 300))
   historyRoot.unmount()
   historyHost.remove()
 
@@ -7053,6 +7122,131 @@ console.log('STEP pure projections')
     String(coldError()?.message ?? coldHost.textContent?.slice(0, 160)))
   coldRoot.unmount()
   coldHost.remove()
+
+  // AC-CONFIG-PREVIEW-01/02: the repository editor's high-risk confirmation shows the same impact list as the shared
+  // preview, the change-history dialog previews a restore before it writes anything, and preview errors are alerts.
+  {
+    const uiConfig = {
+      executor: { maxConcurrent: 2, routing: { defaultBackend: 'dsh' }, workers: { dsh: { enabled: true } } },
+      repos: [{
+        id: 'ebs', name: 'EBS', repo: '/tmp/ebs', baseBranch: 'develop', verifyMode: 'manual', acceptance: 'merged',
+        gates: [], gitlab: { baseUrl: 'https://gitlab.example', project: 'g/ebs', targetBranch: 'develop' },
+        workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
+      }],
+    }
+    const uiData = { ...fixtures.status, config: uiConfig, repos: uiConfig.repos,
+      load: { ...(fixtures.status.load ?? {}), running: 2, activeRuns: 3 } }
+    const uiHost = document.createElement('div')
+    document.body.appendChild(uiHost)
+    const uiRoot = ReactDOM.createRoot(uiHost)
+    const uiCalls = []
+    const historyEntry = { id: 'hist_ui_1', at: new Date().toISOString(), schemaVersion: 2,
+      label: 'settings: executor.maxConcurrent', changes: [{ key: 'executor.maxConcurrent', before: '4', after: '2' }],
+      changesTruncated: false, preview: [], effective: { 'executor.maxConcurrent': 2 } }
+    const errorEntry = { id: 'hist_ui_err', at: new Date().toISOString(), schemaVersion: 2,
+      label: 'settings: executor.workerCommand', changes: [{ key: 'executor.workerCommand', before: 'a', after: 'b' }],
+      changesTruncated: false, preview: [], effective: {} }
+    const restoreRow = { key: 'budget', kind: 'budget', textKey: 'st.impactBudget', effectiveScope: 'new-runs',
+      historySnapshot: true, values: { target: 'executor', from: 4, to: 2, running: 3 } }
+    const uiActions = new Proxy({
+      settingsHistory: async () => { uiCalls.push('history'); return { entries: [historyEntry, errorEntry] } },
+      previewRestoreSettings: async id => {
+        uiCalls.push(`preview:${id}`)
+        if (id === 'hist_ui_err') throw new Error('restore preview failed: disk busy')
+        return { preview: { id, at: historyEntry.at, label: historyEntry.label,
+          effective: { 'executor.maxConcurrent': 2 }, preview: [restoreRow] } }
+      },
+      restoreSettings: async id => { uiCalls.push(`restore:${id}`); return { id, preview: [restoreRow] } },
+    }, { get: (target, key) => (key in target ? target[key] : async () => ({})) })
+    const uiPanel = { ...coldPanel, route: { page: 'settings', group: 'repos' } }
+    const renderUi = (data, actions) => uiRoot.render(
+      React.createElement(Panel.Provider, { value: uiPanel },
+        React.createElement(PanelState.Provider, { value: { data, error: undefined,
+          reload: async () => { uiCalls.push('reload') }, actions } },
+          React.createElement(LiveSettingsPage, { route: { page: 'settings', group: 'repos' } }))))
+    const clickUi = node => node?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    const buttonIn = (host, matcher) => [...host.querySelectorAll('button')]
+      .find(button => matcher((button.textContent ?? '').trim()))
+
+    renderUi(uiData, uiActions)
+    await sleep(260)
+    const editRepo = buttonIn(uiHost.querySelector('.sa-main') ?? uiHost, text => text === '编辑')
+    clickUi(editRepo)
+    await sleep(160)
+    const modal = uiHost.querySelector('.sa-repo-modal')
+    const rolesInput = modal?.querySelector('textarea[aria-label="nodeRoles JSON"]')
+    check('repository editor renders the nodeRoles field for role routing (AC-CONFIG-PREVIEW-01)',
+      Boolean(modal) && Boolean(rolesInput), modal?.textContent?.slice(0, 120) ?? 'no modal')
+    if (rolesInput) {
+      const propsKey = Object.keys(rolesInput).find(key => key.startsWith('__reactProps'))
+      rolesInput[propsKey].onChange({ target: { value: '{"implement":"oracle-dev"}' } })
+    }
+    await sleep(120)
+    const repoPatch = { 'repos.ebs.workflow.nodeRoles': { implement: 'oracle-dev' } }
+    const expectedRepoRows = impactPreviewOf(uiConfig, applySettingsPatch(uiConfig, repoPatch), { running: 3 })
+    const expectedRepoText = impactLineText(t, expectedRepoRows[0])
+    const repoRisk = uiHost.querySelector('.sa-repo-modal .sa-risk')
+    const repoRiskImpact = repoRisk?.querySelector('.sa-impact-list')
+    check('repository editor high-risk block shows the same impact list as the preview (AC-CONFIG-PREVIEW-01)',
+      Boolean(repoRisk) && Boolean(repoRiskImpact) && (repoRisk.textContent ?? '').includes(expectedRepoText)
+        && expectedRepoRows[0].key === 'roles:ebs:nodeRoles' && expectedRepoRows[0].values.running === 3,
+      repoRisk?.textContent?.slice(0, 260) ?? 'no risk block')
+    clickUi(buttonIn(modal ?? uiHost, text => text === '取消'))
+    await sleep(100)
+
+    renderUi(uiData, uiActions)
+    await sleep(200)
+    const historyButton = buttonIn(uiHost, text => text === '变更历史')
+    clickUi(historyButton)
+    await sleep(160)
+    const historyModal = uiHost.querySelector('.sa-history-modal')
+    const historyRows = [...(historyModal?.querySelectorAll('.sa-history-row') ?? [])]
+    const previewButtonOf = row => buttonIn(row, text => text === '恢复' || text === 'Restore')
+    const rowOne = historyRows.find(row => (row.textContent ?? '').includes('executor.maxConcurrent'))
+    const rowOneButton = previewButtonOf(rowOne)
+    check('history rows open a restore preview before restoring (AC-CONFIG-PREVIEW-02)',
+      Boolean(historyModal) && Boolean(rowOneButton) && rowOneButton.getAttribute('aria-expanded') === 'false'
+        && !uiHost.querySelector('.sa-history-restore-preview'),
+      historyModal?.textContent?.slice(0, 180) ?? 'no history modal')
+    clickUi(rowOneButton)
+    await sleep(160)
+    const restoreBlock = uiHost.querySelector('.sa-history-restore-preview')
+    const expectedRestoreText = impactLineText(t, restoreRow)
+    const previewCallsBeforeRestore = uiCalls.filter(call => call === 'preview:hist_ui_1').length
+    check('restore preview calls the read-only preview action and shows the shared impact rows (AC-CONFIG-PREVIEW-02)',
+      previewCallsBeforeRestore === 1 && !uiCalls.some(call => call.startsWith('restore:'))
+        && Boolean(restoreBlock) && (restoreBlock.textContent ?? '').includes(expectedRestoreText)
+        && previewButtonOf(rowOne)?.getAttribute('aria-expanded') === 'true'
+        && Boolean(buttonIn(restoreBlock, text => text === '恢复并先备份')),
+      `${restoreBlock?.textContent?.slice(0, 220) ?? 'no preview block'} · ${JSON.stringify(uiCalls)}`)
+    clickUi(buttonIn(restoreBlock, text => text === '取消'))
+    await sleep(100)
+    check('cancelling the restore preview writes nothing (AC-CONFIG-PREVIEW-02)',
+      !uiHost.querySelector('.sa-history-restore-preview') && !uiCalls.some(call => call.startsWith('restore:')),
+      JSON.stringify(uiCalls))
+    clickUi(previewButtonOf(rowOne))
+    await sleep(140)
+    const confirmRestore = buttonIn(uiHost.querySelector('.sa-history-restore-preview'), text => text === '恢复并先备份')
+    clickUi(confirmRestore)
+    await sleep(180)
+    check('confirming the preview performs the restore and reloads the settings (AC-CONFIG-PREVIEW-02)',
+      uiCalls.includes('restore:hist_ui_1') && uiCalls.includes('reload')
+        && !uiHost.querySelector('.sa-history-modal'),
+      JSON.stringify(uiCalls))
+    clickUi(buttonIn(uiHost.querySelector('.sa-main') ?? uiHost, text => text === '变更历史'))
+    await sleep(160)
+    const errorRow = [...uiHost.querySelectorAll('.sa-history-row')]
+      .find(row => (row.textContent ?? '').includes('workerCommand'))
+    clickUi(previewButtonOf(errorRow))
+    await sleep(140)
+    const restoreError = uiHost.querySelector('.sa-history-restore-preview [role="alert"]')
+    check('restore preview failures are shown as alerts and cannot be confirmed (AC-CONFIG-PREVIEW-02)',
+      Boolean(restoreError) && (restoreError.textContent ?? '').includes('disk busy')
+        && !buttonIn(uiHost.querySelector('.sa-history-restore-preview'), text => text === '恢复并先备份'),
+      restoreError?.textContent ?? 'no alert')
+    uiRoot.unmount()
+    uiHost.remove()
+  }
 
   // §13.2/AC-B1: the Bot page keeps the two built-ins on top as read-only rows, shows every backend's *dispatch*
   // availability — available / unverified / checking / missing, each with its reason and CLI path, never a capability

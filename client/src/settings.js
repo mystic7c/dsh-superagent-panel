@@ -9,6 +9,9 @@ import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } 
 import { gateOnFail } from "./ticket-detail.js"
 import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
+import { applySettingsPatch, effectiveSettingsOf, impactPreviewOf } from "../../lib/live/config-impact.js"
+
+export { applySettingsPatch, effectiveSettingsOf, impactPreviewOf }
 
 Object.assign(PAGE_TEXT, {
   'st.botsOnline': ['在线', 'Online'],
@@ -544,6 +547,16 @@ Object.assign(PAGE_TEXT, {
   'st.impactLoad': ['当前负载：在跑 {running} 单、排队 {queued} 单、等待人工 {waiting} 单；已有工单与工作树不因保存删除。', 'Current load: {running} running, {queued} queued, {waiting} awaiting a person; saving never deletes existing Tickets or worktrees.'],
   'st.impactGoals': ['现有目标：{active} 个进行中、{queued} 个排队；已确认契约保持原版本，新目标采用保存后的配置。', 'Existing goals: {active} active, {queued} queued; confirmed contracts keep their versions and new goals use the saved config.'],
   'st.impactGeneric': ['保存后立即生效；已确认的目标契约、历史 Run 与证据记录不会被改写。', 'Takes effect after saving; confirmed goal contracts, historical Runs and evidence records are not rewritten.'],
+  'st.impactBudget': ['并发预算上限：{from} → {to}（{target}），当前在跑 {running} 个执行器。仅新运行按新上限生效；在跑任务与历史 Run 保留原快照。',
+    'Concurrency budget: {from} → {to} ({target}), {running} running executors now. Only new runs use the new cap; running tickets and historical Runs keep their snapshots.'],
+  'st.impactPilot': ['协同试点：仓库 {target} 由 {from} 变为 {to}，当前在跑 {running} 个执行器。仅新运行生效；在跑任务与历史 Run 保留原快照。',
+    'Coordinated pilot: repository {target} changes from {from} to {to}, {running} running executors now. New runs only; running tickets and historical Runs keep their snapshots.'],
+  'st.impactRoles': ['岗位/路由配置：仓库 {target} · {scope} 受影响岗位 {roles}（{from} → {to}），当前在跑 {running} 个执行器。新运行按新岗位配置分派，历史 Run 保留原快照。',
+    'Role/routing config: repository {target} · {scope} affects roles {roles} ({from} → {to}), {running} running executors now. New runs dispatch with the new roles; historical Runs keep their snapshots.'],
+  'st.impactRouting': ['后端路由：{from} → {to}（{target}），当前在跑 {running} 个执行器。后续 Run 使用新路由，在跑任务与历史 Run 保留原快照。',
+    'Backend routing: {from} → {to} ({target}), {running} running executors now. Later Runs use the new routing; running tickets and historical Runs keep their snapshots.'],
+  'st.impactWorkers': ['后端工作器：{from} → {to}（{target}），当前在跑 {running} 个执行器。后续 Run 使用新工作器配置，在跑任务与历史 Run 保留原快照。',
+    'Backend workers: {from} → {to} ({target}), {running} running executors now. Later Runs use the new worker settings; running tickets and historical Runs keep their snapshots.'],
   'st.riskEngineOn': ['启用引擎：开始自动轮询群消息、评估并开单', 'Engine on: poll the watched groups, evaluate and open Tickets'],
   'st.riskEngineOff': ['关闭引擎：停止自动轮询（已开的工单保留）',
     'Engine off: polling stops; existing Tickets stay'],
@@ -559,6 +572,12 @@ Object.assign(PAGE_TEXT, {
     'Merges on: a passing CI merges into the target branch without a human'],
   'st.riskMergeOff': ['不再自动合并 MR：合并回到人工', 'Merges off: merging goes back to a person'],
   'st.riskWatchChats': ['监听群变更为 {count} 个群', 'Watched groups change to {count}'],
+  'st.riskBudget': ['并发预算上限：{from} → {to}', 'Concurrency budget: {from} → {to}'],
+  'st.riskPilotOn': ['开启协同试点：仓库 {target}', 'Pilot on: repository {target}'],
+  'st.riskPilotOff': ['关闭协同试点：仓库 {target}', 'Pilot off: repository {target}'],
+  'st.riskRoles': ['调整岗位/路由配置：仓库 {target} · {scope}', 'Role/routing change: repository {target} · {scope}'],
+  'st.riskRouting': ['调整后端路由：{from} → {to}', 'Backend routing: {from} → {to}'],
+  'st.riskWorkers': ['调整后端工作器：{from} → {to}', 'Backend workers: {from} → {to}'],
   'st.allowMergeRisk': ['开启后 CI 通过即自动合并到目标分支，不再需要人工确认。',
     'When on, a passing CI pipeline merges into the target branch automatically — no human confirmation.'],
   'st.allowMergeOn': ['已开启自动合并：CI 通过后执行器直接合并到目标分支，不再等待人工确认。',
@@ -610,6 +629,25 @@ Object.assign(PAGE_TEXT, {
   'st.repairBudgetHint': ['0–6 轮，默认 2。闸门失败时最多自动返工几轮；用完会停下并说明原因。',
     'Rounds from 0 to 6, default 2. How many times a failing gate may send the worker back for repairs; when spent the run stops and says why.'],
   'st.repairBudgetInvalid': ['返工预算需为 0–6 的整数。', 'Repair budget must be an integer from 0 to 6.'],
+  'st.budgetLabel': ['并发预算上限', 'Concurrency budget'],
+  'st.budgetHint': ['1–20 的整数，默认 2。控制同时运行的任务数；在跑任务保留启动时的配置快照。',
+    'Whole number 1–20, default 2. Caps concurrently running tasks; running tickets keep the config snapshot they started with.'],
+  'st.budgetInvalid': ['并发预算上限必须是 1–20 之间的整数。', 'The concurrency budget must be a whole number between 1 and 20.'],
+  'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
+  'st.workflowPilotHint': ['开启后新运行使用协同工作流；在跑任务与历史 Run 保留原快照。',
+    'When on, new runs use the coordinated workflow; running tickets and historical Runs keep their snapshots.'],
+  'st.workflowRoles': ['岗位配置 (JSON)', 'Role configuration (JSON)'],
+  'st.workflowRolesHint': ['键为节点/阶段名，值为岗位 id（小写字母、数字、短横线）。仅影响新运行，历史快照保留。',
+    'Keys are node/stage names, values are role ids (lowercase letters, digits, hyphens). New runs only; historical snapshots stay.'],
+  'st.workflowRolesInvalid': ['岗位配置必须是 JSON 对象，值为合法岗位 id。', 'Role configuration must be a JSON object with valid role ids.'],
+  'st.historyPreview': ['保存前影响预览', 'Pre-save impact preview'],
+  'st.historyEffective': ['生效值', 'Effective values'],
+  'st.historyLegacy': ['旧快照未记录生效值与影响预览，仅展示字段差异。',
+    'This older snapshot has no effective values or impact preview; only the field diff is shown.'],
+  'st.historyRestorePreviewLoading': ['正在计算恢复影响…', 'Calculating restore impact…'],
+  'st.historyRestoreImpactTitle': ['恢复前影响预览', 'Pre-restore impact preview'],
+  'st.historyRestoreNoImpact': ['恢复这个版本不影响预算、试点、岗位/路由或运行相关设置。',
+    'Restoring this version changes no budget, pilot, role/routing, or run-related settings.'],
 
   // ---- prompt group ----
   'st.briefNote': ['下面这段是最近一张工单实际发给 worker 的 brief（data.prompts.workerBrief），只读。',
@@ -740,6 +778,29 @@ export const RISK_FIELDS = [
   { key: 'executor.allowMerge', on: 'st.riskMergeOn', off: 'st.riskMergeOff' },
 ]
 const configAt = (config, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), config)
+const stableConfigValue = value => JSON.stringify(value, (_key, item) => (
+  item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.keys(item).sort().reduce((sorted, key) => { sorted[key] = item[key]; return sorted }, {})
+    : item))
+const historyBool = (t, value) => (typeof value === 'boolean' ? pt(t, value ? 'st.historyOn' : 'st.historyOff') : value)
+/** One preview row rendered through its shared textKey so save-bar, risk and history views always read the same. */
+export function impactLineText(t, row) {
+  const values = row?.values ?? {}
+  return pt(t, row.textKey, {
+    ...values,
+    ...(typeof values.from === 'boolean' ? { from: historyBool(t, values.from) } : {}),
+    ...(typeof values.to === 'boolean' ? { to: historyBool(t, values.to) } : {}),
+    ...(Array.isArray(values.roles) ? { roles: values.roles.join(', ') || '—' } : {}),
+  })
+}
+export function riskChangeText(t, change) {
+  const values = change?.values ?? {}
+  return pt(t, change.labelKey, {
+    ...values,
+    ...(typeof values.from === 'boolean' ? { from: historyBool(t, values.from) } : {}),
+    ...(typeof values.to === 'boolean' ? { to: historyBool(t, values.to) } : {}),
+  })
+}
 /** The high-risk changes a `settingsPatchOf` patch would make, in plain language. Pure and local: no Host round-trip. */
 export function riskChangesOf(patch, config) {
   const changes = []
@@ -757,6 +818,35 @@ export function riskChangesOf(patch, config) {
     if (next.join() !== current.join()) {
       changes.push({ key: 'octo.watchChatIds', labelKey: 'st.riskWatchChats', values: { count: next.length } })
     }
+  }
+  const before = effectiveSettingsOf(config ?? {})
+  const after = effectiveSettingsOf(applySettingsPatch(config ?? {}, patch))
+  const changed = key => stableConfigValue(before[key]) !== stableConfigValue(after[key])
+  if (changed('executor.maxConcurrent')) {
+    changes.push({ key: 'executor.maxConcurrent', labelKey: 'st.riskBudget',
+      values: { from: before['executor.maxConcurrent'], to: after['executor.maxConcurrent'] } })
+  }
+  const workflowKeys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(key => /^repos\..+\.workflow\.(coordination\.enabled|nodeRoles|stageRoles)$/.test(key))
+    .sort()
+  for (const key of workflowKeys) {
+    if (!changed(key)) continue
+    const match = /^repos\.(.+)\.workflow\.(coordination\.enabled|nodeRoles|stageRoles)$/.exec(key)
+    const [, repoId, field] = match
+    if (field === 'coordination.enabled') {
+      changes.push({ key, labelKey: after[key] === true ? 'st.riskPilotOn' : 'st.riskPilotOff',
+        values: { target: repoId } })
+    } else {
+      changes.push({ key, labelKey: 'st.riskRoles', values: { target: repoId, scope: field } })
+    }
+  }
+  for (const key of ['executor.routing', 'executor.workers']) {
+    if (!changed(key)) continue
+    changes.push({
+      key,
+      labelKey: key === 'executor.routing' ? 'st.riskRouting' : 'st.riskWorkers',
+      values: { from: before[key], to: after[key] },
+    })
   }
   return changes
 }
@@ -776,7 +866,7 @@ export function settingsImpactOf(group, draft, { data = /** @type {any} */ ({}),
   const has = key => Object.hasOwn(patch, key)
   const n = value => (Number.isFinite(Number(value)) ? Number(value) : 0)
   const load = data?.load ?? {}
-  const running = n(load.running)
+  const running = n(load.activeRuns ?? load.running)
   const queued = n(load.queued)
   const waiting = n(load.waiting)
   const list = Array.isArray(goals) ? goals : []
@@ -794,6 +884,9 @@ export function settingsImpactOf(group, draft, { data = /** @type {any} */ ({}),
   const touchesWrite = ['executor.allowPush', 'executor.allowMerge', 'executor.allowReply'].some(has)
   const binds = ['octo.watchChatIds', 'octo.chatTitles', 'octo.chatRepos', 'octo.allowAnyHuman', 'octo.allowSenderIds']
   const touchesBindings = binds.some(has)
+  const configured = data?.config ?? {}
+  const configRows = impactPreviewOf(configured, applySettingsPatch(configured, patch), { running })
+  for (const row of configRows) add(`config-${row.key}`, row.textKey, row.values)
 
   if (has('enabled') && patch.enabled === false) add('engine-off', 'st.impactEngineOff', { active: activeGoals })
   if (has('enabled') && patch.enabled === true) add('engine-on', 'st.impactEngineOn')
@@ -842,7 +935,7 @@ export function settingsImpactOf(group, draft, { data = /** @type {any} */ ({}),
 export function sameRiskChanges(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
   return a.every((change, index) => change.key === b[index].key && change.labelKey === b[index].labelKey
-    && (change.values?.count ?? null) === (b[index].values?.count ?? null))
+    && stableConfigValue(change.values ?? null) === stableConfigValue(b[index].values ?? null))
 }
 
 export function settingsPatchOf(group, draft) {
@@ -905,6 +998,9 @@ export function settingsPatchOf(group, draft) {
     // which used to persist a zero timeout / zero repair budget (review L-19).
     if ('executor.timeoutMs' in draft && draft['executor.timeoutMs'] !== '') patch['executor.timeoutMs'] = Number(draft['executor.timeoutMs'])
     if ('executor.maxRepairRounds' in draft && draft['executor.maxRepairRounds'] !== '') patch['executor.maxRepairRounds'] = Number(draft['executor.maxRepairRounds'])
+    if ('executor.maxConcurrent' in draft && draft['executor.maxConcurrent'] !== '') {
+      patch['executor.maxConcurrent'] = Number(draft['executor.maxConcurrent'])
+    }
     for (const key of ['executor.workerBackend', 'executor.workerModel', 'executor.workerCommand']) {
       if (key in draft) patch[key] = draft[key]
     }
@@ -1289,9 +1385,11 @@ function HistoryValue({ t, value }) {
   }
   if (!text) return <span className="sa-history-value sa-hint">{pt(t, 'st.historyUnset')}</span>
   if (text.length <= HISTORY_VALUE_PREVIEW) return <span className="sa-history-value sa-mono">{text}</span>
+  const valueId = `sa-history-value-${Math.random().toString(36).slice(2, 8)}`
   return <span className="sa-history-value">
-    <span className="sa-mono">{open ? text : `${text.slice(0, HISTORY_VALUE_PREVIEW)}…`}</span>
-    <Button variant="ghost" size="sm" onClick={() => setOpen(current => !current)}>
+    <span className="sa-mono" id={valueId}>{open ? text : `${text.slice(0, HISTORY_VALUE_PREVIEW)}…`}</span>
+    <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={valueId}
+      onClick={() => setOpen(current => !current)}>
       {pt(t, open ? 'st.historyCollapseValue' : 'st.historyExpandValue')}
     </Button>
   </span>
@@ -1300,14 +1398,32 @@ function HistoryValue({ t, value }) {
 /** The field-level "old → new" list of one snapshot (R2-04); collapsed by default so the modal stays scannable. */
 export function HistoryChanges({ t, entry, open, onToggle }) {
   const changes = Array.isArray(entry?.changes) ? entry.changes : []
-  if (!changes.length) return <p className="sa-hint">{pt(t, 'st.historyNoChanges')}</p>
+  const preview = Array.isArray(entry?.preview) ? entry.preview : []
+  const effective = entry?.effective && typeof entry.effective === 'object' ? entry.effective : null
+  const legacy = entry?.schemaVersion !== 2 && !preview.length && !effective
+  const controlsId = `sa-history-changes-${String(entry?.id ?? '').replace(/[^a-zA-Z0-9_-]/g, '')}`
   return <div className="sa-history-changes">
     <Button variant="ghost" size="sm" aria-expanded={open}
-      onClick={() => onToggle?.(entry.id)}>
+      aria-controls={controlsId} onClick={() => onToggle?.(entry.id)}>
       {pt(t, open ? 'st.historyChangesHide' : 'st.historyChanges', { count: changes.length })}
     </Button>
     {open
-      ? <ul className="sa-list">
+      ? <div id={controlsId}>
+      {preview.length ? <>
+        <p className="sa-field-head">{pt(t, 'st.historyPreview')}</p>
+        <ul className="sa-impact-list">{preview.map((row, index) => <li key={`${row.key ?? 'row'}-${index}`}>
+          {impactLineText(t, row)}
+        </li>)}</ul>
+      </> : null}
+      {effective ? <>
+        <p className="sa-field-head">{pt(t, 'st.historyEffective')}</p>
+        <ul className="sa-list">{Object.entries(effective).map(([key, value]) => <li key={key} className="sa-row">
+          <span className="sa-mono sa-history-key">{key}</span>
+          <HistoryValue t={t} value={typeof value === 'object' ? JSON.stringify(value) : value} />
+        </li>)}</ul>
+      </> : null}
+      {changes.length
+        ? <ul className="sa-list">
         {changes.map((change, index) => <li key={`${change.key}-${index}`} className="sa-row sa-history-change">
           <div className="sa-row-main">
             <span className="sa-mono sa-history-key">{change.key}</span>
@@ -1319,6 +1435,9 @@ export function HistoryChanges({ t, entry, open, onToggle }) {
           </div>
         </li>)}
       </ul>
+        : <p className="sa-hint">{pt(t, 'st.historyNoChanges')}</p>}
+      {legacy ? <p className="sa-hint">{pt(t, 'st.historyLegacy')}</p> : null}
+      </div>
       : null}
     {open && entry.changesTruncated
       ? <p className="sa-hint">{pt(t, 'st.historyChangesTruncated', { count: changes.length })}</p>
@@ -2132,6 +2251,7 @@ export function LiveSettingsPage({ route }) {
   const [repoEdit, setRepoEdit] = useState(undefined)
   const [repoEditBusy, setRepoEditBusy] = useState(false)
   const [repoEditError, setRepoEditError] = useState(undefined)
+  const [repoEditConfirm, setRepoEditConfirm] = useState(false)
   const [repoForm, setRepoForm] = useState(emptyRepoForm)
   const [repoSaving, setRepoSaving] = useState(false)
   const [repoError, setRepoError] = useState(undefined)
@@ -2144,6 +2264,7 @@ export function LiveSettingsPage({ route }) {
   const [historyEntries, setHistoryEntries] = useState([])
   const [historyBusy, setHistoryBusy] = useState(false)
   const [historyError, setHistoryError] = useState(undefined)
+  const [restorePreview, setRestorePreview] = useState(undefined)
   const [senderDraft, setSenderDraft] = useState('')
   // uid → name for the operator list, so a saved uid is not the only thing the page shows. Failures stay silent:
   // the uid is still a valid answer, and a broken lookup must not make the settings page look broken.
@@ -2435,6 +2556,8 @@ export function LiveSettingsPage({ route }) {
     // AC-10: edit one gate field at a time instead of hand-writing the whole gates JSON. A deep clone keeps the form
     // independent from the loaded config (cancel must not mutate it).
     const gates = Array.isArray(repo.gates) ? JSON.parse(JSON.stringify(repo.gates)) : []
+    const workflow = (Array.isArray(config?.repos) ? config.repos.find(item => item?.id === repo.id)?.workflow
+      : undefined) ?? repo.workflow ?? {}
     // AC-10 only exposed the gates. Every other value the repository uses (branches, remote, verify/acceptance mode,
     // UAT URL) was fixed at creation and could only be changed by editing live.json by hand (review H-1).
     setRepoEdit({
@@ -2445,8 +2568,12 @@ export function LiveSettingsPage({ route }) {
       targetBranch: repo.targetBranch ?? repo.gitlab?.targetBranch ?? '',
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
+      coordinationEnabled: workflow.coordination?.enabled === true,
+      nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
+      stageRolesText: JSON.stringify(workflow.stageRoles ?? {}, null, 2),
     })
     setRepoEditError(undefined)
+    setRepoEditConfirm(false)
   }
   const editGate = (index, key, value) => {
     setRepoEdit(previous => {
@@ -2474,6 +2601,35 @@ export function LiveSettingsPage({ route }) {
         setRepoEditError(pt(t, 'repos.field.methodInvalid')); return
       }
     }
+    const parseRoles = text => {
+      let parsed
+      try { parsed = JSON.parse(String(text ?? '').trim() || '{}') } catch { return null }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+      for (const role of Object.values(parsed)) {
+        if (typeof role !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(role)) return null
+      }
+      return parsed
+    }
+    const nodeRoles = parseRoles(repoEdit.nodeRolesText)
+    const stageRoles = parseRoles(repoEdit.stageRolesText)
+    if (!nodeRoles || !stageRoles) { setRepoEditError(pt(t, 'st.workflowRolesInvalid')); return }
+    const repoNow = repos.find(item => item.id === repoEdit.id) ?? {}
+    const repoConfigNow = (Array.isArray(config?.repos) ? config.repos.find(item => item?.id === repoEdit.id) : undefined) ?? {}
+    const beforeWorkflow = repoConfigNow.workflow ?? repoNow.workflow ?? {}
+    const previewPatch = {}
+    if ((beforeWorkflow.coordination?.enabled === true) !== (repoEdit.coordinationEnabled === true)) {
+      previewPatch[`repos.${repoEdit.id}.workflow.coordination.enabled`] = repoEdit.coordinationEnabled === true
+    }
+    if (JSON.stringify(beforeWorkflow.nodeRoles ?? {}) !== JSON.stringify(nodeRoles)) {
+      previewPatch[`repos.${repoEdit.id}.workflow.nodeRoles`] = nodeRoles
+    }
+    if (JSON.stringify(beforeWorkflow.stageRoles ?? {}) !== JSON.stringify(stageRoles)) {
+      previewPatch[`repos.${repoEdit.id}.workflow.stageRoles`] = stageRoles
+    }
+    if (Object.keys(previewPatch).length && riskChangesOf(previewPatch, config).length && !repoEditConfirm) {
+      setRepoEditConfirm(true)
+      return
+    }
     setRepoEditBusy(true)
     setRepoEditError(undefined)
     try {
@@ -2487,9 +2643,15 @@ export function LiveSettingsPage({ route }) {
         name: repoEdit.name.trim() || repoEdit.id, repo: repoEdit.repo.trim(), gates,
         baseBranch: repoEdit.baseBranch.trim(), verifyMode: repoEdit.verifyMode, acceptance: repoEdit.acceptance,
         bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab, method: methodPatch,
+        workflow: {
+          ...beforeWorkflow,
+          coordination: { ...(beforeWorkflow.coordination ?? {}), enabled: repoEdit.coordinationEnabled === true },
+          nodeRoles, stageRoles,
+        },
       })
       await reload()
       setRepoEdit(undefined)
+      setRepoEditConfirm(false)
       notify(pt(t, 'repos.editSaved'))
     } catch (failure) { setRepoEditError(errorText(failure)) } finally { setRepoEditBusy(false) }
   }
@@ -2505,6 +2667,7 @@ export function LiveSettingsPage({ route }) {
   const toggleHistoryChanges = id => setHistoryChangesOpen(current => ({ ...current, [id]: !current[id] }))
   const openHistory = async () => {
     setHistoryOpen(true)
+    setRestorePreview(undefined)
     setHistoryBusy(true)
     setHistoryError(undefined)
     try {
@@ -2521,6 +2684,23 @@ export function LiveSettingsPage({ route }) {
     if (label.startsWith('before restore')) return pt(t, 'st.historyBeforeRestore')
     return label || entry.id
   }
+  const openRestorePreview = async (entry) => {
+    if (historyBusy) return
+    if (restorePreview?.id === entry.id && !restorePreview.busy) { setRestorePreview(undefined); return }
+    setRestorePreview({ id: entry.id, busy: true, error: undefined, preview: [], effective: null })
+    try {
+      const response = await actions.previewRestoreSettings(entry.id)
+      const result = response?.preview ?? {}
+      setRestorePreview(current => current?.id === entry.id
+        ? { id: entry.id, busy: false, error: undefined,
+            preview: Array.isArray(result.preview) ? result.preview : [],
+            effective: result.effective && typeof result.effective === 'object' ? result.effective : null }
+        : current)
+    } catch (failure) {
+      setRestorePreview(current => current?.id === entry.id
+        ? { ...current, busy: false, error: errorText(failure) } : current)
+    }
+  }
   const restoreHistory = async (id) => {
     if (historyBusy) return
     setHistoryBusy(true)
@@ -2528,6 +2708,7 @@ export function LiveSettingsPage({ route }) {
     try {
       await actions.restoreSettings(id)
       await reload()
+      setRestorePreview(undefined)
       setHistoryOpen(false)
       notify(pt(t, 'st.historyRestored'))
     } catch (failure) {
@@ -2698,6 +2879,11 @@ export function LiveSettingsPage({ route }) {
       failField(group, 'repair', 'st.repairBudgetInvalid')
       return
     }
+    if ('executor.maxConcurrent' in patch && (!Number.isInteger(patch['executor.maxConcurrent'])
+      || patch['executor.maxConcurrent'] < 1 || patch['executor.maxConcurrent'] > 20)) {
+      failField(group, 'budget', 'st.budgetInvalid')
+      return
+    }
     if ('notify.perTicketSeconds' in patch && (!Number.isInteger(patch['notify.perTicketSeconds'])
       || patch['notify.perTicketSeconds'] < 0 || patch['notify.perTicketSeconds'] > 3600)) {
       failField(group, 'notifyGap', 'st.notifyGapInvalid')
@@ -2825,14 +3011,14 @@ export function LiveSettingsPage({ route }) {
     const risk = riskConfirm && riskConfirm.group === group ? riskConfirm : undefined
     const impact = state === 'dirty' ? settingsImpactOf(group, drafts[group], { data, goals: impactGoals.data?.goals }) : []
     const impactList = impact.length
-      ? <ul className="sa-impact-list">{impact.map(line => <li key={line.key}>{pt(t, line.textKey, line.values)}</li>)}</ul>
+      ? <ul className="sa-impact-list">{impact.map(line => <li key={line.key}>{impactLineText(t, line)}</li>)}</ul>
       : null
     return <>
       {risk
         ? <div className="sa-risk" role="group" aria-label={pt(t, 'st.riskTitle')}>
           <p className="sa-field-head">{pt(t, 'st.riskTitle')}</p>
           <p className="sa-hint">{pt(t, 'st.riskIntro')}</p>
-          <ul className="sa-risk-list">{risk.changes.map(change => <li key={change.key}>{pt(t, change.labelKey, change.values)}</li>)}</ul>
+          <ul className="sa-risk-list">{risk.changes.map(change => <li key={change.key}>{riskChangeText(t, change)}</li>)}</ul>
           {impactList ? <>
             <p className="sa-field-head">{pt(t, 'st.impactTitle')}</p>
             {impactList}
@@ -3427,6 +3613,7 @@ export function LiveSettingsPage({ route }) {
     const timeoutMinutes = Number.isFinite(timeout) ? Math.round(timeout / 60000) : 25
     // The gate auto-repair budget (0..6, default 2).
     const repairBudget = Number.isFinite(Number(executor.maxRepairRounds)) ? Number(executor.maxRepairRounds) : 2
+    const maxConcurrent = Number.isFinite(Number(executor.maxConcurrent)) ? Number(executor.maxConcurrent) : 2
     const switchRow = (key, labelKey, hintKey, initial) => <SettingsSwitchRow
       label={pt(t, labelKey)} hint={pt(t, hintKey)} checked={Boolean(field(key, initial))}
       disabled={frozen}
@@ -3480,6 +3667,23 @@ export function LiveSettingsPage({ route }) {
         </div>
         <p className="sa-hint" id="sa-field-repair-hint">{pt(t, 'st.repairBudgetHint')}</p>
         {fieldErrorMessage('run', 'repair')}
+      </div>
+      <div className="sa-field">
+        <label className="sa-field-head" htmlFor="sa-field-budget">{pt(t, 'st.budgetLabel')}</label>
+        <div style={{ display: 'flex', maxWidth: '200px', minWidth: 0 }}>
+          <Input id="sa-field-budget" type="number" min={1} max={20} step={1}
+            value={field('executor.maxConcurrent', maxConcurrent) === ''
+              ? '' : String(field('executor.maxConcurrent', maxConcurrent))}
+            disabled={frozen} aria-label={pt(t, 'st.budgetLabel')}
+            {...fieldAria('run', 'budget', 'sa-field-budget-hint')}
+            placeholder={String(maxConcurrent)}
+            onChange={event => {
+              const raw = event.target.value
+              editField('run', 'executor.maxConcurrent', raw === '' ? '' : Number(raw), maxConcurrent)
+            }} />
+        </div>
+        <p className="sa-hint" id="sa-field-budget-hint">{pt(t, 'st.budgetHint')}</p>
+        {fieldErrorMessage('run', 'budget')}
       </div>
       {saveBarFor('run')}
     </div>
@@ -3784,6 +3988,37 @@ export function LiveSettingsPage({ route }) {
     return rows
   })()
 
+  const repoWorkflowPreview = (() => {
+    if (!repoEdit) return { impact: [], risk: [] }
+    const repoNow = repos.find(item => item.id === repoEdit.id) ?? {}
+    const repoConfigNow = (Array.isArray(config?.repos) ? config.repos.find(item => item?.id === repoEdit.id) : undefined) ?? {}
+    const beforeWorkflow = repoConfigNow.workflow ?? repoNow.workflow ?? {}
+    const parse = (text, fallback) => {
+      try {
+        const parsed = JSON.parse(String(text ?? '').trim() || '{}')
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback
+      } catch { return fallback }
+    }
+    const nodeRoles = parse(repoEdit.nodeRolesText, beforeWorkflow.nodeRoles ?? {})
+    const stageRoles = parse(repoEdit.stageRolesText, beforeWorkflow.stageRoles ?? {})
+    const patch = {}
+    if ((beforeWorkflow.coordination?.enabled === true) !== (repoEdit.coordinationEnabled === true)) {
+      patch[`repos.${repoEdit.id}.workflow.coordination.enabled`] = repoEdit.coordinationEnabled === true
+    }
+    if (JSON.stringify(beforeWorkflow.nodeRoles ?? {}) !== JSON.stringify(nodeRoles)) {
+      patch[`repos.${repoEdit.id}.workflow.nodeRoles`] = nodeRoles
+    }
+    if (JSON.stringify(beforeWorkflow.stageRoles ?? {}) !== JSON.stringify(stageRoles)) {
+      patch[`repos.${repoEdit.id}.workflow.stageRoles`] = stageRoles
+    }
+    const base = config && typeof config === 'object' ? config : {}
+    const running = Number(data?.load?.activeRuns ?? data?.load?.running ?? 0) || 0
+    return {
+      impact: impactPreviewOf(base, applySettingsPatch(base, patch), { running }),
+      risk: riskChangesOf(patch, base),
+    }
+  })()
+
   /** One add-repository input row: the label, the control, an optional hint and the field's own error line. */
   const repoInputField = (key, labelKey, { required = false, placeholder = undefined, hintKey = undefined } = {}) => (
     <label className="sa-field">
@@ -3834,26 +4069,58 @@ export function LiveSettingsPage({ route }) {
       {historyError ? <p className="sa-error" role="alert">{historyError}</p> : null}
       {historyBusy && !historyEntries.length ? <Hint>{pt(t, 'st.historyLoading')}</Hint> : null}
       {historyEntries.length
-        ? <div className="sa-history-list history-body">{historyEntries.map(entry => <div key={entry.id} className="sa-history-row history-row">
-          <div className="sa-history-main">
-            <span className="sa-history-label">{historyLabel(entry)}</span>
-            <span className="sa-hint history-time"><When at={entry.at} /></span>
+        ? <div className="sa-history-list history-body">{historyEntries.map(entry => {
+          const preview = restorePreview?.id === entry.id ? restorePreview : undefined
+          const previewId = `sa-history-restore-${String(entry.id ?? '').replace(/[^a-zA-Z0-9_-]/g, '')}`
+          return <div key={entry.id} className="sa-history-entry">
+            <div className="sa-history-row history-row">
+              <div className="sa-history-main">
+                <span className="sa-history-label">{historyLabel(entry)}</span>
+                <span className="sa-hint history-time"><When at={entry.at} /></span>
+              </div>
+              <HistoryChanges t={t} entry={entry} open={Boolean(historyChangesOpen[entry.id])}
+                onToggle={toggleHistoryChanges} />
+              <Button variant="outline" size="sm" disabled={historyBusy || Boolean(preview?.busy)}
+                aria-expanded={Boolean(preview)} aria-controls={preview ? previewId : undefined}
+                onClick={() => { void openRestorePreview(entry) }}>{pt(t, 'st.historyRestore')}</Button>
+            </div>
+            {preview ? <div id={previewId} className="sa-risk sa-history-restore-preview" role="group"
+              aria-label={pt(t, 'st.historyRestoreTitle')} aria-busy={preview.busy ? 'true' : undefined}>
+              <p className="sa-field-head">{pt(t, 'st.historyRestoreTitle')}</p>
+              <p className="sa-hint">{pt(t, 'st.historyRestoreMessage')}</p>
+              {preview.busy ? <Hint>{pt(t, 'st.historyRestorePreviewLoading')}</Hint> : null}
+              {preview.error ? <p className="sa-error" role="alert">{preview.error}</p> : null}
+              {!preview.busy && !preview.error ? <>
+                <p className="sa-field-head">{pt(t, 'st.historyRestoreImpactTitle')}</p>
+                {preview.preview.length
+                  ? <ul className="sa-impact-list">{preview.preview.map((row, index) => <li key={`${row.key ?? 'row'}-${index}`}>
+                    {impactLineText(t, row)}
+                  </li>)}</ul>
+                  : <p className="sa-hint">{pt(t, 'st.historyRestoreNoImpact')}</p>}
+                <div className="sa-actions">
+                  <Button variant="primary" size="sm" disabled={historyBusy}
+                    onClick={() => { void restoreHistory(entry.id) }}>{pt(t, 'st.historyRestoreConfirm')}</Button>
+                  <Button variant="ghost" size="sm" disabled={historyBusy}
+                    onClick={() => setRestorePreview(undefined)}>{t('cancel')}</Button>
+                </div>
+              </> : null}
+            </div> : null}
           </div>
-          <HistoryChanges t={t} entry={entry} open={Boolean(historyChangesOpen[entry.id])}
-            onToggle={toggleHistoryChanges} />
-          <ConfirmButton label={pt(t, 'st.historyRestore')} title={pt(t, 'st.historyRestoreTitle')}
-            message={pt(t, 'st.historyRestoreMessage')} confirmLabel={pt(t, 'st.historyRestoreConfirm')}
-            onConfirm={async () => { await restoreHistory(entry.id) }} />
-        </div>)}</div>
+        })}</div>
         : (!historyBusy && !historyError ? <Hint>{pt(t, 'st.historyEmpty')}</Hint> : null)}
     </Modal> : null}
     {repoEdit ? <Modal open={true} onClose={() => { if (!repoEditBusy) setRepoEdit(undefined) }}
       title={pt(t, 'repos.editTitle', { name: repoEdit.name || repoEdit.id })} closeLabel={t('close')}
       className="sa-repo-modal"
       footer={<>
-        <Button variant="ghost" disabled={repoEditBusy} onClick={() => setRepoEdit(undefined)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={repoEditBusy} onClick={() => { void saveRepoEdit() }}>
-          {repoEditBusy ? t('saving') : t('save')}
+        <Button variant="ghost" disabled={repoEditBusy}
+          onClick={() => { setRepoEditConfirm(false); setRepoEdit(undefined) }}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={repoEditBusy} onClick={() => {
+          if (repoWorkflowPreview.risk.length && !repoEditConfirm) { setRepoEditConfirm(true); return }
+          void saveRepoEdit()
+        }}>
+          {repoEditBusy ? t('saving')
+            : repoWorkflowPreview.risk.length && repoEditConfirm ? pt(t, 'st.riskConfirm') : t('save')}
         </Button>
       </>}>
       <p className="sa-hint">{pt(t, 'repos.editHint')}</p>
@@ -3906,6 +4173,24 @@ export function LiveSettingsPage({ route }) {
             onChange={event => setRepoEdit(previous => ({ ...previous, methodText: event.target.value }))} />
           <small className="sa-hint">{pt(t, 'repos.field.methodHint')}</small>
         </label>
+        <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
+          <SettingsSwitchRow label={pt(t, 'st.workflowPilot')} hint={pt(t, 'st.workflowPilotHint')}
+            checked={repoEdit.coordinationEnabled === true} disabled={repoEditBusy}
+            onChange={next => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, coordinationEnabled: next })) }} />
+        </div>
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'st.workflowRoles')} · nodeRoles</span>
+          <textarea className="sa-textarea sa-mono" rows={3} spellCheck={false} value={repoEdit.nodeRolesText ?? '{}'}
+            aria-label="nodeRoles JSON" placeholder={'{ "implement": "backend-dev" }'}
+            onChange={event => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, nodeRolesText: event.target.value })) }} />
+        </label>
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'st.workflowRoles')} · stageRoles</span>
+          <textarea className="sa-textarea sa-mono" rows={3} spellCheck={false} value={repoEdit.stageRolesText ?? '{}'}
+            aria-label="stageRoles JSON" placeholder={'{ "verify": "qa" }'}
+            onChange={event => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, stageRolesText: event.target.value })) }} />
+          <small className="sa-hint">{pt(t, 'st.workflowRolesHint')}</small>
+        </label>
         {botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
         <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
           <span className="sa-field-head">{pt(t, 'repos.gates')}</span>
@@ -3952,6 +4237,34 @@ export function LiveSettingsPage({ route }) {
           <small className="sa-hint">{pt(t, 'repos.gatesJsonHint')}</small>
         </div>
       </div>
+      {repoWorkflowPreview.risk.length
+        ? <div className="sa-risk" role="group" aria-label={pt(t, 'st.riskTitle')}>
+          <p className="sa-field-head">{pt(t, 'st.riskTitle')}</p>
+          <p className="sa-hint">{pt(t, 'st.riskIntro')}</p>
+          <ul className="sa-risk-list">{repoWorkflowPreview.risk.map(change => <li key={change.key}>
+            {riskChangeText(t, change)}
+          </li>)}</ul>
+          {repoWorkflowPreview.impact.length ? <>
+            <p className="sa-field-head">{pt(t, 'st.impactTitle')}</p>
+            <ul className="sa-impact-list">{repoWorkflowPreview.impact.map(row => <li key={row.key}>
+              {impactLineText(t, row)}
+            </li>)}</ul>
+          </> : null}
+          {repoEditConfirm
+            ? <p className="sa-hint">{pt(t, 'st.riskConfirm')}</p>
+            : <div className="sa-actions">
+              <Button variant="ghost" size="sm" onClick={() => setRepoEditConfirm(false)}>{pt(t, 'st.riskCancel')}</Button>
+            </div>}
+        </div>
+        : repoWorkflowPreview.impact.length
+          ? <div className="sa-impact" role="note" aria-label={pt(t, 'st.impactTitle')}>
+            <p className="sa-field-head">{pt(t, 'st.impactTitle')}</p>
+            <p className="sa-hint">{pt(t, 'st.impactHint')}</p>
+            <ul className="sa-impact-list">{repoWorkflowPreview.impact.map(row => <li key={row.key}>
+              {impactLineText(t, row)}
+            </li>)}</ul>
+          </div>
+          : null}
       {repoEditError ? <p className="sa-banner sa-danger">{repoEditError}</p> : null}
     </Modal> : null}
     {repoModalOpen ? <Modal open={true} onClose={() => { if (!repoSaving) setRepoModalOpen(false) }}

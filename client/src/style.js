@@ -749,6 +749,11 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-history-row { display: flex; align-items: center; gap: var(--sa-sp-12); padding: var(--sa-sp-12) 0;
   border-top: 0.5px solid var(--sa-line); }
 .sa-history-row:first-child { border-top: 0; }
+.sa-history-entry { display: flex; flex-direction: column; gap: var(--sa-sp-8); padding: var(--sa-sp-12) 0;
+  border-top: 0.5px solid var(--sa-line); }
+.sa-history-entry:first-child { border-top: 0; }
+.sa-history-entry .sa-history-row { border-top: 0; padding: 0; }
+.sa-history-restore-preview .sa-hint { overflow-wrap: anywhere; }
 .sa-history-main { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: var(--sa-sp-4); }
 .sa-history-label { font-size: var(--sa-fs-body); color: var(--dsw-alias-label-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
