@@ -11,7 +11,7 @@ const arity = new Map([
   ['init', 2], ['status', 2], ['show', 3], ['run', 4], ['resume', 3], ['configure', 3], ['artifact', 3],
   ['preview-legacy', 3], ['migrate-legacy', 3], ['verify-migration', 2], ['rollback-migration', 3],
   ['legacy-state', 2], ['map-legacy-roles', 2], ['merge-legacy-roles', 2], ['legacy-roles', 2], ['legacy-actions', 2],
-  ['legacy-ticket', 4], ['reconcile-legacy', 2], ['advance-legacy', 2], ['legacy-settle', 4],
+  ['legacy-ticket', 4], ['reconcile-legacy', 2], ['reconcile-handoff', 3], ['advance-legacy', 2], ['legacy-settle', 4],
   ['access-show', 2], ['access-set', 3],
 ])
 const controller = new AbortController()
@@ -65,7 +65,7 @@ try {
     throw Object.assign(new Error('migrate-legacy 仅支持可选参数 --allow-inflight /absolute/handoff.json'), { code: 'KERNEL_OPTIONS_INVALID' })
   }
   if (!root || !isAbsolute(root) || (arity.get(action) !== argv.length && !migrateInflight)) {
-    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source [--allow-inflight /absolute/handoff.json]|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|merge-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
+    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source [--allow-inflight /absolute/handoff.json]|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|merge-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|reconcile-handoff /absolute/input.json|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
   }
   const accessInput = action === 'access-set' ? readJsonInput(requestId, 'KERNEL_ACCESS_INPUT_INVALID') : undefined
   process.on('SIGINT', stop)
@@ -112,6 +112,7 @@ try {
       : action === 'legacy-actions' ? control.legacyActions()
       : action === 'legacy-ticket' ? await control.legacyTicket(requestId, readJsonInput(task))
       : action === 'reconcile-legacy' ? await control.reconcileLegacy()
+      : action === 'reconcile-handoff' ? await control.reconcileHandoff(readJsonInput(requestId))
       : action === 'advance-legacy' ? await control.advanceLegacy()
       : action === 'legacy-settle' ? await control.settleLegacyTicket(requestId, readJsonInput(task))
       : action === 'access-show' ? await control.accessShow()
