@@ -1010,7 +1010,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, settingsImpactOf, impactPreviewOf, applySettingsPatch, impactLineText, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, riskChangeText, settingsImpactOf, impactPreviewOf, applySettingsPatch, impactLineText, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
@@ -1038,6 +1038,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   GlobalStatus: 'shell.js',
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
+  riskChangeText: 'settings.js',
   settingsImpactOf: 'settings.js',
   impactPreviewOf: 'settings.js',
   applySettingsPatch: 'settings.js',
@@ -4443,6 +4444,14 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
     riskBudget.some(change => change.key === 'executor.maxConcurrent')
       && riskPilot.some(change => change.key.includes('coordination.enabled')),
     JSON.stringify([riskBudget, riskPilot]))
+  const riskRouting = riskChangesOf({ 'executor.routing': { defaultBackend: 'codex', fallback: ['dsh'] } }, configData.config)
+  const riskRoutingText = riskChangeText(t, riskRouting.find(change => change.key === 'executor.routing'))
+  const riskWorkers = riskChangesOf({ 'executor.workers': { dsh: { enabled: false }, codex: { enabled: true } } }, configData.config)
+  const riskWorkersText = riskChangeText(t, riskWorkers.find(change => change.key === 'executor.workers'))
+  check('high-risk changes for routing and workers render formatted from/to text (AC-CONFIG-PREVIEW-01)',
+    riskRoutingText.includes('dsh → codex > dsh') && !riskRoutingText.includes('[object Object]')
+      && riskWorkersText.includes('dsh:on → codex:on, dsh:off') && !riskWorkersText.includes('[object Object]'),
+    JSON.stringify({ riskRoutingText, riskWorkersText }))
   // AC-CONFIG-PREVIEW-02: previews count in-flight Runs (activeRuns), the same number the Host's previewContext uses.
   const activeRunData = { ...configData, load: { ...impactData.load, running: 2, activeRuns: 5 } }
   const activeBudget = byKey(settingsImpactOf('run', { 'executor.maxConcurrent': 4 }, { data: activeRunData, goals: [] }))

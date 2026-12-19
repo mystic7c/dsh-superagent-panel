@@ -9,7 +9,7 @@ import { panelDefaultRepo, panelRepos, repoAcceptanceText, repoVerifyModeText } 
 import { gateOnFail } from "./ticket-detail.js"
 import { apply } from "./apply.js"
 import { React, h, useEffect, useRef, useState } from "./react.js"
-import { applySettingsPatch, effectiveSettingsOf, impactPreviewOf } from "../../lib/live/config-impact.js"
+import { applySettingsPatch, effectiveSettingsOf, formatRouting, formatWorkers, impactPreviewOf } from "../../lib/live/config-impact.js"
 
 export { applySettingsPatch, effectiveSettingsOf, impactPreviewOf }
 
@@ -842,10 +842,11 @@ export function riskChangesOf(patch, config) {
   }
   for (const key of ['executor.routing', 'executor.workers']) {
     if (!changed(key)) continue
+    const format = key === 'executor.routing' ? formatRouting : formatWorkers
     changes.push({
       key,
       labelKey: key === 'executor.routing' ? 'st.riskRouting' : 'st.riskWorkers',
-      values: { from: before[key], to: after[key] },
+      values: { from: format(before[key]), to: format(after[key]) },
     })
   }
   return changes
