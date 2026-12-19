@@ -1492,6 +1492,43 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-needs-detail { min-width: 0; overflow-wrap: anywhere; }
 .sa-needs-since { flex: none; }
 .sa-needs-action { flex: none; font-size: var(--sa-fs-meta); color: var(--sa-link-text); }
+.sa-needs-basis { padding: var(--sa-sp-4) var(--sa-sp-12); margin: 0; border-bottom: 0.5px solid var(--sa-line); }
+.sa-needs-row { display: flex; align-items: stretch; min-width: 0; }
+.sa-needs-row .sa-needs-item { flex: 1 1 auto; min-width: 0; }
+.sa-needs-row[data-pinned='true'] { background: var(--sa-fill-selected); }
+.sa-needs-pinned-tag, .sa-needs-pin { flex: none; font-size: var(--sa-fs-caption); }
+.sa-needs-pinned-tag { color: var(--sa-link-text); }
+.sa-needs-impact { flex: none; font-size: var(--sa-fs-caption); color: var(--sa-ink-2); }
+.sa-needs-impact[data-impact='0'] { color: var(--sa-danger-text); }
+.sa-needs-impact[data-impact='1'] { color: var(--sa-warn-text); }
+.sa-needs-impact[data-impact='2'] { color: var(--sa-info-text); }
+.sa-needs-pin { border: 0; border-left: 0.5px solid var(--sa-line); background: transparent; color: var(--sa-ink-2);
+  font: inherit; padding: var(--sa-sp-8) var(--sa-sp-12); cursor: pointer; white-space: nowrap; }
+.sa-needs-pin:hover:not(:disabled) { background: var(--sa-hover); color: var(--sa-ink); }
+.sa-needs-pin:focus-visible { outline: var(--sa-focus); outline-offset: -2px; }
+.sa-needs-pin[aria-pressed='true'] { color: var(--sa-link-text); font-weight: 600; }
+.sa-needs-pin:disabled { opacity: 0.4; cursor: default; }
+.sa-reminders { display: flex; flex-direction: column; border-top: 0.5px solid var(--sa-line); }
+.sa-reminders-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  padding: var(--sa-sp-8) var(--sa-sp-12); background: var(--sa-fill-subtle); border-bottom: 0.5px solid var(--sa-line); }
+.sa-reminders-note { flex: 1 1 220px; min-width: 0; }
+.sa-reminder { padding: var(--sa-sp-8) var(--sa-sp-12); display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
+.sa-reminder + .sa-reminder { border-top: 0.5px solid var(--sa-line); }
+.sa-reminder-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); min-width: 0; }
+.sa-reminder-title { font-size: var(--sa-fs-meta); font-weight: 600; color: var(--sa-ink); min-width: 0; overflow-wrap: anywhere; }
+.sa-reminder-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--sa-sp-4); }
+.sa-reminder-decisions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sa-sp-4); }
+.sa-reminder-decision { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8); min-width: 0; }
+.sa-reminder-decision-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sa-sp-4) var(--sa-sp-8);
+  flex: 1 1 180px; min-width: 0; }
+.sa-reminder-status { flex: none; font-size: var(--sa-fs-caption); color: var(--sa-ink-2); }
+.sa-reminder-status[data-status='pending'] { color: var(--sa-warn-text); }
+.sa-reminder-status[data-status='resolved'] { color: var(--sa-info-text); }
+.sa-reminder-status[data-status='expired'] { color: var(--sa-ink-3); }
+.sa-reminder-open { flex: none; border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: transparent;
+  color: var(--sa-link-text); font: inherit; font-size: var(--sa-fs-caption); padding: var(--sa-sp-4) var(--sa-sp-8); cursor: pointer; }
+.sa-reminder-open:hover { background: var(--sa-hover); }
+.sa-reminder-open:focus-visible { outline: var(--sa-focus); outline-offset: 2px; }
 .sa-ck2-grid { border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); background: var(--sa-surface); overflow: hidden; }
 .sa-ck2-head, .sa-ck2-row { display: grid; grid-template-columns: minmax(0, 2.2fr) 104px 152px 88px 104px 56px;
   align-items: center; gap: var(--sa-sp-12); padding: var(--sa-sp-8) var(--sa-sp-12); }
@@ -1550,6 +1587,8 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
   .sa-ck2-head > :nth-child(2), .sa-ck2-head > :nth-child(6) { display: none; }
   .sa-needs-item { flex-direction: column; align-items: stretch; gap: var(--sa-sp-4); }
   .sa-needs-action { align-self: flex-start; }
+  .sa-needs-row { flex-direction: column; }
+  .sa-needs-pin { border-left: 0; border-top: 0.5px solid var(--sa-line); align-self: flex-start; }
 }
 @container (max-width: 720px) {
   .sa-ck2-shell { flex-direction: column; }

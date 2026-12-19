@@ -345,6 +345,18 @@ const fixtures = {
   decisions: engine.decisionsView({}),
   inbox: engine.inboxView(),
 }
+// UC-ATTENTION-PRIORITY fixture: stable pins/reminders are present on new Hosts; old Hosts omit them and the UI falls back.
+fixtures.inbox.attentionPins = []
+fixtures.inbox.mergedReminders = [{
+  id: 'ntf_render_reminder', key: 'reminder:render', type: 'reminder', status: 'sent', priority: 'urgent',
+  createdAt: new Date().toISOString(), readAt: null, closedAt: null,
+  decisions: [
+    { decisionKey: 'intake:dec_render_a', source: 'intake', decisionId: 'dec_render_a', kind: 'accept',
+      ticketId: 'tkt_demo_accept', ticketCode: 'DEMO1', goalId: '', title: '决定甲：接单', path: 'ticket:tkt_demo_accept:intake:dec_render_a' },
+    { decisionKey: 'intake:dec_render_b', source: 'intake', decisionId: 'dec_render_b', kind: 'accept',
+      ticketId: 'tkt_demo_accept', ticketCode: 'DEMO1', goalId: '', title: '决定乙：接单', path: 'ticket:tkt_demo_accept:intake:dec_render_b' },
+  ],
+}]
 // The notification settings group shows the pending ledger and its operator clear entry.
 fixtures.status.notify.counts = { ...(fixtures.status.notify.counts ?? {}), pending: 3 }
 // Inject one shadow row so the Eval page's model tag is exercised even when the operator's state has no shadow data.
@@ -603,6 +615,8 @@ let signalFixture
 // §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
 let lastSignalReplay = null
 let lastSignalLabel = null
+let lastAttentionPinBody = null
+let lastReminderAction = null
 window.fetch = global.fetch = async (input, init = {}) => {
   const url = new URL(String(input), 'http://127.0.0.1:1')
   const method = String(init.method ?? 'GET').toUpperCase()
@@ -875,6 +889,25 @@ window.fetch = global.fetch = async (input, init = {}) => {
     const item = fixtures.inbox.items.find(candidate => candidate.id === decodeURIComponent(readItem[1]))
     if (item) item.readAt = new Date().toISOString()
     return json({ item })
+  }
+  if (method === 'POST' && p === 'engine/attention/pin') {
+    const body = init.body ? JSON.parse(String(init.body)) : {}
+    lastAttentionPinBody = body
+    const pins = new Set(Array.isArray(fixtures.inbox.attentionPins) ? fixtures.inbox.attentionPins : [])
+    if (body?.pinned === true) pins.add(body.key)
+    else if (body?.pinned === false) pins.delete(body.key)
+    fixtures.inbox = { ...fixtures.inbox, attentionPins: [...pins] }
+    return json({ ok: true, key: body?.key, pinned: body?.pinned, changed: true })
+  }
+  const reminderAction = /^engine\/notification\/([^/]+)\/(read|close)$/.exec(p)
+  if (method === 'POST' && reminderAction) {
+    const id = decodeURIComponent(reminderAction[1])
+    const action = reminderAction[2]
+    lastReminderAction = { id, action }
+    fixtures.inbox = { ...fixtures.inbox, mergedReminders: (fixtures.inbox.mergedReminders ?? [])
+      .map(item => item.id !== id ? item : action === 'read' ? { ...item, readAt: new Date().toISOString() } : null)
+      .filter(Boolean) }
+    return json({ item: { id, reminder: { [action === 'read' ? 'readAt' : 'closedAt']: new Date().toISOString() } } })
   }
   if (method === 'POST' && p === 'engine/settings') {
     try { lastSettingsBody = init.body ? JSON.parse(String(init.body)) : null } catch { lastSettingsBody = null }
@@ -1431,7 +1464,7 @@ check('cockpit opens on the goal that needs you',
   // User data may quote any phrase: the fixture Ticket's title quotes 数据更新于 17:21, and the queue drawer can render
   // it. Assert the page chrome (outside list rows) so a Ticket body can never fake a second status line or a retired label.
   const chrome = rootElement.cloneNode(true)
-  chrome.querySelectorAll('.sa-list').forEach(node => node.remove())
+  chrome.querySelectorAll('.sa-list, .sa-reminders').forEach(node => node.remove())
   const chromeText = chrome.textContent ?? ''
   check('cockpit chrome shows one updated-at and no stale wording',
     (chromeText.match(/数据更新于/g) ?? []).length <= 1 && !/立即轮询|上次检查|待处理/.test(chromeText),
@@ -1664,6 +1697,62 @@ check('cockpit opens on the goal that needs you',
         && /G-000001/.test(boardText) && /G-000003/.test(boardText)
         && /整目标受阻/.test(boardText) && /ac_manual_1/.test(boardText),
       boardText.slice(0, 240))
+    check('AC-ATTENTION-PRIORITY-03 needs board explains ordering, impact and waiting, and falls back for old projections',
+      /排序：置顶 → 阻塞影响 → 等待时长 → 稳定 id/.test(board?.querySelector('.sa-needs-basis')?.textContent ?? '')
+        && /阻断目标推进\/交付/.test(boardText) && /阻断工单/.test(boardText)
+        && (board?.querySelectorAll('.sa-needs-impact').length ?? 0) > 0,
+      board?.querySelector('.sa-needs-basis')?.textContent ?? 'no sort basis')
+    check('AC-ATTENTION-PRIORITY-03 pin control is a sibling with aria-pressed and no nested interactive controls',
+      board?.querySelectorAll('.sa-needs-item button, .sa-needs-item a').length === 0
+        && Boolean(board?.querySelector('.sa-needs-pin[aria-pressed="false"]'))
+        && board.querySelector('.sa-needs-pin')?.parentElement?.classList.contains('sa-needs-row')
+        && board.querySelector('.sa-needs-pin')?.parentElement === board.querySelector('.sa-needs-item')?.parentElement,
+      `${board?.querySelectorAll('.sa-needs-pin').length ?? 0} pin buttons`)
+    const beforePin = [...(board?.querySelectorAll('.sa-needs-item-title') ?? [])].map(node => node.textContent)
+    const pinTargetRow = [...(board?.querySelectorAll('.sa-needs-row') ?? [])]
+      .find(row => /规格缺失/.test(row.textContent ?? ''))
+    const pinTargetTitle = pinTargetRow?.querySelector('.sa-needs-item-title')?.textContent ?? ''
+    pinTargetRow?.querySelector('.sa-needs-pin')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(350)
+    const pinnedButton = board?.querySelector('.sa-needs-pin[aria-pressed="true"]')
+    const afterPin = [...(board?.querySelectorAll('.sa-needs-item-title') ?? [])].map(node => node.textContent)
+    check('AC-ATTENTION-PRIORITY-01 pin uses a stable key, persists through Host API and reorders immediately',
+      /^(attention:G-\d{6}:|inbox:)/.test(String(lastAttentionPinBody?.key ?? '')) && lastAttentionPinBody?.pinned === true
+        && Boolean(pinnedButton) && Boolean(pinnedButton?.closest('[data-pinned="true"]'))
+        && afterPin[0] === pinTargetTitle && beforePin[0] !== afterPin[0]
+        && board?.querySelector('.sa-needs-pinned-tag')?.textContent === '已置顶',
+      `key=${lastAttentionPinBody?.key} first=${afterPin[0]}`)
+    const enLocal = key => { const previous = t.lang; t.lang = 'en'; const value = t(key); t.lang = previous; return value }
+    check('AC-ATTENTION-PRIORITY-03 needs board copy has English variants and unknown keys fall back',
+      enLocal('ck.needs.sortBasis') === 'Sort: pinned → blocking impact → waiting time → stable id'
+        && enLocal('ck.reminders.readonlyNote') === 'Reading or closing does not authorize any decision; handle each one through its original path.'
+        && enLocal('ck.needs.unpin') === 'Unpin' && enLocal('ck.needs.impact.0') === 'Blocks goal progress/delivery',
+      enLocal('ck.needs.sortBasis'))
+    const reminder = board?.querySelector('.sa-reminder')
+    const remindersBox = board?.querySelector('.sa-reminders')
+    const reminderText = reminder?.textContent ?? ''
+    check('AC-ATTENTION-PRIORITY-02 merged reminder lists each decision with status, original path and read-only note',
+      /合并提醒/.test(reminderText) && /已读或关闭不授权决定/.test(remindersBox?.textContent ?? '')
+        && reminder?.querySelectorAll('.sa-reminder-decision').length === 2
+        && /决定甲：接单/.test(reminderText) && /决定乙：接单/.test(reminderText)
+        && reminder.querySelectorAll('.sa-reminder-status').length === 2
+        && [...reminder.querySelectorAll('.sa-reminder-status')].every(node => node.textContent === '待处理')
+        && [...reminder.querySelectorAll('.sa-reminder-open')].every(node => node.textContent === '打开原路径')
+        && reminder.querySelectorAll('.sa-reminder-open').length === 2,
+      reminderText.slice(0, 200))
+    const reminderButtons = [...(reminder?.querySelectorAll('.sa-reminder-actions button') ?? [])]
+    reminderButtons.find(node => /标为已读/.test(node.textContent ?? ''))?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    check('AC-ATTENTION-PRIORITY-02 marking a reminder read only changes reminder state',
+      lastReminderAction?.id === 'ntf_render_reminder' && lastReminderAction?.action === 'read'
+        && [...(board?.querySelectorAll('.sa-reminder-actions button') ?? [])].some(node => node.disabled && /已读/.test(node.textContent ?? '')),
+      `action=${lastReminderAction?.action}`)
+    ;[...(board?.querySelectorAll('.sa-reminder-actions button') ?? [])]
+      .find(node => /关闭提醒/.test(node.textContent ?? ''))?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    check('AC-ATTENTION-PRIORITY-02 closing a reminder removes only the reminder view',
+      lastReminderAction?.action === 'close' && board?.querySelector('.sa-reminder') === null,
+      `action=${lastReminderAction?.action}`)
     const manualItem = [...(board?.querySelectorAll('.sa-needs-item') ?? [])]
       .find(node => /财务同事核对合计行/.test(node.textContent ?? ''))
     manualItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
