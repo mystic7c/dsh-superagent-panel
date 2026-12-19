@@ -8725,6 +8725,14 @@ console.log('STEP pure projections')
   check('UC-WAIT-CYCLE disabled actions show localized reasons in visible text',
     /改派不可用：必需任务 PT-000001/.test(waitDisabledText) && /终止任务不可用：任务 PT-000001 仍在运行/.test(waitDisabledText),
     waitDisabledText.slice(0, 260))
+  const depLockedCycle = { ...waitCycle, allowedActions: ['cancel_wait', 'break_dependency', 'terminate'],
+    disabledReasons: { ...waitCycle.disabledReasons, reassign: 'coordination.wait.dependency-cycle-requires-break' } }
+  const depLockedView = await waitMount([makeWaitCollab([depLockedCycle])], 'zh')
+  const depLockedDisabled = [...(depLockedView.host.querySelectorAll('[data-wait-disabled]') ?? [])].map(node => node.textContent).join(' | ')
+  check('UC-WAIT-CYCLE dependency cycle disables reassign with localized break-dependency reason',
+    /改派不可用：依赖互等不能仅靠改派解除：请打破依赖或终止任务/.test(depLockedDisabled),
+    depLockedDisabled.slice(0, 260))
+  depLockedView.root.unmount(); depLockedView.host.remove()
   const waitRefs = [...(waitSection?.querySelectorAll('[data-wait-ref]') ?? [])]
   const waitRefKinds = new Set(waitRefs.map(node => node.getAttribute('data-wait-ref')))
   check('UC-WAIT-CYCLE wait chain exposes task, instance, ticket and message reference links',
