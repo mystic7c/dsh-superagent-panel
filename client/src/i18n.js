@@ -1130,6 +1130,7 @@ export const TEXT = {
     "coordination.plan-cycle": ["计划依赖成环：{cycle}", "Plan dependencies form a cycle: {cycle}"],
     "coordination.plan-not-proposed": ["计划当前为 {status}，不能执行该操作", "The plan is currently {status}, so this action is not allowed"],
     "coordination.plan-reason-required": ["要求修改需填写理由", "A reason is required when requesting changes"],
+    "coordination.plan-revision-required": ["群回复必须携带修订号", "Group replies must include the plan revision"],
     "coordination.request-id-required": ["请求身份缺失", "The request identity is missing"],
     "coordination.plan-action-invalid": ["计划决定动作无效", "The plan decision action is invalid"],
     "coordination.actor-required": ["决定者身份缺失", "The decision maker is missing"],
