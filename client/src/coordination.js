@@ -359,6 +359,31 @@ Object.assign(PAGE_TEXT, {
   'members.collab.conclusion.closed': ['协同已关闭，历史与结论只读保留', 'Collaboration is closed; history and conclusion remain read-only'],
   'members.collab.conclusion.summaryRequired': ['请填写结论摘要', 'Enter a conclusion summary'],
   'members.collab.readonly': ['协同已关闭，不能继续修改', 'The collaboration is closed and read-only'],
+  'members.collab.wait.title': ['等待链', 'Wait cycles'],
+  'members.collab.wait.empty': ['当前没有互相等待的运行任务或成员', 'No running tasks or members are mutually waiting'],
+  'members.collab.wait.hint': ['等待链只依据内部持久事实判定：计划依赖未完成、成员请求尚未回应。双方共同未完成，不归责单一成员；外部系统等待未知时不推断为互等。', 'Wait cycles use persisted internal facts only: unfinished plan dependencies and unanswered member requests. Both sides are incomplete; no single member is blamed. External waits that cannot be confirmed are not inferred as mutual.'],
+  'members.collab.wait.reason.dependency': ['依赖等待', 'Dependency wait'],
+  'members.collab.wait.reason.response': ['回应等待', 'Response wait'],
+  'members.collab.wait.edge': ['{from} 等待 {to}：{reason}', '{from} waits on {to}: {reason}'],
+  'members.collab.wait.action.cancel_wait': ['取消等待', 'Cancel wait'],
+  'members.collab.wait.action.reassign': ['改派', 'Reassign'],
+  'members.collab.wait.action.break_dependency': ['打破依赖', 'Break dependency'],
+  'members.collab.wait.action.terminate': ['终止任务', 'Terminate task'],
+  'members.collab.wait.reasonLabel': ['解除理由（必填）', 'Resolution reason (required)'],
+  'members.collab.wait.reasonRequired': ['请填写解除理由', 'Enter a resolution reason'],
+  'members.collab.wait.submit': ['确认解除', 'Resolve'],
+  'members.collab.wait.resolved': ['等待链已解除，恢复事件已记录', 'Wait cycle resolved and recovery event recorded'],
+  'members.collab.wait.conflict': ['等待链已变化或已被解除，请核对最新状态后重试', 'The wait cycle changed or was already resolved; reload and try again'],
+  'members.collab.wait.disabled': ['当前不可执行：{action}', 'Currently unavailable: {action}'],
+  'members.collab.wait.blocked': ['等待链未解除，唤醒与派发已暂停', 'Wait cycle present; wake and dispatch are paused'],
+  'members.collab.wait.task': ['涉及任务', 'Task'],
+  'members.collab.wait.target': ['目标实例 ID', 'Target instance ID'],
+  'members.collab.wait.message': ['等待中的请求', 'Pending request'],
+  'members.collab.wait.dependency': ['被依赖任务', 'Blocking task'],
+  'members.collab.wait.confirmBreak': ['我确认通过计划修订移除该依赖', 'I confirm removing this dependency via plan revision'],
+  'members.collab.wait.receipt': ['已记录决定 {id} · 操作者 {operator} · {time} · {action}', 'Decision {id} recorded · operator {operator} · {time} · {action}'],
+  'members.collab.wait.receiptReason': ['理由：{reason}', 'Reason: {reason}'],
+  'members.collab.wait.operator': ['操作者', 'Operator'],
 })
 
 const COLLAB_STATUS_TONE = { preparing: 'info', active: 'outline', paused: 'warning', closed: 'quiet' }
@@ -465,6 +490,275 @@ function PlanTaskCard({ t, task }) {
     {task.description ? <p className="sa-hint">{task.description}</p> : null}
     {task.requiredOutputs?.length ? <p className="sa-hint">{pt(t, 'members.collab.task.outputsLine', { outputs: task.requiredOutputs.join('；') })}</p> : null}
   </div>
+}
+
+function WaitCyclesSection({ t, collab, busy, closed, onResolve, onReconcile, navigate, onJumpMessage, onReload }) {
+  const cycles = Array.isArray(collab?.waitCycles) ? collab.waitCycles : []
+  const tasks = Array.isArray(collab?.currentPlan?.tasks) ? collab.currentPlan.tasks : []
+  const outbox = Array.isArray(collab?.waitOutbox) ? collab.waitOutbox : []
+  const [target, setTarget] = useState(null)
+  const [form, setForm] = useState({ reason: '', taskId: '', targetInstanceId: '', messageId: '', dependsOnTaskId: '', confirmBreak: false })
+  const [receipt, setReceipt] = useState(null)
+  const [conflict, setConflict] = useState(null)
+  const [formError, setFormError] = useState('')
+  const [reconcileTarget, setReconcileTarget] = useState(null)
+  const [reconcileReason, setReconcileReason] = useState('')
+  const [reconcileReceipt, setReconcileReceipt] = useState(null)
+  const [reconcileError, setReconcileError] = useState('')
+  const ACTIONS = ['cancel_wait', 'reassign', 'break_dependency', 'terminate']
+  const reasonText = (cycle, code) => {
+    if (!code) return ''
+    const taskId = (cycle?.tasks ?? [])[0] ?? ''
+    const roleId = (cycle?.nodes ?? []).find(node => node.roleId)?.roleId ?? ''
+    const key = code.startsWith('coordination.wait.') ? `members.collab.wait.reasonCode.${code.slice('coordination.wait.'.length)}` : code
+    return pt(t, key, { task: taskId, taskId, role: roleId, action: '', ticket: '', id: '', kind: '', status: '' })
+  }
+  const taskName = id => {
+    const task = tasks.find(item => item.id === id)
+    return task ? `${task.id} · ${task.title}` : (id || '—')
+  }
+  const memberName = (cycle, instanceId) => {
+    if (!instanceId) return '—'
+    const node = (cycle?.nodes ?? []).find(item => item.instanceId === instanceId)
+    if (node?.name) return node.name
+    const task = tasks.find(item => item.instanceId === instanceId)
+    return task?.instanceName ?? instanceId
+  }
+  const open = (cycle, actionName) => {
+    const responseEdges = (cycle.edges ?? []).filter(edge => edge.reason === 'response' && edge.messageId)
+    const dependencyEdges = (cycle.edges ?? []).filter(edge => edge.reason === 'dependency')
+    const taskId = (cycle.tasks ?? [])[0] ?? (cycle.edges ?? [])[0]?.taskId ?? ''
+    setForm({
+      reason: '',
+      taskId,
+      targetInstanceId: '',
+      messageId: responseEdges[0]?.messageId ?? '',
+      dependsOnTaskId: dependencyEdges[0]?.blockerTaskId ?? dependencyEdges[0]?.toTaskId ?? '',
+      confirmBreak: false,
+    })
+    setFormError(''); setConflict(''); setReceipt(null)
+    setTarget({ cycle, actionName })
+  }
+  const submit = async () => {
+    if (!target?.cycle) return
+    if (!form.reason.trim()) { setFormError(pt(t, 'members.collab.wait.reasonRequired')); return }
+    if (target.actionName === 'break_dependency' && !form.confirmBreak) { setFormError(pt(t, 'members.collab.wait.confirmBreak')); return }
+    setFormError(''); setConflict(null)
+    try {
+      const result = await onResolve(target.cycle, target.actionName, form)
+      setReceipt(result?.waitDecision ?? null)
+      setTarget(null)
+    } catch (failure) {
+      const message = errText(failure)
+      const status = Number(failure?.status) || 0
+      const code = String(failure?.details?.errorI18n?.code ?? failure?.details?.i18n?.code ?? failure?.errorI18n?.code ?? failure?.i18n?.code ?? '')
+      const stale = status === 409 || code === 'coordination.wait.cycle-stale'
+        || code === 'coordination.wait.request-conflict' || code === 'coordination.wait.message-not-open'
+      setConflict({ message, status, code, stale })
+      if (stale || code === 'coordination.store-corrupt') setTarget(null)
+    }
+  }
+  const openReconcile = step => {
+    setReconcileTarget(step); setReconcileReason(''); setReconcileError(''); setReconcileReceipt(null)
+  }
+  const submitReconcile = async () => {
+    if (!reconcileTarget) return
+    if (!reconcileReason.trim()) { setReconcileError(pt(t, 'members.collab.wait.reconcileReasonRequired')); return }
+    setReconcileError('')
+    try {
+      const result = await onReconcile?.(reconcileTarget.decisionId ?? '', reconcileReason.trim())
+      const operator = (result?.waitDecisions ?? []).find(item => item.id === reconcileTarget.decisionId)?.operator?.id ?? '—'
+      setReconcileReceipt({ id: reconcileTarget.decisionId ?? '—', step: reconcileTarget.kind ?? reconcileTarget.key ?? '—',
+        operator, time: new Date().toISOString(), reason: reconcileReason.trim() })
+      setReconcileTarget(null)
+    } catch (failure) {
+      setReconcileError(`${pt(t, 'members.collab.wait.reconcileFailed')}：${errText(failure)}`)
+    }
+  }
+  const targetCycle = target?.cycle
+  const responseEdges = (targetCycle?.edges ?? []).filter(edge => edge.reason === 'response' && edge.messageId)
+  const dependencyEdges = (targetCycle?.edges ?? []).filter(edge => edge.reason === 'dependency')
+  return <section className="sa-instance-section sa-wait-cycles" aria-labelledby="sa-wait-cycles-title">
+    <div className="sa-instance-section-head">
+      <span className="sa-ck-evidence-title" id="sa-wait-cycles-title">{pt(t, 'members.collab.wait.title')}</span>
+      {cycles.length ? <Tag tone="warning">{cycles.length}</Tag> : null}
+    </div>
+    <p className="sa-hint">{pt(t, 'members.collab.wait.hint')}</p>
+    {cycles.length ? <div className="sa-wait-cycle-list">{cycles.map(cycle => <div key={cycle.id} className="sa-plan-card sa-wait-cycle">
+      <div className="sa-plan-task-head">
+        <span className="sa-mono">{cycle.id}</span>
+        <span className="sa-hint">{pt(t, 'members.collab.wait.blocked')}</span>
+      </div>
+      <ol className="sa-list sa-wait-chain">
+        {(cycle.edges ?? []).map((edge, index) => <li key={`${cycle.id}-edge-${index}`}>
+          <span>{pt(t, 'members.collab.wait.edge', {
+            from: memberName(cycle, edge.fromInstanceId ?? edge.from),
+            to: memberName(cycle, edge.toInstanceId ?? edge.to),
+            reason: pt(t, edge.reason === 'dependency' ? 'members.collab.wait.reason.dependency' : 'members.collab.wait.reason.response'),
+          })}</span>
+          <span className="sa-hint">
+            {edge.taskId ? `${pt(t, 'members.collab.wait.task')}: ${taskName(edge.taskId)}` : ''}
+            {edge.blockerTaskId ? ` · ${pt(t, 'members.collab.wait.dependency')}: ${taskName(edge.blockerTaskId)}` : ''}
+            {edge.ticketId ? ` · #${edge.ticketId}` : ''}
+            {edge.messageId ? ` · ${edge.messageId}` : ''}
+            {edge.fromInstanceId || edge.toInstanceId ? ` · ${edge.fromInstanceId ?? ''} → ${edge.toInstanceId ?? ''}` : ''}
+          </span>
+          <div className="sa-wait-refs sa-plan-task-head">
+            {[edge.taskId, edge.blockerTaskId].filter((id, index, list) => id && list.indexOf(id) === index).map(id => {
+              const task = tasks.find(item => item.id === id)
+              return <button key={`task-${id}`} type="button" className="sa-link-button" data-wait-ref="task"
+                onClick={() => {
+                  if (task?.ticketId) navigate?.({ page: 'execution', id: task.ticketId })
+                  else if (task?.instanceId) navigate?.({ page: 'members', member: 'instances', id: task.instanceId })
+                }}>{pt(t, 'members.collab.wait.taskLink', { id })}</button>
+            })}
+            {[edge.fromInstanceId ?? edge.from, edge.toInstanceId ?? edge.to].filter((id, index, list) => id && list.indexOf(id) === index).map(id => (
+              <button key={`instance-${id}`} type="button" className="sa-link-button" data-wait-ref="instance"
+                onClick={() => navigate?.({ page: 'members', member: 'instances', id })}>{pt(t, 'members.collab.wait.instanceLink', { id })}</button>
+            ))}
+            {edge.ticketId ? <button type="button" className="sa-link-button" data-wait-ref="ticket"
+              onClick={() => navigate?.({ page: 'execution', id: edge.ticketId })}>{pt(t, 'members.collab.wait.ticketLink', { id: edge.ticketId })}</button> : null}
+            {edge.messageId ? <button type="button" className="sa-link-button" data-wait-ref="message"
+              onClick={() => onJumpMessage?.(edge.messageId)}>{pt(t, 'members.collab.wait.messageLink', { id: edge.messageId })}</button> : null}
+          </div>
+        </li>)}
+      </ol>
+      <div className="sa-actions sa-wait-actions">
+        {ACTIONS.map(name => {
+          const actions = Array.isArray(cycle.allowedActions) ? cycle.allowedActions : ACTIONS
+          const allowed = actions.includes(name)
+          const reasonCode = !allowed ? (cycle.disabledReasons?.[name] ?? 'coordination.wait.action-not-applicable') : ''
+          const reasonLabel = reasonText(cycle, reasonCode)
+          return <Button key={name} size="sm" variant={name === 'terminate' ? 'ghost' : 'outline'}
+            disabled={busy || closed || !allowed}
+            title={!allowed ? (reasonLabel
+              ? pt(t, 'members.collab.wait.disabledReason', { action: pt(t, `members.collab.wait.action.${name}`), reason: reasonLabel })
+              : pt(t, 'members.collab.wait.disabled', { action: pt(t, `members.collab.wait.action.${name}`) })) : undefined}
+            onClick={() => open(cycle, name)}>{pt(t, `members.collab.wait.action.${name}`)}</Button>
+        })}
+      </div>
+      <div className="sa-wait-disabled-reasons">
+        {ACTIONS.filter(name => !(Array.isArray(cycle.allowedActions) ? cycle.allowedActions : ACTIONS).includes(name)).map(name => {
+          const reasonCode = cycle.disabledReasons?.[name] ?? 'coordination.wait.action-not-applicable'
+          return <span key={`disabled-${name}`} className="sa-hint" data-wait-disabled={name}>
+            {pt(t, 'members.collab.wait.disabledLine', { action: pt(t, `members.collab.wait.action.${name}`), reason: reasonText(cycle, reasonCode) })}
+          </span>
+        })}
+      </div>
+    </div>)}</div> : <EmptyState title={pt(t, 'members.collab.wait.empty')} />}
+    <div className="sa-wait-outbox" data-wait-outbox>
+      <div className="sa-instance-section-head">
+        <span className="sa-field-head">{pt(t, 'members.collab.wait.outbox')}</span>
+        {outbox.length ? <Tag tone="outline">{outbox.length}</Tag> : null}
+      </div>
+      {outbox.length ? <ol className="sa-list sa-wait-outbox-list">
+        {outbox.map(step => <li key={step.key} className="sa-plan-task" data-wait-step={step.key}>
+          <div className="sa-plan-task-head">
+            <Tag tone={step.status === 'unknown' ? 'warning' : step.status === 'failed' ? 'danger' : 'outline'}>
+              {pt(t, `members.collab.wait.outbox.status.${step.status}`)}
+            </Tag>
+            <span className="sa-plan-task-title">{pt(t, `members.collab.wait.outbox.kind.${step.kind}`)}</span>
+            <span className="sa-hint">{pt(t, 'members.collab.wait.outbox.decision', { id: step.decisionId ?? '—' })}</span>
+            <span className="sa-hint">{pt(t, 'members.collab.wait.outbox.attempts', { count: Number(step.attempts) || 0 })}</span>
+          </div>
+          {step.note ? <span className="sa-hint">{pt(t, 'members.collab.wait.outbox.note', { note: step.note })}</span> : null}
+          {step.status === 'unknown' && step.kind === 'terminate_task' ? <div className="sa-actions">
+            <Button size="sm" variant="outline" disabled={busy || closed} data-wait-reconcile={step.decisionId}
+              onClick={() => openReconcile(step)}>{pt(t, 'members.collab.wait.reconcile')}</Button>
+          </div> : null}
+        </li>)}
+      </ol> : <p className="sa-hint">{pt(t, 'members.collab.wait.outbox.empty')}</p>}
+    </div>
+    {reconcileReceipt ? <div className="sa-plan-task" role="status" aria-live="polite" data-wait-reconcile-receipt>
+      <div className="sa-plan-task-head">
+        <Tag tone="outline">{pt(t, 'members.collab.wait.reconciled')}</Tag>
+        <span>{pt(t, 'members.collab.wait.reconcileReceipt', {
+          id: reconcileReceipt.id, step: pt(t, `members.collab.wait.outbox.kind.${reconcileReceipt.step}`),
+          operator: reconcileReceipt.operator, time: reconcileReceipt.time,
+        })}</span>
+      </div>
+      <span className="sa-hint">{pt(t, 'members.collab.wait.reconcileReasonText', { reason: reconcileReceipt.reason })}</span>
+    </div> : null}
+    {receipt ? <div className="sa-plan-task" role="status" aria-live="polite">
+      <div className="sa-plan-task-head">
+        <Tag tone="outline">{pt(t, 'members.collab.wait.title')}</Tag>
+        <span>{pt(t, 'members.collab.wait.receipt', {
+          id: receipt.id ?? '—',
+          operator: receipt.operator?.id ?? receipt.operator ?? '—',
+          time: receipt.createdAt ?? receipt.at ?? '—',
+          action: pt(t, `members.collab.wait.action.${receipt.action ?? receipt.actionType ?? target?.actionName ?? 'cancel_wait'}`),
+        })}</span>
+      </div>
+      {receipt.reason ? <span className="sa-hint">{pt(t, 'members.collab.wait.receiptReason', { reason: receipt.reason })}</span> : null}
+    </div> : null}
+    {conflict ? <div className="sa-role-warning" role="alert" data-wait-conflict={conflict.stale ? 'stale' : (conflict.code || String(conflict.status))}>
+      <span>{conflict.stale ? pt(t, 'members.collab.wait.conflict')
+        : conflict.code === 'coordination.wait.forbidden' ? pt(t, 'members.collab.wait.forbidden')
+        : conflict.code === 'coordination.store-corrupt' ? pt(t, 'members.collab.wait.corrupt')
+        : pt(t, 'members.collab.wait.failed')}：{conflict.message}</span>
+      {conflict.stale ? <Button size="sm" variant="outline" disabled={busy}
+        onClick={() => { setConflict(null); void onReload?.() }}>{pt(t, 'members.collab.wait.reload')}</Button> : null}
+    </div> : null}
+    {target ? <Modal open onClose={() => setTarget(null)}
+      title={`${pt(t, 'members.collab.wait.title')} · ${pt(t, `members.collab.wait.action.${target.actionName}`)}`}
+      footer={<>
+        <Button variant="ghost" onClick={() => setTarget(null)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy || closed || !form.reason.trim()} onClick={() => { void submit() }}>
+          {pt(t, 'members.collab.wait.submit')}
+        </Button>
+      </>}>
+      <div className="sa-settings-stack">
+        {formError ? <p className="sa-error" role="alert">{formError}</p> : null}
+        {target.actionName === 'cancel_wait' ? <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'members.collab.wait.message')}</span>
+          <Select value={form.messageId} onChange={value => setForm(current => ({ ...current, messageId: value }))}
+            options={responseEdges.map(edge => ({ value: edge.messageId, label: `${edge.messageId} · ${taskName(edge.taskId)}` }))} />
+        </label> : null}
+        {['reassign', 'break_dependency', 'terminate'].includes(target.actionName) ? <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'members.collab.wait.task')}</span>
+          <Select value={form.taskId} onChange={value => setForm(current => ({ ...current, taskId: value }))}
+            options={(targetCycle?.tasks ?? []).map(id => ({ value: id, label: taskName(id) }))} />
+        </label> : null}
+        {target.actionName === 'reassign' ? <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'members.collab.wait.target')}</span>
+          <Input value={form.targetInstanceId} maxLength={200}
+            onChange={event => setForm(current => ({ ...current, targetInstanceId: event.target.value }))} />
+        </label> : null}
+        {target.actionName === 'break_dependency' ? <>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'members.collab.wait.dependency')}</span>
+            <Select value={form.dependsOnTaskId} onChange={value => setForm(current => ({ ...current, dependsOnTaskId: value }))}
+              options={dependencyEdges.map(edge => ({ value: edge.blockerTaskId ?? edge.toTaskId ?? '', label: taskName(edge.blockerTaskId ?? edge.toTaskId) }))} />
+          </label>
+          <label className="sa-check"><input type="checkbox" checked={form.confirmBreak}
+            onChange={event => setForm(current => ({ ...current, confirmBreak: event.target.checked }))} />
+            {pt(t, 'members.collab.wait.confirmBreak')}</label>
+        </> : null}
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'members.collab.wait.reasonLabel')}</span>
+          <textarea className="sa-textarea" rows={3} value={form.reason} maxLength={2000}
+            onChange={event => setForm(current => ({ ...current, reason: event.target.value }))} />
+        </label>
+      </div>
+    </Modal> : null}
+    {reconcileTarget ? <Modal open onClose={() => setReconcileTarget(null)}
+      title={`${pt(t, 'members.collab.wait.reconcileTitle')} · ${reconcileTarget.decisionId ?? ''}`}
+      footer={<>
+        <Button variant="ghost" onClick={() => setReconcileTarget(null)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy || closed || !reconcileReason.trim()} data-wait-reconcile-submit
+          onClick={() => { void submitReconcile() }}>{pt(t, 'members.collab.wait.reconcileSubmit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <p className="sa-hint">{pt(t, 'members.collab.wait.reconcileHint')}</p>
+        {reconcileError ? <p className="sa-error" role="alert" data-wait-reconcile-error>{reconcileError}</p> : null}
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t, 'members.collab.wait.reconcileReason')}</span>
+          <textarea className="sa-textarea" rows={3} value={reconcileReason} maxLength={2000}
+            onChange={event => setReconcileReason(event.target.value)} />
+        </label>
+      </div>
+    </Modal> : null}
+  </section>
 }
 
 function PlanTasksEditor({ t, form, setForm, roles }) {
@@ -661,6 +955,45 @@ export function CollaborationsView({ route }) {
   }
   const action = (collab, name, payload = {}) => actReload(() =>
     call('POST engine/collaboration/:id/action', { id: collab.id, body: { action: name, payload } }))
+  const resolveWait = async (cycle, actionName, form) => {
+    if (!selected) return undefined
+    const payload = {
+      action: actionName, cycleId: cycle.id, snapshotHash: cycle.snapshotHash,
+      requestId: `wait-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      reason: String(form.reason ?? '').trim(),
+    }
+    if (actionName === 'cancel_wait') payload.messageId = form.messageId
+    if (actionName === 'reassign') { payload.taskId = form.taskId; payload.targetInstanceId = String(form.targetInstanceId ?? '').trim() }
+    if (actionName === 'break_dependency') { payload.taskId = form.taskId; payload.dependsOnTaskId = form.dependsOnTaskId; payload.confirm = true }
+    if (actionName === 'terminate') payload.taskId = form.taskId
+    setBusy(true); setError('')
+    try {
+      const result = await call('POST engine/collaboration/:id/action', { id: selected.id, body: { action: 'wait.resolve', payload } })
+      await reload()
+      notify(pt(t, 'members.collab.wait.resolved'))
+      return result
+    } catch (failure) {
+      const message = errText(failure); setError(message); notify(message)
+      await reload()
+      throw failure
+    } finally { setBusy(false) }
+  }
+  const reconcileWait = async (decisionId, reason) => {
+    if (!selected) return undefined
+    setBusy(true); setError('')
+    try {
+      const result = await call('POST engine/collaboration/:id/action', { id: selected.id, body: {
+        action: 'wait.reconcile', payload: { decisionId, reason: String(reason ?? '').trim() },
+      } })
+      await reload()
+      notify(pt(t, 'members.collab.wait.reconciled'))
+      return result
+    } catch (failure) {
+      const message = errText(failure); setError(message); notify(message)
+      await reload()
+      throw failure
+    } finally { setBusy(false) }
+  }
 
   const defaultPlanForm = current => {
     const investigator = executionRoles.find(role => role.workType === 'investigation') ?? executionRoles[0]
@@ -1040,7 +1373,18 @@ export function CollaborationsView({ route }) {
     return ''
   }
 
-  if (resource.error && !data) return <ErrorState error={resource.error} onRetry={() => { void reload() }} />
+  if (resource.error && !data) {
+    const code = String(resource.error?.details?.errorI18n?.code ?? resource.error?.details?.i18n?.code ?? resource.error?.errorI18n?.code ?? '')
+    if (code === 'coordination.store-corrupt') {
+      return <Section title={pt(t, 'members.collab.title')}>
+        <div className="sa-role-warning" role="alert" data-wait-corrupt="true">
+          <span>{pt(t, 'members.collab.wait.corrupt')}：{errText(resource.error)}</span>
+          <Button size="sm" variant="outline" onClick={() => { void reload() }}>{pt(t, 'members.collab.wait.reload')}</Button>
+        </div>
+      </Section>
+    }
+    return <ErrorState error={resource.error} onRetry={() => { void reload() }} />
+  }
   if (!data) return <Skeleton rows={5} />
   const closed = selected?.status === 'closed'
   const unavailable = selected?.coordinatorUnavailable === true
@@ -1194,6 +1538,9 @@ export function CollaborationsView({ route }) {
                   {pt(t, 'members.collab.form.autoAcceptConclusion')}</label>
               </div>
             </div>
+
+            <WaitCyclesSection t={t} collab={selected} busy={busy} closed={closed} onResolve={resolveWait}
+              onReconcile={reconcileWait} navigate={navigate} onJumpMessage={jumpToMessage} onReload={reload} />
 
             <div className="sa-instance-section">
               <div className="sa-instance-section-head">

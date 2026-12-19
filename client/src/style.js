@@ -664,6 +664,14 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-collab-observation { display: flex; flex-direction: column; gap: var(--sa-sp-4); margin-top: var(--sa-sp-8); padding: var(--sa-sp-8); border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); overflow-wrap: anywhere; }
 .sa-collab-observation-list { margin: 0; padding-left: var(--sa-sp-16); }
 .sa-collab-observation-actions { display: flex; flex-wrap: wrap; gap: var(--sa-sp-4); }
+.sa-wait-chain { margin: 0; padding-left: var(--sa-sp-16); display: grid; gap: var(--sa-sp-4); overflow-wrap: anywhere; }
+.sa-wait-chain li { display: grid; gap: var(--sa-sp-4); }
+.sa-wait-actions { margin-top: var(--sa-sp-8); flex-wrap: wrap; }
+.sa-wait-refs { flex-wrap: wrap; gap: var(--sa-sp-4); }
+.sa-wait-disabled-reasons { display: grid; gap: var(--sa-sp-4); margin-top: var(--sa-sp-4); overflow-wrap: anywhere; }
+.sa-wait-outbox { display: grid; gap: var(--sa-sp-8); margin-top: var(--sa-sp-12); }
+.sa-wait-outbox-list { display: grid; gap: var(--sa-sp-8); margin: 0; padding: 0; }
+.sa-wait-outbox-list .sa-plan-task { overflow-wrap: anywhere; }
 .sa-plan-tasks { display: flex; flex-direction: column; gap: var(--sa-sp-8); }
 .sa-plan-task { display: flex; flex-direction: column; gap: var(--sa-sp-4); padding: var(--sa-sp-8);
   border: 0.5px solid var(--sa-line); border-radius: var(--sa-r-md); list-style: none; }
