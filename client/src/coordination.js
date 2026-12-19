@@ -277,6 +277,49 @@ Object.assign(PAGE_TEXT, {
   'members.collab.messages.status.recorded': ['已记录', 'Recorded'],
   'members.collab.messages.resolve': ['标记已解决', 'Mark resolved'],
   'members.collab.messages.resolved': ['交流已标记为已解决', 'Message marked resolved'],
+  'members.collab.messages.status.replied': ['已回应', 'Replied'],
+  'members.collab.messages.recipient': ['接收实例（可选，定向）', 'Recipient instance (optional, targeted)'],
+  'members.collab.messages.recipientNone': ['不指定', 'Unspecified'],
+  'members.collab.messages.to': ['接收实例', 'Recipient'],
+  'members.collab.messages.taskShort': ['任务', 'Task'],
+  'members.collab.messages.expectedAction': ['期望动作', 'Expected action'],
+  'members.collab.messages.expectedActionHint': ['可选：期望接收实例完成的动作', 'Optional: action expected from the recipient'],
+  'members.collab.messages.evidence': ['证据引用', 'Evidence references'],
+  'members.collab.messages.evidencePlaceholder': ['每行一个，或逗号分隔', 'One per line or comma separated'],
+  'members.collab.messages.snapshot': ['版本快照', 'Version snapshot'],
+  'members.collab.messages.snapshotHint': ['发送时自动记录序号、计划修订与任务快照', 'Automatically records message seq, plan revision and task snapshot on send'],
+  'members.collab.messages.reply': ['回应', 'Reply'],
+  'members.collab.messages.replyTitle': ['回应定向消息', 'Reply to targeted message'],
+  'members.collab.messages.replyTo': ['关联原消息', 'In reply to'],
+  'members.collab.messages.replies': ['回应', 'Replies'],
+  'members.collab.messages.replyEvidence': ['回应证据引用', 'Reply evidence references'],
+  'members.collab.messages.replyEvidenceRequired': ['回应定向消息必须填写证据引用', 'A reply to a targeted message requires evidence references'],
+  'members.collab.messages.replyResult': ['期望动作结果', 'Action result'],
+  'members.collab.messages.replyResultPlaceholder': ['说明期望动作完成情况', 'Describe the outcome of the expected action'],
+  'members.collab.messages.replyResultRequired': ['该消息期望动作需要填写结果', 'This message expects an action result'],
+  'members.collab.messages.replyResolved': ['同时标记原消息已解决', 'Also mark the original message resolved'],
+  'members.collab.messages.replySent': ['回应已发送并关联原消息', 'Reply sent and linked to the original message'],
+  'members.collab.messages.actionResult': ['动作结果', 'Action result'],
+  'members.collab.messages.receipts': ['回执', 'Receipts'],
+  'members.collab.messages.receipt.delivered': ['已投递', 'Delivered'],
+  'members.collab.messages.receipt.read': ['已读', 'Read'],
+  'members.collab.messages.receipt.replied': ['已回应', 'Replied'],
+  'members.collab.messages.receipt.resolved': ['已解决', 'Resolved'],
+  'members.collab.messages.delivery.delivered': ['投递成功', 'Delivered'],
+  'members.collab.messages.delivery.pending': ['待投递', 'Pending'],
+  'members.collab.messages.delivery.failed': ['投递失败', 'Delivery failed'],
+  'members.collab.messages.receiptPending': ['未发生', 'not yet'],
+  'members.collab.messages.markRead': ['标记已读', 'Mark read'],
+  'members.collab.messages.readDone': ['{instance} 已标记已读', '{instance} marked read'],
+  'members.collab.messages.retry': ['重试投递', 'Retry delivery'],
+  'members.collab.messages.retryDone': ['已重试投递 {message} → {instance}', 'Retried delivery {message} → {instance}'],
+  'members.collab.messages.retryFailed': ['重试仍失败：{error}', 'Retry still failed: {error}'],
+  'members.collab.messages.gaps': ['缺失序号区间', 'Missing seq ranges'],
+  'members.collab.messages.backfill': ['补读', 'Backfill'],
+  'members.collab.messages.backfillDone': ['已补读 {from}–{to}：返回 {count} 条；剩余缺失 {missing}', 'Backfilled {from}–{to}: {count} message(s); still missing {missing}'],
+  'members.collab.messages.backfillNone': ['无', 'none'],
+  'members.collab.messages.collapse': ['收起', 'Collapse'],
+  'members.collab.messages.expand': ['展开全文', 'Show full message'],
   'members.collab.suggestions.none': ['没有成员建议', 'No suggestions'],
   'members.collab.suggestions.add': ['提出建议', 'Add suggestion'],
   'members.collab.suggestions.addTitle': ['向协调者提出建议', 'Suggest to coordinator'],
@@ -544,7 +587,10 @@ export function CollaborationsView({ route }) {
   const [suggestionOpen, setSuggestionOpen] = useState(false)
   const [suggestionForm, setSuggestionForm] = useState({ instanceId: '', kind: 'reinforce', note: '' })
   const [messageOpen, setMessageOpen] = useState(false)
-  const [messageForm, setMessageForm] = useState({ fromInstanceId: '', kind: 'observation', taskId: '', body: '' })
+  const [messageForm, setMessageForm] = useState({ fromInstanceId: '', toInstanceId: '', kind: 'observation', taskId: '', expectedAction: '', evidenceRefs: '', body: '' })
+  const [replyTarget, setReplyTarget] = useState(undefined)
+  const [replyForm, setReplyForm] = useState({ evidenceRefs: '', actionResult: '', resolved: false, body: '' })
+  const [messageNotice, setMessageNotice] = useState('')
   const [conclusionOpen, setConclusionOpen] = useState(false)
   const [conclusionForm, setConclusionForm] = useState({ summary: '', confirmed: '', counterEvidence: '',
     openQuestions: '', evidenceRefs: '', designChoices: '', impact: '', verification: '', nextSteps: '',
@@ -850,18 +896,85 @@ export function CollaborationsView({ route }) {
     if (result) notify(pt(t, accept ? 'members.collab.conclusion.acceptedDone' : 'members.collab.conclusion.rejectedDone'))
   }
   const openMessage = () => {
-    setMessageForm({ fromInstanceId: '', kind: 'observation', taskId: '', body: '' })
+    setMessageForm({ fromInstanceId: '', toInstanceId: '', kind: 'observation', taskId: '', expectedAction: '', evidenceRefs: '', body: '' })
     setError(''); setMessageOpen(true)
   }
   const submitMessage = async () => {
     if (!selected || !messageForm.body.trim()) return
+    const evidenceRefs = listOf(messageForm.evidenceRefs)
     const result = await action(selected, 'message.add', {
       ...(messageForm.fromInstanceId ? { fromInstanceId: messageForm.fromInstanceId } : {}),
+      ...(messageForm.toInstanceId ? { toInstanceId: messageForm.toInstanceId } : {}),
       kind: messageForm.kind,
       ...(messageForm.taskId ? { taskId: messageForm.taskId } : {}),
+      ...(messageForm.expectedAction.trim() ? { expectedAction: messageForm.expectedAction.trim() } : {}),
+      ...(evidenceRefs.length ? { evidenceRefs } : {}),
       body: messageForm.body.trim(),
     })
     if (result) { setMessageOpen(false); notify(pt(t, 'members.collab.messages.sent')) }
+  }
+  const openReply = message => {
+    setReplyTarget(message)
+    setReplyForm({ evidenceRefs: '', actionResult: '', resolved: false, body: '' })
+    setError(''); setMessageNotice('')
+  }
+  const submitReply = async () => {
+    if (!selected || !replyTarget || !replyForm.body.trim()) return
+    const evidenceRefs = listOf(replyForm.evidenceRefs)
+    if (replyTarget.toInstanceId && !evidenceRefs.length) {
+      const message = pt(t, 'members.collab.messages.replyEvidenceRequired')
+      setError(message); notify(message); return
+    }
+    if (replyTarget.toInstanceId && replyTarget.expectedAction && !replyForm.actionResult.trim()) {
+      const message = pt(t, 'members.collab.messages.replyResultRequired')
+      setError(message); notify(message); return
+    }
+    const result = await action(selected, 'message.add', {
+      ...(replyTarget.toInstanceId ? { fromInstanceId: replyTarget.toInstanceId } : {}),
+      kind: 'answer',
+      replyTo: replyTarget.id,
+      ...(replyTarget.taskId ? { taskId: replyTarget.taskId } : {}),
+      ...(evidenceRefs.length ? { evidenceRefs } : {}),
+      ...(replyForm.actionResult.trim() ? { actionResult: replyForm.actionResult.trim() } : {}),
+      ...(replyForm.resolved ? { resolved: true } : {}),
+      body: replyForm.body.trim(),
+    })
+    if (result) {
+      const done = pt(t, 'members.collab.messages.replySent')
+      setReplyTarget(undefined); setMessageNotice(done); notify(done)
+    }
+  }
+  const readMessage = async (message, receipt) => {
+    if (!selected) return
+    const result = await action(selected, 'message.read', { messageId: message.id, instanceId: receipt.instanceId })
+    if (result) setMessageNotice(pt(t, 'members.collab.messages.readDone', { instance: receipt.instanceId }))
+  }
+  const retryMessage = async (message, receipt) => {
+    if (!selected) return
+    const result = await action(selected, 'message.retry', { messageId: message.id, instanceId: receipt.instanceId })
+    if (!result) return
+    const updated = (result.messages ?? []).find(item => item.id === message.id)
+    const next = (updated?.receipts ?? []).find(item => item.instanceId === receipt.instanceId)
+    if (next?.deliveryStatus === 'failed') {
+      setMessageNotice(pt(t, 'members.collab.messages.retryFailed', { error: next.lastDeliveryError ?? '' }))
+    } else {
+      setMessageNotice(pt(t, 'members.collab.messages.retryDone', { message: message.id, instance: receipt.instanceId }))
+    }
+  }
+  const backfillRange = async (fromSeq, toSeq) => {
+    if (!selected) return
+    const result = await action(selected, 'message.backfill', { fromSeq, toSeq })
+    if (!result) return
+    const backfill = result.backfill ?? {}
+    const missing = (backfill.missingRanges ?? []).map(([from, to]) => `${from}–${to}`).join('、')
+    setMessageNotice(pt(t, 'members.collab.messages.backfillDone', {
+      from: fromSeq, to: toSeq, count: backfill.messages?.length ?? 0,
+      missing: missing || pt(t, 'members.collab.messages.backfillNone'),
+    }))
+  }
+  const jumpToMessage = id => {
+    const element = typeof document !== 'undefined' && document.getElementById ? document.getElementById(`sa-msg-${id}`) : null
+    if (element) { element.scrollIntoView?.({ block: 'center' }); element.focus?.() }
   }
   const runCoordinator = async () => {
     if (!selected) return
@@ -902,7 +1015,10 @@ export function CollaborationsView({ route }) {
   }
   const resolveMessage = async message => {
     if (!selected) return
-    const result = await action(selected, 'message.resolve', { messageId: message.id })
+    const result = await action(selected, 'message.resolve', {
+      messageId: message.id,
+      ...(message.toInstanceId ? { instanceId: message.toInstanceId } : {}),
+    })
     if (result) notify(pt(t, 'members.collab.messages.resolved'))
   }
   const eventSummary = event => {
@@ -1188,21 +1304,82 @@ export function CollaborationsView({ route }) {
                 <span className="sa-ck-evidence-title">{pt(t, 'members.collab.messages.title')}</span>
                 {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openMessage}>{pt(t, 'members.collab.messages.add')}</Button> : null}
               </div>
-              {selected.messages?.length ? <ul className="sa-list">{selected.messages.slice().reverse().map(item => {
+              {selected.messageGaps?.length ? <div className="sa-plan-task-head" role="status" aria-live="polite">
+                <Tag tone="warning">{pt(t, 'members.collab.messages.gaps')}: {selected.messageGaps.map(([from, to]) => `${from}–${to}`).join(', ')}</Tag>
+                {selected.messageGaps.map(([from, to]) => <Button key={`${from}-${to}`} size="sm" variant="outline" disabled={busy}
+                  onClick={() => { void backfillRange(from, to) }}>{pt(t, 'members.collab.messages.backfill')} {from}–{to}</Button>)}
+              </div> : null}
+              <p className="sa-hint" role="status" aria-live="polite">{messageNotice}</p>
+              {selected.messages?.length ? <ul className="sa-list">{selected.messages.map(item => {
                 const author = messageMembers.find(member => member.id === item.fromInstanceId)
-                return <li key={item.id} className="sa-plan-task">
+                const recipient = messageMembers.find(member => member.id === item.toInstanceId)
+                const receipts = Array.isArray(item.receipts) ? item.receipts : []
+                const replies = Array.isArray(item.replyIds) ? item.replyIds : []
+                const snapshot = item.snapshot
+                const taskSnapshot = snapshot?.taskSnapshot
+                const receiptStages = ['delivered', 'read', 'replied', 'resolved']
+                return <li key={item.id} id={`sa-msg-${item.id}`} tabIndex={-1} className="sa-plan-task" data-message-id={item.id}>
                   <div className="sa-plan-task-head">
                     <span className="sa-mono">{item.id}</span>
                     <Tag tone="quiet">{pt(t, `members.collab.messages.${item.kind}`)}</Tag>
                     <span className="sa-hint">{author ? `${author.name} (${author.id})` : (item.fromInstanceId ?? pt(t, 'members.collab.messages.fromOperator'))}</span>
-                    {item.taskId ? <span className="sa-mono">{item.taskId}</span> : null}
+                    {item.toInstanceId ? <span className="sa-hint" data-message-to={item.toInstanceId}>{pt(t, 'members.collab.messages.to')}: {recipient ? `${recipient.name} (${recipient.id})` : item.toInstanceId}</span> : null}
+                    {item.taskId ? <span className="sa-mono">{pt(t, 'members.collab.messages.taskShort')} {item.taskId}</span> : null}
+                    {item.expectedAction ? <span className="sa-hint">{pt(t, 'members.collab.messages.expectedAction')}: {item.expectedAction}</span> : null}
                     {item.status ? <Tag tone={item.status === 'open' ? 'warning' : item.status === 'resolved' ? 'outline' : 'quiet'}>
                       {pt(t, `members.collab.messages.status.${item.status}`)}</Tag> : null}
+                    {!closed ? <Button size="sm" variant="ghost" disabled={busy}
+                      onClick={() => openReply(item)}>{pt(t, 'members.collab.messages.reply')}</Button> : null}
                     {!closed && item.status === 'open' ? <Button size="sm" variant="ghost" disabled={busy}
                       onClick={() => { void resolveMessage(item) }}>{pt(t, 'members.collab.messages.resolve')}</Button> : null}
                     <When at={item.at} />
                   </div>
-                  <p>{item.body}</p>
+                  {item.replyTo ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.replyTo')}:</span>
+                    <Button size="sm" variant="ghost" onClick={() => jumpToMessage(item.replyTo)}>{item.replyTo}</Button>
+                  </div> : null}
+                  {replies.length ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.replies')}:</span>
+                    {replies.map(id => <Button key={id} size="sm" variant="ghost" onClick={() => jumpToMessage(id)}>{id}</Button>)}
+                  </div> : null}
+                  {item.body.length > 240
+                    ? <details><summary>{item.body.slice(0, 160)}… · {pt(t, 'members.collab.messages.expand')}</summary>
+                      <p style={{ overflowWrap: 'anywhere' }}>{item.body}</p></details>
+                    : <p style={{ overflowWrap: 'anywhere' }}>{item.body}</p>}
+                  {item.evidenceRefs?.length ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.evidence')}:</span>
+                    {item.evidenceRefs.map(ref => <Tag key={ref} tone="quiet">{ref}</Tag>)}
+                  </div> : null}
+                  {item.actionResult ? <p className="sa-hint">{pt(t, 'members.collab.messages.actionResult')}: {item.actionResult}</p> : null}
+                  {snapshot ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.snapshot')}: seq {snapshot.seq ?? '—'} · r{snapshot.planRevision ?? '—'}{taskSnapshot ? ` · ${taskSnapshot.id} ${taskSnapshot.title ?? ''}` : ''}</span>
+                  </div> : null}
+                  {receipts.length ? <ul className="sa-list sa-message-receipts">
+                    <li className="sa-hint">{pt(t, 'members.collab.messages.receipts')}</li>
+                    {receipts.map(receipt => {
+                      const receiver = messageMembers.find(member => member.id === receipt.instanceId)
+                      const delivery = receipt.deliveryStatus ?? 'pending'
+                      return <li key={receipt.instanceId} className="sa-plan-task-head" data-receipt-instance={receipt.instanceId}>
+                        <span className="sa-hint">{pt(t, 'members.collab.messages.to')}: {receiver ? `${receiver.name} (${receiver.id})` : receipt.instanceId}</span>
+                        <Tag tone={delivery === 'failed' ? 'warning' : delivery === 'delivered' ? 'outline' : 'quiet'}>
+                          {pt(t, `members.collab.messages.delivery.${delivery}`)}
+                          {delivery === 'failed' && receipt.lastDeliveryError ? ` · ${receipt.lastDeliveryError}` : ''}
+                        </Tag>
+                        {receiptStages.map(stage => {
+                          const at = receipt[`${stage}At`]
+                          return <span key={stage} className="sa-hint" data-receipt-stage={stage}>
+                            {pt(t, `members.collab.messages.receipt.${stage}`)}: {at
+                              ? <When at={at} />
+                              : pt(t, 'members.collab.messages.receiptPending')}
+                          </span>
+                        })}
+                        {!closed && delivery === 'delivered' && !receipt.readAt ? <Button size="sm" variant="ghost" disabled={busy}
+                          onClick={() => { void readMessage(item, receipt) }}>{pt(t, 'members.collab.messages.markRead')}</Button> : null}
+                        {!closed && delivery === 'failed' ? <Button size="sm" variant="outline" disabled={busy}
+                          onClick={() => { void retryMessage(item, receipt) }}>{pt(t, 'members.collab.messages.retry')}</Button> : null}
+                      </li>
+                    })}
+                  </ul> : null}
                 </li>
               })}</ul> : <p className="sa-hint">{pt(t, 'members.collab.messages.none')}</p>}
             </div>
@@ -1437,13 +1614,17 @@ export function CollaborationsView({ route }) {
     {messageOpen ? <Modal open onClose={() => setMessageOpen(false)} title={pt(t, 'members.collab.messages.addTitle')}
       footer={<>
         <Button variant="ghost" onClick={() => setMessageOpen(false)}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy || !messageForm.body.trim()} onClick={() => { void submitMessage() }}>{pt(t, 'members.collab.messages.submit')}</Button>
+        <Button variant="primary" disabled={busy || !messageForm.body.trim()} aria-busy={busy} onClick={() => { void submitMessage() }}>{pt(t, 'members.collab.messages.submit')}</Button>
       </>}>
       <div className="sa-settings-stack">
         <div className="sa-field-grid">
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.from')}</span>
             <Select value={messageForm.fromInstanceId} onChange={value => setMessageForm(current => ({ ...current, fromInstanceId: value }))}
               options={[{ value: '', label: pt(t, 'members.collab.messages.fromOperator') },
+                ...messageMembers.map(member => ({ value: member.id, label: `${member.name} (${member.id})` }))]} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.recipient')}</span>
+            <Select value={messageForm.toInstanceId} onChange={value => setMessageForm(current => ({ ...current, toInstanceId: value }))}
+              options={[{ value: '', label: pt(t, 'members.collab.messages.recipientNone') },
                 ...messageMembers.map(member => ({ value: member.id, label: `${member.name} (${member.id})` }))]} /></label>
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.kind')}</span>
             <Select value={messageForm.kind} onChange={value => setMessageForm(current => ({ ...current, kind: value }))}
@@ -1453,9 +1634,49 @@ export function CollaborationsView({ route }) {
             <Select value={messageForm.taskId} onChange={value => setMessageForm(current => ({ ...current, taskId: value }))}
               options={[{ value: '', label: pt(t, 'members.collab.messages.taskNone') },
                 ...(selected?.currentPlan?.tasks ?? []).map(task => ({ value: task.id, label: `${task.id} · ${task.title}` }))]} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.expectedAction')}</span>
+            <Input value={messageForm.expectedAction} placeholder={pt(t, 'members.collab.messages.expectedActionHint')}
+              onChange={event => setMessageForm(current => ({ ...current, expectedAction: event.target.value }))} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.messages.evidence')}</span>
+            <Input value={messageForm.evidenceRefs} placeholder={pt(t, 'members.collab.messages.evidencePlaceholder')}
+              onChange={event => setMessageForm(current => ({ ...current, evidenceRefs: event.target.value }))} /></label>
           <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.body')}</span>
             <textarea className="sa-textarea" rows={3} value={messageForm.body}
               onChange={event => setMessageForm(current => ({ ...current, body: event.target.value }))} /></label>
+          <p className="sa-hint sa-field-wide">{pt(t, 'members.collab.messages.snapshotHint')}</p>
+        </div>
+      </div>
+    </Modal> : null}
+
+    {replyTarget ? <Modal open onClose={() => setReplyTarget(undefined)} title={pt(t, 'members.collab.messages.replyTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setReplyTarget(undefined)}>{t('cancel')}</Button>
+        <Button variant="primary" aria-busy={busy}
+          disabled={busy || !replyForm.body.trim()
+            || (Boolean(replyTarget.toInstanceId) && (!listOf(replyForm.evidenceRefs).length
+              || (Boolean(replyTarget.expectedAction) && !replyForm.actionResult.trim())))}
+          onClick={() => { void submitReply() }}>{pt(t, 'members.collab.messages.submit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <p className="sa-hint">{pt(t, 'members.collab.messages.replyTo')}: <span className="sa-mono">{replyTarget.id}</span>{replyTarget.expectedAction ? ` · ${replyTarget.expectedAction}` : ''}</p>
+        <p style={{ overflowWrap: 'anywhere' }}>{replyTarget.body}</p>
+        <div className="sa-field-grid">
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.replyEvidence')}</span>
+            <textarea className="sa-textarea" rows={2} value={replyForm.evidenceRefs} placeholder={pt(t, 'members.collab.messages.evidencePlaceholder')}
+              aria-required={Boolean(replyTarget.toInstanceId)}
+              onChange={event => setReplyForm(current => ({ ...current, evidenceRefs: event.target.value }))} /></label>
+          {replyTarget.expectedAction ? <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.replyResult')}</span>
+            <textarea className="sa-textarea" rows={2} value={replyForm.actionResult} placeholder={pt(t, 'members.collab.messages.replyResultPlaceholder')}
+              aria-required
+              onChange={event => setReplyForm(current => ({ ...current, actionResult: event.target.value }))} /></label> : null}
+          <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'members.collab.messages.body')}</span>
+            <textarea className="sa-textarea" rows={3} value={replyForm.body}
+              onChange={event => setReplyForm(current => ({ ...current, body: event.target.value }))} /></label>
+          <label className="sa-field sa-field-wide">
+            <span className="sa-field-head">
+              <input type="checkbox" checked={replyForm.resolved}
+                onChange={event => setReplyForm(current => ({ ...current, resolved: event.target.checked }))} /> {pt(t, 'members.collab.messages.replyResolved')}
+            </span></label>
         </div>
       </div>
     </Modal> : null}
