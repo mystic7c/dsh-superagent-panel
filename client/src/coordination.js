@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Section, Skeleton, When } from "./widgets.js"
 import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
+import { RoleGuardPanel } from "./ticket-detail.js"
 import { React, h, useMemo, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
@@ -1585,6 +1586,10 @@ export function CollaborationsView({ route }) {
                     </div>
                     {task.description ? <p className="sa-hint">{task.description}</p> : null}
                     {task.requiredOutputs?.length ? <p className="sa-hint">{pt(t, 'members.collab.task.outputsLine', { outputs: task.requiredOutputs.join('；') })}</p> : null}
+                    {task.dispatchGuard && task.dispatchGuard.status !== 'allowed'
+                      ? <RoleGuardPanel guard={task.dispatchGuard}
+                        target={{ targetType: 'coordination-task', collaborationId: selected.id, taskId: task.id,
+                          expectedRevision: task.roleGuardRevision ?? 0 }} onDone={reload} /> : null}
                   </div>)}
                 </div>
               </div> : <div className="sa-plan-card">

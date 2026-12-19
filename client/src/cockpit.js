@@ -17,7 +17,7 @@ import { PAGE_TEXT, pt } from "./localtext.js"
 import { codedText } from "./i18n.js"
 import { useLiveResource } from "./live-model.js"
 import { panelDefaultRepo, panelRepos, ticketBaseView, ticketStatus } from "./live-ui.js"
-import { StructuredReportView, TicketDetail } from "./ticket-detail.js"
+import { RoleGuardPanel, StructuredReportView, TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
 import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
@@ -2131,7 +2131,7 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, reconcileRun, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, reconcileRun, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -2485,7 +2485,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
             const expanded = Boolean(expandedNodes[node.id])
             const summaryId = `sa-node-summary-${node.id}`
             const current = currentNode?.id === node.id
-            return <tr key={node.id} className={`sa-ck-node-row${current ? ' is-highlighted' : ''}`} data-state={node.status}
+            return <React.Fragment key={node.id}>
+            <tr className={`sa-ck-node-row${current ? ' is-highlighted' : ''}`} data-state={node.status}
               data-current={current ? 'true' : undefined}
               data-attention-id={`node:${node.id}`}>
               <td>{wfStageText(t, node.lifecycleStage ?? node.id)}</td>
@@ -2535,6 +2536,13 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
                 {!node.ticketId && !['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status) ? '—' : null}
               </div></td>
             </tr>
+            {node.dispatchGuard && node.dispatchGuard.status !== 'allowed'
+              ? <tr className="sa-ck-node-guard-row"><td colSpan={6}>
+                <RoleGuardPanel guard={node.dispatchGuard}
+                  target={{ targetType: 'workflow-node', goalId: goal.id, nodeId: node.id,
+                    expectedRevision: node.roleGuardRevision ?? 0 }} onDone={() => onRefresh?.()} />
+              </td></tr> : null}
+            </React.Fragment>
           })}</tbody>
         </table>
       </div>
@@ -4263,7 +4271,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
       reconcileRun={actions.reconcileRun}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
-      highlightAcId={focusAc?.id} />
+      highlightAcId={focusAc?.id} onRefresh={actions.refresh} />
     <ActivityBlock goal={goal} />
     <GoalCommentModal goal={goal} open={noteOpen} initialKind={noteKind} stopped={state === 'stopped'}
       busy={actions.busy} onClose={() => setNoteOpen(false)} onSubmit={actions.correction} />

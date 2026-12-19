@@ -501,6 +501,9 @@ export function apply(ctx, config = {}) {
           }
           send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {})); return
         }
+        if (method === 'POST' && second === 'role-guard' && (third === 'decision' || third === 'resolve')) {
+          send(res, 200, await engine.resolveRoleGuardDecision(body ?? {})); return
+        }
         // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）：协同/计划/事件唤醒/替换/成员建议/结论包。
         if (method === 'GET' && second === 'collaborations') {
           send(res, 200, engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
@@ -1191,6 +1194,8 @@ export function apply(ctx, config = {}) {
       // Engine-level conflicts (one action per Ticket at a time) carry their own client status instead of a 500.
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
         sendResponse(res, error.httpStatus, { error: error.message,
+          ...(error?.code ? { code: error.code } : {}),
+          ...(error?.dispatchGuard ? { dispatchGuard: error.dispatchGuard } : {}),
           ...(error?.i18n?.code ? { errorI18n: error.i18n } : {}) })
         return
       }

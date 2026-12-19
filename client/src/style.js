@@ -2149,4 +2149,17 @@ button.sa-signal-toggle, button.sa-signal-text { border: 0; background: none; pa
 .sa-worker-path { min-width: 0; overflow-wrap: anywhere; font-size: var(--sa-fs-sm);
   color: var(--sa-label-tertiary); }
 .sa-worker-default { max-width: 360px; }
+
+/* Role guard: status card, wrapping conflict points, and modal form. */
+.sa-role-guard { min-width: 0; overflow-wrap: anywhere; }
+.sa-role-guard-head, .sa-role-guard-actions { flex-wrap: wrap; min-width: 0; }
+.sa-role-guard-summary { min-width: 0; overflow-wrap: anywhere; }
+.sa-role-guard-points { margin: var(--sa-sp-4) 0 0; padding-left: var(--sa-sp-16); display: grid; gap: var(--sa-sp-4);
+  min-width: 0; }
+.sa-role-guard-points li { min-width: 0; overflow-wrap: anywhere; }
+.sa-role-guard-snapshot { min-width: 0; overflow-wrap: anywhere; }
+.sa-role-guard-disabled-reason { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sa-role-guard-form { display: flex; flex-direction: column; gap: var(--sa-sp-8); min-width: 0; }
+.sa-role-guard-form .sa-field { min-width: 0; }
+.sa-role-guard-form .sa-hint { margin: 0; overflow-wrap: anywhere; }
 `
