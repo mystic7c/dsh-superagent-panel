@@ -310,6 +310,20 @@ export function apply(ctx, config = {}) {
             throw error
           }
         }
+        // Attention pins: display-only ordering preference in its own ledger; never mutates inbox/goal state.
+        if (method === 'POST' && second === 'attention' && third === 'pin' && segments.length === 4) {
+          send(res, 200, await engine.setAttentionPin({ key: body?.key, pinned: body?.pinned }))
+          return
+        }
+        // Merged reminder read/close: changes only the reminder delivery record, never any decision ledger.
+        if (method === 'POST' && second === 'notification' && third && (segments[3] === 'read' || segments[3] === 'close')
+          && segments.length === 5) {
+          const action = segments[3]
+          const item = action === 'read' ? await engine.readReminder?.(third) : await engine.closeReminder?.(third)
+          if (!item) throw new ActionError(404, `未知通知：${third}`, { errorI18n: routeI18n('routes.notification-unknown', { id: third }) })
+          send(res, 200, { item })
+          return
+        }
         // Group notifications (outbox.js): settings, counts and the recent ledger for the settings page.
         if (method === 'GET' && second === 'notifications') {
           send(res, 200, await engine.notifyView?.() ?? { enabled: false, counts: { pending: 0, sent: 0 }, items: [] })

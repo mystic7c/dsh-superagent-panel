@@ -83,6 +83,30 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.scope.goal': ['整目标受阻', 'Blocks the goal'],
   'ck.needs.scope.node': ['节点等待', 'Node waiting'],
   'ck.needs.scope.ticket': ['工单等待', 'Ticket waiting'],
+  'ck.needs.sortBasis': ['排序：置顶 → 阻塞影响 → 等待时长 → 稳定 id', 'Sort: pinned → blocking impact → waiting time → stable id'],
+  'ck.needs.impact.0': ['阻断目标推进/交付', 'Blocks goal progress/delivery'],
+  'ck.needs.impact.1': ['阻断工作流节点', 'Blocks workflow node'],
+  'ck.needs.impact.2': ['阻断工单', 'Blocks Ticket'],
+  'ck.needs.impact.3': ['非阻断诊断', 'Non-blocking diagnostic'],
+  'ck.needs.pin': ['置顶', 'Pin'],
+  'ck.needs.unpin': ['取消置顶', 'Unpin'],
+  'ck.needs.pinAria': ['置顶 {title}', 'Pin {title}'],
+  'ck.needs.unpinAria': ['取消置顶 {title}', 'Unpin {title}'],
+  'ck.needs.pinnedTag': ['已置顶', 'Pinned'],
+  'ck.needs.pinError': ['置顶保存失败：{error}', 'Failed to save pin: {error}'],
+  'ck.needs.waiting': ['已等待', 'Waiting'],
+  'ck.reminders.title': ['合并提醒', 'Merged reminders'],
+  'ck.reminders.readonlyNote': ['已读或关闭不授权决定；请逐项通过原路径处理。',
+    'Reading or closing does not authorize any decision; handle each one through its original path.'],
+  'ck.reminders.openPath': ['打开原路径', 'Open original path'],
+  'ck.reminders.read': ['标为已读', 'Mark read'],
+  'ck.reminders.readDone': ['已读', 'Read'],
+  'ck.reminders.close': ['关闭提醒', 'Close reminder'],
+  'ck.reminders.status.pending': ['待处理', 'Pending'],
+  'ck.reminders.status.resolved': ['已处理', 'Handled'],
+  'ck.reminders.status.expired': ['已过期', 'Expired'],
+  'ck.reminders.decisionAria': ['决定：{title}', 'Decision: {title}'],
+  'ck.reminders.actionError': ['提醒操作失败：{error}', 'Reminder action failed: {error}'],
   'ck.needs.error': ['待办列表读取失败，以下可能不完整。', 'The inbox failed to load; items below may be incomplete.'],
   'ck.needs.retry': ['重试', 'Retry'],
   'ck.needs.kind.acConfirm': ['人工 AC 待确认', 'Manual AC awaiting a verdict'],
@@ -1210,7 +1234,16 @@ const stampMsOf = value => {
   const parsed = Date.parse(value)
   return Number.isNaN(parsed) ? 0 : parsed
 }
-const attentionRankOf = item => item?.scope === 'goal' ? 0 : item?.scope === 'node' ? 1 : 2
+const attentionImpactOf = item => {
+  const explicit = Number(item?.impact)
+  if (Number.isFinite(explicit) && explicit >= 0 && explicit <= 3) return explicit
+  if (item?.kind === 'compliance') return 3
+  return item?.scope === 'goal' ? 0 : item?.scope === 'node' ? 1 : 2
+}
+const compareCodePoints = (left, right) => {
+  const a = String(left ?? ''), b = String(right ?? '')
+  return a === b ? 0 : a < b ? -1 : 1
+}
 const attentionSinceMs = item => { const ms = stampMsOf(item?.since); return ms > 0 ? ms : Number.POSITIVE_INFINITY }
 /**
  * Host 投影缺 `attention` 时的兼容回退：用同一份 needsHumanKind 与 projection 字段拼出最小待办项。
@@ -1249,8 +1282,9 @@ const attentionItemView = (t, goal, raw) => {
   const target = String(raw?.target ?? contract.target ?? '')
   const revision = raw?.revision ?? contract.revision ?? null
   const since = raw?.since ?? goal?.lastActivityAt ?? null
-  const base = { key: `goal:${goal.id}:${raw?.id ?? kind}:${raw?.acId ?? raw?.nodeId ?? ''}`,
-    id: String(raw?.id ?? `need:${kind}`), source: 'goal', kind, scope, since,
+  const base = { key: `attention:${goal.id}:${raw?.id ?? kind}`,
+    id: String(raw?.id ?? `need:${kind}`), source: 'goal', kind, scope, since, goalId: goal.id,
+    impact: attentionImpactOf(raw),
     target, revision: revision === null || revision === undefined ? null : revision }
   if (kind === 'ac-confirm') {
     const acId = String(raw?.acId ?? '')
@@ -1324,17 +1358,20 @@ const attentionItemView = (t, goal, raw) => {
 }
 const inboxAttentionItemView = (t, raw, ticketId, goalId, ticketTitles) => {
   const kind = String(raw?.kind ?? 'ticket')
+  const stableKey = `inbox:${String(raw?.dedupeKey ?? '').trim()
+    || `${ticketId || raw?.id || 'unknown'}:${kind}:${raw?.id ?? ''}`}`
+  const impact = attentionImpactOf(raw)
   if (kind === 'stale-decision') {
     const oldVersion = String(raw?.refs?.oldVersion ?? '')
     const newVersion = String(raw?.refs?.newVersion ?? '')
     const inputKind = String(raw?.refs?.inputKind ?? '')
     const reason = String(raw?.refs?.reasonCode ?? '')
-    return { key: `inbox:${raw?.id ?? ''}:stale-decision`, id: String(raw?.id ?? ''), source: 'inbox', kind,
+    return { key: stableKey, dedupeKey: raw?.dedupeKey, id: String(raw?.id ?? ''), source: 'inbox', kind,
       scope: 'ticket', ticketId, runId: '', goalId: goalId ?? '', title: pt(t, 'ck.stale.inbox.title', { old: oldVersion, new: newVersion }),
       label: pt(t, 'ck.needs.kind.staleDecision'),
       action: goalId ? pt(t, 'ck.needs.action.openGoal') : pt(t, 'ck.needs.action.openTicket'),
       detail: pt(t, 'ck.stale.inbox.detail', { kind: inputKind, reason }),
-      target: newVersion, revision: null, since: raw?.createdAt ?? raw?.updatedAt ?? null }
+      target: newVersion, revision: null, since: raw?.createdAt ?? raw?.updatedAt ?? null, impact }
   }
   const labelKey = kind === 'gate' ? 'ck.needs.kind.gate'
     : kind === 'accept' ? 'ck.needs.kind.accept'
@@ -1342,12 +1379,22 @@ const inboxAttentionItemView = (t, raw, ticketId, goalId, ticketTitles) => {
         : kind === 'merge' ? 'ck.needs.kind.merge' : 'ck.needs.kind.ticket'
   const title = String(ticketTitles.get(ticketId) ?? '').trim()
     || (t.lang === 'zh' ? String(raw?.title ?? '').trim() : '') || ticketId || String(raw?.id ?? '')
-  return { key: `inbox:${raw?.id ?? ticketId}:${kind}`, id: String(raw?.id ?? ''), source: 'inbox', kind,
+  return { key: stableKey, dedupeKey: raw?.dedupeKey, id: String(raw?.id ?? ''), source: 'inbox', kind,
     scope: 'ticket', ticketId, runId: raw?.refs?.runId ?? '', goalId: goalId ?? '', title,
     label: pt(t, labelKey), action: pt(t, 'ck.needs.action.openTicket'), detail: '', target: '', revision: null,
-    since: raw?.createdAt ?? raw?.updatedAt ?? null }
+    since: raw?.createdAt ?? raw?.updatedAt ?? null, impact }
 }
-const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles }) => {
+const compareAttentionItems = (pinned) => (left, right) => {
+  const leftPin = pinned.has(left.key) ? 0 : 1
+  const rightPin = pinned.has(right.key) ? 0 : 1
+  if (leftPin !== rightPin) return leftPin - rightPin
+  const impact = attentionImpactOf(left) - attentionImpactOf(right)
+  if (impact !== 0) return impact
+  const leftSince = attentionSinceMs(left), rightSince = attentionSinceMs(right)
+  if (leftSince !== rightSince) return leftSince < rightSince ? -1 : 1
+  return compareCodePoints(left.key, right.key)
+}
+const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles, pins = [] }) => {
   const goalById = new Map(goals.map(goal => [goal.id, goal]))
   const ticketGoal = new Map()
   for (const goal of goals) {
@@ -1381,17 +1428,20 @@ const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles }) => {
     const goalId = explicit && goalById.has(explicit) ? explicit : (ticketGoal.get(ticketId) ?? '')
     groupOf(goalId).items.push(inboxAttentionItemView(t, raw, ticketId, goalId, ticketTitles))
   }
-  const byKindThenWait = (left, right) => attentionRankOf(left) - attentionRankOf(right)
-    || attentionSinceMs(left) - attentionSinceMs(right) || String(left.id).localeCompare(String(right.id))
-  const list = [...groups.values()].filter(group => group.items.length).map(group => ({
-    ...group,
-    items: [...group.items].sort(byKindThenWait),
-    rank: Math.min(...group.items.map(attentionRankOf)),
-    since: Math.min(...group.items.map(attentionSinceMs)),
-  }))
-  return list.sort((left, right) => left.rank - right.rank
-    || (left.since === right.since ? 0 : left.since < right.since ? -1 : 1)
-    || String(left.key).localeCompare(String(right.key)))
+  const pinned = new Set(Array.isArray(pins) ? pins : [])
+  const compare = compareAttentionItems(pinned)
+  const list = [...groups.values()].filter(group => group.items.length).map(group => {
+    const items = [...group.items].sort(compare)
+    return {
+      ...group,
+      items,
+      rank: Math.min(...items.map(attentionImpactOf)),
+      since: Math.min(...items.map(attentionSinceMs)),
+      pinned: items.some(item => pinned.has(item.key)),
+    }
+  })
+  return list.sort((left, right) => compare(left.items[0], right.items[0])
+    || compareCodePoints(left.key, right.key))
 }
 const scopeIdsOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
   .map(entry => (typeof entry === 'string' ? entry : entry?.uc))
@@ -1446,16 +1496,20 @@ const todoCountOf = (goal) => {
 }
 
 /** UI-01/UI-02「需要你」工作台：按目标分组的待办项，每项都是同一目标/工单的直达入口。 */
-function NeedsBoard({ groups, error, loading, onOpenItem, onOpenGoal, onRetry }) {
+function NeedsBoard({ groups, reminders = [], error, loading, onOpenItem, onOpenGoal, onRetry,
+  pins = [], pinsSupported = false, pinBusy, onTogglePin, onOpenDecision, reminderBusy, onReadReminder, onCloseReminder }) {
   const { t } = usePanel()
   const total = groups.reduce((sum, group) => sum + group.items.length, 0)
-  if (!total && !error) return null
+  const pinnedSet = new Set(Array.isArray(pins) ? pins : [])
+  if (!total && !error && !reminders.length) return null
+  const decisionStatusKey = status => `ck.reminders.status.${['pending', 'resolved', 'expired'].includes(status) ? status : 'pending'}`
   return <section className="sa-needs" aria-label={pt(t, 'ck.needs.title')}>
     <div className="sa-needs-head">
       <span className="sa-needs-title">{pt(t, 'ck.needs.title')}</span>
       <span className="sa-count" data-empty={total ? 'false' : 'true'}>{total}</span>
       <span className="sa-hint sa-needs-hint">{pt(t, 'ck.needs.hint')}</span>
     </div>
+    {total ? <p className="sa-hint sa-needs-basis">{pt(t, 'ck.needs.sortBasis')}</p> : null}
     {error ? <div className="sa-needs-error" role="alert">
       <span>{pt(t, 'ck.needs.error')}</span>
       <Button size="sm" variant="ghost" disabled={loading} onClick={onRetry}>{pt(t, 'ck.needs.retry')}</Button>
@@ -1470,29 +1524,85 @@ function NeedsBoard({ groups, error, loading, onOpenItem, onOpenGoal, onRetry })
           : null}
       </div>
       <ul className="sa-needs-list">
-        {group.items.map(item => <li key={item.key}>
-          <button type="button" className="sa-needs-item" onClick={() => onOpenItem?.(item, group.goalId)}
-            aria-label={`${item.label}：${item.title}（${item.action}）`}>
-            <span className="sa-needs-item-main">
-              <span className="sa-needs-item-top">
-                <span className="sa-needs-kind">{item.label}</span>
-                <span className="sa-needs-item-title">{item.title}</span>
-              </span>
-              <span className="sa-needs-item-meta">
+        {group.items.map(item => {
+          const isPinned = pinnedSet.has(item.key)
+          const isBusy = Boolean(pinBusy?.has?.(item.key))
+          const impact = attentionImpactOf(item)
+          return <li key={item.key}>
+          <div className="sa-needs-row" data-pinned={isPinned ? 'true' : 'false'}>
+            <button type="button" className="sa-needs-item" onClick={() => onOpenItem?.(item, group.goalId)}
+              aria-label={`${item.label}：${item.title}（${item.action}）`}>
+              <span className="sa-needs-item-main">
+                <span className="sa-needs-item-top">
+                  <span className="sa-needs-kind">{item.label}</span>
+                  {isPinned ? <span className="sa-needs-pinned-tag">{pt(t, 'ck.needs.pinnedTag')}</span> : null}
+                  <span className="sa-needs-item-title">{item.title}</span>
+                </span>
+                <span className="sa-needs-item-meta">
+                  <span className="sa-needs-impact" data-impact={impact}>{pt(t, `ck.needs.impact.${impact}`)}</span>
                 <span className="sa-needs-scope" data-scope={item.scope}>
                   {pt(t, item.scope === 'goal' ? 'ck.needs.scope.goal' : item.scope === 'node' ? 'ck.needs.scope.node' : 'ck.needs.scope.ticket')}
                 </span>
                 {item.ticketId ? <span className="sa-mono">{item.ticketId}</span> : null}
                 {item.target ? <span className="sa-mono">{item.target}{item.revision !== null ? ` · r${item.revision}` : ''}</span> : null}
                 {item.detail ? <span className="sa-needs-detail">{item.detail}</span> : null}
-                {item.since ? <span className="sa-needs-since"><When at={item.since} /></span> : null}
+                {item.since ? <span className="sa-needs-since"><span>{pt(t, 'ck.needs.waiting')}</span> <When at={item.since} /></span> : null}
+                </span>
               </span>
-            </span>
-            <span className="sa-needs-action">{item.action}</span>
-          </button>
-        </li>)}
+              <span className="sa-needs-action">{item.action}</span>
+            </button>
+            {pinsSupported && onTogglePin
+              ? <button type="button" className="sa-needs-pin" aria-pressed={isPinned ? 'true' : 'false'}
+                aria-label={pt(t, isPinned ? 'ck.needs.unpinAria' : 'ck.needs.pinAria', { title: item.title })}
+                aria-busy={isBusy ? 'true' : undefined} disabled={isBusy}
+                onClick={() => onTogglePin(item, !isPinned)}>
+                {pt(t, isPinned ? 'ck.needs.unpin' : 'ck.needs.pin')}
+              </button>
+              : null}
+          </div>
+        </li>
+        })}
       </ul>
     </div>)}
+    {reminders.length ? <div className="sa-reminders" aria-label={pt(t, 'ck.reminders.title')}>
+      <div className="sa-reminders-head">
+        <span className="sa-needs-title">{pt(t, 'ck.reminders.title')}</span>
+        <span className="sa-hint sa-reminders-note">{pt(t, 'ck.reminders.readonlyNote')}</span>
+      </div>
+      {reminders.map(reminder => {
+        const busy = Boolean(reminderBusy?.has?.(reminder.id))
+        return <article key={reminder.id} className="sa-reminder">
+          <div className="sa-reminder-head">
+            <span className="sa-reminder-title">{reminder.priority ? `${reminder.priority} · ` : ''}{pt(t, 'ck.reminders.title')}</span>
+            {reminder.createdAt ? <span className="sa-needs-since"><When at={reminder.createdAt} /></span> : null}
+            <span className="sa-reminder-actions">
+              <Button size="sm" variant="ghost" disabled={busy || Boolean(reminder.readAt)}
+                onClick={() => onReadReminder?.(reminder)}>
+                {pt(t, reminder.readAt ? 'ck.reminders.readDone' : 'ck.reminders.read')}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => onCloseReminder?.(reminder)}>
+                {pt(t, 'ck.reminders.close')}
+              </Button>
+            </span>
+          </div>
+          <ul className="sa-reminder-decisions">
+            {reminder.decisions.map(decision => <li key={decision.decisionKey} className="sa-reminder-decision">
+              <span className="sa-reminder-decision-main">
+                <span className="sa-needs-item-title">{decision.title || decision.decisionKey}</span>
+                {decision.ticketCode ? <span className="sa-mono">T-{decision.ticketCode}</span> : null}
+                <span className="sa-reminder-status" data-status={decision.status ?? 'pending'}>
+                  {pt(t, decisionStatusKey(decision.status))}
+                </span>
+              </span>
+              <button type="button" className="sa-reminder-open" onClick={() => onOpenDecision?.(decision)}
+                aria-label={pt(t, 'ck.reminders.decisionAria', { title: decision.title || decision.decisionKey }) + ` · ${pt(t, 'ck.reminders.openPath')}`}>
+                {pt(t, 'ck.reminders.openPath')}
+              </button>
+            </li>)}
+          </ul>
+        </article>
+      })}
+    </div> : null}
   </section>
 }
 
@@ -1504,7 +1614,9 @@ function unlinkedTicketRows(goals, queue) {
 }
 
 function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew, compact = false,
-  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox, onOpenTicket }) {
+  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox, onOpenTicket,
+  attentionPins, pinsSupported = false, pinBusy, onTogglePin, mergedReminders = [], onOpenDecision,
+  reminderBusy, onReadReminder, onCloseReminder }) {
   const { t } = usePanel()
   // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
@@ -1540,7 +1652,10 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
     </div>
     {!compact
       ? <NeedsBoard groups={attentionGroups} error={inboxError} loading={inboxLoading}
-        onOpenItem={onOpenAttention} onOpenGoal={onOpenGoal} onRetry={onRetryInbox} />
+        onOpenItem={onOpenAttention} onOpenGoal={onOpenGoal} onRetry={onRetryInbox}
+        pins={attentionPins} pinsSupported={pinsSupported} pinBusy={pinBusy} onTogglePin={onTogglePin}
+        reminders={mergedReminders} onOpenDecision={onOpenDecision} reminderBusy={reminderBusy}
+        onReadReminder={onReadReminder} onCloseReminder={onCloseReminder} />
       : null}
     <div className="sa-ck2-grid">
       <div className="sa-ck2-head" aria-hidden="true">
@@ -4462,7 +4577,16 @@ export function CockpitPage({ route }) {
     }
   }
   const inboxItems = Array.isArray(inbox.data?.items) ? inbox.data.items : []
-  const attentionGroups = buildAttentionGroups({ t, goals, inboxItems, ticketTitles })
+  const pinsSupported = Array.isArray(inbox.data?.attentionPins)
+  const serverPins = pinsSupported ? inbox.data.attentionPins.filter(key => typeof key === 'string') : []
+  const mergedReminders = Array.isArray(inbox.data?.mergedReminders) ? inbox.data.mergedReminders : []
+  const [pinPreview, setPinPreview] = useState({})
+  const [pinBusy, setPinBusy] = useState(() => new Set())
+  const [reminderBusy, setReminderBusy] = useState(() => new Set())
+  const pinSet = new Set(serverPins)
+  for (const [key, value] of Object.entries(pinPreview)) { if (value) pinSet.add(key); else pinSet.delete(key) }
+  const attentionPins = [...pinSet]
+  const attentionGroups = buildAttentionGroups({ t, goals, inboxItems, ticketTitles, pins: attentionPins })
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
   const select = useCallback(id => navigate({ page: 'cockpit', goal: id }), [navigate])
@@ -4474,6 +4598,34 @@ export function CockpitPage({ route }) {
   const reloadAll = useCallback(async () => {
     await Promise.all([reload(), panelReload?.(), reloadInbox?.()])
   }, [reload, panelReload, reloadInbox])
+  const togglePin = useCallback(async (item, nextPinned) => {
+    const key = item?.key
+    if (!key || !pinsSupported) return
+    setPinPreview(prev => ({ ...prev, [key]: nextPinned }))
+    setPinBusy(prev => new Set(prev).add(key))
+    try {
+      await call('POST engine/attention/pin', { body: { key, pinned: nextPinned } })
+      await reloadInbox?.().catch(() => {})
+    } catch (error) {
+      notify(pt(t, 'ck.needs.pinError', { error: errorTextOf(error) }))
+    } finally {
+      setPinPreview(prev => { const next = { ...prev }; delete next[key]; return next })
+      setPinBusy(prev => { const next = new Set(prev); next.delete(key); return next })
+    }
+  }, [call, notify, pinsSupported, reloadInbox, t])
+  const reminderAct = useCallback(async (reminder, action) => {
+    const id = reminder?.id
+    if (!id || !['read', 'close'].includes(action)) return
+    setReminderBusy(prev => new Set(prev).add(id))
+    try {
+      await call(`POST engine/notification/:id/${action}`, { id })
+      await reloadInbox?.().catch(() => {})
+    } catch (error) {
+      notify(pt(t, 'ck.reminders.actionError', { error: errorTextOf(error) }))
+    } finally {
+      setReminderBusy(prev => { const next = new Set(prev); next.delete(id); return next })
+    }
+  }, [call, notify, reloadInbox, t])
 
   const busy = useRef(false)
   const act = useCallback(async (action, body = {}) => {
@@ -4538,6 +4690,15 @@ export function CockpitPage({ route }) {
     if (!goalId) return
     setPendingAttention({ goalId, id: item.id, kind: item.kind })
     select(goalId)
+  }, [navigate, select])
+  const openDecision = useCallback(decision => {
+    if (!decision) return
+    if (decision.source === 'inbox' && decision.ticketId) {
+      navigate({ page: 'cockpit', id: String(decision.ticketId), ...(decision.goalId ? { goal: String(decision.goalId) } : {}) })
+      return
+    }
+    if (decision.goalId) { select(String(decision.goalId)); return }
+    if (decision.ticketId) navigate({ page: 'cockpit', id: String(decision.ticketId) })
   }, [navigate, select])
   useEffect(() => {
     if (!pendingAttention || route.goal !== pendingAttention.goalId) return undefined
@@ -4751,6 +4912,10 @@ export function CockpitPage({ route }) {
         filter={filter ?? (goals.some(isNeeds) ? 'needs' : 'active')} compact={Boolean(drawerGoal)} onFilter={changeFilter} selectedId={drawerGoal?.id} onSelect={select}
         attentionGroups={attentionGroups} inboxError={inbox.error} inboxLoading={inbox.loading}
         onOpenAttention={openAttention} onOpenGoal={id => select(id)} onRetryInbox={() => { void inbox.reload() }}
+        attentionPins={attentionPins} pinsSupported={pinsSupported} pinBusy={pinBusy} onTogglePin={togglePin}
+        mergedReminders={mergedReminders} onOpenDecision={openDecision} reminderBusy={reminderBusy}
+        onReadReminder={reminder => { void reminderAct(reminder, 'read') }}
+        onCloseReminder={reminder => { void reminderAct(reminder, 'close') }}
         onOpenTicket={id => navigate({ page: 'cockpit', id })}
         onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
       {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
