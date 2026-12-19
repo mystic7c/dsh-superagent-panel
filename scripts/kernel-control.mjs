@@ -3,9 +3,10 @@ import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { openKernelStore } from '../lib/orchestration/store.js'
 import { KernelControl } from '../lib/orchestration/service.js'
 import { parseCommandJSON } from '../lib/orchestration/request.js'
-import { previewLegacyState, assertSeparateRoots } from '../lib/orchestration/legacy.js'
+import { previewLegacyState, assertSeparateRoots, assertLegacyHandoff } from '../lib/orchestration/legacy.js'
 
-const [root, action, requestId, task] = process.argv.slice(2)
+const argv = process.argv.slice(2)
+const [root, action, requestId, task] = argv
 const arity = new Map([
   ['init', 2], ['status', 2], ['show', 3], ['run', 4], ['resume', 3], ['configure', 3], ['artifact', 3],
   ['preview-legacy', 3], ['migrate-legacy', 3], ['verify-migration', 2], ['rollback-migration', 3],
@@ -59,8 +60,12 @@ function readJsonInput(path, failureCode) {
 
 let store
 try {
-  if (!root || !isAbsolute(root) || arity.get(action) !== process.argv.length - 2) {
-    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|merge-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
+  const migrateInflight = action === 'migrate-legacy' && argv.length === 5 && argv[3] === '--allow-inflight'
+  if (action === 'migrate-legacy' && argv.length > 3 && !migrateInflight) {
+    throw Object.assign(new Error('migrate-legacy 仅支持可选参数 --allow-inflight /absolute/handoff.json'), { code: 'KERNEL_OPTIONS_INVALID' })
+  }
+  if (!root || !isAbsolute(root) || (arity.get(action) !== argv.length && !migrateInflight)) {
+    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source [--allow-inflight /absolute/handoff.json]|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|merge-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
   }
   const accessInput = action === 'access-set' ? readJsonInput(requestId, 'KERNEL_ACCESS_INPUT_INVALID') : undefined
   process.on('SIGINT', stop)
@@ -71,15 +76,23 @@ try {
     if (!preview.ok) process.exitCode = 2
   } else if (action === 'migrate-legacy') {
     // A blocked preview must not create the target kernel directory: check the read-only source before initializing.
+    const options = migrateInflight
+      ? { allowInflight: true, handoff: readJsonInput(argv[4], 'KERNEL_MIGRATION_HANDOFF_MISMATCH') }
+      : undefined
     const preview = await previewLegacyState(requestId)
-    if (!preview.ok) {
+    let proceed = preview.ok
+    if (options) {
+      assertLegacyHandoff(preview, options.handoff)
+      proceed = true
+    }
+    if (!proceed) {
       console.log(JSON.stringify(preview))
       process.exitCode = 2
     } else {
       assertSeparateRoots(root, preview.source)
       store = await openKernelStore({ root, mode: 'independent', initialize: true })
       const control = new KernelControl(store)
-      console.log(JSON.stringify(await control.migrateLegacy(requestId)))
+      console.log(JSON.stringify(await control.migrateLegacy(requestId, options)))
     }
   } else {
     store = await openKernelStore({ root, mode: 'independent', initialize: action === 'init' })
