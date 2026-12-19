@@ -8,6 +8,7 @@
  */
 import { homedir } from 'node:os'
 import { goalAccessStatus } from './lib/live/goal-access.js'
+import { guardDecision, forgedIdentityFields, normalizeDecisionAction } from './lib/live/decision-request.js'
 import { join } from 'node:path'
 import { createEngine } from './lib/live/engine.js'
 import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-json.js'
@@ -545,7 +546,18 @@ export function apply(ctx, config = {}) {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          send(res, 200, await engine.collaborationAction(third, body.action, body?.payload ?? {}, { peer })); return
+          const collabPayload = body?.payload ?? {}
+          if (forgedIdentityFields(collabPayload).length) {
+            let collabGoal = ''
+            try { collabGoal = engine.coordination?.collaborationView?.(third)?.goalId ?? '' } catch { collabGoal = '' }
+            await guardDecision({
+              stateDir, goalId: collabGoal, action: normalizeDecisionAction(body.action.replace(/^plan\./, 'plan.')),
+              requestKey: String(collabPayload.requestId ?? '').trim(), payload: collabPayload,
+              archive: engine.coordination?.staleArchive, scope: 'coordination', source: 'panel',
+              apply: async () => { throw new ActionError(409, '请求身份或来源无效，已拒绝', { errorI18n: routeI18n('routes.action-required') }) },
+            })
+          }
+          send(res, 200, await engine.collaborationAction(third, body.action, collabPayload, { peer })); return
         }
         // "核验": ask one backend whether it can take work right now instead of trusting a cached answer (§4).
         if (method === 'POST' && second === 'bots' && third === 'verify') {

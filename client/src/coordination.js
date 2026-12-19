@@ -138,6 +138,7 @@ Object.assign(PAGE_TEXT, {
   'members.collab.plan.replyHint': ['群内可回复：采纳 {code} r{revision} / 修改 {code} r{revision}：理由 / 不采纳 {code} r{revision}', 'In the group reply: adopt {code} r{revision} / revise {code} r{revision}: reason / reject {code} r{revision}'],
   'members.collab.plan.reject': ['不采纳', 'Reject plan'],
   'members.collab.plan.adoptedDone': ['计划 r{revision} 已采纳，成员实例与任务已建立', 'Plan r{revision} adopted; member instances and tasks created'],
+  'members.collab.plan.replayedDone': ['该计划决定已处理：显示首次生效结果，本次未重复生效。', 'This plan decision was already handled; showing the first applied result without applying it again.'],
   'members.collab.plan.rejectedDone': ['已记录不采纳，保留当前已采纳计划', 'Rejection recorded; the current adopted plan is kept'],
   'members.collab.plan.rejectTitle': ['不采纳计划', 'Reject plan'],
   'members.collab.plan.rejectReason': ['不采纳理由（可选）', 'Reason (optional)'],
@@ -1394,8 +1395,9 @@ export function CollaborationsView({ route }) {
       revision: plan.revision, replyCode: plan.replyCode ?? '',
     })
     if (result) {
-      const text = result.planDecisionOutcome === 'replayed'
-        ? pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision })
+      const replayed = result.planDecisionOutcome === 'replayed' || result.replayed === true || result.outcome === 'replayed'
+      const text = replayed
+        ? pt(t, 'members.collab.plan.replayedDone')
         : pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision })
       announcePlan(text)
     }
@@ -1410,7 +1412,8 @@ export function CollaborationsView({ route }) {
     })
     if (result) {
       setReviseTarget(undefined); setReviseReason('')
-      announcePlan(pt(t, 'members.collab.plan.requestChangesDone'))
+      const replayed = result.planDecisionOutcome === 'replayed' || result.replayed === true || result.outcome === 'replayed'
+      announcePlan(pt(t, replayed ? 'members.collab.plan.replayedDone' : 'members.collab.plan.requestChangesDone'))
     }
   }
   const observationAction = async (name, promptId) => {
@@ -1424,7 +1427,11 @@ export function CollaborationsView({ route }) {
       requestId: planRequestId(selected.id, rejectTarget.id, 'reject'),
       revision: rejectTarget.revision, replyCode: rejectTarget.replyCode ?? '',
     })
-    if (result) { setRejectTarget(undefined); setRejectReason(''); announcePlan(pt(t, 'members.collab.plan.rejectedDone')) }
+    if (result) {
+      setRejectTarget(undefined); setRejectReason('')
+      const replayed = result.planDecisionOutcome === 'replayed' || result.replayed === true || result.outcome === 'replayed'
+      announcePlan(pt(t, replayed ? 'members.collab.plan.replayedDone' : 'members.collab.plan.rejectedDone'))
+    }
   }
   const updateTaskStatus = async (task, status) => {
     if (!selected) return
