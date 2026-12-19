@@ -1196,6 +1196,8 @@ export function apply(ctx, config = {}) {
         sendResponse(res, error.httpStatus, { error: error.message,
           ...(error?.code ? { code: error.code } : {}),
           ...(error?.dispatchGuard ? { dispatchGuard: error.dispatchGuard } : {}),
+          ...(error?.planDecision ? { planDecision: error.planDecision } : {}),
+          ...(error?.plan ? { plan: error.plan } : {}),
           ...(error?.i18n?.code ? { errorI18n: error.i18n } : {}) })
         return
       }

@@ -8,7 +8,7 @@ import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
 import { RoleGuardPanel } from "./ticket-detail.js"
-import { React, h, useMemo, useState } from "./react.js"
+import { React, h, useMemo, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
   'members.tab.collaborations': ['协同', 'Collaborations'],
@@ -28,7 +28,12 @@ Object.assign(PAGE_TEXT, {
   'members.collab.plan.proposed': ['待采纳', 'Proposed'],
   'members.collab.plan.adopted': ['已采纳', 'Adopted'],
   'members.collab.plan.rejected': ['已拒绝', 'Rejected'],
+  'members.collab.plan.revision-requested': ['待生成新修订', 'Awaiting revised plan'],
   'members.collab.plan.superseded': ['已被替代', 'Superseded'],
+  'members.collab.plan.result.adopt': ['已采纳', 'adopted the plan'],
+  'members.collab.plan.result.revise': ['已登记修改意见', 'requested changes'],
+  'members.collab.plan.result.reject': ['已记录不采纳', 'rejected the plan'],
+  'members.collab.plan.conflictDecision': ['该计划修订已处理：{actor} 于 {at} {result}。请刷新后查看最新计划。', 'This plan revision is already handled: {actor} {result} at {at}. Refresh to see the latest plan.'],
   'members.collab.task.planned': ['待安排', 'Planned'],
   'members.collab.task.waiting': ['等待前置', 'Waiting on dependencies'],
   'members.collab.task.ready': ['就绪', 'Ready'],
@@ -121,12 +126,19 @@ Object.assign(PAGE_TEXT, {
   'members.collab.plan.draftInitial': ['起草初始计划', 'Draft initial plan'],
   'members.collab.plan.revise': ['提出计划修订', 'Propose plan revision'],
   'members.collab.plan.adopt': ['采纳计划', 'Adopt plan'],
-  'members.collab.plan.reject': ['拒绝计划', 'Reject plan'],
+  'members.collab.plan.requestChanges': ['要求修改', 'Request changes'],
+  'members.collab.plan.requestChangesTitle': ['要求修改计划', 'Request plan changes'],
+  'members.collab.plan.requestChangesReason': ['修改理由（必填）', 'Reason (required)'],
+  'members.collab.plan.requestChangesSubmit': ['提交修改要求', 'Request changes'],
+  'members.collab.plan.requestChangesDone': ['已登记修改意见，等待新的完整计划修订', 'Change request recorded; awaiting a new complete plan revision'],
+  'members.collab.plan.requestChangesRequired': ['请填写修改理由', 'Please enter a reason'],
+  'members.collab.plan.replyHint': ['群内可回复：采纳 {code} r{revision} / 修改 {code} r{revision}：理由 / 不采纳 {code} r{revision}', 'In the group reply: adopt {code} r{revision} / revise {code} r{revision}: reason / reject {code} r{revision}'],
+  'members.collab.plan.reject': ['不采纳', 'Reject plan'],
   'members.collab.plan.adoptedDone': ['计划 r{revision} 已采纳，成员实例与任务已建立', 'Plan r{revision} adopted; member instances and tasks created'],
-  'members.collab.plan.rejectedDone': ['计划已拒绝', 'Plan rejected'],
-  'members.collab.plan.rejectTitle': ['拒绝计划', 'Reject plan'],
-  'members.collab.plan.rejectReason': ['拒绝原因（可选）', 'Reason (optional)'],
-  'members.collab.plan.rejectSubmit': ['确认拒绝', 'Reject'],
+  'members.collab.plan.rejectedDone': ['已记录不采纳，保留当前已采纳计划', 'Rejection recorded; the current adopted plan is kept'],
+  'members.collab.plan.rejectTitle': ['不采纳计划', 'Reject plan'],
+  'members.collab.plan.rejectReason': ['不采纳理由（可选）', 'Reason (optional)'],
+  'members.collab.plan.rejectSubmit': ['确认不采纳', 'Reject'],
   'members.collab.plan.summary': ['计划摘要', 'Plan summary'],
   'members.collab.plan.rationale': ['分工与依赖说明', 'Rationale and dependencies'],
   'members.collab.plan.tasks': ['计划任务', 'Plan tasks'],
@@ -388,7 +400,7 @@ Object.assign(PAGE_TEXT, {
 })
 
 const COLLAB_STATUS_TONE = { preparing: 'info', active: 'outline', paused: 'warning', closed: 'quiet' }
-const PLAN_STATUS_TONE = { proposed: 'info', adopted: 'outline', rejected: 'warning', superseded: 'quiet' }
+const PLAN_STATUS_TONE = { proposed: 'info', adopted: 'outline', rejected: 'warning', 'revision-requested': 'warning', superseded: 'quiet' }
 const CHANGE_TONE = { initial: 'outline', ordinary: 'info', protected: 'warning' }
 const TASK_STATUS_TONE = { planned: 'quiet', waiting: 'warning', ready: 'outline', active: 'info', succeeded: 'outline', failed: 'warning', stopped: 'quiet', obsolete: 'quiet' }
 const TASK_STATUSES = ['planned', 'waiting', 'ready', 'active', 'succeeded', 'failed', 'stopped', 'obsolete']
@@ -405,6 +417,21 @@ const EVENT_KINDS = ['collaboration.created', 'coordinator.assigned', 'coordinat
 const listOf = value => String(value ?? '').split(/[\n,，、]+/).map(item => item.trim()).filter(Boolean)
 const depList = value => String(value ?? '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean)
 const errText = error => error instanceof Error ? error.message : String(error ?? '')
+
+// 面板提交的计划决定请求身份：按 协同+计划+动作 持久化，重试复用同一身份，成功后不重复生效。
+const planRequestId = (collabId, planId, action) => {
+  const key = `${collabId}:${planId}:${action}`
+  const storageKey = `sa.planRequest.v1:${key}`
+  try {
+    const saved = globalThis.localStorage?.getItem(storageKey)
+    if (saved) return saved
+    const created = `panel:${key}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+    globalThis.localStorage?.setItem(storageKey, created)
+    return created
+  } catch {
+    return `panel:${key}`
+  }
+}
 const collabStatusKey = status => `members.collab.status.${status}`
 const taskStatusKey = status => `members.collab.task.${status in TASK_STATUS_TONE ? status : 'planned'}`
 const eventKindKey = kind => EVENT_KINDS.includes(kind) ? `members.collab.event.${kind}` : 'members.collab.event.unknown'
@@ -879,6 +906,10 @@ export function CollaborationsView({ route }) {
   const [cancellation, setCancellation] = useState(undefined)
   const [rejectTarget, setRejectTarget] = useState(undefined)
   const [rejectReason, setRejectReason] = useState('')
+  const [reviseTarget, setReviseTarget] = useState(undefined)
+  const [reviseReason, setReviseReason] = useState('')
+  const [planNotice, setPlanNotice] = useState('')
+  const planNoticeRef = useRef(null)
   const [suggestionOpen, setSuggestionOpen] = useState(false)
   const [suggestionForm, setSuggestionForm] = useState({ instanceId: '', kind: 'reinforce', note: '' })
   const [messageOpen, setMessageOpen] = useState(false)
@@ -911,7 +942,17 @@ export function CollaborationsView({ route }) {
   const act = async fn => {
     setBusy(true); setError('')
     try { return await fn() }
-    catch (failure) { const message = errText(failure); setError(message); notify(message); return undefined }
+    catch (failure) {
+      const decision = failure?.details?.planDecision
+      const resultKey = decision?.action === 'adopt' ? 'members.collab.plan.result.adopt'
+        : decision?.action === 'revise' ? 'members.collab.plan.result.revise'
+          : decision?.action === 'reject' ? 'members.collab.plan.result.reject' : ''
+      const message = decision && resultKey
+        ? pt(t, 'members.collab.plan.conflictDecision', {
+          actor: decision.actor?.id ?? '—', at: decision.at ?? '—', result: pt(t, resultKey) })
+        : errText(failure)
+      setError(message); notify(message); return undefined
+    }
     finally { setBusy(false) }
   }
   const actReload = async fn => {
@@ -1084,10 +1125,35 @@ export function CollaborationsView({ route }) {
       notify(pt(t, 'members.collab.plan.proposedDone', { revision: proposed.revision }))
     }
   }
+  const announcePlan = text => {
+    setPlanNotice(text); notify(text)
+    setTimeout(() => planNoticeRef.current?.focus?.(), 0)
+  }
   const adoptPlan = async plan => {
     if (!selected) return
-    const result = await action(selected, 'plan.adopt', { planId: plan.id })
-    if (result) notify(pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision }))
+    const result = await action(selected, 'plan.adopt', {
+      planId: plan.id, requestId: planRequestId(selected.id, plan.id, 'adopt'),
+      revision: plan.revision, replyCode: plan.replyCode ?? '',
+    })
+    if (result) {
+      const text = result.planDecisionOutcome === 'replayed'
+        ? pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision })
+        : pt(t, 'members.collab.plan.adoptedDone', { revision: result.currentPlan?.revision ?? plan.revision })
+      announcePlan(text)
+    }
+  }
+  const revisePlan = async () => {
+    if (!selected || !reviseTarget) return
+    if (!reviseReason.trim()) { setError(pt(t, 'members.collab.plan.requestChangesRequired')); return }
+    const result = await action(selected, 'plan.revise', {
+      planId: reviseTarget.id, reason: reviseReason.trim(),
+      requestId: planRequestId(selected.id, reviseTarget.id, 'revise'),
+      revision: reviseTarget.revision, replyCode: reviseTarget.replyCode ?? '',
+    })
+    if (result) {
+      setReviseTarget(undefined); setReviseReason('')
+      announcePlan(pt(t, 'members.collab.plan.requestChangesDone'))
+    }
   }
   const observationAction = async (name, promptId) => {
     if (!selected || !promptId) return
@@ -1095,8 +1161,12 @@ export function CollaborationsView({ route }) {
   }
   const rejectPlan = async () => {
     if (!selected || !rejectTarget) return
-    const result = await action(selected, 'plan.reject', { planId: rejectTarget.id, reason: rejectReason.trim() })
-    if (result) { setRejectTarget(undefined); setRejectReason(''); notify(pt(t, 'members.collab.plan.rejectedDone')) }
+    const result = await action(selected, 'plan.reject', {
+      planId: rejectTarget.id, reason: rejectReason.trim(),
+      requestId: planRequestId(selected.id, rejectTarget.id, 'reject'),
+      revision: rejectTarget.revision, replyCode: rejectTarget.replyCode ?? '',
+    })
+    if (result) { setRejectTarget(undefined); setRejectReason(''); announcePlan(pt(t, 'members.collab.plan.rejectedDone')) }
   }
   const updateTaskStatus = async (task, status) => {
     if (!selected) return
@@ -1415,6 +1485,7 @@ export function CollaborationsView({ route }) {
       </div>
       {data.readProblem ? <p className="sa-error" role="alert">{data.readProblem}</p> : null}
       {error ? <p className="sa-error" role="alert">{error}</p> : null}
+      {planNotice ? <p className="sa-hint" role="status" aria-live="polite" tabIndex={-1} ref={planNoticeRef} data-plan-notice>{planNotice}</p> : null}
       <div className="sa-panes">
         <div className="sa-pane sa-pane-aside">
           <nav className="sa-bot-nav member-nav" aria-label={pt(t, 'members.collab.title')}>
@@ -1596,12 +1667,14 @@ export function CollaborationsView({ route }) {
                 <p className="sa-hint">{pt(t, 'members.collab.plan.none')} · {pt(t, 'members.collab.plan.noneHint')}</p>
               </div>}
               {(selected.proposedPlans ?? []).map(plan => <div key={plan.id} className="sa-plan-proposal">
+                {plan.replyCode ? <p className="sa-hint">{pt(t, 'members.collab.plan.replyHint', { code: plan.replyCode, revision: plan.revision })}</p> : null}
                 <div className="sa-plan-task-head">
                   <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.proposedTitle', { revision: plan.revision })}</span>
                   <Tag tone={CHANGE_TONE[plan.changeClass] ?? 'quiet'}>{pt(t, `members.collab.change.${plan.changeClass}`)}</Tag>
                   <span className="sa-plan-task-title">{plan.title}</span>
                   {!closed ? <>
                     <Button size="sm" variant="primary" disabled={busy} onClick={() => { void adoptPlan(plan) }}>{pt(t, 'members.collab.plan.adopt')}</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReviseTarget(plan); setReviseReason('') }}>{pt(t, 'members.collab.plan.requestChanges')}</Button>
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRejectTarget(plan); setRejectReason('') }}>{pt(t, 'members.collab.plan.reject')}</Button>
                   </> : null}
                 </div>
@@ -1931,6 +2004,18 @@ export function CollaborationsView({ route }) {
               onChange={event => setCancellation({ ...cancellation, cancellationImpact: event.target.value })} /></label>
         </div>
       </Modal> : null}
+    {reviseTarget ? <Modal open onClose={() => setReviseTarget(undefined)} title={pt(t, 'members.collab.plan.requestChangesTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={() => setReviseTarget(undefined)}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy || !reviseReason.trim()} onClick={() => { void revisePlan() }}>{pt(t, 'members.collab.plan.requestChangesSubmit')}</Button>
+      </>}>
+      <div className="sa-settings-stack">
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.collab.plan.requestChangesReason')}</span>
+          <textarea className="sa-textarea" rows={4} value={reviseReason} maxLength={2000}
+            aria-required="true" onChange={event => setReviseReason(event.target.value)} /></label>
+        {error ? <p className="sa-error" role="alert">{error}</p> : null}
+      </div>
+    </Modal> : null}
     {rejectTarget ? <Modal open onClose={() => setRejectTarget(undefined)} title={pt(t, 'members.collab.plan.rejectTitle')}
       footer={<>
         <Button variant="ghost" onClick={() => setRejectTarget(undefined)}>{t('cancel')}</Button>
