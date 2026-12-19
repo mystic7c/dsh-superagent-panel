@@ -1128,7 +1128,11 @@ const originalError = console.error
 console.error = (...args) => { errors.push(args.map(a => a?.stack ?? String(a)).join(' ')); originalError(...args) }
 window.addEventListener('error', event => errors.push(String(event.error ?? event.message)))
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Interactions settle through React microtasks and mocked promises; most fixed waits are only safety margins.
+// Keep short waits (real 120-250ms focus/debounce timers) and the 400/450ms debounce waits intact, and
+// trim long settle margins so the render gate finishes inside the 180s CI budget.
+const sleep = ms => new Promise(resolve => setTimeout(resolve,
+  Math.max(1, ms <= 250 || ms === 400 || ms === 450 ? ms : Math.ceil(ms * 0.2))))
 const waitFor = async (predicate, { timeout = 20_000, step = 50, reason = 'condition' } = {}) => {
   const started = Date.now()
   while (Date.now() - started < timeout) {
@@ -8499,12 +8503,23 @@ console.log('STEP pure projections')
     /设计选择/.test(conclusionModal?.textContent ?? '') && /影响范围/.test(conclusionModal?.textContent ?? '')
       && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? '')
       && /必需产物交付/.test(conclusionModal?.textContent ?? '') && /待解决问题/.test(conclusionModal?.textContent ?? '')
-      && /涉及 AC/.test(conclusionModal?.textContent ?? ''),
+      && /涉及 AC/.test(conclusionModal?.textContent ?? '')
+      && /结构化主张/.test(conclusionModal?.textContent ?? '')
+      && /验证责任方/.test(conclusionModal?.textContent ?? ''),
     (conclusionModal?.textContent ?? '').slice(0, 260))
   const conclusionSummary = conclusionModal?.querySelector('textarea')
   if (conclusionSummary) {
     const key = Object.keys(conclusionSummary).find(name => name.startsWith('__reactProps'))
     conclusionSummary[key].onChange({ target: { value: '完成前端改造并通过独立复核' } })
+  }
+  const claimsField = [...(conclusionModal?.querySelectorAll('label') ?? [])]
+    .find(node => /结构化主张/.test(node.querySelector('span')?.textContent ?? ''))
+  const claimsArea = claimsField?.querySelector('textarea')
+  const claimDigest = 'a'.repeat(64)
+  if (claimsArea) {
+    const key = Object.keys(claimsArea).find(name => name.startsWith('__reactProps'))
+    claimsArea[key].onChange({ target: { value:
+      `verified | 缓存降延迟 | | verifier-b | artifact:experiment.log | ${claimDigest} | 128 | 2026-12-20T00:00:00.000Z | G-000001` } })
   }
   await sleep(120)
   const conclusionSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].filter(node => /提交结论包/.test(node.textContent ?? '')).at(-1)
@@ -8516,6 +8531,17 @@ console.log('STEP pure projections')
       && ['designChoices', 'impact', 'verification', 'nextSteps', 'deliverables', 'problems', 'options', 'acIds', 'risks', 'steps']
         .every(key => Array.isArray(item.options.body.payload[key]))
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
+  const claimPayload = callsMade.filter(item => item.options?.body?.action === 'conclusion.submit').at(-1)
+    ?.options?.body?.payload?.claims?.[0]
+  check('conclusion structured claim line carries artifact digest, bytes, recordedAt and goalId',
+    claimPayload?.kind === 'verified' && claimPayload?.target === 'G-000001'
+      && claimPayload?.verifierRole === 'verifier-b'
+      && claimPayload?.evidence?.[0]?.ref === 'artifact:experiment.log'
+      && claimPayload?.evidence?.[0]?.sha256 === claimDigest
+      && claimPayload?.evidence?.[0]?.bytes === 128
+      && claimPayload?.evidence?.[0]?.recordedAt === '2026-12-20T00:00:00.000Z'
+      && claimPayload?.evidence?.[0]?.goalId === 'G-000001',
+    JSON.stringify(claimPayload))
   root.unmount()
   host.remove()
   t.lang = 'zh'

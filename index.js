@@ -525,7 +525,7 @@ export function apply(ctx, config = {}) {
           send(res, 200, await engine.createCollaboration(body ?? {})); return
         }
         if (method === 'GET' && second === 'collaboration' && third && segments[3] === undefined) {
-          send(res, 200, engine.coordinationDetail(third)); return
+          send(res, 200, await engine.coordinationDetailFresh(third)); return
         }
         if (method === 'POST' && second === 'collaboration' && third && segments[3] === 'action') {
           if (typeof body?.action !== 'string' || !body.action) {
