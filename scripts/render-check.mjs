@@ -8612,6 +8612,298 @@ console.log('STEP pure projections')
 // The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
 // The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
 // blocks we claim to render "as the prototype" (see scripts/proto-parity.mjs for the list and the deliberate omissions).
+// UC-WAIT-CYCLE：等待链空态、完整链与引用、四类动作守卫、理由必填、回执及中英文。
+{
+  t.lang = 'zh'
+  const waitTasks = [
+    { id: 'PT-000001', title: '准备接口', roleId: 'role-builtin-implementer', roleName: '实现岗', roleVersion: 1,
+      instanceId: 'A-000011', instanceTaskId: 'T-000011', instanceName: '成员甲', status: 'waiting', dependsOn: [] },
+    { id: 'PT-000002', title: '联调接口', roleId: 'role-builtin-implementer', roleName: '实现岗', roleVersion: 1,
+      instanceId: 'A-000012', instanceTaskId: 'T-000012', instanceName: '成员乙', status: 'waiting', dependsOn: ['PT-000001'] },
+  ]
+  const waitPlan = { id: 'P-000011', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '互等计划', summary: '', rationale: '', tasks: waitTasks }
+  const waitCycle = {
+    id: 'WC-000001', snapshotHash: 'hash-wait-1', tasks: ['PT-000001', 'PT-000002'],
+    nodes: [{ id: 'task:PT-000001', kind: 'task', taskId: 'PT-000001', instanceId: 'A-000011', name: '成员甲' },
+      { id: 'task:PT-000002', kind: 'task', taskId: 'PT-000002', instanceId: 'A-000012', name: '成员乙' }],
+    edges: [
+      { fromInstanceId: 'A-000011', toInstanceId: 'A-000012', reason: 'response', taskId: 'PT-000001',
+        ticketId: 'T-000101', messageId: 'M-000011' },
+      { fromInstanceId: 'A-000012', toInstanceId: 'A-000011', reason: 'dependency', taskId: 'PT-000002',
+        blockerTaskId: 'PT-000001' },
+    ],
+    messageIds: ['M-000011'], allowedActions: ['cancel_wait', 'break_dependency'],
+    disabledReasons: { reassign: 'coordination.wait.required-task', terminate: 'coordination.wait.task-inflight' },
+  }
+  const makeWaitCollab = cycles => ({
+    id: 'C-000011', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '互等协同', objective: '验证等待链', status: 'active', coordinatorInstanceId: 'A-000010',
+    coordinator: { id: 'A-000010', name: '协同协调者', roleId: 'role-builtin-coordinator', roleVersion: 1,
+      role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+      roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000011' }, runs: [] },
+    coordinatorUnavailable: false, coordinatorNote: '', policy: { autoAdopt: [], autoWake: false },
+    budget: { usedTokens: 0, maxTokens: 200, usedRuns: 0, maxRuns: 10 },
+    currentPlanId: waitPlan.id, currentPlanRevision: 1, currentPlan: waitPlan, proposedPlans: [], plans: [waitPlan],
+    pendingEvents: [], events: [], wakeups: [], runningWakeup: null, suggestions: [], messages: [], messageGaps: [],
+    conclusions: [], latestConclusion: null, waitCycles: cycles, waitDecisions: [], waitOutbox: [],
+    createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true },
+  })
+  const waitCalls = []
+  const waitPayload = { collaborations: [makeWaitCollab([waitCycle])],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [{ id: 'role-builtin-coordinator', name: '协同协调岗', source: 'builtin', workType: 'coordination', currentVersion: 1, summary: '协调' }] }
+  let waitGetError = null
+  let waitActionError = null
+  let waitReconcileError = null
+  const waitUnknownStep = { key: 'wait:WD-000009:terminate_task:PT-000002', decisionId: 'WD-000009',
+    collaborationId: 'C-000011', action: 'terminate', kind: 'terminate_task',
+    payload: { taskId: 'PT-000002' }, status: 'unknown', attempts: 1, note: '结果未知：待人工核对' }
+  const waitUnknownDecision = { id: 'WD-000009', action: 'terminate', reason: '停止运行中任务',
+    operator: { id: 'ui-peer', kind: 'bot' }, at: nowIso }
+  const waitCall = async (route, options = {}) => {
+    waitCalls.push({ route, options })
+    if (route === 'GET engine/collaborations') {
+      if (waitGetError) throw waitGetError
+      return JSON.parse(JSON.stringify(waitPayload))
+    }
+    if (route === 'POST engine/collaboration/:id/action') {
+      const payload = options.body?.payload ?? {}
+      if (options.body?.action === 'wait.reconcile') {
+        if (waitReconcileError) throw waitReconcileError
+        return JSON.parse(JSON.stringify({ ...makeWaitCollab([]),
+          waitDecisions: [{ ...waitUnknownDecision, operator: { id: 'auth-peer', kind: 'bot' } }],
+          waitOutbox: [{ ...waitUnknownStep, status: 'done', reconcile: true, reconciledBy: 'auth-peer',
+            reconcileReason: payload.reason, attempts: 2 }], reconciledSteps: 1 }))
+      }
+      if (options.body?.action === 'wait.resolve' && waitActionError) throw waitActionError
+      return JSON.parse(JSON.stringify({ ...makeWaitCollab([]),
+        waitDecision: { id: 'WD-000001', action: payload.action, reason: payload.reason,
+          operator: { id: 'ui-peer', kind: 'bot' }, createdAt: nowIso } }))
+    }
+    return {}
+  }
+  const waitMount = async (payload, lang) => {
+    t.lang = lang
+    waitPayload.collaborations = payload
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = ReactDOM.createRoot(host)
+    root.render(React.createElement(Panel.Provider, { value: { t, call: waitCall, navigate() {}, notify() {}, back() {}, openSession() {},
+      backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CollaborationsView, { route: {} }))))
+    await sleep(350)
+    return { host, root }
+  }
+  const emptyView = await waitMount([makeWaitCollab([])], 'zh')
+  const emptyWaitText = emptyView.host.querySelector('.sa-wait-cycles')?.textContent ?? ''
+  check('UC-WAIT-CYCLE empty wait state explains no mutual wait in Chinese',
+    /等待链/.test(emptyWaitText) && /当前没有互相等待的运行任务或成员/.test(emptyWaitText),
+    emptyWaitText.slice(0, 220))
+  emptyView.root.unmount(); emptyView.host.remove()
+
+  const cycleView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  const waitSection = cycleView.host.querySelector('.sa-wait-cycles')
+  const waitText = waitSection?.textContent ?? ''
+  const waitButtons = [...(waitSection?.querySelectorAll('button') ?? [])]
+  const waitButton = label => waitButtons.find(button => button.textContent === label)
+  check('UC-WAIT-CYCLE wait chain shows both directions, reasons, member names, tasks, ticket and message refs',
+    /成员甲 等待 成员乙：回应等待/.test(waitText) && /成员乙 等待 成员甲：依赖等待/.test(waitText)
+      && /准备接口/.test(waitText) && /联调接口/.test(waitText) && /T-000101/.test(waitText) && /M-000011/.test(waitText),
+    waitText.slice(0, 400))
+  check('UC-WAIT-CYCLE wait chain exposes all four actions and disables disallowed ones with reason',
+    ['取消等待', '改派', '打破依赖', '终止任务'].every(label => Boolean(waitButton(label)))
+      && waitButton('取消等待')?.disabled === false
+      && waitButton('打破依赖')?.disabled === false
+      && waitButton('改派')?.disabled === true && waitButton('终止任务')?.disabled === true
+      && /当前不可执行：改派/.test(waitButton('改派')?.getAttribute('title') ?? ''),
+    JSON.stringify(waitButtons.filter(button => ['取消等待', '改派', '打破依赖', '终止任务'].includes(button.textContent))
+      .map(button => [button.textContent, button.disabled, button.getAttribute('title')])))
+  const waitDisabledText = [...(waitSection?.querySelectorAll('[data-wait-disabled]') ?? [])].map(node => node.textContent).join(' | ')
+  check('UC-WAIT-CYCLE disabled actions show localized reasons in visible text',
+    /改派不可用：必需任务 PT-000001/.test(waitDisabledText) && /终止任务不可用：任务 PT-000001 仍在运行/.test(waitDisabledText),
+    waitDisabledText.slice(0, 260))
+  const depLockedCycle = { ...waitCycle, allowedActions: ['cancel_wait', 'break_dependency', 'terminate'],
+    disabledReasons: { ...waitCycle.disabledReasons, reassign: 'coordination.wait.dependency-cycle-requires-break' } }
+  const depLockedView = await waitMount([makeWaitCollab([depLockedCycle])], 'zh')
+  const depLockedDisabled = [...(depLockedView.host.querySelectorAll('[data-wait-disabled]') ?? [])].map(node => node.textContent).join(' | ')
+  check('UC-WAIT-CYCLE dependency cycle disables reassign with localized break-dependency reason',
+    /改派不可用：依赖互等不能仅靠改派解除：请打破依赖或终止任务/.test(depLockedDisabled),
+    depLockedDisabled.slice(0, 260))
+  depLockedView.root.unmount(); depLockedView.host.remove()
+  const waitRefs = [...(waitSection?.querySelectorAll('[data-wait-ref]') ?? [])]
+  const waitRefKinds = new Set(waitRefs.map(node => node.getAttribute('data-wait-ref')))
+  check('UC-WAIT-CYCLE wait chain exposes task, instance, ticket and message reference links',
+    ['task', 'instance', 'ticket', 'message'].every(kind => waitRefKinds.has(kind))
+      && waitRefs.every(node => node.tagName === 'BUTTON' && Boolean(node.textContent.trim())),
+    JSON.stringify(waitRefs.map(node => [node.getAttribute('data-wait-ref'), node.textContent.trim()])))
+  waitButton('取消等待')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const waitModal = cycleView.host.querySelector('.sa-modal')
+  const waitSubmit = () => [...(waitModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认解除')
+  check('UC-WAIT-CYCLE resolve dialog requires a non-empty reason before submission',
+    /解除理由（必填）/.test(waitModal?.textContent ?? '') && waitSubmit()?.disabled === true,
+    waitModal?.textContent?.slice(0, 260))
+  const waitReason = waitModal?.querySelector('textarea')
+  if (waitReason) {
+    const key = Object.keys(waitReason).find(name => name.startsWith('__reactProps'))
+    waitReason[key].onChange({ target: { value: '撤销请求并通知对方' } })
+  }
+  await sleep(150)
+  waitSubmit()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const waitResolveCall = waitCalls.filter(item => item.options?.body?.action === 'wait.resolve').at(-1)
+  const waitPayloadSent = waitResolveCall?.options?.body?.payload ?? {}
+  check('UC-WAIT-CYCLE resolve posts action, cycle snapshot, requestId, message and reason',
+    waitPayloadSent.action === 'cancel_wait' && waitPayloadSent.cycleId === 'WC-000001'
+      && waitPayloadSent.snapshotHash === 'hash-wait-1' && typeof waitPayloadSent.requestId === 'string'
+      && waitPayloadSent.requestId.length > 0 && waitPayloadSent.messageId === 'M-000011'
+      && waitPayloadSent.reason === '撤销请求并通知对方', JSON.stringify(waitPayloadSent))
+  const waitReceiptText = cycleView.host.querySelector('[aria-live="polite"]')?.textContent ?? ''
+  check('UC-WAIT-CYCLE successful resolution announces decision, operator, time and reason in aria-live',
+    /WD-000001/.test(waitReceiptText) && /ui-peer/.test(waitReceiptText) && /撤销请求并通知对方/.test(waitReceiptText),
+    waitReceiptText.slice(0, 260))
+  cycleView.root.unmount(); cycleView.host.remove()
+
+  waitActionError = Object.assign(new Error('等待链已变化或已被解除'), { status: 409,
+    details: { errorI18n: { code: 'coordination.wait.cycle-stale' } }, errorI18n: { code: 'coordination.wait.cycle-stale' } })
+  const conflictView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  const conflictSection = conflictView.host.querySelector('.sa-wait-cycles')
+  const conflictButtons = () => [...(conflictSection?.querySelectorAll('button') ?? [])]
+  conflictButtons().find(button => button.textContent === '取消等待')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(160)
+  const conflictModal = conflictView.host.querySelector('.sa-modal')
+  const conflictReason = conflictModal?.querySelector('textarea')
+  if (conflictReason) {
+    const key = Object.keys(conflictReason).find(name => name.startsWith('__reactProps'))
+    conflictReason[key].onChange({ target: { value: '陈旧的解除尝试' } })
+  }
+  await sleep(140)
+  ;[...(conflictModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认解除')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const conflictNotice = conflictView.host.querySelector('[data-wait-conflict]')
+  check('UC-WAIT-CYCLE stale resolution offers conflict notice and reload without leaving the dialog open',
+    conflictNotice?.getAttribute('data-wait-conflict') === 'stale' && /等待链已变化/.test(conflictNotice?.textContent ?? '')
+      && conflictView.host.querySelector('.sa-modal') === null,
+    conflictNotice?.textContent?.slice(0, 220) ?? 'missing')
+  const getsBeforeReload = waitCalls.filter(item => item.route === 'GET engine/collaborations').length
+  ;[...(conflictNotice?.querySelectorAll('button') ?? [])].find(button => button.textContent === '刷新最新状态')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('UC-WAIT-CYCLE conflict reload refetches the collaboration state',
+    waitCalls.filter(item => item.route === 'GET engine/collaborations').length > getsBeforeReload,
+    `${getsBeforeReload} -> ${waitCalls.filter(item => item.route === 'GET engine/collaborations').length}`)
+  conflictView.root.unmount(); conflictView.host.remove()
+  waitActionError = null
+
+  waitGetError = Object.assign(new Error('协同台账损坏，已失败关闭'), { status: 503,
+    details: { errorI18n: { code: 'coordination.store-corrupt' } }, errorI18n: { code: 'coordination.store-corrupt' } })
+  const corruptView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  const corruptNotice = corruptView.host.querySelector('[data-wait-corrupt]')
+  check('UC-WAIT-CYCLE corrupt ledger fails closed with an explicit alert and reload action',
+    corruptNotice?.getAttribute('role') === 'alert' && /协同台账损坏/.test(corruptNotice?.textContent ?? '')
+      && /失败关闭/.test(corruptNotice?.textContent ?? '')
+      && Boolean([...(corruptNotice?.querySelectorAll('button') ?? [])].find(button => button.textContent === '刷新最新状态')),
+    corruptNotice?.textContent?.slice(0, 220) ?? 'missing')
+  corruptView.root.unmount(); corruptView.host.remove()
+  waitGetError = null
+
+  const enView = await waitMount([makeWaitCollab([waitCycle])], 'en')
+  const enWaitText = enView.host.querySelector('.sa-wait-cycles')?.textContent ?? ''
+  const enButtons = [...(enView.host.querySelectorAll('.sa-wait-cycles button'))].map(button => button.textContent)
+  check('UC-WAIT-CYCLE wait chain follows English copy',
+    /Wait cycles/.test(enWaitText) && /Response wait/.test(enWaitText) && /Dependency wait/.test(enWaitText)
+      && enButtons.includes('Cancel wait') && enButtons.includes('Reassign')
+      && enButtons.includes('Break dependency') && enButtons.includes('Terminate task')
+      && !/等待链|回应等待|依赖等待/.test(enWaitText), enWaitText.slice(0, 360))
+  enView.root.unmount(); enView.host.remove()
+
+  // unknown outbox 展示与 wait.reconcile 核对闭环。
+  const unknownCollab = { ...makeWaitCollab([]), waitDecisions: [waitUnknownDecision], waitOutbox: [waitUnknownStep] }
+  const outboxView = await waitMount([unknownCollab], 'zh')
+  const outboxSection = outboxView.host.querySelector('[data-wait-outbox]')
+  const outboxText = outboxSection?.textContent ?? ''
+  check('UC-WAIT-CYCLE unknown outbox step shows status, kind, decision, attempts, note and reconcile entry',
+    /解除恢复步骤/.test(outboxText) && /退出未确认/.test(outboxText) && /停止任务与关联工单/.test(outboxText)
+      && /决定 WD-000009/.test(outboxText) && /已尝试 1 次/.test(outboxText) && /结果未知：待人工核对/.test(outboxText)
+      && Boolean(outboxSection?.querySelector('[data-wait-step="wait:WD-000009:terminate_task:PT-000002"]'))
+      && Boolean(outboxSection?.querySelector('button[data-wait-reconcile="WD-000009"]')),
+    outboxText.slice(0, 360))
+  const emptyOutboxView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  check('UC-WAIT-CYCLE empty outbox state explains no recovery steps yet',
+    /暂无解除恢复步骤/.test(emptyOutboxView.host.querySelector('[data-wait-outbox]')?.textContent ?? ''),
+    emptyOutboxView.host.querySelector('[data-wait-outbox]')?.textContent?.slice(0, 160) ?? 'missing')
+  emptyOutboxView.root.unmount(); emptyOutboxView.host.remove()
+  outboxSection?.querySelector('button[data-wait-reconcile="WD-000009"]')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const reconcileModal = outboxView.host.querySelector('.sa-modal')
+  check('UC-WAIT-CYCLE reconcile dialog explains verification and requires a non-empty reason',
+    /核对退出未确认步骤/.test(reconcileModal?.textContent ?? '')
+      && /请先确认关联工单或 Run 已停止退出/.test(reconcileModal?.textContent ?? '')
+      && /核对理由（必填）/.test(reconcileModal?.textContent ?? '')
+      && [...(reconcileModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认核对')?.disabled === true,
+    reconcileModal?.textContent?.slice(0, 260) ?? 'missing')
+  const reconcileTextarea = reconcileModal?.querySelector('textarea')
+  if (reconcileTextarea) {
+    const key = Object.keys(reconcileTextarea).find(name => name.startsWith('__reactProps'))
+    reconcileTextarea[key].onChange({ target: { value: '确认工单已停止退出' } })
+  }
+  await sleep(150)
+  ;[...(reconcileModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认核对')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const reconcileCall = waitCalls.filter(item => item.options?.body?.action === 'wait.reconcile').at(-1)
+  check('UC-WAIT-CYCLE reconcile posts decisionId and reason to wait.reconcile',
+    reconcileCall?.options?.body?.payload?.decisionId === 'WD-000009'
+      && reconcileCall?.options?.body?.payload?.reason === '确认工单已停止退出',
+    JSON.stringify(reconcileCall?.options?.body ?? null))
+  const reconcileReceiptText = outboxView.host.querySelector('[data-wait-reconcile-receipt]')?.textContent ?? ''
+  check('UC-WAIT-CYCLE reconcile receipt announces decision, step, operator, time and reason in aria-live',
+    /WD-000009/.test(reconcileReceiptText) && /auth-peer/.test(reconcileReceiptText)
+      && /确认工单已停止退出/.test(reconcileReceiptText)
+      && outboxView.host.querySelector('[data-wait-reconcile-receipt]')?.getAttribute('aria-live') === 'polite',
+    reconcileReceiptText.slice(0, 260))
+  outboxView.root.unmount(); outboxView.host.remove()
+
+  waitReconcileError = Object.assign(new Error('工单仍在运行，退出尚未确认，不能标记完成'), { status: 409,
+    details: { errorI18n: { code: 'coordination.wait.run-active' } }, errorI18n: { code: 'coordination.wait.run-active' } })
+  const reconcileFailView = await waitMount([unknownCollab], 'zh')
+  reconcileFailView.host.querySelector('button[data-wait-reconcile="WD-000009"]')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(160)
+  const failModal = reconcileFailView.host.querySelector('.sa-modal')
+  const failTextarea = failModal?.querySelector('textarea')
+  if (failTextarea) {
+    const key = Object.keys(failTextarea).find(name => name.startsWith('__reactProps'))
+    failTextarea[key].onChange({ target: { value: '尝试提前核对' } })
+  }
+  await sleep(140)
+  ;[...(failModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认核对')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const reconcileFail = reconcileFailView.host.querySelector('[data-wait-reconcile-error]')
+  check('UC-WAIT-CYCLE failed reconcile keeps dialog open and shows an alert with the reason',
+    reconcileFail?.getAttribute('role') === 'alert' && /核对失败/.test(reconcileFail?.textContent ?? '')
+      && /退出尚未确认/.test(reconcileFail?.textContent ?? '')
+      && Boolean(reconcileFailView.host.querySelector('.sa-modal')),
+    reconcileFail?.textContent?.slice(0, 220) ?? 'missing')
+  reconcileFailView.root.unmount(); reconcileFailView.host.remove()
+  waitReconcileError = null
+
+  const enOutboxView = await waitMount([unknownCollab], 'en')
+  const enOutboxText = enOutboxView.host.querySelector('[data-wait-outbox]')?.textContent ?? ''
+  check('UC-WAIT-CYCLE outbox and reconcile entry follow English copy',
+    /Resolution recovery steps/.test(enOutboxText) && /Exit unconfirmed/.test(enOutboxText)
+      && /Verify run exit/.test(enOutboxText) && !/解除恢复步骤|退出未确认|核对运行退出/.test(enOutboxText),
+    enOutboxText.slice(0, 320))
+  enOutboxView.root.unmount(); enOutboxView.host.remove()
+  t.lang = 'zh'
+}
+
 {
   const parity = parityGaps()
   check('every prototype block the panel claims to render still carries its class',
