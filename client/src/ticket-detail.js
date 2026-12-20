@@ -4,6 +4,8 @@ import { Button, CopyButton, InfoTip, Input, Menu, Modal, SegmentedControl, Sele
 import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, MarkdownLite, PageHead, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
+import { HandoffPackageView } from "./handoff-package.js"
+import { BridgeView } from "./bridge.js"
 import { routeLabel } from "./router.js"
 import { useLiveResource } from "./live-model.js"
 import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, codedFailure, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
@@ -229,6 +231,8 @@ Object.assign(PAGE_TEXT, {
   'detail.handoff': ['交接摘要', 'Handoff'],
   'detail.compliance': ['方法合规与评审', 'Method compliance & review'],
   'detail.handoffNext': ['下一步：{next}', 'Next: {next}'],
+  'detail.handoffPackage': ['交接包', 'Handoff package'],
+  'detail.handoffPackageLine': ['版本 v{version} · 摘要 {digest}', 'Version v{version} · digest {digest}'],
 
   // ---- 任务交接卡：一个人接手前要核对的事实聚合（docs/handoff.md §面板中的任务交接）-----------------------------
   'ticket.handoffCard': ['任务交接', 'Handover'],
@@ -885,6 +889,16 @@ export function TicketHandoffCard({ ticket, runs, decision, routeSelection, onOp
         onClick={() => (onOpenRun ? onOpenRun(latest.id) : onJump?.('sa-ticket-runs'))}>{liveShortId(latest.id, 10)}</button>
       {stop ? <> <span className="sa-hint">{stop.label}</span></> : null}
     </>])
+  }
+  const packageRef = ticket?.handoffPackageRef ?? ticket?.handoffCard?.packageRef ?? latest?.handoffPackageRef ?? handoff?.packageRef
+  const legacyHandoff = !packageRef?.packageId && Boolean(ticket?.handoffCard || latest?.handoff || handoff?.from || latest?.handoffPackageRef)
+  if (packageRef?.packageId || legacyHandoff) {
+    rows.push([pt(t, 'detail.handoffPackage'),
+      <HandoffPackageView packageRef={packageRef} legacy={legacyHandoff} />])
+  }
+  if (ticket?.bridgePackage || ticket?.bridgeUnenforced || ticket?.goalId) {
+    rows.push([pt(t, 'bridge.title'),
+      <BridgeView goalId={ticket?.goalId ?? ticket?.goal?.id ?? ''} packageInfo={ticket?.bridgePackage ?? null} showHandoff />])
   }
   if (candidate) {
     rows.push([pt(t, 'detail.handoffCandidate'), <>
@@ -1848,6 +1862,146 @@ export function requestIsTitle(ticket) {
   return !ticket?.body || normalized(ticket.body) === normalized(ticket.title)
 }
 
+/** 与 Host isWritableRoleBrief 等价的降级判定；服务端返回 writable 时优先使用服务端结果。 */
+function isWritableBrief(brief) {
+  if (!brief || typeof brief !== 'object') return false
+  if (brief.readOnly === true || brief.readonly === true || brief.permissions?.readOnly === true) return false
+  if (/^(?:readonly|read-only|read_only)$/i.test(String(brief.mode ?? ''))) return false
+  const workType = String(brief.workType ?? '').toLowerCase()
+  if (['investigation', 'review', 'analysis', 'research'].includes(workType)) return false
+  const text = ['responsibilities', 'norms', 'delivery', 'dataScope', 'prompt', 'summary']
+    .map(key => (typeof brief[key] === 'string' ? brief[key] : '')).join('；')
+  if (/(?:只读|仅调查|仅审阅|只调查|只分析|只审阅|不得修改|不得改动|禁止修改|禁止改动|不要修改|不修改(?:代码|文件|工作树)|read[- ]?only|do not (?:modify|edit|change)|never (?:modify|edit|change))/i.test(text)) return false
+  const writeType = ['development', 'dev', 'implementation', 'change'].includes(workType)
+  const writeText = /(?:修改|改动|修复|实现|新增|添加|编写|编码|开发|重构|提交|推送|合并|部署|建表|改表|删除|写入代码|modify|implement|fix|edit|refactor|commit|push|merge|deploy)/i.test(text)
+  return writeType || writeText
+}
+
+/** Render a role-guard verdict with conflict points, basis snapshot and human decision controls. */
+export function RoleGuardPanel({ guard, target, onDone }) {
+  const { t, notify } = usePanel()
+  const model = usePanelData()
+  const act = model?.actions
+  const [reason, setReason] = useState('')
+  const [targetInstanceId, setTargetInstanceId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [instances, setInstances] = useState([])
+  const [open, setOpen] = useState(null)
+  const status = guard?.status ?? ''
+  const snap = guard?.snapshot ?? {}
+  const conflicts = Array.isArray(guard?.conflictPoints) ? guard.conflictPoints : []
+  const decision = guard?.decision ?? null
+  useEffect(() => {
+    if (status === 'allowed' || !act?.instances) return undefined
+    let alive = true
+    Promise.resolve(act.instances()).then(result => {
+      if (!alive) return
+      const list = Array.isArray(result?.instances) ? result.instances : Array.isArray(result) ? result : []
+      setInstances(list.filter(item => item && item.roleStatus === 'active'
+        && !['exited', 'needs-reassignment'].includes(item.status)
+        && (typeof item.writable === 'boolean' ? item.writable : isWritableBrief(item.effectiveBrief))))
+    }).catch(() => { /* non-fatal: confirmation still available */ })
+    return () => { alive = false }
+  }, [status])
+  if (!guard || !status) return null
+  if (status === 'allowed') {
+    const ignoredPoints = Array.isArray(guard.ignoredConflictPoints) ? guard.ignoredConflictPoints
+      : Array.isArray(decision?.ignoredConflictPoints) ? decision.ignoredConflictPoints : []
+    return decision ? <div className="sa-role-guard" role="status" data-testid="role-guard-panel">
+      <strong>{pt(t, 'roleGuard.title')} · {pt(t, 'roleGuard.allowed')}</strong>
+      <p className="sa-hint">{pt(t, 'roleGuard.decided')} · {pt(t, 'roleGuard.decisionReceipt', {
+        id: decision.id, action: pt(t, `roleGuard.decision.${decision.action}`), actor: decision.actor ?? '—',
+        time: fullTime(decision.at, t.lang === 'en' ? 'en' : 'zh'), reason: decision.reason ?? '',
+      })}</p>
+      {ignoredPoints.length ? <div className="sa-hint">{pt(t, 'roleGuard.ignoredConflictPoints')}：{ignoredPoints.map(item => `${item.field}: ${item.excerpt}`).join('；')}</div> : null}
+    </div> : null
+  }
+  const reasonKey = status === 'rejected' ? 'roleGuard.rejectReason'
+    : status === 'pending_human' ? 'roleGuard.conflictReason' : 'roleGuard.reviewReason'
+  const summary = pt(t, reasonKey, {
+    role: snap.roleName || snap.roleId || '—', version: snap.roleVersion ?? '',
+    points: conflicts.map(item => `${item.field}: ${item.excerpt ?? ''}`).join('；'),
+  })
+  const structuredWrite = Boolean(guard?.basis?.task?.structuredWrite)
+  const canConfirm = status === 'pending_human'
+    && guard?.confirmable === true
+    && guard?.reviewRequired !== true
+    && guard?.legacyUnbound !== true
+    && !structuredWrite
+  const confirmReason = status === 'rejected' || structuredWrite
+    ? pt(t, 'roleGuard.structuredWriteOnlyReassign')
+    : pt(t, 'roleGuard.confirmUnavailable')
+  const closeDialog = () => {
+    if (busy) return
+    setOpen(null)
+    setError('')
+  }
+  const submit = async action => {
+    const trimmed = reason.trim()
+    if (!trimmed) { setError(pt(t, 'roleGuard.reasonRequired')); return }
+    if (action === 'reassign' && !targetInstanceId) { setError(pt(t, 'roleGuard.targetRequired')); return }
+    setBusy(true); setError('')
+    try {
+      await act.roleGuardDecision({
+        ...target, action, reason: trimmed, requestId: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        expectedSnapshot: snap.snapshotDigest ?? '',
+        ...(target?.expectedRevision !== undefined ? { expectedRevision: target.expectedRevision } : {}),
+        ...(action === 'reassign' ? { targetInstanceId } : {}),
+      })
+      notify(pt(t, 'roleGuard.done'))
+      setReason(''); setOpen(null); await onDone?.()
+    } catch (failure) { setError(errorText(failure)) }
+    finally { setBusy(false) }
+  }
+  return <div className={`sa-plan-card sa-role-guard sa-role-guard--${status}`} role="status"
+    data-testid="role-guard-panel" aria-live="polite">
+    <div className="sa-plan-task-head sa-role-guard-head">
+      <strong>{pt(t, 'roleGuard.title')} · {pt(t, `roleGuard.status.${status}`)}</strong>
+      {guard.reasonCode ? <span className="sa-mono sa-hint">{guard.reasonCode}</span> : null}
+    </div>
+    <p className="sa-plan-task-title sa-role-guard-summary">{summary}</p>
+    {conflicts.length ? <div>
+      <span className="sa-hint">{pt(t, 'roleGuard.conflictPoints')}</span>
+      <ul className="sa-role-guard-points">{conflicts.map((item, index) => <li key={index}>
+        <span className="sa-mono">{item.field}</span>{item.excerpt ? `：${item.excerpt}` : ''}{item.rule ? ` (${item.rule})` : ''}
+      </li>)}</ul>
+    </div> : null}
+    <p className="sa-hint sa-mono sa-role-guard-snapshot">{pt(t, 'roleGuard.snapshot', {
+      digest: String(snap.snapshotDigest ?? '').slice(0, 12), role: snap.roleId || '—', version: snap.roleVersion ?? '—' })}</p>
+    <div className="sa-plan-task-head sa-role-guard-actions">
+      <Button size="sm" variant="outline" disabled={!canConfirm} title={canConfirm ? undefined : confirmReason}
+        aria-describedby={canConfirm ? undefined : 'sa-role-guard-confirm-reason'}
+        onClick={() => { setError(''); setOpen('confirm') }}>{pt(t, 'roleGuard.confirm')}</Button>
+      <Button size="sm" variant="outline" onClick={() => { setError(''); setOpen('reassign') }}>{pt(t, 'roleGuard.reassign')}</Button>
+    </div>
+    {!canConfirm ? <p id="sa-role-guard-confirm-reason" className="sa-hint sa-role-guard-disabled-reason">{confirmReason}</p> : null}
+    {open ? <Modal open onClose={closeDialog}
+      title={`${pt(t, 'roleGuard.title')} · ${open === 'confirm' ? pt(t, 'roleGuard.confirm') : pt(t, 'roleGuard.reassign')}`}
+      closeLabel={t('close')}
+      description={open === 'confirm' ? pt(t, 'roleGuard.confirmScope') : pt(t, 'roleGuard.reassignScope')}
+      footer={<>
+        <Button size="sm" disabled={busy || (open === 'reassign' && !instances.length)}
+          title={open === 'reassign' && !instances.length ? pt(t, 'roleGuard.noTargets') : undefined}
+          onClick={() => { void submit(open === 'confirm' ? 'confirm_readonly' : 'reassign') }}>
+          {open === 'confirm' ? pt(t, 'roleGuard.confirm') : pt(t, 'roleGuard.reassign')}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={closeDialog}>{t('cancel')}</Button>
+      </>}>
+      <div className="sa-role-guard-form">
+        <p className="sa-hint">{open === 'confirm' ? pt(t, 'roleGuard.confirmScope') : pt(t, 'roleGuard.reassignScope')}</p>
+        {open === 'reassign' ? <label className="sa-field"><span className="sa-field-head">{pt(t, 'roleGuard.target')}</span>
+          <Select label={pt(t, 'roleGuard.target')} value={targetInstanceId}
+            options={instances.map(item => ({ value: item.id, label: `${item.name ?? item.id} · ${item.roleId}` }))}
+            onChange={value => setTargetInstanceId(value)} />
+          {!instances.length ? <span className="sa-hint">{pt(t, 'roleGuard.noTargets')}</span> : null}</label> : null}
+        <label className="sa-field"><span className="sa-field-head">{pt(t, 'roleGuard.reason')}</span>
+          <Input value={reason} onChange={event => setReason(event.target.value)} aria-required="true" /></label>
+        {error ? <p className="sa-hint" role="alert">{error}</p> : null}
+      </div>
+    </Modal> : null}
+  </div>
+}
+
 export function TicketDetail({ id, page = 'execution', focusRun }) {
   const { t, navigate, notify, back, route } = usePanel()
   const model = usePanelData()
@@ -2723,6 +2877,12 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       </Section>}
 
     {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
+    {ticket.dispatchGuard ? <Section id="sa-ticket-role-guard" title={pt(t, 'roleGuard.title')}>
+      <RoleGuardPanel guard={ticket.dispatchGuard}
+        target={{ targetType: 'ticket', ticketId: ticket.id, expectedRevision: ticket.roleGuardRevision ?? 0 }}
+        onDone={refreshAll} />
+    </Section> : null}
+
     <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
       <TicketHandoffCard ticket={ticket} runs={runs} decision={decision} routeSelection={data?.routeSelection} onJump={jumpTo}
         onReviewCandidate={run => openDiff(undefined, run)}

@@ -8,6 +8,7 @@
  */
 import { homedir } from 'node:os'
 import { goalAccessStatus } from './lib/live/goal-access.js'
+import { guardDecision, forgedIdentityFields, normalizeDecisionAction } from './lib/live/decision-request.js'
 import { join } from 'node:path'
 import { createEngine } from './lib/live/engine.js'
 import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-json.js'
@@ -197,7 +198,8 @@ export function apply(ctx, config = {}) {
       if (first === 'engine') {
         if (!engine && kernelStatePresent(stateDir)) {
           // Independent kernel directory: old HTTP calls are proxied to the compatibility entry (reads + allowlisted writes).
-          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments, body })
+          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments, body,
+            actor: peer?.id ? { kind: 'operator', id: String(peer.id) } : undefined })
           send(res, proxied.status, proxied.body)
           return
         }
@@ -232,7 +234,7 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'POST' && second === 'goals' && third === undefined) {
-          const goal = await engine.openGoal({ draft: body?.draft ?? body })
+          const goal = await engine.openGoal({ draft: body?.draft ?? body }, { peer })
           if (goal?.skipped === 'stopped') {
             send(res, 409, { ...goal, error: '引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。',
               errorI18n: routeI18n('routes.engine-stopped-reload') })
@@ -247,7 +249,7 @@ export function apply(ctx, config = {}) {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          const result = await engine.goalAction(third, body.action, body?.payload ?? {})
+          const result = await engine.goalAction(third, body.action, body?.payload ?? {}, { peer })
           if (result?.skipped === 'stopped') {
             send(res, 409, { ...result,
               error: `${result.sent ? '群消息已发出；' : ''}引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。`,
@@ -308,6 +310,20 @@ export function apply(ctx, config = {}) {
             }
             throw error
           }
+        }
+        // Attention pins: display-only ordering preference in its own ledger; never mutates inbox/goal state.
+        if (method === 'POST' && second === 'attention' && third === 'pin' && segments.length === 3) {
+          send(res, 200, await engine.setAttentionPin({ key: body?.key, pinned: body?.pinned }))
+          return
+        }
+        // Merged reminder read/close: changes only the reminder delivery record, never any decision ledger.
+        if (method === 'POST' && second === 'notification' && third && (segments[3] === 'read' || segments[3] === 'close')
+          && segments.length === 4) {
+          const action = segments[3]
+          const item = action === 'read' ? await engine.readReminder?.(third) : await engine.closeReminder?.(third)
+          if (!item) throw new ActionError(404, `未知通知：${third}`, { errorI18n: routeI18n('routes.notification-unknown', { id: third }) })
+          send(res, 200, { item })
+          return
         }
         // Group notifications (outbox.js): settings, counts and the recent ledger for the settings page.
         if (method === 'GET' && second === 'notifications') {
@@ -489,7 +505,7 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'POST' && second === 'instances') {
-          send(res, 200, await engine.createInstance(body ?? {})); return
+          send(res, 200, await engine.createInstance(body ?? {}, { peer })); return
         }
         if (method === 'GET' && second === 'instance' && third && segments[3] === undefined) {
           send(res, 200, engine.instanceDetail(third)); return
@@ -498,24 +514,72 @@ export function apply(ctx, config = {}) {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {})); return
+          send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {}, { peer })); return
+        }
+        if (method === 'GET' && second === 'handoff-packages') {
+          send(res, 200, engine.handoffPackagesView({
+            instanceId: url.searchParams.get('instance') ?? url.searchParams.get('instanceId') ?? undefined,
+            goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined,
+          })); return
+        }
+        if (method === 'GET' && second === 'handoff-package') {
+          send(res, 200, await engine.handoffPackageView(url.searchParams.get('id') ?? url.searchParams.get('packageId') ?? '')); return
+        }
+        if (method === 'GET' && second === 'bridge') {
+          send(res, 200, await engine.bridgeView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined })); return
+        }
+        if (method === 'POST' && second === 'bridge' && third === 'reconcile') {
+          send(res, 200, await engine.bridgeReconcile(body ?? {})); return
+        }
+        if (method === 'POST' && second === 'handoff-package' && third === 'load') {
+          send(res, 200, await engine.loadHandoffPackage(body ?? {})); return
+        }
+        if (method === 'POST' && second === 'role-guard' && (third === 'decision' || third === 'resolve')) {
+          send(res, 200, await engine.resolveRoleGuardDecision(body ?? {})); return
         }
         // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）：协同/计划/事件唤醒/替换/成员建议/结论包。
         if (method === 'GET' && second === 'collaborations') {
-          send(res, 200, engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
+          send(res, 200, await engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
+          return
+        }
+        // 迟到决定/消息与旧版本写请求的只读 stale 归档（按 scope/goal/target/版本筛选，永不参与授权）。
+        if (method === 'GET' && (second === 'stale-decisions' || second === 'stale-archive')) {
+          const options = {}
+          for (const key of ['scope', 'target', 'inputKind', 'requestId', 'messageId', 'status', 'versionKey', 'planId', 'planRevision', 'contractRevision']) {
+            const value = url.searchParams.get(key)
+            if (value !== null && value !== '') options[key] = value
+          }
+          const goalId = url.searchParams.get('goal') ?? url.searchParams.get('goalId')
+          if (goalId) options.goalId = goalId
+          send(res, 200, { entries: await engine.staleDecisions(options) })
           return
         }
         if (method === 'POST' && second === 'collaborations') {
-          send(res, 200, await engine.createCollaboration(body ?? {})); return
+          send(res, 200, await engine.createCollaboration(body ?? {}, { peer })); return
         }
         if (method === 'GET' && second === 'collaboration' && third && segments[3] === undefined) {
-          send(res, 200, engine.coordinationDetail(third)); return
+          send(res, 200, await engine.coordinationDetailFresh(third)); return
         }
         if (method === 'POST' && second === 'collaboration' && third && segments[3] === 'action') {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          send(res, 200, await engine.collaborationAction(third, body.action, body?.payload ?? {}, { peer })); return
+          const collabPayload = body?.payload ?? {}
+          // Read/receipt actions address a member by instanceId (existing collaboration API); message.add, bridge
+          // actions and every other action must not self-assert sender identity.
+          const trustedIdentity = ['message.read', 'message.retry', 'message.list', 'message.resolve', 'message.page',
+            'suggestion.add', 'suggestion.resolve'].includes(body.action) ? ['instanceId'] : []
+          if (forgedIdentityFields(collabPayload, trustedIdentity).length) {
+            let collabGoal = ''
+            try { collabGoal = engine.coordination?.collaborationView?.(third)?.goalId ?? '' } catch { collabGoal = '' }
+            await guardDecision({
+              stateDir, goalId: collabGoal, action: normalizeDecisionAction(body.action.replace(/^plan\./, 'plan.')),
+              requestKey: String(collabPayload.requestId ?? '').trim(), payload: collabPayload,
+              archive: engine.coordination?.staleArchive, scope: 'coordination', source: 'panel',
+              apply: async () => { throw new ActionError(409, '请求身份或来源无效，已拒绝', { errorI18n: routeI18n('routes.action-required') }) },
+            })
+          }
+          send(res, 200, await engine.collaborationAction(third, body.action, collabPayload, { peer })); return
         }
         // "核验": ask one backend whether it can take work right now instead of trusting a cached answer (§4).
         if (method === 'POST' && second === 'bots' && third === 'verify') {
@@ -645,6 +709,19 @@ export function apply(ctx, config = {}) {
           send(res, 200, { entries: await engine.settingsHistory() })
           return
         }
+        if (method === 'POST' && second === 'settings' && third === 'history' && segments[4] === 'preview') {
+          const id = segments[3]
+          if (!id) throw new ActionError(400, '缺少历史版本 id', { errorI18n: routeI18n('routes.settings-history-id-required') })
+          try {
+            const preview = await engine.previewRestoreSettings(id)
+            send(res, 200, { preview })
+            return
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new ActionError(400, `预览恢复影响失败：${detail}`,
+              { errorI18n: routeI18n('routes.settings-restore-preview-failed', { detail }) })
+          }
+        }
         if (method === 'POST' && second === 'settings' && third === 'history' && segments[4] === 'restore') {
           const id = segments[3]
           if (!id) throw new ActionError(400, '缺少历史版本 id', { errorI18n: routeI18n('routes.settings-history-id-required') })
@@ -694,7 +771,7 @@ export function apply(ctx, config = {}) {
                 { errorI18n: routeI18n('routes.settings-chat-not-watched', { chat: unboundChat }) })
             }
           }
-          const result = await updateLiveConfig(engine.stateDir, patch)
+          const result = await updateLiveConfig(engine.stateDir, patch, { context: engine.previewContext() })
           const reloaded = await engine.refresh()
           // §4: saving the backend configuration re-checks availability once, so the panel can render the new answer
           // without a second click (a CLI path or model change invalidates the old smoke evidence).
@@ -704,7 +781,8 @@ export function apply(ctx, config = {}) {
           // The save only reports states; the CLI smoke behind a "no evidence yet" answer runs in the background so
           // saving a backend never waits on a model call.
           if (backendTouched) void engine.smokeCliBackends()
-          send(res, 200, { applied: result.applied, ...reloaded, config: engine.configView(),
+          send(res, 200, { applied: result.applied, effective: result.effective, preview: result.preview,
+            ...reloaded, config: engine.configView(),
             ...(backends ? { backends } : {}) })
           return
         }
@@ -1190,6 +1268,14 @@ export function apply(ctx, config = {}) {
       // Engine-level conflicts (one action per Ticket at a time) carry their own client status instead of a 500.
       if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
         sendResponse(res, error.httpStatus, { error: error.message,
+          ...(error?.code ? { code: error.code } : {}),
+          ...(error?.i18n?.values ? { values: error.i18n.values } : {}),
+          ...(error?.dispatchGuard ? { dispatchGuard: error.dispatchGuard } : {}),
+          ...(error?.planDecision ? { planDecision: error.planDecision } : {}),
+          ...(error?.plan ? { plan: error.plan } : {}),
+          ...(error?.currentVersion ? { currentVersion: error.currentVersion } : {}),
+          ...(error?.expectedVersion ? { expectedVersion: error.expectedVersion } : {}),
+          ...(error?.reasonCode ? { reasonCode: error.reasonCode } : {}),
           ...(error?.i18n?.code ? { errorI18n: error.i18n } : {}) })
         return
       }

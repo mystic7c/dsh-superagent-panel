@@ -35,6 +35,27 @@
 动作说明和当前错误语义见 [快速开始](../quickstart.md)，精确候选读取、停机保护、退出未知时的运行占用及后端额度耗尽按该入口实际实现核对。
 `POST engine/repo/:id/probe` 在保留 `level`、`gaps`、`acCount`、`specsPath`、`error`、`nextAction` 等旧字段的同时，返回 `method` 合规报告（`profile`、`digest`、`mode`、`specKind`、`probeLevel`、`risk`、`allowHighRisk`、`gaps`、`error`、`checks`），错误路径相对仓库根目录。
 
+## 统一决定请求与竞争守卫
+
+目标决定（AC 确认、契约/候选确认、节点改派/重试、发现处理、例外与签收、计划采纳/拒绝/修订）
+经 `lib/live/decision-request.js` 归一化为统一请求身份：`{version:1, goalId, action, snapshot, contentDigest, requestKey}`。
+`snapshot` 按动作携带修订/候选/目标/计划修订/旧回复码/发现摘要等期望快照；`contentDigest` 只覆盖目标、动作、
+快照与规范化后的决定语义，不包含操作者、来源、群消息或传输时间。面板、群回复与 API 对同一目标同一请求键的
+同语义决定得到相同摘要，服务端注入可信操作者与来源，请求体声明的 `goalId`/`targetGoalId` 与路由目标不一致时拒绝。
+
+每个状态目录通过 `lib/live/decision-lock.js` 的跨进程文件锁（进程内队列 + 锁文件，过期/死进程自动回收）串行化
+决定写入；共享登记 `decision-requests.json` 记录 `pending/committed` 请求键、目标、动作、摘要与首次回执。
+串行边界内先查登记：
+
+- 同键、同目标、同动作/摘要且已提交：直接返回首次回执（`replayed: true`），即使领域快照已前进；不重复写台账或执行副作用。
+- 同键异内容：409（`decision.request-conflict` 或入口既有冲突码如 `coordination.request-conflict`），不改业务状态。
+- 请求键曾绑定其他目标：409 `decision.cross-goal`；请求体伪造目标：409 `decision.goal-mismatch`。
+- 新键携带过期修订/候选/目标/发现或计划旧码：由对应台账返回 409 并归档；缺失快照或错误请求不登记为已提交，可用修正后的请求重试。
+
+拒绝与冲突追加写入 `stale-decision` 归档（统一 `requestKey`、`action`、`contentDigest`、`reasonCode`，
+保留既有 `key`/查询兼容），不覆盖首次生效回执；业务决定原件与索引仍在各自台账（`goals.json`、工作流台账、
+`coordination` 台账）事务内落账。计划采纳等副作用仅在首个 `applied` 路径执行，重放与并发输家只返回已处理/冲突回执。
+
 ## 规格读取
 
 用例规格使用编号、标题、场景、动作、预期、证据类型六列表，示例见 [C1 候选审阅规格](../specs/use-cases/c1-candidate-review.md)。当前解析、编号和位置诊断由 `lib/live/specs.js` 维护，错误保留文件与行号；默认编号规则接受多段编号（如 `AC-AGENT-DEL-001`），仓库可用 `specs.idPattern` 覆盖。探测读取集成分支 `origin/<baseBranch>` 的已提交规格树，只有该 ref 不可用时才回退本地工作树；缺列数据行会按实际列数与六列契约报错，起草工单正文会列出全部缺口与编号规则。程序证据、规格 digest、候选和部署绑定见 [快速开始](../quickstart.md)。

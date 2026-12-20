@@ -6,6 +6,7 @@ import { ConfirmButton, EmptyState, ErrorState, KeyValues, Section, Skeleton, Wh
 import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
+import { HandoffPackageView, handoffErrorText } from "./handoff-package.js"
 import { React, h, useCallback, useEffect, useMemo, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
@@ -99,7 +100,14 @@ Object.assign(PAGE_TEXT, {
   'members.roles.impact.remove': ['移除', 'removal'],
   'members.roles.impact.summary': ['在用实例 {active} 个 · 在飞任务 {tasks} 个 · 等待任务 {waiting} 个', 'Active instances {active} · in-flight tasks {tasks} · waiting tasks {waiting}'],
   'members.roles.impact.instances': ['受影响实例', 'Affected instances'],
+  'members.roles.impact.tasks': ['受影响的在飞 / 等待任务', 'Affected in-flight / waiting tasks'],
   'members.roles.impact.alternatives': ['可替代的启用岗位', 'Alternative active roles'],
+  'members.roles.impact.freeze': ['冻结说明：新版本与停用不会静默升级旧实例或历史任务，旧实例继续冻结原版本；迁移需要显式「提出替换」。', 'Freeze note: new versions and disabling never silently upgrade old instances or historical tasks; migration requires an explicit replacement.'],
+  'members.roles.provenance': ['生成来源与消耗', 'Generation source and usage'],
+  'members.roles.provenance.line': ['来源 {source} · 协调实例 {instance} · Run {run} · 计费 {billing}', 'Source {source} · coordinator instance {instance} · Run {run} · billing {billing}'],
+  'members.roles.provenance.usage': ['消耗 {usage}', 'Usage {usage}'],
+  'members.roles.provenance.usageUnknown': ['未知（未上报）', 'unknown (not reported)'],
+  'members.roles.provenance.usageReported': ['{total} tokens', '{total} tokens'],
   'members.roles.impact.defaults': ['受影响配置默认值：无（岗位未被设为默认配置）', 'Affected configuration defaults: none (no default role configured)'],
   'members.roles.impact.confirm': ['确认{action}', 'Confirm {action}'],
   'members.roles.actions.done': ['操作完成', 'Done'],
@@ -153,6 +161,8 @@ Object.assign(PAGE_TEXT, {
   'members.instances.handoffOldStatus': ['旧成员退出状态：{status}', 'Previous member exit state: {status}'],
   'members.instances.handoffInputVersion': ['输入版本：v{version}', 'Input version: v{version}'],
   'members.instances.handoffBudget': ['剩余预算：{budget}', 'Remaining budget: {budget}'],
+  'members.instances.handoffPackage': ['交接包 v{version} · 摘要 {digest}', 'Handoff package v{version} · digest {digest}'],
+  'members.instances.handoffLegacy': ['此交接来自旧版交接卡，没有可核验的交接包', 'Legacy handoff card; no verifiable package'],
   'members.instances.form.title': ['新建 Agent 实例', 'New Agent instance'],
   'members.instances.form.role': ['岗位（仅启用岗位）', 'Role (active only)'],
   'members.instances.form.version': ['岗位版本', 'Role version'],
@@ -378,6 +388,13 @@ function RoleEditorModal({ t, open, mode, role, form, setForm, onClose, onPrevie
         <p className="sa-hint">{pt(t, 'members.roles.preview.impact')} · {pt(t, 'members.roles.impact.summary', {
           active: preview.impact?.counts?.activeInstances ?? 0, tasks: preview.impact?.counts?.inFlightTasks ?? 0,
           waiting: preview.impact?.counts?.waitingTasks ?? 0 })}</p>
+        {preview.freeze ? <p className="sa-hint" role="status">{pt(t, 'members.roles.impact.freeze')}</p> : null}
+        {Array.isArray(preview.impact?.tasks) && preview.impact.tasks.length ? <div>
+          <span className="sa-field-head">{pt(t, 'members.roles.impact.tasks')}</span>
+          <ul className="sa-list">{preview.impact.tasks.map(task => <li key={task.id} className="sa-hint">
+            <span className="sa-mono">{task.id}</span> · {task.title} · {ts(t, TASK_STATUS_KEY[task.status] ?? [task.status, task.status])}
+            {task.waitingReason ? ` · ${task.waitingReason}` : ''}{task.instanceName ? ` · ${task.instanceName}` : ''}</li>)}</ul>
+        </div> : null}
         {Array.isArray(preview.similarRoles) && preview.similarRoles.length
           ? <p className="sa-hint">{pt(t, 'members.roles.preview.similar')}：{preview.similarRoles.map(item =>
             `${item.name}（${item.reason || item.workType}）`).join('；')}</p> : null}
@@ -498,8 +515,10 @@ export function RolesLibrary({ onOpenInstance }) {
     if (!impact) return
     setBusy(true); setImpactError('')
     try {
-      if (impact.action === 'disable') await call('POST engine/role/:id/disable', { id: impact.role.id, body: { confirm: true } })
-      else if (impact.action === 'remove') await call('POST engine/role/:id/remove', { id: impact.role.id, body: { confirm: true } })
+      const expectedVersion = impact.data?.roleVersion
+      const body = { confirm: true, ...(expectedVersion === undefined ? {} : { expectedVersion }) }
+      if (impact.action === 'disable') await call('POST engine/role/:id/disable', { id: impact.role.id, body })
+      else if (impact.action === 'remove') await call('POST engine/role/:id/remove', { id: impact.role.id, body })
       await reload(); setImpact(undefined); notify(pt(t, 'members.roles.actions.done'))
     } catch (error) { setImpactError(errText(error)) }
     finally { setBusy(false) }
@@ -600,6 +619,12 @@ export function RolesLibrary({ onOpenInstance }) {
             {selected.draft ? <div className="sa-role-draft">
               <Tag tone="info">{pt(t, 'members.roles.draftTitle')}</Tag>
               <span className="sa-hint">{pt(t, 'members.roles.draftBase', { base: selected.draft.baseVersion })}</span>
+              {selected.provenance ? <span className="sa-hint">{pt(t, 'members.roles.provenance.line', {
+                source: selected.provenance.source ?? '—', instance: selected.provenance.coordinatorInstanceId ?? '—',
+                run: selected.provenance.coordinatorRunId ?? '—', billing: selected.billing?.status ?? 'pending' })} · {
+                pt(t, 'members.roles.provenance.usage', { usage: selected.provenance.usage?.status === 'reported'
+                  ? pt(t, 'members.roles.provenance.usageReported', { total: selected.provenance.usage.total_tokens ?? 0 })
+                  : pt(t, 'members.roles.provenance.usageUnknown') })}</span> : null}
               {selected.draft.stale
                 ? <span className="sa-hint sa-info-warn">{pt(t, 'members.roles.draftStale', { base: selected.draft.baseVersion, current: selected.currentVersion })}</span>
                 : null}
@@ -673,9 +698,15 @@ export function RolesLibrary({ onOpenInstance }) {
         <p>{pt(t, 'members.roles.impact.summary', {
           active: impact.data?.counts?.activeInstances ?? 0, tasks: impact.data?.counts?.inFlightTasks ?? 0,
           waiting: impact.data?.counts?.waitingTasks ?? 0 })}</p>
+        <p className="sa-hint" role="status">{pt(t, 'members.roles.impact.freeze')}</p>
         {impact.data?.instances?.length ? <div><span className="sa-field-head">{pt(t, 'members.roles.impact.instances')}</span>
           <ul className="sa-list">{impact.data.instances.map(item => <li key={item.id} className="sa-hint">
             <span className="sa-mono">{item.id}</span> · {item.name} · {pt(t, INSTANCE_STATUS_KEY[item.status] ?? item.status)} · {item.goalId ?? '—'}</li>)}</ul>
+        </div> : null}
+        {impact.data?.tasks?.length ? <div><span className="sa-field-head">{pt(t, 'members.roles.impact.tasks')}</span>
+          <ul className="sa-list">{impact.data.tasks.map(task => <li key={task.id} className="sa-hint">
+            <span className="sa-mono">{task.id}</span> · {task.title} · {ts(t, TASK_STATUS_KEY[task.status] ?? [task.status, task.status])}
+            {task.waitingReason ? ` · ${task.waitingReason}` : ''}{task.instanceName ? ` · ${task.instanceName}` : ''}</li>)}</ul>
         </div> : null}
         {impact.data?.alternatives?.length ? <div><span className="sa-field-head">{pt(t, 'members.roles.impact.alternatives')}</span>
           <ul className="sa-list">{impact.data.alternatives.map(item => <li key={item.id} className="sa-hint">
@@ -732,6 +763,7 @@ export function InstancesView({ route }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [taskOpen, setTaskOpen] = useState(false)
   const [replaceOpen, setReplaceOpen] = useState(false)
+  const [replaceError, setReplaceError] = useState('')
   const [briefOpen, setBriefOpen] = useState(false)
   const [createForm, setCreateForm] = useState({ roleId: '', roleVersion: '', goalId: '', name: '', backend: '',
     collaborationId: '', modelProvider: '', modelModel: '' })
@@ -809,21 +841,28 @@ export function InstancesView({ route }) {
       : target?.currentVersion ?? ''
     setReplaceForm({ roleId: target?.id ?? '', roleVersion: targetVersion ? String(targetVersion) : '', name: '',
       reason: '', backend: '' })
-    setError(''); setReplaceOpen(true)
+    setError(''); setReplaceError(''); setReplaceOpen(true)
   }
   const replaceInstance = async () => {
     if (!selected) return
-    const result = await act(() => call('POST engine/instance/:id/action', { id: selected.id, body: { action: 'replace', payload: {
-      ...(replaceForm.roleId ? { roleId: replaceForm.roleId } : {}),
-      ...(replaceForm.roleVersion ? { roleVersion: Number(replaceForm.roleVersion) } : {}),
-      ...(replaceForm.name?.trim() ? { name: replaceForm.name.trim() } : {}),
-      ...(replaceForm.reason?.trim() ? { reason: replaceForm.reason.trim() } : {}),
-      ...(replaceForm.backend ? { backend: replaceForm.backend } : {}),
-    } } }))
-    if (result?.instance?.id) {
-      setSelectedId(result.instance.id); setReplaceOpen(false)
-      notify(pt(t, 'members.instances.replace.done', { id: result.instance.id }))
-    }
+    setBusy(true); setError(''); setReplaceError('')
+    try {
+      const result = await call('POST engine/instance/:id/action', { id: selected.id, body: { action: 'replace', payload: {
+        ...(replaceForm.roleId ? { roleId: replaceForm.roleId } : {}),
+        ...(replaceForm.roleVersion ? { roleVersion: Number(replaceForm.roleVersion) } : {}),
+        ...(replaceForm.name?.trim() ? { name: replaceForm.name.trim() } : {}),
+        ...(replaceForm.reason?.trim() ? { reason: replaceForm.reason.trim() } : {}),
+        ...(replaceForm.backend ? { backend: replaceForm.backend } : {}),
+      } } })
+      await reload()
+      if (result?.instance?.id) {
+        setSelectedId(result.instance.id); setReplaceOpen(false)
+        notify(pt(t, 'members.instances.replace.done', { id: result.instance.id }))
+      }
+    } catch (failure) {
+      const message = handoffErrorText(t, failure)
+      setReplaceError(message); setError(message); notify(message)
+    } finally { setBusy(false) }
   }
   const activate = () => selected && act(() => call('POST engine/instance/:id/action', { id: selected.id,
     body: { action: 'activate', payload: {} } }))
@@ -908,6 +947,7 @@ export function InstancesView({ route }) {
               <span className="sa-ck-evidence-title">{pt(t, 'members.instances.handoff')}</span>
               {selected.handoffFrom ? <span className="sa-hint">{pt(t, 'members.instances.handoffFrom', { id: selected.handoffFrom })}</span> : null}
               {selected.handoff ? <>
+                <HandoffPackageView packageRef={selected.handoff.packageRef} legacy />
                 <span className="sa-hint">{pt(t, 'members.instances.handoffReason', { reason: selected.handoff.reason ?? '—' })}</span>
                 {selected.handoff.oldStatus ? <span className="sa-hint">{pt(t, 'members.instances.handoffOldStatus', {
                   status: pt(t, INSTANCE_STATUS_KEY[selected.handoff.oldStatus] ?? selected.handoff.oldStatus) })}</span> : null}
@@ -1044,6 +1084,7 @@ export function InstancesView({ route }) {
             options={[{ value: '', label: pt(t, 'members.roles.inherit') }, ...['dsh', 'claude', 'codex'].map(value => ({ value, label: value }))]} /></label>
         <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.instances.replace.reason')}</span>
           <Input value={replaceForm.reason} maxLength={1000} onChange={event => setReplaceForm(current => ({ ...current, reason: event.target.value }))} /></label>
+        {replaceError ? <p className="sa-error" role="alert">{replaceError}</p> : null}
       </div>
     </Modal> : null}
     {briefOpen && selected ? <Modal open onClose={() => setBriefOpen(false)} title={pt(t, 'members.instances.brief.title')}

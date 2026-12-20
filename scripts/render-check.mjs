@@ -345,6 +345,18 @@ const fixtures = {
   decisions: engine.decisionsView({}),
   inbox: engine.inboxView(),
 }
+// UC-ATTENTION-PRIORITY fixture: stable pins/reminders are present on new Hosts; old Hosts omit them and the UI falls back.
+fixtures.inbox.attentionPins = []
+fixtures.inbox.mergedReminders = [{
+  id: 'ntf_render_reminder', key: 'reminder:render', type: 'reminder', status: 'sent', priority: 'urgent',
+  createdAt: new Date().toISOString(), readAt: null, closedAt: null,
+  decisions: [
+    { decisionKey: 'intake:dec_render_a', source: 'intake', decisionId: 'dec_render_a', kind: 'accept',
+      ticketId: 'tkt_demo_accept', ticketCode: 'DEMO1', goalId: '', title: '决定甲：接单', path: 'ticket:tkt_demo_accept:intake:dec_render_a' },
+    { decisionKey: 'intake:dec_render_b', source: 'intake', decisionId: 'dec_render_b', kind: 'accept',
+      ticketId: 'tkt_demo_accept', ticketCode: 'DEMO1', goalId: '', title: '决定乙：接单', path: 'ticket:tkt_demo_accept:intake:dec_render_b' },
+  ],
+}]
 // The notification settings group shows the pending ledger and its operator clear entry.
 fixtures.status.notify.counts = { ...(fixtures.status.notify.counts ?? {}), pending: 3 }
 // Inject one shadow row so the Eval page's model tag is exercised even when the operator's state has no shadow data.
@@ -413,6 +425,19 @@ const goalsState = {
       contract: { revision: 2, specDigest: '4f2a1c9be77d', target: 'abc1234', environment: 'uat',
         confirmedAt: nowIso, acIds: ['AC-1', 'AC-2', 'AC-3', 'AC-4'], specDrift: false },
       outcome: 'accepted-with-exceptions',
+      // UC-STALE-DECISION：换版失效事实与迟到归档只读投影（不参与当前判定，不显示为通过或删除）。
+      invalidations: [{
+        key: 'goal:G-000001:1->2:approval:G-000001', scope: 'goal', goalId: 'G-000001',
+        inputKind: 'approval', inputId: 'G-000001', reasonCode: 'contract-revision-changed',
+        reason: '旧版批准已失效', dedupeKey: 'G-000001:1->2:approval:G-000001',
+        from: { contractRevision: 1, target: 'old0001' }, to: { contractRevision: 2, target: 'abc1234' },
+      }],
+      staleArchive: [{
+        id: 'stale_fixture_1', scope: 'goal', goalId: 'G-000001', target: 'old0001',
+        version: { contractRevision: 1, target: 'old0001' }, inputKind: 'response', requestId: 'req-old',
+        arrivedAt: nowIso, source: 'client', reasonCode: 'contract-revision-changed',
+        reason: '契约修订已变，迟到回应只归档',
+      }],
       counts: { passed: 1, failed: 1, excepted: 1, pending: 1 },
       acs: [
         { id: 'AC-1', title: '导出合计行正确', evidence: '单测', state: 'passed', validity: 'current', reason: '',
@@ -590,6 +615,8 @@ let signalFixture
 // §13.4 ledger actions: what the row sent, and whether the tab re-read the log afterwards.
 let lastSignalReplay = null
 let lastSignalLabel = null
+let lastAttentionPinBody = null
+let lastReminderAction = null
 window.fetch = global.fetch = async (input, init = {}) => {
   const url = new URL(String(input), 'http://127.0.0.1:1')
   const method = String(init.method ?? 'GET').toUpperCase()
@@ -863,6 +890,25 @@ window.fetch = global.fetch = async (input, init = {}) => {
     if (item) item.readAt = new Date().toISOString()
     return json({ item })
   }
+  if (method === 'POST' && p === 'engine/attention/pin') {
+    const body = init.body ? JSON.parse(String(init.body)) : {}
+    lastAttentionPinBody = body
+    const pins = new Set(Array.isArray(fixtures.inbox.attentionPins) ? fixtures.inbox.attentionPins : [])
+    if (body?.pinned === true) pins.add(body.key)
+    else if (body?.pinned === false) pins.delete(body.key)
+    fixtures.inbox = { ...fixtures.inbox, attentionPins: [...pins] }
+    return json({ ok: true, key: body?.key, pinned: body?.pinned, changed: true })
+  }
+  const reminderAction = /^engine\/notification\/([^/]+)\/(read|close)$/.exec(p)
+  if (method === 'POST' && reminderAction) {
+    const id = decodeURIComponent(reminderAction[1])
+    const action = reminderAction[2]
+    lastReminderAction = { id, action }
+    fixtures.inbox = { ...fixtures.inbox, mergedReminders: (fixtures.inbox.mergedReminders ?? [])
+      .map(item => item.id !== id ? item : action === 'read' ? { ...item, readAt: new Date().toISOString() } : null)
+      .filter(Boolean) }
+    return json({ item: { id, reminder: { [action === 'read' ? 'readAt' : 'closedAt']: new Date().toISOString() } } })
+  }
   if (method === 'POST' && p === 'engine/settings') {
     try { lastSettingsBody = init.body ? JSON.parse(String(init.body)) : null } catch { lastSettingsBody = null }
     return json({})
@@ -997,12 +1043,12 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   setupStateOf, globalHealth, GlobalStatus, evalEmptyState,
   // U-05…U-11 (one source of truth for the wording): the risk-change diff, the page query whitelist, the signal body
   // row component, the reason/failure vocabulary and the source/repo label projections.
-  riskChangesOf, settingsImpactOf, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
+  riskChangesOf, riskChangeText, settingsImpactOf, impactPreviewOf, applySettingsPatch, impactLineText, prunePageQuery, parseRoute, RawSignalRows, Panel, signalReasonText, filteredReasonText, failureLabel, runTriggerLabel, repoFactRows,
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  TicketHandoffCard,
+  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText, BridgeView,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -1025,7 +1071,11 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   GlobalStatus: 'shell.js',
   evalEmptyState: 'eval.js',
   riskChangesOf: 'settings.js',
+  riskChangeText: 'settings.js',
   settingsImpactOf: 'settings.js',
+  impactPreviewOf: 'settings.js',
+  applySettingsPatch: 'settings.js',
+  impactLineText: 'settings.js',
   prunePageQuery: 'router.js',
   parseRoute: 'router.js',
   RawSignalRows: 'source.js',
@@ -1048,6 +1098,9 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   ticketDismissable: 'ticket-detail.js',
   TicketDetail: 'ticket-detail.js',
   TicketHandoffCard: 'ticket-detail.js',
+  HandoffPackageView: 'handoff-package.js',
+  handoffErrorText: 'handoff-package.js',
+  BridgeView: 'bridge.js',
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
@@ -1090,6 +1143,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   LiveRunRows: 'live-ui.js',
   ticketEvents: 'ticket-detail.js',
   TicketRunRows: 'ticket-detail.js',
+  RoleGuardPanel: 'ticket-detail.js',
   CockpitPage: 'cockpit.js',
 }, { react: React })
 
@@ -1114,7 +1168,11 @@ const originalError = console.error
 console.error = (...args) => { errors.push(args.map(a => a?.stack ?? String(a)).join(' ')); originalError(...args) }
 window.addEventListener('error', event => errors.push(String(event.error ?? event.message)))
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Interactions settle through React microtasks and mocked promises; most fixed waits are only safety margins.
+// Keep short waits (real 120-250ms focus/debounce timers) and the 400/450ms debounce waits intact, and
+// trim long settle margins so the render gate finishes inside the 180s CI budget.
+const sleep = ms => new Promise(resolve => setTimeout(resolve,
+  Math.max(1, ms <= 250 || ms === 400 || ms === 450 ? ms : Math.ceil(ms * 0.2))))
 const waitFor = async (predicate, { timeout = 20_000, step = 50, reason = 'condition' } = {}) => {
   const started = Date.now()
   while (Date.now() - started < timeout) {
@@ -1409,7 +1467,7 @@ check('cockpit opens on the goal that needs you',
   // User data may quote any phrase: the fixture Ticket's title quotes 数据更新于 17:21, and the queue drawer can render
   // it. Assert the page chrome (outside list rows) so a Ticket body can never fake a second status line or a retired label.
   const chrome = rootElement.cloneNode(true)
-  chrome.querySelectorAll('.sa-list').forEach(node => node.remove())
+  chrome.querySelectorAll('.sa-list, .sa-reminders').forEach(node => node.remove())
   const chromeText = chrome.textContent ?? ''
   check('cockpit chrome shows one updated-at and no stale wording',
     (chromeText.match(/数据更新于/g) ?? []).length <= 1 && !/立即轮询|上次检查|待处理/.test(chromeText),
@@ -1642,6 +1700,62 @@ check('cockpit opens on the goal that needs you',
         && /G-000001/.test(boardText) && /G-000003/.test(boardText)
         && /整目标受阻/.test(boardText) && /ac_manual_1/.test(boardText),
       boardText.slice(0, 240))
+    check('AC-ATTENTION-PRIORITY-03 needs board explains ordering, impact and waiting, and falls back for old projections',
+      /排序：置顶 → 阻塞影响 → 等待时长 → 稳定 id/.test(board?.querySelector('.sa-needs-basis')?.textContent ?? '')
+        && /阻断目标推进\/交付/.test(boardText) && /阻断工单/.test(boardText)
+        && (board?.querySelectorAll('.sa-needs-impact').length ?? 0) > 0,
+      board?.querySelector('.sa-needs-basis')?.textContent ?? 'no sort basis')
+    check('AC-ATTENTION-PRIORITY-03 pin control is a sibling with aria-pressed and no nested interactive controls',
+      board?.querySelectorAll('.sa-needs-item button, .sa-needs-item a').length === 0
+        && Boolean(board?.querySelector('.sa-needs-pin[aria-pressed="false"]'))
+        && board.querySelector('.sa-needs-pin')?.parentElement?.classList.contains('sa-needs-row')
+        && board.querySelector('.sa-needs-pin')?.parentElement === board.querySelector('.sa-needs-item')?.parentElement,
+      `${board?.querySelectorAll('.sa-needs-pin').length ?? 0} pin buttons`)
+    const beforePin = [...(board?.querySelectorAll('.sa-needs-item-title') ?? [])].map(node => node.textContent)
+    const pinTargetRow = [...(board?.querySelectorAll('.sa-needs-row') ?? [])]
+      .find(row => /规格缺失/.test(row.textContent ?? ''))
+    const pinTargetTitle = pinTargetRow?.querySelector('.sa-needs-item-title')?.textContent ?? ''
+    pinTargetRow?.querySelector('.sa-needs-pin')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(350)
+    const pinnedButton = board?.querySelector('.sa-needs-pin[aria-pressed="true"]')
+    const afterPin = [...(board?.querySelectorAll('.sa-needs-item-title') ?? [])].map(node => node.textContent)
+    check('AC-ATTENTION-PRIORITY-01 pin uses a stable key, persists through Host API and reorders immediately',
+      /^(attention:G-\d{6}:|inbox:)/.test(String(lastAttentionPinBody?.key ?? '')) && lastAttentionPinBody?.pinned === true
+        && Boolean(pinnedButton) && Boolean(pinnedButton?.closest('[data-pinned="true"]'))
+        && afterPin[0] === pinTargetTitle && beforePin[0] !== afterPin[0]
+        && board?.querySelector('.sa-needs-pinned-tag')?.textContent === '已置顶',
+      `key=${lastAttentionPinBody?.key} first=${afterPin[0]}`)
+    const enLocal = key => { const previous = t.lang; t.lang = 'en'; const value = t(key); t.lang = previous; return value }
+    check('AC-ATTENTION-PRIORITY-03 needs board copy has English variants and unknown keys fall back',
+      enLocal('ck.needs.sortBasis') === 'Sort: pinned → blocking impact → waiting time → stable id'
+        && enLocal('ck.reminders.readonlyNote') === 'Reading or closing does not authorize any decision; handle each one through its original path.'
+        && enLocal('ck.needs.unpin') === 'Unpin' && enLocal('ck.needs.impact.0') === 'Blocks goal progress/delivery',
+      enLocal('ck.needs.sortBasis'))
+    const reminder = board?.querySelector('.sa-reminder')
+    const remindersBox = board?.querySelector('.sa-reminders')
+    const reminderText = reminder?.textContent ?? ''
+    check('AC-ATTENTION-PRIORITY-02 merged reminder lists each decision with status, original path and read-only note',
+      /合并提醒/.test(reminderText) && /已读或关闭不授权决定/.test(remindersBox?.textContent ?? '')
+        && reminder?.querySelectorAll('.sa-reminder-decision').length === 2
+        && /决定甲：接单/.test(reminderText) && /决定乙：接单/.test(reminderText)
+        && reminder.querySelectorAll('.sa-reminder-status').length === 2
+        && [...reminder.querySelectorAll('.sa-reminder-status')].every(node => node.textContent === '待处理')
+        && [...reminder.querySelectorAll('.sa-reminder-open')].every(node => node.textContent === '打开原路径')
+        && reminder.querySelectorAll('.sa-reminder-open').length === 2,
+      reminderText.slice(0, 200))
+    const reminderButtons = [...(reminder?.querySelectorAll('.sa-reminder-actions button') ?? [])]
+    reminderButtons.find(node => /标为已读/.test(node.textContent ?? ''))?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    check('AC-ATTENTION-PRIORITY-02 marking a reminder read only changes reminder state',
+      lastReminderAction?.id === 'ntf_render_reminder' && lastReminderAction?.action === 'read'
+        && [...(board?.querySelectorAll('.sa-reminder-actions button') ?? [])].some(node => node.disabled && /已读/.test(node.textContent ?? '')),
+      `action=${lastReminderAction?.action}`)
+    ;[...(board?.querySelectorAll('.sa-reminder-actions button') ?? [])]
+      .find(node => /关闭提醒/.test(node.textContent ?? ''))?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(300)
+    check('AC-ATTENTION-PRIORITY-02 closing a reminder removes only the reminder view',
+      lastReminderAction?.action === 'close' && board?.querySelector('.sa-reminder') === null,
+      `action=${lastReminderAction?.action}`)
     const manualItem = [...(board?.querySelectorAll('.sa-needs-item') ?? [])]
       .find(node => /财务同事核对合计行/.test(node.textContent ?? ''))
     manualItem?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -1941,6 +2055,15 @@ check('cockpit opens on the goal that needs you',
       && /请补 UAT 导出的合计行截图和日期/.test(wf?.textContent ?? '')
       && /操作者：local-operator/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? 'no workflow block').slice(0, 420))
+  check('UC-STALE-DECISION 工作区展示失效摘要与只读迟到归档（已失效/未生效，不显示为通过或删除）',
+    /版本变化：旧输入已失效/.test(wf?.textContent ?? '')
+      && /已失效（仅可审计）/.test(wf?.textContent ?? '')
+      && /迟到归档（已归档，未生效）/.test(wf?.textContent ?? '')
+      && /已归档（未生效）/.test(wf?.textContent ?? '')
+      && Boolean(wf?.querySelector('[data-stale-archived="true"]'))
+      && /old0001/.test(wf?.querySelector('[data-field="stale-archive"]')?.textContent ?? '')
+      && !/已通过/.test(wf?.querySelector('[data-field="stale-archive"]')?.textContent ?? ''),
+    (wf?.querySelector('[data-field="stale-archive"]')?.textContent ?? 'no archive').slice(0, 260))
   check('a node waiting on the environment renders its reason text, not the lastError object',
     /读不到 GitHub token/.test(wf?.textContent ?? '') && !/\[object Object\]/.test(wf?.textContent ?? ''),
     (wf?.textContent ?? '').slice(0, 260))
@@ -1960,7 +2083,9 @@ check('cockpit opens on the goal that needs you',
   check('a successful target confirmation closes the dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   check('target confirmation submits the revision and previous candidate captured when the dialog opened',
     lastGoalAction?.action === 'workflow.confirm' && lastGoalAction?.payload?.expectedRevision === 2
-      && lastGoalAction?.payload?.expectedTarget === 'abc1234', JSON.stringify(lastGoalAction))
+      && lastGoalAction?.payload?.expectedTarget === 'abc1234'
+      && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
+    JSON.stringify(lastGoalAction))
   check('T07 发现台账 shows stable ids, categories and states; only the non-code finding offers a manual resolution',
     /收敛发现/.test(wf?.textContent ?? '') && /fnd_env1/.test(wf?.textContent ?? '')
       && /环境故障/.test(wf?.textContent ?? '') && /代码缺陷/.test(wf?.textContent ?? '')
@@ -2025,7 +2150,9 @@ check('cockpit opens on the goal that needs you',
     lastGoalAction?.action === 'workflow.decide' && lastGoalAction?.payload?.acId === 'AC-4'
       && lastGoalAction?.payload?.expectedFailureDigest === 'failure-ac4-snapshot'
       && lastGoalAction?.payload?.expectedRevision === 2 && lastGoalAction?.payload?.expectedTarget === 'abc1234'
-      && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收', JSON.stringify(lastGoalAction))
+      && lastGoalAction?.payload?.reason === '分页缺陷下一版修，本次带例外验收'
+      && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
+    JSON.stringify(lastGoalAction))
   check('a successful exception decision closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // F06/AC-022：重试节点要带上页面看到的契约修订/被测版本；旧页面不能把重试落到新目标版本上。
   const retryWf = main?.querySelector('.sa-ck-wf')
@@ -3559,6 +3686,92 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
     handoffRoot.unmount()
     handoffHost.remove()
   }
+  // AC-HANDOFF-PACKAGE-01/02: 只读交接包展示绑定/发现/决定/未决/证据/额度占用/无法核对缺口/旧版空态/表单就地报错。
+  {
+    const hpHost = document.createElement('div')
+    document.body.appendChild(hpHost)
+    const hpRoot = ReactDOM.createRoot(hpHost)
+    const staleError = { status: 409, message: 'stale',
+      details: { errorI18n: { code: 'handoff.stale', values: { field: 'planRevision' } } } }
+    check('AC-HANDOFF-PACKAGE-02 交接包过期文案就地映射字段级错误',
+      /交接包已过期：planRevision 已变更/.test(handoffErrorText(t, staleError))
+        && /交接包缺少字段：digest/.test(handoffErrorText(t, { details: { errorI18n: { code: 'handoff.missing-field', values: { field: 'digest' } } } })),
+      handoffErrorText(t, staleError))
+    const samplePkg = {
+      packageId: 'hp_1', packageVersion: 2, digest: `sha256:${'d'.repeat(64)}`,
+      goalId: 'G-000085', roleId: 'builder', roleVersion: 3,
+      fromInstanceId: 'inst_old', toInstanceId: 'inst_new',
+      ticketIds: ['tkt_1'], runIds: ['run_old'], planId: 'plan_1', planRevision: 4,
+      contractRevision: 2, specDigest: 'sha256:spec', candidateCommit: `c${'1'.repeat(39)}`, candidateTree: 'tree_1',
+      snapshotAt: '2026-12-20T00:00:00Z',
+      completedFindings: [{ id: 'finding_1', state: 'open', digest: 'fd1' }],
+      decisions: [{ id: 'dec_1', kind: 'plan', digest: 'dd1' }],
+      openItems: [{ id: 'open_1', title: '剩余未决一项', status: 'pending' }],
+      evidenceRefs: [{ ref: 'artifact://long-evidence', source: 'workflow', verifiable: false }],
+      budget: { counts: { reserved: 100, unknown: 20, consumed: 5 },
+        reservations: [{ id: 'res_1', kind: 'run', state: 'reserved', tokens: 100, ticketId: 'tkt_1', runId: 'run_old' }] },
+    }
+    let hpCalls = 0
+    const mountHp = (props, call) => hpRoot.render(React.createElement(Panel.Provider,
+      { value: { t, call, navigate() {}, notify() {}, openSession() {}, terminalView: null,
+        currentSessionId: null, route: { page: 'roles' }, refreshPanel() {}, registerReload() { return () => {} } } },
+      React.createElement(HandoffPackageView, props)))
+    const readyCall = async (route, options) => {
+      hpCalls += 1
+      if (route !== 'GET engine/handoff-package' || options?.query?.id !== 'hp_1') throw new Error('unexpected route')
+      return { package: samplePkg, gaps: [{ kind: 'evidence', item: 'artifact://missing', ref: 'artifact://missing' }] }
+    }
+    mountHp({ packageRef: { packageId: 'hp_1', packageVersion: 2, digest: samplePkg.digest } }, readyCall)
+    await sleep(150)
+    const readyText = hpHost.textContent ?? ''
+    check('AC-HANDOFF-PACKAGE-01 交接包只读展示版本摘要、额度占用与不可核对缺口',
+      /版本 v2 · 摘要 sha256:dddd/.test(readyText) && /额度占用：100 预留，20 待核对，5 已用/.test(readyText)
+        && /无法核对：artifact:\/\/missing/.test(readyText) && /无法核对：artifact:\/\/long-evidence/.test(readyText)
+        && hpCalls === 1, readyText.slice(0, 300))
+    const techToggle = [...hpHost.querySelectorAll('button')]
+      .find(node => (node.textContent ?? '').trim() === '绑定与版本详情')
+    const techPanel = techToggle ? document.getElementById(techToggle.getAttribute('aria-controls')) : null
+    check('AC-HANDOFF-PACKAGE-01 技术详情默认折叠且绑定字段完整',
+      Boolean(techToggle) && techToggle.getAttribute('aria-expanded') === 'false' && Boolean(techPanel) && techPanel.hidden
+        && Boolean(techPanel?.querySelector('dl.sa-kv')) && /G-000085/.test(techPanel?.textContent ?? '')
+        && /r4/.test(techPanel?.textContent ?? '') && /c111/.test(techPanel?.textContent ?? ''),
+      techToggle?.getAttribute('aria-expanded') ?? 'no toggle')
+    const longCode = [...(techPanel?.querySelectorAll('code') ?? [])].find(node => (node.textContent ?? '').includes('c111'))
+    check('AC-HANDOFF-PACKAGE-01 长摘要代码可换行',
+      /anywhere|break-word/.test(longCode?.getAttribute('style') ?? ''), longCode?.getAttribute('style') ?? 'no style')
+    techToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(100)
+    check('AC-HANDOFF-PACKAGE-01 展开技术详情显示版本与预留引用',
+      techToggle?.getAttribute('aria-expanded') === 'true' && !techPanel?.hidden
+        && /res_1 · run · reserved · 100/.test(techPanel?.textContent ?? ''), techPanel?.textContent?.slice(-160) ?? '')
+    for (const [name, expected] of [['已完成发现', 'finding_1'], ['已作决定', 'dec_1'],
+      ['未决项', '剩余未决一项'], ['证据引用', 'artifact://long-evidence']]) {
+      const toggle = [...hpHost.querySelectorAll('button')]
+        .find(node => (node.textContent ?? '').trim() === `展开 ${name}`)
+      const panel = toggle ? document.getElementById(toggle.getAttribute('aria-controls')) : null
+      check(`AC-HANDOFF-PACKAGE-02 交接包展开${name}显示恢复上下文`,
+        Boolean(toggle) && toggle.getAttribute('aria-expanded') === 'false' && Boolean(panel) && panel.hidden)
+      toggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+      await sleep(80)
+      const opened = Boolean(panel) && !panel.hidden && (panel.textContent ?? '').includes(expected)
+        && toggle.getAttribute('aria-expanded') === 'true'
+      check(`AC-HANDOFF-PACKAGE-02 交接包${name}含 ${expected}`, opened, panel?.textContent?.slice(0, 160) ?? 'no panel')
+    }
+    let legacyCalls = 0
+    mountHp({ packageRef: null, legacy: true }, async () => { legacyCalls += 1; return {} })
+    await sleep(100)
+    check('AC-HANDOFF-PACKAGE-02 旧版交接卡显示无可核验交接包空态且不请求接口',
+      /此交接来自旧版交接卡，没有可核验的交接包/.test(hpHost.textContent ?? '') && legacyCalls === 0,
+      hpHost.textContent ?? '')
+    mountHp({ packageRef: { packageId: 'hp_1' } }, async () => { throw staleError })
+    await sleep(100)
+    const alert = hpHost.querySelector('[role="alert"]')
+    check('AC-HANDOFF-PACKAGE-02 加载交接包过期时就地显示字段级错误',
+      Boolean(alert) && /交接包已过期：planRevision 已变更，请重新生成/.test(alert.textContent ?? ''),
+      alert?.textContent ?? 'no alert')
+    hpRoot.unmount()
+    hpHost.remove()
+  }
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
   const firstRunRow = rootElement.querySelector('#sa-ticket-runs .sa-row')
@@ -4378,6 +4591,55 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
     notifyImpact.notify?.values?.pending === 5, JSON.stringify(notifyImpact))
   check('settings impact preview stays empty for an unchanged draft (UI-05)',
     settingsImpactOf('run', {}, { data: impactData, goals: impactGoals }).length === 0)
+  // AC-CONFIG-PREVIEW-01: budget, pilot and role config changes preview impacts from the shared pure function;
+  // legacy configs missing the new fields fall back to defaults instead of throwing.
+  const configData = { ...impactData, config: {
+    executor: { maxConcurrent: 2, routing: { defaultBackend: 'dsh' }, workers: { dsh: { enabled: true } } },
+    repos: [{ id: 'ebs', workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} } }],
+  } }
+  const budgetImpact = byKey(settingsImpactOf('run', { 'executor.maxConcurrent': 4 }, { data: configData, goals: [] }))
+  check('budget cap patch previews affected target, from/to and running work (AC-CONFIG-PREVIEW-01)',
+    budgetImpact['config-budget']?.textKey === 'st.impactBudget'
+      && budgetImpact['config-budget']?.values?.from === 2 && budgetImpact['config-budget']?.values?.to === 4
+      && budgetImpact['config-budget']?.values?.running === 2,
+    JSON.stringify(budgetImpact['config-budget']))
+  const legacyData = { ...impactData, config: { executor: {}, repos: [{ id: 'ebs' }] } }
+  const pilotRows = impactPreviewOf(legacyData.config,
+    applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.coordination.enabled': true }),
+    { running: 2 })
+  const roleRows = impactPreviewOf(legacyData.config,
+    applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.nodeRoles': { implement: 'backend-dev' } }),
+    { running: 2 })
+  check('pilot and role changes preview rows with scope/history hints; legacy config falls back (AC-CONFIG-PREVIEW-01)',
+    pilotRows.some(row => row.key === 'pilot:ebs' && row.values.running === 2
+      && row.effectiveScope === 'new-runs' && row.historySnapshot === true)
+      && roleRows.some(row => row.key === 'roles:ebs:nodeRoles' && row.values.roles.includes('implement')
+        && row.values.running === 2),
+    JSON.stringify([pilotRows, roleRows]))
+  check('unchanged config produces no preview rows (AC-CONFIG-PREVIEW-01)',
+    impactPreviewOf(legacyData.config, applySettingsPatch(legacyData.config, {}), { running: 2 }).length === 0
+      && settingsImpactOf('run', { 'executor.maxConcurrent': 2 }, { data: configData, goals: [] })
+        .every(line => line.key !== 'config-budget'))
+  const riskBudget = riskChangesOf({ 'executor.maxConcurrent': 8 }, configData.config)
+  const riskPilot = riskChangesOf({ 'repos.ebs.workflow.coordination.enabled': true }, configData.config)
+  check('high-risk changes sync for budget and pilot patches (AC-CONFIG-PREVIEW-01)',
+    riskBudget.some(change => change.key === 'executor.maxConcurrent')
+      && riskPilot.some(change => change.key.includes('coordination.enabled')),
+    JSON.stringify([riskBudget, riskPilot]))
+  const riskRouting = riskChangesOf({ 'executor.routing': { defaultBackend: 'codex', fallback: ['dsh'] } }, configData.config)
+  const riskRoutingText = riskChangeText(t, riskRouting.find(change => change.key === 'executor.routing'))
+  const riskWorkers = riskChangesOf({ 'executor.workers': { dsh: { enabled: false }, codex: { enabled: true } } }, configData.config)
+  const riskWorkersText = riskChangeText(t, riskWorkers.find(change => change.key === 'executor.workers'))
+  check('high-risk changes for routing and workers render formatted from/to text (AC-CONFIG-PREVIEW-01)',
+    riskRoutingText.includes('dsh → codex > dsh') && !riskRoutingText.includes('[object Object]')
+      && riskWorkersText.includes('dsh:on → codex:on, dsh:off') && !riskWorkersText.includes('[object Object]'),
+    JSON.stringify({ riskRoutingText, riskWorkersText }))
+  // AC-CONFIG-PREVIEW-02: previews count in-flight Runs (activeRuns), the same number the Host's previewContext uses.
+  const activeRunData = { ...configData, load: { ...impactData.load, running: 2, activeRuns: 5 } }
+  const activeBudget = byKey(settingsImpactOf('run', { 'executor.maxConcurrent': 4 }, { data: activeRunData, goals: [] }))
+  check('previews use activeRuns rather than the stage working-ticket count (AC-CONFIG-PREVIEW-02)',
+    activeBudget['config-budget']?.values?.running === 5,
+    JSON.stringify(activeBudget['config-budget']))
 }
 // 1.5.0 replaced the editable dispatch rules with a read-only 派单 group: it explains how the bot is decided, not how to
 // configure it. The two editable facts it points at are the default bot (Bot page) and backend availability (Worker).
@@ -5193,6 +5455,102 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   }
 }
 {
+  // UC-CANDIDATE-INTEGRATION: integration candidates show create entry from eligible children, disabled reason with
+  // fewer than two selected, conflict paths list, and post workflow.integration.create with selected bindings.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const children = [
+    { id: 'cand_aaaaaaaaaaaaaaaa', commit: 'a'.repeat(40), tree: '1'.repeat(40), digest: '2'.repeat(64),
+      baseSha: 'abc1234', source: { kind: 'ticket', id: 'T-1' }, verificationRef: 'ver-a' },
+    { id: 'cand_bbbbbbbbbbbbbbbb', commit: 'b'.repeat(40), tree: '3'.repeat(40), digest: '4'.repeat(64),
+      baseSha: 'abc1234', source: { kind: 'ticket', id: 'T-2' }, verificationRef: 'ver-b' },
+  ]
+  item.workflow.integration = {
+    currentId: 'intcand_cccccccccccccccc', baseline: 'abc1234', contractRevision: 2,
+    current: { id: 'intcand_cccccccccccccccc', kind: 'integration', digest: '5'.repeat(64), baseline: 'abc1234',
+      commit: 'c'.repeat(40), tree: '6'.repeat(40), status: 'failed', children: children.map(child => ({ ...child })),
+      verification: { checks: [{ id: 'integration-combined', status: 'failed', detail: 'a.txt and b.txt' }],
+        evidenceRefs: ['artifacts/combo-fail.log'] } },
+    items: [{ id: 'intcand_cccccccccccccccc', kind: 'integration', digest: '5'.repeat(64), baseline: 'abc1234',
+      commit: 'c'.repeat(40), tree: '6'.repeat(40), status: 'failed', children: children.map(child => ({ ...child })),
+      verification: { checks: [{ id: 'integration-combined', status: 'failed', detail: 'a.txt and b.txt' }],
+        evidenceRefs: ['artifacts/combo-fail.log'] } }],
+    rejections: [{ id: 'rej_1', at: nowIso, code: 'integration.conflict', reason: '子候选之间存在冲突的变更路径',
+      details: { paths: ['shared.txt', 'other.txt'], children: [{ id: 'cand_aaaaaaaaaaaaaaaa', path: 'shared.txt', source: { id: 'T-1' } }] } }],
+    eligibleChildren: children,
+  }
+  let posted = null
+  const route = { page: 'cockpit', goal: item.id }
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName, body) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) return { goals: [item], queue: [] }
+    if (/engine\/goal\/:id\/action/.test(name) && body?.body?.action === 'workflow.integration.create') {
+      posted = body
+      return { ok: true }
+    }
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CockpitPage, { route }))))
+  await sleep(400)
+  const section = host.querySelector('.sa-ck-wf-integration')
+  const checks = [...host.querySelectorAll('[data-field="integration-create"] input[type="checkbox"]')]
+  const button = [...host.querySelectorAll('[data-field="integration-create"] button')].find(node => /生成整合候选/.test(node.textContent ?? ''))
+  const before = section?.textContent ?? ''
+  const live = section?.querySelector('[role="status"][aria-live="polite"]')
+  const failureToggle = section?.querySelector('button[data-field="integration-failure-toggle"]')
+  const failureDetailsBefore = section?.querySelector('[data-field="integration-failure-details"]')
+  check('integration section shows create entry, disabled reason, and conflict paths list (UC-CANDIDATE-INTEGRATION)',
+    Boolean(section) && checks.length === 2 && Boolean(button) && button.disabled
+      && /至少选择 2 个/.test(before) && /shared\.txt, other\.txt/.test(before) && /T-1/.test(before)
+      && !/\[object Object\]/.test(before), before.slice(0, 260))
+  check('integration candidate status is announced through a polite live region (UC-CANDIDATE-INTEGRATION)',
+    Boolean(live) && live.getAttribute('aria-atomic') === 'true' && /组合检查失败/.test(live.textContent ?? ''),
+    live?.outerHTML?.slice(0, 200) ?? 'missing aria-live status region')
+  check('integration failure details use a collapsed native button with aria-expanded (UC-CANDIDATE-INTEGRATION)',
+    failureToggle?.tagName === 'BUTTON' && failureToggle.getAttribute('aria-expanded') === 'false'
+      && !failureDetailsBefore && !/artifacts\/combo-fail\.log/.test(before)
+      && /组合检查失败，已拒绝交付/.test(before), failureToggle?.outerHTML?.slice(0, 180) ?? 'missing failure toggle')
+  failureToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  const expandedFailure = host.querySelector('.sa-ck-wf-integration button[data-field="integration-failure-toggle"]')
+  const expandedDetails = host.querySelector('.sa-ck-wf-integration [data-field="integration-failure-details"]')
+  check('integration failure details expand in place to show failed checks and evidence, and collapse again (UC-CANDIDATE-INTEGRATION)',
+    expandedFailure?.getAttribute('aria-expanded') === 'true' && Boolean(expandedDetails)
+      && /integration-combined/.test(expandedDetails?.textContent ?? '')
+      && /artifacts\/combo-fail\.log/.test(expandedDetails?.textContent ?? '')
+      && expandedFailure?.getAttribute('aria-controls') === expandedDetails?.id,
+    expandedDetails?.textContent?.slice(0, 180) ?? 'missing expanded details')
+  expandedFailure?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('integration failure details collapse again without losing the blocked notice (UC-CANDIDATE-INTEGRATION)',
+    host.querySelector('.sa-ck-wf-integration button[data-field="integration-failure-toggle"]')?.getAttribute('aria-expanded') === 'false'
+      && !host.querySelector('.sa-ck-wf-integration [data-field="integration-failure-details"]')
+      && /组合检查失败，已拒绝交付/.test(host.querySelector('.sa-ck-wf-integration [data-field="integration-candidate"]')?.textContent ?? ''),
+    host.querySelector('[data-field="integration-candidate"]')?.textContent?.slice(0, 180) ?? '')
+  checks[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('integration create stays disabled with one child selected and explains why',
+    Boolean(button?.disabled) && /至少选择 2 个/.test(host.querySelector('[data-field="integration-create"]')?.textContent ?? ''),
+    host.querySelector('[data-field="integration-create"]')?.textContent?.slice(0, 180) ?? '')
+  checks[1]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('integration create enables after selecting two eligible children', Boolean(button) && button.disabled === false,
+    host.querySelector('[data-field="integration-create"]')?.textContent?.slice(0, 180) ?? '')
+  button?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('integration create posts workflow.integration.create with bound children, baseline and revision',
+    posted?.body?.action === 'workflow.integration.create'
+      && posted?.body?.payload?.children?.length === 2
+      && posted.body.payload.expectedRevision === 2 && posted.body.payload.expectedTarget === 'abc1234'
+      && typeof posted.body.payload.requestId === 'string' && posted.body.payload.requestId.length > 0,
+    JSON.stringify(posted?.body ?? null).slice(0, 240))
+  root.unmount()
+  host.remove()
+}
+{
   // UC-METHOD-UI-01/02：合规投影在目标工作区呈现基线、场景、风险、Red 证据、四维评审、缺口与 shadow 告警；
   // 英文切换、旧 Host 无 compliance 字段时的回退，以及 390px 下不横向溢出的样式约束。
   const host = document.createElement('div')
@@ -5355,6 +5713,28 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /Conclusions/.test(enText) && /Submitted/.test(enText)
       && !/协同与协调者|自动运行|暂无结论包|已完成|待验收/.test(enText),
     enText.slice(0, 400))
+
+  const observing = JSON.parse(JSON.stringify(attached))
+  observing.collaboration.observation = { goalId: 'G-000001', changeClass: 'ordinary', count: 2, threshold: 3,
+    status: 'observing', prompt: null }
+  await renderCollab('zh', observing)
+  const observingText = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 goal sheet shows observing rounds without a prompt badge below threshold',
+    /观察 2\/3/.test(observingText) && !/仅提示/.test(observingText) && !/undefined/.test(observingText),
+    observingText.slice(0, 240))
+  const prompted = JSON.parse(JSON.stringify(observing))
+  prompted.collaboration.observation = { ...observing.collaboration.observation, count: 3, threshold: 3,
+    status: 'prompted', prompt: { id: 'OP-P-000002', planId: 'P-000002', status: 'prompted' } }
+  await renderCollab('zh', prompted)
+  const promptedText = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 goal sheet shows the prompt-only marker at threshold in Chinese',
+    /观察 3\/3/.test(promptedText) && /仅提示/.test(promptedText) && !/不构成授权/.test(promptedText) === false
+      && !/undefined/.test(promptedText), promptedText.slice(0, 260))
+  await renderCollab('en', prompted)
+  const promptedEn = host.querySelector('.sa-ck-goal-collab')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 goal sheet observation marker follows English copy',
+    /Observation 3\/3/.test(promptedEn) && /Prompt only/.test(promptedEn) && !/观察|仅提示/.test(promptedEn),
+    promptedEn.slice(0, 260))
 
   const empty = JSON.parse(JSON.stringify(item.projection))
   empty.collaboration = null
@@ -5720,6 +6100,443 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     !host.querySelector('.sa-modal') && !host.querySelector('.sa-wf-program-reconcile')
       && /待派/.test(host.querySelector('.sa-ck-node-row')?.textContent ?? ''),
     host.querySelector('.sa-ck-node-row')?.textContent ?? 'no node row')
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UC-RUN-RECONCILE / AC-RUN-RECONCILE-03: 未知 worker 运行预留区块与「核对运行槽位」弹窗——
+  // 列表、中英双语、结论/依据校验、失败保留输入与同一 requestId 重试、幂等回执与投影刷新，既有程序槽位入口不回退。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const programSlot = { id: 'program:deliver:P-1', nodeId: 'deliver', kind: 'program', state: 'unknown', tokens: 0, settledAt: nowIso }
+  const runReservation = { id: 'run-action-1', nodeId: 'implement', kind: 'worker', state: 'unknown',
+    ticketId: 'tkt-run-9', runId: 'run-9', tokens: 30, usageReported: true, settledAt: nowIso }
+  const snapshot = { id: 'run-action-1', goalId: item.id, nodeId: 'implement', ticketId: 'tkt-run-9',
+    runId: 'run-9', kind: 'worker', state: 'unknown', tokens: 30, usageReported: true, settledAt: nowIso }
+  item.workflow = {
+    ...item.workflow,
+    contract: { ...(item.workflow.contract ?? {}), revision: 2, target: 'abc1234' },
+    budget: { ...item.workflow.budget, waivableReservations: [], reservations: [programSlot, runReservation] },
+    unknownRunSlots: [{
+      id: 'run-action-1', nodeId: 'implement', nodeLabel: 'implement', ticketId: 'tkt-run-9', runId: 'run-9',
+      reason: '原工单 tkt-run-9 的运行 run-9 已终止（interrupted），等待核对后重试',
+      reasonI18n: { code: 'workflow.ticket-run-interrupted-waiting',
+        values: { ticket: 'tkt-run-9', runId: 'run-9', status: 'interrupted' } },
+      snapshot,
+    }],
+    nodes: [
+      { id: 'implement', kind: 'bot', lifecycleStage: 'implement', taskRole: 'implement', status: 'waiting-external',
+        ticketId: 'tkt-run-9', runId: 'run-9',
+        lastError: { class: 'environment', code: 'run-interrupted', reason: '运行退出未确认' } },
+      { id: 'deliver', kind: 'program', lifecycleStage: 'deliver', taskRole: 'deliver', status: 'waiting-external',
+        lastError: { class: 'environment', reason: '上一轮程序活动结果未知',
+          reasonI18n: { code: 'workflow.program-reconcile' } } },
+    ],
+  }
+  let lastAction = null
+  let rejectNext = false
+  let goalReads = 0
+  const seenRequests = new Set()
+  const applyRunReconcile = payload => {
+    const replayed = seenRequests.has(payload.requestId)
+    seenRequests.add(payload.requestId)
+    Object.assign(item.workflow, {
+      unknownRunSlots: (item.workflow.unknownRunSlots ?? []).filter(slot => slot.id !== payload.slotId),
+      budget: {
+        ...item.workflow.budget,
+        reservations: item.workflow.budget.reservations.map(slot => slot.id === payload.slotId
+          ? { ...slot, state: payload.outcome, tokens: payload.outcome === 'released' ? 0 : slot.tokens }
+          : slot),
+      },
+      nodes: item.workflow.nodes.map(node => node.id === 'implement'
+        ? { ...node, status: 'pending', lastError: null } : node),
+    })
+    return replayed
+  }
+  const stubCall = async (routeName, options) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) { goalReads += 1; return { goals: [item], queue: [] } }
+    if (/engine\/inbox/.test(name)) return { items: [] }
+    if (/\/action$/.test(name)) {
+      const body = options?.body ?? {}
+      lastAction = body
+      if (body.action === 'workflow.reconcile-run') {
+        const payload = body.payload ?? {}
+        const replayed = applyRunReconcile(payload)
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('回归：运行预留状态已变，请重新核对')
+        }
+        return { ok: true, receipt: { recordId: 'decision-ui-run-reconcile-1', slotId: payload.slotId,
+          outcome: payload.outcome, actor: { kind: 'local-operator', id: 'local-operator' },
+          at: nowIso, reason: payload.reason, replayed } }
+      }
+      return { ok: true }
+    }
+    return {}
+  }
+  const route = { page: 'cockpit', goal: item.id }
+  const renderUi = async lang => {
+    t.lang = lang
+    root.render(React.createElement(Panel.Provider, { value: { t, call: stubCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+  }
+  const section = () => host.querySelector('.sa-wf-run-reconcile')
+  const programSection = () => host.querySelector('.sa-wf-program-reconcile')
+  const modalCard = () => host.querySelector('.sa-modal')
+  const buttonsNamed = (scope, names) => [...(scope?.querySelectorAll('button') ?? [])]
+    .filter(node => names.includes((node.textContent ?? '').trim()))
+  const openRunButtons = () => buttonsNamed(section(), ['核对运行槽位', 'Reconcile run slot'])
+  const confirmRunButton = () => buttonsNamed(modalCard(), ['确认核对', '正在提交…'])[0]
+  const runTextarea = () => modalCard()?.querySelector('textarea[aria-label="核对依据（必填）"]')
+  const outcomeSelect = () => modalCard()?.querySelector('select')
+  const setField = (selector, value) => {
+    const input = modalCard()?.querySelector(selector)
+    const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+    if (key) input[key].onChange({ target: { value } })
+  }
+  await renderUi('en')
+  const enSection = section()?.textContent ?? ''
+  check('AC-RUN-RECONCILE-03 未知运行预留区块与按钮跟随英文界面',
+    /Unknown run reservations awaiting reconciliation/.test(enSection) && /run-action-1/.test(enSection)
+      && /tkt-run-9/.test(enSection) && /run-9/.test(enSection) && /Reconcile run slot/.test(enSection)
+      && !/待核对的未知运行预留|核对运行槽位|结果未知/.test(enSection),
+    enSection.slice(0, 200))
+  openRunButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 运行核对弹窗英文文案齐全且无中文混用',
+    Boolean(modalCard()) && /Reconcile unknown run slot/.test(modalCard()?.textContent ?? '')
+      && /Reason for reconciliation \(required\)/.test(modalCard()?.textContent ?? '')
+      && /confirmed the run never started/.test(modalCard()?.textContent ?? '')
+      && /confirmed the run started or exited/.test(modalCard()?.textContent ?? '')
+      && /Unknown run reservations awaiting reconciliation|Snapshot: state unknown/.test(modalCard()?.textContent ?? '')
+      && !/核对|确认运行|核对依据|工单：|运行：/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 260))
+  buttonsNamed(modalCard(), ['Cancel'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  await renderUi('zh')
+  check('AC-RUN-RECONCILE-03 未知运行预留区块列出 id、节点、工单、Run、原因、快照与入口，且既有程序槽位区块保留',
+    Boolean(section()) && /待核对的未知运行预留/.test(section()?.textContent ?? '')
+      && /run-action-1/.test(section()?.textContent ?? '')
+      && /implement/.test(section()?.textContent ?? '')
+      && /tkt-run-9/.test(section()?.textContent ?? '')
+      && /run-9/.test(section()?.textContent ?? '')
+      && /等待核对后重试/.test(section()?.textContent ?? '')
+      && /unknown/.test(section()?.textContent ?? '')
+      && /30 tokens/.test(section()?.textContent ?? '')
+      && /结果未知/.test(section()?.textContent ?? '')
+      && openRunButtons().length === 1
+      && Boolean(programSection()) && /program:deliver:P-1/.test(programSection()?.textContent ?? ''),
+    (section()?.textContent ?? 'no section').slice(-260))
+  openRunButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 运行核对弹窗展示目标修订/被测版本、槽位/节点/工单/Run/快照与默认 released 结论',
+    Boolean(modalCard()) && /核对未知的运行槽位/.test(modalCard()?.textContent ?? '')
+      && /abc1234 · 修订 2/.test(modalCard()?.textContent ?? '')
+      && /run-action-1/.test(modalCard()?.textContent ?? '')
+      && /implement/.test(modalCard()?.textContent ?? '')
+      && /tkt-run-9/.test(modalCard()?.textContent ?? '')
+      && /run-9/.test(modalCard()?.textContent ?? '')
+      && /30 tokens/.test(modalCard()?.textContent ?? '')
+      && outcomeSelect()?.value === 'released'
+      && Boolean(runTextarea())
+      && /确认运行未发生\/未启动/.test(modalCard()?.textContent ?? '')
+      && /确认运行已发生\/已退出/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 280))
+  check('AC-RUN-RECONCILE-03 运行核对空原因时确认按钮禁用', confirmRunButton()?.disabled === true)
+  buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 运行核对取消关闭弹窗且不发请求',
+    !host.querySelector('.sa-modal') && lastAction === null)
+  openRunButtons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  setField('textarea[aria-label="核对依据（必填）"]', '   ')
+  await sleep(80)
+  check('AC-RUN-RECONCILE-03 运行核对空白原因按 trim 后为空，确认按钮仍禁用',
+    confirmRunButton()?.disabled === true)
+  setField('textarea[aria-label="核对依据（必填）"]', 'x'.repeat(501))
+  await sleep(80)
+  check('AC-RUN-RECONCILE-03 运行核对超过 500 字限制并禁用确认且提示',
+    confirmRunButton()?.disabled === true && /依据最多 500 字/.test(modalCard()?.textContent ?? ''))
+  setField('select', 'consumed')
+  setField('textarea[aria-label="核对依据（必填）"]', '  核对记录：运行已退出并确认用量  ')
+  await sleep(80)
+  check('AC-RUN-RECONCILE-03 选择 consumed 并填写依据后启用确认',
+    outcomeSelect()?.value === 'consumed' && confirmRunButton()?.disabled === false)
+  rejectNext = true
+  confirmRunButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const firstRequest = lastAction
+  check('AC-RUN-RECONCILE-03 运行核对发送槽位 id、结论、trim 原因、修订/目标/快照与 requestId，且不带 actor',
+    firstRequest?.action === 'workflow.reconcile-run'
+      && firstRequest?.payload?.slotId === 'run-action-1'
+      && firstRequest?.payload?.outcome === 'consumed'
+      && firstRequest?.payload?.reason === '核对记录：运行已退出并确认用量'
+      && firstRequest?.payload?.expectedRevision === 2
+      && firstRequest?.payload?.expectedTarget === 'abc1234'
+      && firstRequest?.payload?.expectedSnapshot?.id === 'run-action-1'
+      && typeof firstRequest?.payload?.requestId === 'string'
+      && firstRequest.payload.requestId.startsWith('run-reconcile-')
+      && !('actor' in (firstRequest?.payload ?? {})),
+    JSON.stringify(firstRequest).slice(0, 260))
+  check('AC-RUN-RECONCILE-03 服务端拒绝时显示 role=alert 错误、弹窗不关且输入保留',
+    Boolean(modalCard())
+      && Boolean([...modalCard().querySelectorAll('[role="alert"]')]
+        .find(node => /回归：运行预留状态已变，请重新核对/.test(node.textContent ?? '')))
+      && runTextarea()?.value === '  核对记录：运行已退出并确认用量  '
+      && !/核对已记录/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'closed').slice(-220))
+  const readsBeforeSuccess = goalReads
+  confirmRunButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('AC-RUN-RECONCILE-03 失败重试复用同一 requestId，展示 role=status 回执与幂等重放并刷新投影',
+    Boolean(modalCard()) && /核对已记录/.test(modalCard()?.textContent ?? '')
+      && /decision-ui-run-reconcile-1/.test(modalCard()?.textContent ?? '')
+      && /run-action-1/.test(modalCard()?.textContent ?? '')
+      && /确认已发生（consumed）/.test(modalCard()?.textContent ?? '')
+      && Boolean(modalCard()?.querySelector('[role="status"]'))
+      && Boolean(modalCard()?.querySelector('time[datetime]'))
+      && /幂等重放/.test(modalCard()?.textContent ?? '')
+      && lastAction?.payload?.requestId === firstRequest?.payload?.requestId
+      && goalReads > readsBeforeSuccess,
+    `reads=${goalReads - readsBeforeSuccess} card=${(modalCard()?.textContent ?? '').slice(0, 260)}`)
+  buttonsNamed(modalCard(), ['关闭'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-RUN-RECONCILE-03 关闭回执后已非 unknown 的运行预留区块消失、节点回到待派，程序槽位区块仍在',
+    !host.querySelector('.sa-modal') && !host.querySelector('.sa-wf-run-reconcile')
+      && /待派/.test(host.querySelector('.sa-ck-node-row')?.textContent ?? '')
+      && Boolean(programSection()) && /program:deliver:P-1/.test(programSection()?.textContent ?? ''),
+    (host.querySelector('.sa-ck-node-row')?.textContent ?? 'no node row').slice(0, 160))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
+  // UC-WRITE-SERIALIZATION / AC-WRITE-SERIALIZATION-02/03: 现场归属只读表、等待队列、unknown 核对弹窗、
+  // 空态与不可用态、中英双语、失败保留输入与同 requestId 幂等重试，不提供覆盖或删除入口。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const baseSha = 'a'.repeat(40)
+  const activeClaim = { key: 'site-key-1', claimId: 'claim-write-1', ticketId: 'tkt-writer-1', instanceId: 'inst-1',
+    branch: 'feature/tkt-writer-1', baseSha, mode: 'write', attemptId: 'run-1', repo: '/repo', path: '/repo/.worktrees/tkt-writer-1',
+    state: 'active', claimedAt: nowIso }
+  const waitingClaim = { claimId: 'claim-wait-2', ticketId: 'tkt-writer-2', instanceId: 'inst-2',
+    branch: 'feature/tkt-writer-2', baseSha, mode: 'write', attemptId: 'run-2', repo: '/repo',
+    path: '/repo/.worktrees/tkt-writer-2', state: 'queued', position: 1 }
+  const readonlyClaim = { key: 'site-key-2', claimId: 'claim-read-3', ticketId: 'tkt-reader-3', instanceId: 'inst-1',
+    branch: 'detached', baseSha, mode: 'readonly', attemptId: 'run-3', repo: '/repo',
+    path: '/repo/.readonly-sites/readonly-tkt-reader-3-run-3', state: 'active', claimedAt: nowIso }
+  const unknownClaim = { key: 'site-key-3', claimId: 'claim-unknown-4', ticketId: 'tkt-lost-4', instanceId: 'inst-4',
+    branch: 'feature/tkt-lost-4', baseSha, mode: 'write', attemptId: 'run-4', repo: '/repo',
+    path: '/repo/.worktrees/tkt-lost-4', state: 'unknown', reason: '持有者实例失联：现场保留待核对', unknownAt: nowIso }
+  item.workflow = {
+    ...item.workflow,
+    contract: { ...(item.workflow.contract ?? {}), revision: 2, target: 'abc1234' },
+    sites: {
+      available: true, revision: 7,
+      items: [
+        { key: 'site-key-1', repo: '/repo', path: activeClaim.path, mode: 'write', state: 'active', retained: false,
+          claim: activeClaim, queue: [waitingClaim], updatedAt: nowIso },
+        { key: 'site-key-2', repo: '/repo', path: readonlyClaim.path, mode: 'readonly', state: 'active', retained: false,
+          claim: readonlyClaim, queue: [], updatedAt: nowIso },
+        { key: 'site-key-3', repo: '/repo', path: unknownClaim.path, mode: 'write', state: 'unknown', retained: true,
+          claim: unknownClaim, queue: [], updatedAt: nowIso },
+      ],
+      history: [], decisions: [],
+    },
+  }
+  let lastAction = null
+  let rejectNext = false
+  let goalReads = 0
+  const seenRequests = new Set()
+  const applySiteReconcile = payload => {
+    const replayed = seenRequests.has(payload.requestId)
+    seenRequests.add(payload.requestId)
+    const sites = item.workflow.sites
+    const target = sites.items.find(entry => entry.claim?.claimId === payload.claimId)
+    if (target) {
+      const settled = { ...target.claim, state: payload.outcome, reconciledAt: nowIso, releasedAt: nowIso }
+      sites.history.push(settled)
+      sites.items = sites.items.filter(entry => entry !== target)
+    }
+    sites.revision = Number(sites.revision) + 1
+    return replayed
+  }
+  const stubCall = async (routeName, options) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) { goalReads += 1; return { goals: [item], queue: [] } }
+    if (/engine\/inbox/.test(name)) return { items: [] }
+    if (/\/action$/.test(name)) {
+      const body = options?.body ?? {}
+      lastAction = body
+      if (body.action === 'workflow.reconcile-site') {
+        const payload = body.payload ?? {}
+        const replayed = applySiteReconcile(payload)
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('回归：现场归属已变化，请刷新后重新核对')
+        }
+        return { ok: true, receipt: { recordId: 'decision-ui-site-reconcile-1', claimId: payload.claimId,
+          outcome: payload.outcome, at: nowIso, replayed } }
+      }
+      return { ok: true }
+    }
+    return {}
+  }
+  const route = { page: 'cockpit', goal: item.id }
+  const renderUi = async lang => {
+    t.lang = lang
+    root.render(React.createElement(Panel.Provider, { value: { t, call: stubCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+  }
+  const section = () => host.querySelector('.sa-wf-sites')
+  const modalCard = () => host.querySelector('.sa-modal')
+  const buttonsNamed = (scope, names) => [...(scope?.querySelectorAll('button') ?? [])]
+    .filter(node => names.includes((node.textContent ?? '').trim()))
+  const openSiteButton = () => buttonsNamed(section(), ['核对现场占用', 'Reconcile site occupancy'])[0]
+  const confirmSiteButton = () => buttonsNamed(modalCard(), ['确认核对', '正在提交…'])[0]
+  const siteTextarea = () => modalCard()?.querySelector('textarea[aria-label="核对依据（必填）"]')
+  const setField = (selector, value) => {
+    const input = modalCard()?.querySelector(selector)
+    const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+    if (key) input[key].onChange({ target: { value } })
+  }
+  await renderUi('en')
+  const enSection = section()?.textContent ?? ''
+  check('AC-WRITE-SERIALIZATION-03 现场归属表与 unknown 按钮跟随英文界面',
+    Boolean(section()) && /Site ownership/.test(enSection) && /Writable · exclusive/.test(enSection)
+      && /Read-only · parallel/.test(enSection) && /#1 · ticket tkt-writer-2 · instance inst-2/.test(enSection)
+      && /Continues automatically after the owner releases/.test(enSection)
+      && /Unknown occupancy — reconcile/.test(enSection) && /Reconcile site occupancy/.test(enSection)
+      && !/现场归属|占用中|等待队列|核对现场占用|释放后自动继续/.test(enSection),
+    enSection.slice(0, 260))
+  await renderUi('zh')
+  const zhSection = section()?.textContent ?? ''
+  check('AC-WRITE-SERIALIZATION-02/03 现场表展示路径、模式、状态、工单/实例/分支/基线、等待队列与 unknown 原因',
+    Boolean(section()) && section()?.dataset.state === 'occupied'
+      && /现场归属/.test(zhSection)
+      && zhSection.includes(activeClaim.path) && zhSection.includes(readonlyClaim.path) && zhSection.includes(unknownClaim.path)
+      && /可写现场 · 互斥/.test(zhSection) && /只读现场 · 可并行/.test(zhSection)
+      && /占用中/.test(zhSection) && /占用未知待核对/.test(zhSection)
+      && zhSection.includes('tkt-writer-1') && zhSection.includes('inst-1')
+      && zhSection.includes('feature/tkt-writer-1') && /\(baseSha \)/.test(zhSection) === false
+      && zhSection.includes(baseSha.slice(0, 12))
+      && /无等待任务/.test(zhSection) && /第 1 位 · 工单 tkt-writer-2 · 实例 inst-2/.test(zhSection)
+      && /前序释放后自动继续/.test(zhSection)
+      && /持有者实例失联：现场保留待核对/.test(zhSection) && /现场保留，等待核对；不会自动覆盖或删除。/.test(zhSection)
+      && zhSection.includes('tkt-reader-3') && zhSection.includes('detached')
+      && Boolean(section()?.querySelector('table caption.sa-sr-only'))
+      && [...(section()?.querySelectorAll('th[scope="col"]') ?? [])].length === 8
+      && !/覆盖现场|删除现场/.test(zhSection),
+    zhSection.slice(-260))
+  const openSiteReconcile = async () => {
+    openSiteButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+  }
+  await openSiteReconcile()
+  check('AC-WRITE-SERIALIZATION-02/03 现场核对弹窗展示现场/归属/工单实例/分支基线/原因与默认 released，无覆盖删除入口',
+    Boolean(modalCard()) && /核对未知现场占用/.test(modalCard()?.textContent ?? '')
+      && modalCard().textContent.includes(unknownClaim.path)
+      && /claim-unknown-4/.test(modalCard()?.textContent ?? '')
+      && /tkt-lost-4/.test(modalCard()?.textContent ?? '') && /inst-4/.test(modalCard()?.textContent ?? '')
+      && /feature\/tkt-lost-4/.test(modalCard()?.textContent ?? '') && modalCard().textContent.includes(baseSha)
+      && /持有者实例失联：现场保留待核对/.test(modalCard()?.textContent ?? '')
+      && modalCard()?.querySelector('select')?.value === 'released'
+      && /released：确认未启动\/可回收/.test(modalCard()?.textContent ?? '')
+      && /consumed：确认已结束/.test(modalCard()?.textContent ?? '')
+      && /不会覆盖或删除现场/.test(modalCard()?.textContent ?? '')
+      && !/强制覆盖|强制删除|force-remove/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 260))
+  check('AC-WRITE-SERIALIZATION-03 现场核对空原因时确认按钮禁用', confirmSiteButton()?.disabled === true)
+  buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-WRITE-SERIALIZATION-03 现场核对取消关闭弹窗且不发请求',
+    !host.querySelector('.sa-modal') && lastAction === null)
+  await openSiteReconcile()
+  setField('textarea[aria-label="核对依据（必填）"]', '   ')
+  await sleep(80)
+  check('AC-WRITE-SERIALIZATION-03 现场核对空白原因按 trim 后为空，确认按钮仍禁用', confirmSiteButton()?.disabled === true)
+  setField('textarea[aria-label="核对依据（必填）"]', 'x'.repeat(501))
+  await sleep(80)
+  check('AC-WRITE-SERIALIZATION-03 现场核对超过 500 字限制并禁用确认且提示',
+    confirmSiteButton()?.disabled === true && /依据最多 500 字/.test(modalCard()?.textContent ?? ''))
+  setField('select', 'consumed')
+  setField('textarea[aria-label="核对依据（必填）"]', '  核对记录：已确认写任务退出且现场保留  ')
+  await sleep(80)
+  check('AC-WRITE-SERIALIZATION-03 选择 consumed 并填写依据后启用确认',
+    modalCard()?.querySelector('select')?.value === 'consumed' && confirmSiteButton()?.disabled === false)
+  rejectNext = true
+  confirmSiteButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const firstRequest = lastAction
+  check('AC-WRITE-SERIALIZATION-02/03 现场核对发送 claimId、结论、trim 原因、修订/目标/快照与 requestId，且不带 actor',
+    firstRequest?.action === 'workflow.reconcile-site'
+      && firstRequest?.payload?.claimId === 'claim-unknown-4'
+      && firstRequest?.payload?.outcome === 'consumed'
+      && firstRequest?.payload?.reason === '核对记录：已确认写任务退出且现场保留'
+      && firstRequest?.payload?.expectedRevision === 7
+      && firstRequest?.payload?.expectedTarget === 'abc1234'
+      && firstRequest?.payload?.expectedSnapshot?.claimId === 'claim-unknown-4'
+      && firstRequest?.payload?.expectedSnapshot?.key === 'site-key-3'
+      && firstRequest?.payload?.expectedSnapshot?.state === 'unknown'
+      && firstRequest?.payload?.expectedSnapshot?.baseSha === baseSha
+      && typeof firstRequest?.payload?.requestId === 'string'
+      && firstRequest.payload.requestId.startsWith('site-reconcile-')
+      && !('actor' in (firstRequest?.payload ?? {})),
+    JSON.stringify(firstRequest).slice(0, 300))
+  check('AC-WRITE-SERIALIZATION-03 服务端拒绝时显示 role=alert 错误、弹窗不关且输入保留',
+    Boolean(modalCard())
+      && Boolean([...modalCard().querySelectorAll('[role="alert"]')]
+        .find(node => /回归：现场归属已变化，请刷新后重新核对/.test(node.textContent ?? '')))
+      && siteTextarea()?.value === '  核对记录：已确认写任务退出且现场保留  '
+      && !/核对已记录/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'closed').slice(-220))
+  const readsBeforeSuccess = goalReads
+  confirmSiteButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('AC-WRITE-SERIALIZATION-02/03 失败重试复用同一 requestId，展示 role=status 回执与幂等重放并刷新投影',
+    Boolean(modalCard()) && /核对已记录/.test(modalCard()?.textContent ?? '')
+      && /decision-ui-site-reconcile-1/.test(modalCard()?.textContent ?? '')
+      && /claim-unknown-4/.test(modalCard()?.textContent ?? '')
+      && /确认已结束（consumed）/.test(modalCard()?.textContent ?? '')
+      && Boolean(modalCard()?.querySelector('[role="status"]'))
+      && Boolean(modalCard()?.querySelector('time[datetime]'))
+      && /幂等重放/.test(modalCard()?.textContent ?? '')
+      && lastAction?.payload?.requestId === firstRequest?.payload?.requestId
+      && goalReads > readsBeforeSuccess,
+    `reads=${goalReads - readsBeforeSuccess} card=${(modalCard()?.textContent ?? '').slice(0, 260)}`)
+  buttonsNamed(modalCard(), ['关闭'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-WRITE-SERIALIZATION-02 关闭回执后已核对的 unknown 现场移出列表，其余现场与等待队列保留',
+    !host.querySelector('.sa-modal') && Boolean(section())
+      && !section().textContent.includes('claim-unknown-4') && !section().textContent.includes('/.worktrees/tkt-lost-4')
+      && section().textContent.includes(activeClaim.path) && section().textContent.includes(readonlyClaim.path)
+      && /第 1 位 · 工单 tkt-writer-2/.test(section().textContent),
+    (section()?.textContent ?? 'no section').slice(-200))
+  item.workflow.sites = { available: true, revision: 9, items: [], history: [], decisions: [] }
+  await renderUi('zh')
+  check('AC-WRITE-SERIALIZATION-02/03 无现场时显示空态文案',
+    Boolean(section()) && section()?.dataset.state === 'empty' && /暂无现场占用/.test(section()?.textContent ?? '')
+      && !section()?.querySelector('table'), (section()?.textContent ?? 'none').slice(0, 160))
+  item.workflow.sites = { available: false, revision: 9, readProblem: '现场归属文件缺失', readProblemI18n: { code: 'goals.sites-unreadable' }, items: [], history: [], decisions: [] }
+  await renderUi('zh')
+  check('AC-WRITE-SERIALIZATION-02/03 投影不可读时显示暂不可用与原因，不伪造归属',
+    Boolean(section()) && section()?.dataset.state === 'unavailable'
+      && /现场归属暂不可用/.test(section()?.textContent ?? '')
+      && /(现场归属文件缺失|现场归属台账不可读，暂不能确认占用)/.test(section()?.textContent ?? '')
+      && !section()?.querySelector('table') && Boolean(section()?.querySelector('[role="alert"]')),
+    (section()?.textContent ?? 'none').slice(0, 200))
   root.unmount()
   host.remove()
   t.lang = 'zh'
@@ -6746,6 +7563,31 @@ console.log('STEP pure projections')
   await sleep(120)
   check('expanding a long history value shows it whole (R2-04)',
     /x{100}/.test(historyHost.textContent ?? ''), String((historyHost.textContent ?? '').length))
+  // AC-CONFIG-PREVIEW-02: saved history renders the recorded effective values and pre-save preview; legacy entries
+  // without preview/effective degrade gently instead of throwing.
+  const previewEntry = { id: 'hist_3', at: new Date().toISOString(), schemaVersion: 2, label: 'settings: executor.maxConcurrent',
+    changes: [{ key: 'executor.maxConcurrent', before: '2', after: '4' }], changesTruncated: false,
+    preview: [{ key: 'budget', textKey: 'st.impactBudget', values: { target: 'executor', from: 2, to: 4, running: 2 } }],
+    effective: { 'executor.maxConcurrent': 4 } }
+  historyRoot.render(React.createElement(Panel.Provider,
+    { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(HistoryChanges, { t, entry: previewEntry, open: true, onToggle() {} })))
+  await sleep(80)
+  const historyPreviewText = historyHost.textContent ?? ''
+  check('saved history shows effective values and the shared preview list (AC-CONFIG-PREVIEW-02)',
+    historyPreviewText.includes('生效值') && historyPreviewText.includes('executor.maxConcurrent')
+      && historyPreviewText.includes('保存前影响预览') && historyPreviewText.includes('2 → 4'),
+    historyPreviewText.slice(0, 300))
+  const legacyEntry = { id: 'hist_4', at: new Date().toISOString(), label: 'settings: pollSeconds',
+    changes: [{ key: 'pollSeconds', before: '10', after: '30' }], changesTruncated: false }
+  historyRoot.render(React.createElement(Panel.Provider,
+    { value: { t, call: async () => ({}), navigate() {}, notify() {} } },
+    React.createElement(HistoryChanges, { t, entry: legacyEntry, open: true, onToggle() {} })))
+  await sleep(80)
+  const legacyText = historyHost.textContent ?? ''
+  check('legacy history snapshots degrade without error (AC-CONFIG-PREVIEW-02)',
+    legacyText.includes('旧快照未记录生效值与影响预览') && legacyText.includes('30'),
+    legacyText.slice(0, 300))
   historyRoot.unmount()
   historyHost.remove()
 
@@ -6791,6 +7633,131 @@ console.log('STEP pure projections')
     String(coldError()?.message ?? coldHost.textContent?.slice(0, 160)))
   coldRoot.unmount()
   coldHost.remove()
+
+  // AC-CONFIG-PREVIEW-01/02: the repository editor's high-risk confirmation shows the same impact list as the shared
+  // preview, the change-history dialog previews a restore before it writes anything, and preview errors are alerts.
+  {
+    const uiConfig = {
+      executor: { maxConcurrent: 2, routing: { defaultBackend: 'dsh' }, workers: { dsh: { enabled: true } } },
+      repos: [{
+        id: 'ebs', name: 'EBS', repo: '/tmp/ebs', baseBranch: 'develop', verifyMode: 'manual', acceptance: 'merged',
+        gates: [], gitlab: { baseUrl: 'https://gitlab.example', project: 'g/ebs', targetBranch: 'develop' },
+        workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
+      }],
+    }
+    const uiData = { ...fixtures.status, config: uiConfig, repos: uiConfig.repos,
+      load: { ...(fixtures.status.load ?? {}), running: 2, activeRuns: 3 } }
+    const uiHost = document.createElement('div')
+    document.body.appendChild(uiHost)
+    const uiRoot = ReactDOM.createRoot(uiHost)
+    const uiCalls = []
+    const historyEntry = { id: 'hist_ui_1', at: new Date().toISOString(), schemaVersion: 2,
+      label: 'settings: executor.maxConcurrent', changes: [{ key: 'executor.maxConcurrent', before: '4', after: '2' }],
+      changesTruncated: false, preview: [], effective: { 'executor.maxConcurrent': 2 } }
+    const errorEntry = { id: 'hist_ui_err', at: new Date().toISOString(), schemaVersion: 2,
+      label: 'settings: executor.workerCommand', changes: [{ key: 'executor.workerCommand', before: 'a', after: 'b' }],
+      changesTruncated: false, preview: [], effective: {} }
+    const restoreRow = { key: 'budget', kind: 'budget', textKey: 'st.impactBudget', effectiveScope: 'new-runs',
+      historySnapshot: true, values: { target: 'executor', from: 4, to: 2, running: 3 } }
+    const uiActions = new Proxy({
+      settingsHistory: async () => { uiCalls.push('history'); return { entries: [historyEntry, errorEntry] } },
+      previewRestoreSettings: async id => {
+        uiCalls.push(`preview:${id}`)
+        if (id === 'hist_ui_err') throw new Error('restore preview failed: disk busy')
+        return { preview: { id, at: historyEntry.at, label: historyEntry.label,
+          effective: { 'executor.maxConcurrent': 2 }, preview: [restoreRow] } }
+      },
+      restoreSettings: async id => { uiCalls.push(`restore:${id}`); return { id, preview: [restoreRow] } },
+    }, { get: (target, key) => (key in target ? target[key] : async () => ({})) })
+    const uiPanel = { ...coldPanel, route: { page: 'settings', group: 'repos' } }
+    const renderUi = (data, actions) => uiRoot.render(
+      React.createElement(Panel.Provider, { value: uiPanel },
+        React.createElement(PanelState.Provider, { value: { data, error: undefined,
+          reload: async () => { uiCalls.push('reload') }, actions } },
+          React.createElement(LiveSettingsPage, { route: { page: 'settings', group: 'repos' } }))))
+    const clickUi = node => node?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    const buttonIn = (host, matcher) => [...host.querySelectorAll('button')]
+      .find(button => matcher((button.textContent ?? '').trim()))
+
+    renderUi(uiData, uiActions)
+    await sleep(260)
+    const editRepo = buttonIn(uiHost.querySelector('.sa-main') ?? uiHost, text => text === '编辑')
+    clickUi(editRepo)
+    await sleep(160)
+    const modal = uiHost.querySelector('.sa-repo-modal')
+    const rolesInput = modal?.querySelector('textarea[aria-label="nodeRoles JSON"]')
+    check('repository editor renders the nodeRoles field for role routing (AC-CONFIG-PREVIEW-01)',
+      Boolean(modal) && Boolean(rolesInput), modal?.textContent?.slice(0, 120) ?? 'no modal')
+    if (rolesInput) {
+      const propsKey = Object.keys(rolesInput).find(key => key.startsWith('__reactProps'))
+      rolesInput[propsKey].onChange({ target: { value: '{"implement":"oracle-dev"}' } })
+    }
+    await sleep(120)
+    const repoPatch = { 'repos.ebs.workflow.nodeRoles': { implement: 'oracle-dev' } }
+    const expectedRepoRows = impactPreviewOf(uiConfig, applySettingsPatch(uiConfig, repoPatch), { running: 3 })
+    const expectedRepoText = impactLineText(t, expectedRepoRows[0])
+    const repoRisk = uiHost.querySelector('.sa-repo-modal .sa-risk')
+    const repoRiskImpact = repoRisk?.querySelector('.sa-impact-list')
+    check('repository editor high-risk block shows the same impact list as the preview (AC-CONFIG-PREVIEW-01)',
+      Boolean(repoRisk) && Boolean(repoRiskImpact) && (repoRisk.textContent ?? '').includes(expectedRepoText)
+        && expectedRepoRows[0].key === 'roles:ebs:nodeRoles' && expectedRepoRows[0].values.running === 3,
+      repoRisk?.textContent?.slice(0, 260) ?? 'no risk block')
+    clickUi(buttonIn(modal ?? uiHost, text => text === '取消'))
+    await sleep(100)
+
+    renderUi(uiData, uiActions)
+    await sleep(200)
+    const historyButton = buttonIn(uiHost, text => text === '变更历史')
+    clickUi(historyButton)
+    await sleep(160)
+    const historyModal = uiHost.querySelector('.sa-history-modal')
+    const historyRows = [...(historyModal?.querySelectorAll('.sa-history-row') ?? [])]
+    const previewButtonOf = row => buttonIn(row, text => text === '恢复' || text === 'Restore')
+    const rowOne = historyRows.find(row => (row.textContent ?? '').includes('executor.maxConcurrent'))
+    const rowOneButton = previewButtonOf(rowOne)
+    check('history rows open a restore preview before restoring (AC-CONFIG-PREVIEW-02)',
+      Boolean(historyModal) && Boolean(rowOneButton) && rowOneButton.getAttribute('aria-expanded') === 'false'
+        && !uiHost.querySelector('.sa-history-restore-preview'),
+      historyModal?.textContent?.slice(0, 180) ?? 'no history modal')
+    clickUi(rowOneButton)
+    await sleep(160)
+    const restoreBlock = uiHost.querySelector('.sa-history-restore-preview')
+    const expectedRestoreText = impactLineText(t, restoreRow)
+    const previewCallsBeforeRestore = uiCalls.filter(call => call === 'preview:hist_ui_1').length
+    check('restore preview calls the read-only preview action and shows the shared impact rows (AC-CONFIG-PREVIEW-02)',
+      previewCallsBeforeRestore === 1 && !uiCalls.some(call => call.startsWith('restore:'))
+        && Boolean(restoreBlock) && (restoreBlock.textContent ?? '').includes(expectedRestoreText)
+        && previewButtonOf(rowOne)?.getAttribute('aria-expanded') === 'true'
+        && Boolean(buttonIn(restoreBlock, text => text === '恢复并先备份')),
+      `${restoreBlock?.textContent?.slice(0, 220) ?? 'no preview block'} · ${JSON.stringify(uiCalls)}`)
+    clickUi(buttonIn(restoreBlock, text => text === '取消'))
+    await sleep(100)
+    check('cancelling the restore preview writes nothing (AC-CONFIG-PREVIEW-02)',
+      !uiHost.querySelector('.sa-history-restore-preview') && !uiCalls.some(call => call.startsWith('restore:')),
+      JSON.stringify(uiCalls))
+    clickUi(previewButtonOf(rowOne))
+    await sleep(140)
+    const confirmRestore = buttonIn(uiHost.querySelector('.sa-history-restore-preview'), text => text === '恢复并先备份')
+    clickUi(confirmRestore)
+    await sleep(180)
+    check('confirming the preview performs the restore and reloads the settings (AC-CONFIG-PREVIEW-02)',
+      uiCalls.includes('restore:hist_ui_1') && uiCalls.includes('reload')
+        && !uiHost.querySelector('.sa-history-modal'),
+      JSON.stringify(uiCalls))
+    clickUi(buttonIn(uiHost.querySelector('.sa-main') ?? uiHost, text => text === '变更历史'))
+    await sleep(160)
+    const errorRow = [...uiHost.querySelectorAll('.sa-history-row')]
+      .find(row => (row.textContent ?? '').includes('workerCommand'))
+    clickUi(previewButtonOf(errorRow))
+    await sleep(140)
+    const restoreError = uiHost.querySelector('.sa-history-restore-preview [role="alert"]')
+    check('restore preview failures are shown as alerts and cannot be confirmed (AC-CONFIG-PREVIEW-02)',
+      Boolean(restoreError) && (restoreError.textContent ?? '').includes('disk busy')
+        && !buttonIn(uiHost.querySelector('.sa-history-restore-preview'), text => text === '恢复并先备份'),
+      restoreError?.textContent ?? 'no alert')
+    uiRoot.unmount()
+    uiHost.remove()
+  }
 
   // §13.2/AC-B1: the Bot page keeps the two built-ins on top as read-only rows, shows every backend's *dispatch*
   // availability — available / unverified / checking / missing, each with its reason and CLI path, never a capability
@@ -7731,6 +8698,10 @@ console.log('STEP pure projections')
     current: roleV2, versions: [roleV1, roleV2],
     draft: { baseVersion: 2, content: content({ name: '前端开发岗草案' }), updatedAt: nowIso, updatedBy: 'u1', note: '', stale: false },
     name: '前端开发岗', summary: '实现界面', workType: 'development', copiedFrom: null, legacyBotId: null,
+    provenance: { source: 'coordination', collaborationId: 'C-000001', planId: 'P-000001',
+      coordinatorInstanceId: 'A-000009', coordinatorRunId: 'run_9', reason: '缺少前端岗位',
+      usage: { status: 'unknown' } },
+    billing: { status: 'pending', usage: { status: 'unknown' } },
     usage: { instances: 1, activeInstances: 1, inFlightTasks: 0, instanceSummaries: [
       { id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }] },
     canInstantiate: true, canEdit: true, canDisable: true, canEnable: false, canRemove: true,
@@ -7764,10 +8735,17 @@ console.log('STEP pure projections')
     if (route === 'GET engine/instances') return JSON.parse(JSON.stringify(instancesPayload))
     if (route === 'POST engine/role/:id/preview') return { valid: true, errors: [], dropped: [], truncated: [],
       diff: [{ field: 'responsibilities', before: '实现页面与交互', after: '实现页面、交互与可访问性' }],
-      impact: { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 } }, baseVersion: 2 }
+      impact: { counts: { activeInstances: 1, inFlightTasks: 1, waitingTasks: 1 }, tasks: [
+        { id: 'PT-000002', title: '在飞复核', status: 'active', instanceName: '成员 A', instanceId: 'A-000001' },
+        { id: 'PT-000003', title: '等待任务', status: 'waiting', waitingReason: '等待依赖', instanceName: '成员 A', instanceId: 'A-000001' }] },
+      freeze: { autoUpgrade: false, currentVersion: 2, nextVersion: 3, unchanged: false },
+      baseVersion: 2 }
     if (route === 'POST engine/role/:id/version') return { ...custom, currentVersion: 3 }
-    if (route === 'GET engine/role/:id/impact') return { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 },
+    if (route === 'GET engine/role/:id/impact') return { roleId: 'R-000001', roleVersion: 2,
+      counts: { activeInstances: 1, inFlightTasks: 1, waitingTasks: 1 },
       instances: [{ id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }],
+      tasks: [{ id: 'PT-000002', title: '在飞复核', status: 'active', instanceName: '成员 A', instanceId: 'A-000001' },
+        { id: 'PT-000003', title: '等待任务', status: 'waiting', waitingReason: '等待依赖', instanceName: '成员 A', instanceId: 'A-000001' }],
       alternatives: [{ id: 'role-builtin-reviewer', name: '审阅岗', workType: 'review', source: 'builtin' }], defaultsAffected: [] }
     if (route === 'POST engine/role/:id/disable') return { ...custom, status: 'disabled' }
     if (route === 'POST engine/role/:id/remove') return { role: { ...custom, status: 'removed' }, impact: {}, changed: true }
@@ -7838,7 +8816,8 @@ console.log('STEP pure projections')
   check('role library shows role sources, versions, draft warning and usage',
     /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
       && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
-      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText)
+      && /run_9/.test(customRoleText) && /未知（未上报）/.test(customRoleText), customRoleText.slice(0, 320))
   const roleRows = [...host.querySelectorAll('.sa-bot-nav .sa-bot-row')].map(node => node.textContent ?? '')
   check('role library rows omit the redundant active-instance count from the usage line',
     roleRows.length > 0 && roleRows.every(line => !line.includes('在用'))
@@ -7860,7 +8839,9 @@ console.log('STEP pure projections')
   const previewText = host.querySelector('.sa-modal')?.textContent ?? ''
   check('role version preview shows field diff and affected instance impact',
     /变更预览/.test(previewText) && /职责/.test(previewText) && /实现页面与交互/.test(previewText)
-      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText),
+      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText)
+      && /在飞复核/.test(previewText) && /等待任务/.test(previewText)
+      && /不会静默升级旧实例/.test(previewText),
     previewText.slice(-300))
   const publishButton = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /发布新版本/.test(node.textContent ?? ''))
   publishButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -7886,13 +8867,15 @@ console.log('STEP pure projections')
   await sleep(220)
   const impactText = host.querySelector('.sa-modal')?.textContent ?? ''
   check('role disable opens impact preview with affected instances and alternatives',
-    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText),
+    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText)
+      && /在飞复核/.test(impactText) && /等待任务/.test(impactText) && /不会静默升级旧实例/.test(impactText),
     impactText.slice(0, 260))
   const impactConfirm = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /确认停用/.test(node.textContent ?? ''))
   impactConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  check('confirming role disable sends confirm=true',
-    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true),
+  check('confirming role disable sends confirm=true and expectedVersion',
+    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true
+      && item.options?.body?.expectedVersion === 2),
     JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
@@ -7921,7 +8904,12 @@ console.log('STEP pure projections')
   const currentPlan = { id: 'P-000001', revision: 1, status: 'adopted', changeClass: 'initial',
     title: '初始团队与计划', summary: '调查→实现→独立复核', rationale: '先调查再实现，独立复核不兼任实现', tasks: planTasks }
   const proposedPlan = { id: 'P-000002', revision: 2, status: 'proposed', changeClass: 'ordinary',
-    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查', tasks: [...planTasks,
+    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查',
+    newRoles: [{ key: 'role1', roleId: 'R-000002', reused: false, reason: '缺少只读复核',
+      content: { name: '只读复核岗' },
+      provenance: { source: 'coordination', collaborationId: 'C-000001', planId: 'P-000002',
+        coordinatorInstanceId: 'A-000001', coordinatorRunId: 'RUN-000001', usage: { status: 'unknown' } } },
+    { key: 'role2', roleId: 'R-000001', reused: true, reason: '复用前端开发岗' }], tasks: [...planTasks,
       { id: 'PT-000004', title: '补充风险调查', roleId: 'role-builtin-investigator', roleName: '调查岗',
         roleVersion: 1, instanceName: null, status: 'planned', dependsOn: ['PT-000003'], requiredOutputs: ['风险清单'] }] }
   const pendingEvent = { id: 'EV-000001', kind: 'task.succeeded', payload: { taskId: 'PT-000001', title: '调查现状与约束' },
@@ -7938,7 +8926,25 @@ console.log('STEP pure projections')
     messages: [{ id: 'M-000001', fromInstanceId: 'A-000002', kind: 'observation', taskId: 'PT-000001',
       body: '接口返回与预期不一致', status: 'recorded', at: nowIso },
     { id: 'M-000002', fromInstanceId: 'A-000003', kind: 'question', taskId: 'PT-000002',
-      body: '需要确认基准版本吗？', status: 'open', at: nowIso }],
+      body: '需要确认基准版本吗？', status: 'open', at: nowIso },
+    { id: 'M-000003', fromInstanceId: 'A-000002', toInstanceId: 'A-000003', kind: 'question', taskId: 'PT-000002',
+      expectedAction: '补充接口回归测试', evidenceRefs: ['artifact:design.md'], body: '请补充接口回归测试并回报结果',
+      status: 'replied', at: nowIso, replyIds: ['M-000005'],
+      snapshot: { seq: 3, planRevision: 1, taskSnapshot: { id: 'PT-000002', title: '实现改动' } },
+      receipts: [{ instanceId: 'A-000003', deliveryStatus: 'delivered', deliveredAt: nowIso, readAt: nowIso,
+        repliedAt: nowIso, resolvedAt: null }] },
+    { id: 'M-000004', fromInstanceId: 'A-000004', toInstanceId: 'A-000002', kind: 'note', taskId: 'PT-000001',
+      expectedAction: '确认缺失证据', evidenceRefs: ['file:report.md'], body: '请确认缺失证据', status: 'open', at: nowIso,
+      snapshot: { seq: 4, planRevision: 1, taskSnapshot: { id: 'PT-000001', title: '调查现状与约束' } },
+      receipts: [{ instanceId: 'A-000002', deliveryStatus: 'failed', deliveredAt: null, readAt: null,
+        repliedAt: null, resolvedAt: null, lastDeliveryError: '实例不可用' }] },
+    { id: 'M-000005', fromInstanceId: 'A-000003', toInstanceId: 'A-000002', kind: 'answer', taskId: 'PT-000002',
+      replyTo: 'M-000003', evidenceRefs: ['artifact:test.log'], actionResult: '已补充 3 个回归测试并全部通过',
+      body: '回归测试已补充', status: 'recorded', at: nowIso,
+      snapshot: { seq: 5, planRevision: 1, taskSnapshot: { id: 'PT-000002', title: '实现改动' } },
+      receipts: [{ instanceId: 'A-000002', deliveryStatus: 'delivered', deliveredAt: nowIso, readAt: null,
+        repliedAt: null, resolvedAt: null }] }],
+    messageGaps: [[6, 7]],
     conclusions: [], latestConclusion: null, createdAt: nowIso, updatedAt: nowIso,
     capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true } }
   const collabPayload = { collaborations: [collab],
@@ -7973,10 +8979,72 @@ console.log('STEP pure projections')
       && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
       && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
+  check('proposed plan lists role drafts with reuse, provenance, usage and unpublished warning',
+    /只读复核岗/.test(text) && /复用既有岗位\/草案/.test(text) && /新建岗位草案/.test(text)
+      && /RUN-000001/.test(text) && /未知（未上报）/.test(text) && /草案未采纳前不会发布岗位、创建实例或启动执行/.test(text),
+    text.slice(0, 500))
   check('UC-COLLAB-GOAL-SYNC collaboration view shows coordinator run status, token usage and budget',
     /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
       && /42 tokens/.test(text) && /用量：42 tokens · 运行 1 \/ 10/.test(text)
       && /实例任务 T-000002/.test(text), text.slice(0, 500))
+  const targetedRow = host.querySelector('[data-message-id="M-000003"]')
+  const targetedText = targetedRow?.textContent ?? ''
+  const stageText = (row, name) => row?.querySelector(`[data-receipt-stage="${name}"]`)?.textContent ?? ''
+  check('AC-TARGETED-MESSAGE-03 targeted message shows recipient instance, task, expected action, evidence and snapshot',
+    /接收实例: 开发员 \(A-000003\)/.test(targetedText) && /任务 PT-000002/.test(targetedText)
+      && /期望动作: 补充接口回归测试/.test(targetedText) && /证据引用/.test(targetedText) && /artifact:design\.md/.test(targetedText)
+      && /版本快照: seq 3 · r1 · PT-000002 实现改动/.test(targetedText),
+    targetedText.slice(0, 500))
+  check('AC-TARGETED-MESSAGE-03 receipt stages show delivered/read/replied with times and leave resolved unreached',
+    /已投递/.test(stageText(targetedRow, 'delivered')) && !/未发生/.test(stageText(targetedRow, 'delivered'))
+      && /已读/.test(stageText(targetedRow, 'read')) && !/未发生/.test(stageText(targetedRow, 'read'))
+      && /已回应/.test(stageText(targetedRow, 'replied')) && !/未发生/.test(stageText(targetedRow, 'replied'))
+      && /已解决: 未发生/.test(stageText(targetedRow, 'resolved')),
+    JSON.stringify(['delivered', 'read', 'replied', 'resolved'].map(name => stageText(targetedRow, name))))
+  const failedRow = host.querySelector('[data-message-id="M-000004"]')
+  const failedText = failedRow?.textContent ?? ''
+  check('AC-TARGETED-MESSAGE-03 failed delivery shows failure reason and retry action',
+    /投递失败 · 实例不可用/.test(failedText) && [...(failedRow?.querySelectorAll('button') ?? [])].some(button => /重试投递/.test(button.textContent ?? '')),
+    failedText.slice(0, 400))
+  const replyRow = host.querySelector('[data-message-id="M-000005"]')
+  check('AC-TARGETED-MESSAGE-03 reply links back to original message and original links to reply',
+    /关联原消息/.test(replyRow?.textContent ?? '') && /动作结果: 已补充 3 个回归测试并全部通过/.test(replyRow?.textContent ?? '')
+      && [...(replyRow?.querySelectorAll('button') ?? [])].some(button => /M-000003/.test(button.textContent ?? ''))
+      && [...(targetedRow?.querySelectorAll('button') ?? [])].some(button => /M-000005/.test(button.textContent ?? '')),
+    `${replyRow?.textContent?.slice(0, 200)} | ${targetedRow?.textContent?.slice(0, 200)}`)
+  check('AC-TARGETED-MESSAGE-03 message gaps offer backfill control',
+    /缺失序号区间: 6–7/.test(text) && [...host.querySelectorAll('button')].some(button => /补读 6–7/.test(button.textContent ?? '')),
+    text.slice(-300))
+  ;[...host.querySelectorAll('button')].find(button => /补读 6–7/.test(button.textContent ?? ''))
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(220)
+  const backfillCall = callsMade.find(item => item.options?.body?.action === 'message.backfill')
+  check('AC-TARGETED-MESSAGE-03 backfill button posts the missing seq range',
+    backfillCall?.options?.body?.payload?.fromSeq === 6 && backfillCall?.options?.body?.payload?.toSeq === 7,
+    JSON.stringify(backfillCall?.options?.body ?? {}))
+  const replyButton = [...(targetedRow?.querySelectorAll('button') ?? [])].find(button => button.textContent === '回应')
+  replyButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const replyModalText = host.querySelector('.sa-modal')?.textContent ?? ''
+  const replySubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(button => button.textContent === '发送')
+  check('AC-TARGETED-MESSAGE-03 reply modal asks for evidence and action result and disables submit until filled',
+    /回应定向消息/.test(replyModalText) && /回应证据引用/.test(replyModalText) && /期望动作结果/.test(replyModalText)
+      && /同时标记原消息已解决/.test(replyModalText) && replySubmit?.disabled === true,
+    replyModalText.slice(0, 300))
+  ;[...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(button => button.textContent === '取消')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  const targetedResolveButton = [...(failedRow?.querySelectorAll('button') ?? [])]
+    .find(button => /标记已解决/.test(button.textContent ?? ''))
+  targetedResolveButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(220)
+  const targetedResolveCall = callsMade.filter(item => item.route === 'POST engine/collaboration/:id/action'
+    && item.options?.body?.action === 'message.resolve').at(-1)
+  check('AC-TARGETED-MESSAGE-03 resolving a targeted message identifies the recipient instance',
+    targetedResolveCall?.options?.body?.payload?.messageId === 'M-000004'
+      && targetedResolveCall?.options?.body?.payload?.instanceId === 'A-000002',
+    JSON.stringify(targetedResolveCall?.options?.body?.payload ?? {}))
   const taskSelect = host.querySelector('.sa-plan-tasks .sa-plan-task select')
   if (taskSelect) {
     taskSelect.value = 'stopped'
@@ -8031,6 +9099,44 @@ console.log('STEP pure projections')
     callsMade.some(item => item.route === 'POST engine/collaboration/:id/action'
       && item.options?.body?.action === 'plan.adopt' && item.options?.body?.payload?.planId === 'P-000002'),
     JSON.stringify(callsMade.slice(-3)))
+  const requestChangesButton = [...host.querySelectorAll('.sa-role-detail button')]
+    .find(node => /要求修改/.test(node.textContent ?? ''))
+  requestChangesButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const changesDialog = host.querySelector('.sa-modal')
+  const changesSubmit = [...(changesDialog?.querySelectorAll('button') ?? [])]
+    .find(button => /提交修改要求/.test(button.textContent ?? ''))
+  const changesArea = changesDialog?.querySelector('textarea')
+  check('AC-OCTO-PLAN-REPLY-01 plan request-changes modal requires a reason before submit',
+    /要求修改计划/.test(changesDialog?.textContent ?? '') && /修改理由（必填）/.test(changesDialog?.textContent ?? '')
+      && changesArea?.getAttribute('aria-required') === 'true' && changesSubmit?.disabled === true,
+    changesDialog?.textContent?.slice(0, 200))
+  const longReason = '请补充接口回归与边界用例并说明依赖变更的兼容策略；'.repeat(12)
+  const changesPropsKey = changesArea
+    ? Object.keys(changesArea).find(name => name.startsWith('__reactProps')) : undefined
+  if (changesArea && changesPropsKey) {
+    changesArea[changesPropsKey].onChange({ target: { value: longReason } })
+    await sleep(80)
+  }
+  const changesSubmitReady = [...(changesDialog?.querySelectorAll('button') ?? [])]
+    .find(button => /提交修改要求/.test(button.textContent ?? ''))
+  check('AC-OCTO-PLAN-REPLY-01 long reason enables request-changes submit',
+    changesSubmitReady?.disabled === false && changesArea?.value === longReason,
+    String(changesArea?.value?.length ?? 0))
+  changesSubmitReady?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  const reviseCall = callsMade.filter(item => item.route === 'POST engine/collaboration/:id/action'
+    && item.options?.body?.action === 'plan.revise').at(-1)
+  const planNoticeNode = host.querySelector('[data-plan-notice]')
+  check('AC-OCTO-PLAN-REPLY-01 request-changes posts plan.revise with plan id, reason, requestId and announces result',
+    reviseCall?.options?.body?.payload?.planId === 'P-000002'
+      && reviseCall?.options?.body?.payload?.reason === longReason.trim()
+      && typeof reviseCall?.options?.body?.payload?.requestId === 'string'
+      && reviseCall.options.body.payload.requestId.length > 0
+      && planNoticeNode?.getAttribute('role') === 'status'
+      && planNoticeNode?.getAttribute('aria-live') === 'polite'
+      && /已登记修改意见/.test(planNoticeNode?.textContent ?? ''),
+    JSON.stringify({ payload: reviseCall?.options?.body?.payload, notice: planNoticeNode?.textContent }))
   const reviseButton = [...host.querySelectorAll('.sa-role-detail button')].find(node => /提出计划修订/.test(node.textContent ?? ''))
   reviseButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
@@ -8127,12 +9233,23 @@ console.log('STEP pure projections')
     /设计选择/.test(conclusionModal?.textContent ?? '') && /影响范围/.test(conclusionModal?.textContent ?? '')
       && /验证方法/.test(conclusionModal?.textContent ?? '') && /后继任务/.test(conclusionModal?.textContent ?? '')
       && /必需产物交付/.test(conclusionModal?.textContent ?? '') && /待解决问题/.test(conclusionModal?.textContent ?? '')
-      && /涉及 AC/.test(conclusionModal?.textContent ?? ''),
+      && /涉及 AC/.test(conclusionModal?.textContent ?? '')
+      && /结构化主张/.test(conclusionModal?.textContent ?? '')
+      && /验证责任方/.test(conclusionModal?.textContent ?? ''),
     (conclusionModal?.textContent ?? '').slice(0, 260))
   const conclusionSummary = conclusionModal?.querySelector('textarea')
   if (conclusionSummary) {
     const key = Object.keys(conclusionSummary).find(name => name.startsWith('__reactProps'))
     conclusionSummary[key].onChange({ target: { value: '完成前端改造并通过独立复核' } })
+  }
+  const claimsField = [...(conclusionModal?.querySelectorAll('label') ?? [])]
+    .find(node => /结构化主张/.test(node.querySelector('span')?.textContent ?? ''))
+  const claimsArea = claimsField?.querySelector('textarea')
+  const claimDigest = 'a'.repeat(64)
+  if (claimsArea) {
+    const key = Object.keys(claimsArea).find(name => name.startsWith('__reactProps'))
+    claimsArea[key].onChange({ target: { value:
+      `verified | 缓存降延迟 | | verifier-b | artifact:experiment.log | ${claimDigest} | 128 | 2026-12-20T00:00:00.000Z | G-000001` } })
   }
   await sleep(120)
   const conclusionSubmit = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].filter(node => /提交结论包/.test(node.textContent ?? '')).at(-1)
@@ -8144,15 +9261,1052 @@ console.log('STEP pure projections')
       && ['designChoices', 'impact', 'verification', 'nextSteps', 'deliverables', 'problems', 'options', 'acIds', 'risks', 'steps']
         .every(key => Array.isArray(item.options.body.payload[key]))
       && item.options?.body?.payload?.summary === '完成前端改造并通过独立复核'), JSON.stringify(callsMade.slice(-3)))
+  const claimPayload = callsMade.filter(item => item.options?.body?.action === 'conclusion.submit').at(-1)
+    ?.options?.body?.payload?.claims?.[0]
+  check('conclusion structured claim line carries artifact digest, bytes, recordedAt and goalId',
+    claimPayload?.kind === 'verified' && claimPayload?.target === 'G-000001'
+      && claimPayload?.verifierRole === 'verifier-b'
+      && claimPayload?.evidence?.[0]?.ref === 'artifact:experiment.log'
+      && claimPayload?.evidence?.[0]?.sha256 === claimDigest
+      && claimPayload?.evidence?.[0]?.bytes === 128
+      && claimPayload?.evidence?.[0]?.recordedAt === '2026-12-20T00:00:00.000Z'
+      && claimPayload?.evidence?.[0]?.goalId === 'G-000001',
+    JSON.stringify(claimPayload))
   root.unmount()
   host.remove()
+  t.lang = 'zh'
+}
+
+// UC-STALE-DECISION: 协同工作区只读迟到归档、409 保留草稿、清除旧勾选、刷新与手动重试。
+{
+  t.lang = 'zh'
+  const staleTasks = [{ id: 'PT-000001', title: '实现改动', description: '实现', roleId: 'role-builtin-developer',
+    roleName: '开发岗', roleVersion: 1, instanceId: 'A-000003', instanceName: '开发员', status: 'active',
+    dependsOn: [], requiredOutputs: [] }]
+  const oldPlan = { id: 'P-000009', revision: 1, status: 'superseded', changeClass: 'initial',
+    title: '旧计划', summary: '旧', rationale: '', tasks: staleTasks }
+  const newPlan = { id: 'P-000010', revision: 2, status: 'adopted', changeClass: 'ordinary',
+    title: '新计划', summary: '新', rationale: '', tasks: staleTasks }
+  const staleMessage = { id: 'M-000010', fromInstanceId: 'A-000002', toInstanceId: 'A-000003', kind: 'question',
+    taskId: 'PT-000001', expectedAction: '补充回归测试', evidenceRefs: ['artifact:design.md'],
+    body: '请补充回归测试', status: 'open', at: nowIso,
+    snapshot: { seq: 1, planRevision: 2, taskSnapshot: { id: 'PT-000001', title: '实现改动' } }, receipts: [] }
+  const archiveRows = [
+    { id: 'SD-1', key: 'k1', scope: 'goal', goalId: 'G-000001', target: 'old0001',
+      version: { contractRevision: 1, target: 'old0001', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'response', requestId: 'R-1', reasonCode: 'plan-superseded', reason: '计划修订已被替代',
+      source: 'octo', status: 'stale', arrivedAt: '2026-01-01T00:00:00.000Z' },
+    { id: 'SD-2', key: 'k2', scope: 'goal', goalId: 'G-000001', target: 'old0002',
+      version: { contractRevision: 2, target: 'old0002', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'approval', requestId: 'R-2', reasonCode: 'plan-superseded', reason: '旧批准不授权新版本',
+      source: 'panel', status: 'stale', arrivedAt: '2026-01-02T00:00:00.000Z' },
+    { id: 'SD-3', key: 'k3', scope: 'goal', goalId: 'G-000001', target: 'old0003',
+      version: { contractRevision: 2, target: 'old0003', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'verification', requestId: 'R-3', reasonCode: 'contract-changed', reason: '验证输入已失效',
+      source: 'autonomy', status: 'stale', arrivedAt: '2026-01-03T00:00:00.000Z' },
+    { id: 'SD-4', key: 'k4', scope: 'goal', goalId: 'G-000001', target: 'old0004',
+      version: { contractRevision: 2, target: 'old0004', planRevision: 1 }, currentVersion: { planRevision: 2 },
+      inputKind: 'message', requestId: 'M-000011', reasonCode: 'stale-version', reason: '迟到消息只归档',
+      source: 'octo', status: 'stale', arrivedAt: '2026-01-04T00:00:00.000Z' },
+  ]
+  const staleCoordinator = { id: 'A-000001', name: '协同协调者', roleId: 'role-builtin-coordinator',
+    roleVersion: 1, role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000010' },
+    handoff: null, runs: [] }
+  const staleCollab = { id: 'C-000010', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '换版协同', objective: '处理换版遗留', status: 'active', coordinatorInstanceId: 'A-000001',
+    coordinator: staleCoordinator, coordinatorUnavailable: false, coordinatorNote: '',
+    policy: { autoAdopt: [], autoWake: false }, budget: { usedTokens: 0, maxTokens: 200, usedRuns: 0, maxRuns: 10 },
+    currentPlanId: newPlan.id, currentPlanRevision: 2, currentPlan: newPlan, proposedPlans: [], plans: [oldPlan, newPlan],
+    pendingEvents: [], events: [], wakeups: [], runningWakeup: null, suggestions: [], messages: [staleMessage],
+    messageGaps: [], conclusions: [], latestConclusion: null, createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true },
+    invalidations: [{ key: 'inv-1', from: { planRevision: 1, planId: 'P-000009' },
+      to: { planRevision: 2, planId: 'P-000010' }, inputKind: 'response', reasonCode: 'plan-superseded' }],
+    staleArchive: archiveRows }
+  const stalePayload = { collaborations: [staleCollab],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [
+      { id: 'role-builtin-coordinator', name: '协同协调岗', source: 'builtin', workType: 'coordination', currentVersion: 1, summary: '协调' },
+      { id: 'role-builtin-developer', name: '开发岗', source: 'builtin', workType: 'development', currentVersion: 1, summary: '实现' },
+    ] }
+  let failStaleAction = true
+  const staleCalls = []
+  const staleCall = async (route, options = {}) => {
+    staleCalls.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(stalePayload))
+    if (route === 'POST engine/collaboration/:id/action') {
+      if (failStaleAction) {
+        throw Object.assign(new Error('该计划修订已被替代'), { status: 409,
+          details: { errorI18n: { code: 'coordination.plan-stale' } }, errorI18n: { code: 'coordination.plan-stale' } })
+      }
+      return JSON.parse(JSON.stringify({ ...staleCollab, planDecisionOutcome: 'applied' }))
+    }
+    return {}
+  }
+  const staleHost = document.createElement('div')
+  document.body.appendChild(staleHost)
+  const staleRoot = ReactDOM.createRoot(staleHost)
+  staleRoot.render(React.createElement(Panel.Provider, { value: { t, call: staleCall, navigate() {}, notify() {},
+    back() {}, openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const archiveSection = () => staleHost.querySelector('[data-field="coord-stale-archive"]')
+  const archiveText = archiveSection()?.textContent ?? ''
+  check('UC-STALE-DECISION collaboration shows read-only stale archive with version, arrival time, source and reason',
+    /迟到归档（已归档，未生效）/.test(archiveText) && /old0004/.test(archiveText) && /r2 · old0004 · p1/.test(archiveText)
+      && /2026-01-04T00:00:00.000Z/.test(archiveText) && /octo/.test(archiveText)
+      && /已归档（未生效）：到达于 2026-01-04T00:00:00.000Z，原因：迟到消息只归档/.test(archiveText)
+      && !/已通过/.test(archiveText) && archiveSection()?.querySelectorAll('tbody tr').length === 3,
+    archiveText.slice(0, 320))
+  check('UC-STALE-DECISION collaboration shows invalidation summary for old inputs',
+    /计划换版：1 项旧输入已失效/.test(staleHost.textContent ?? '') && /已失效/.test(staleHost.textContent ?? ''),
+    (staleHost.textContent ?? '').slice(0, 320))
+  const archiveToggle = [...(archiveSection()?.querySelectorAll('button') ?? [])].find(button => /展开迟到归档/.test(button.textContent ?? ''))
+  check('UC-STALE-DECISION long archive collapses behind an aria-expanded toggle',
+    archiveToggle?.getAttribute('aria-expanded') === 'false', archiveToggle?.outerHTML?.slice(0, 200) ?? 'missing toggle')
+  archiveToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(150)
+  const archiveToggleOpen = [...(archiveSection()?.querySelectorAll('button') ?? [])].find(button => /收起迟到归档/.test(button.textContent ?? ''))
+  check('UC-STALE-DECISION expanding the archive reveals all rows and reports aria-expanded',
+    archiveToggleOpen?.getAttribute('aria-expanded') === 'true' && archiveSection()?.querySelectorAll('tbody tr').length === 4
+      && /2026-01-01T00:00:00.000Z/.test(archiveSection()?.textContent ?? '')
+      && /r1 · old0001 · p1/.test(archiveSection()?.textContent ?? ''),
+    `${archiveToggleOpen?.getAttribute('aria-expanded')} rows=${archiveSection()?.querySelectorAll('tbody tr').length}`)
+  const replyButton = [...(staleHost.querySelectorAll('[data-message-id="M-000010"] button') ?? [])]
+    .find(button => button.textContent === '回应')
+  replyButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const setReactValue = (node, value) => {
+    const key = Object.keys(node).find(name => name.startsWith('__reactProps'))
+    if (key) node[key].onChange({ target: { value } })
+  }
+  const setModalTexts = values => {
+    const areas = [...(staleHost.querySelectorAll('.sa-modal textarea') ?? [])]
+    values.forEach((value, index) => { if (areas[index]) setReactValue(areas[index], value) })
+  }
+  const replyCheckbox = staleHost.querySelector('.sa-modal input[type="checkbox"]')
+  const checkboxKey = replyCheckbox ? Object.keys(replyCheckbox).find(name => name.startsWith('__reactProps')) : ''
+  if (replyCheckbox && checkboxKey) replyCheckbox[checkboxKey].onChange({ target: { checked: true } })
+  setModalTexts(['artifact:test.log', '已补充回归测试', '这是我保留的依据草稿'])
+  await sleep(180)
+  const modalSubmit = () => [...(staleHost.querySelectorAll('.sa-modal button') ?? [])].find(button => button.textContent === '发送')
+  check('UC-STALE-DECISION reply draft and old checkbox are enabled before submission',
+    modalSubmit()?.disabled === false && replyCheckbox?.checked === true,
+    `disabled=${modalSubmit()?.disabled} checked=${replyCheckbox?.checked}`)
+  const getsBeforeConflict = staleCalls.filter(item => item.route === 'GET engine/collaborations').length
+  modalSubmit()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(350)
+  const staleAlert = staleHost.querySelector('[data-stale-conflict="true"]')
+  const modalAfterConflict = staleHost.querySelector('.sa-modal')
+  const areasAfter = [...(modalAfterConflict?.querySelectorAll('textarea') ?? [])].map(node => node.value)
+  const checkboxAfter = staleHost.querySelector('.sa-modal input[type="checkbox"]')
+  check('UC-STALE-DECISION 409 keeps the draft, clears the old checkbox, disables submit and focuses an alert after refresh',
+    staleAlert?.getAttribute('role') === 'alert' && /版本已变化，本次提交未生效（409）/.test(staleAlert?.textContent ?? '')
+      && /已保留你填写的依据草稿/.test(staleAlert?.textContent ?? '') && document.activeElement === staleAlert
+      && Boolean(modalAfterConflict) && areasAfter[2] === '这是我保留的依据草稿' && areasAfter[0] === 'artifact:test.log'
+      && checkboxAfter?.checked === false && modalSubmit()?.disabled === true
+      && staleCalls.filter(item => item.route === 'GET engine/collaborations').length > getsBeforeConflict,
+    JSON.stringify({ alert: staleAlert?.textContent?.slice(0, 120), focused: document.activeElement === staleAlert,
+      areas: areasAfter, checked: checkboxAfter?.checked, disabled: modalSubmit()?.disabled }))
+  const retryButton = [...(staleAlert?.querySelectorAll('button') ?? [])].find(button => /刷新核对后重试/.test(button.textContent ?? ''))
+  retryButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(280)
+  check('UC-STALE-DECISION manual retry clears the conflict while keeping the draft and re-enabling submit',
+    !staleHost.querySelector('[data-stale-conflict="true"]') && Boolean(staleHost.querySelector('.sa-modal'))
+      && modalSubmit()?.disabled === false
+      && [...(staleHost.querySelectorAll('.sa-modal textarea') ?? [])][2]?.value === '这是我保留的依据草稿',
+    `disabled=${modalSubmit()?.disabled} text=${[...(staleHost.querySelectorAll('.sa-modal textarea') ?? [])][2]?.value}`)
+  failStaleAction = false
+  modalSubmit()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const replyCall = staleCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').at(-1)
+  check('UC-STALE-DECISION retried reply sends the kept draft without the stale resolved checkbox',
+    replyCall?.options?.body?.action === 'message.add' && replyCall?.options?.body?.payload?.body === '这是我保留的依据草稿'
+      && replyCall?.options?.body?.payload?.resolved === undefined && staleHost.querySelector('.sa-modal') === null,
+    JSON.stringify(replyCall?.options?.body ?? {}))
+  staleRoot.unmount()
+  staleHost.remove()
+  t.lang = 'zh'
+}
+
+// UC-MESSAGE-ARCHIVE: 长消息截断标记/查看原文/分页加载与错误重试/末尾/旧消息不可回读/证据拒绝原因与历史。
+{
+  t.lang = 'zh'
+  const archiveTasks = [{ id: 'PT-000001', title: '实现改动', description: '实现', roleId: 'role-builtin-developer',
+    roleName: '开发岗', roleVersion: 1, instanceId: 'A-000003', instanceName: '开发员', status: 'active',
+    dependsOn: [], requiredOutputs: [] }]
+  const archivePlan = { id: 'P-000030', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '归档计划', summary: '归档', rationale: '', tasks: archiveTasks }
+  const archiveBlockers = [{ code: 'evidence-claim-stale', claimId: 'CL-000001', ref: 'artifact:report.md',
+    state: 'stale', reasonCode: 'evidence.digest-mismatch' }]
+  const archiveSha = 'a'.repeat(64)
+  const archiveConclusion = { id: 'CN-000030', status: 'submitted', planRevision: 1, planId: archivePlan.id,
+    summary: '调查结论摘要', submittedAt: nowIso, evidenceRefs: ['artifact:report.md'],
+    claims: [{ id: 'CL-000001', kind: 'verified', text: '证据结论', evidence: [{ ref: 'artifact:report.md',
+      state: 'stale', reasonCode: 'evidence.digest-mismatch', sha256: 'b'.repeat(64), bytes: 12, recordedAt: nowIso }] }],
+    evaluation: { status: 'blocked', ready: false, blockers: archiveBlockers, acs: [
+      { acId: 'AC-MESSAGE-ARCHIVE-02', state: 'unverified', validity: 'missing-evidence',
+        evidenceProblems: [{ ref: 'artifact:missing.md', reasonCode: 'evidence.missing' }] }] },
+    evidenceBindings: [{ ref: 'artifact:report.md', state: 'stale', reasonCode: 'evidence.digest-mismatch' }],
+    rejectionHistory: [{ at: nowIso, by: { kind: 'human', id: 'u1' }, action: 'accept', outcome: 'rejected',
+      blockers: archiveBlockers, reasonCodes: ['evidence.digest-mismatch'] }] }
+  const archiveLong = { id: 'M-000030', fromInstanceId: 'A-000002', kind: 'note', status: 'recorded', at: nowIso,
+    bodyPreview: '摘要预览（非完整）', truncated: true, bodyStatus: 'complete', originalAvailable: true,
+    bodyRef: 'message:C-000030:M-000030', sha256: archiveSha, bytes: 200, receipts: [] }
+  const archiveLegacy = { id: 'M-000031', fromInstanceId: 'A-000002', kind: 'note', status: 'recorded', at: nowIso,
+    bodyPreview: '旧消息摘要', truncated: true, bodyStatus: 'legacy-unverified', originalAvailable: false,
+    bodyRef: 'message:C-000030:M-000031', receipts: [] }
+  const archiveCoordinator = { id: 'A-000001', name: '协同协调者', roleId: 'role-builtin-coordinator',
+    roleVersion: 1, role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+    roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000030' },
+    handoff: null, runs: [] }
+  const archiveCollab = { id: 'C-000030', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '归档协同', objective: '验证消息归档', status: 'active', coordinatorInstanceId: 'A-000001',
+    coordinator: archiveCoordinator, coordinatorUnavailable: false, coordinatorNote: '',
+    policy: { autoAdopt: [], autoWake: false }, budget: { usedTokens: 0, maxTokens: 200, usedRuns: 0, maxRuns: 10 },
+    currentPlanId: archivePlan.id, currentPlanRevision: 1, currentPlan: archivePlan, proposedPlans: [],
+    plans: [archivePlan], pendingEvents: [], events: [], wakeups: [], runningWakeup: null, suggestions: [],
+    messages: [archiveLong, archiveLegacy], messageGaps: [], conclusions: [archiveConclusion],
+    latestConclusion: archiveConclusion, createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: false } }
+  const archivePayload = { collaborations: [archiveCollab],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }], roles: [] }
+  let failSecondPage = true
+  let firstPageDelayed = true
+  let releaseFirstPage
+  const firstPageGate = new Promise(resolve => { releaseFirstPage = resolve })
+  const archiveCalls = []
+  const archiveCall = async (route, options = {}) => {
+    archiveCalls.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(archivePayload))
+    if (route === 'POST engine/collaboration/:id/action') {
+      const body = options.body ?? {}
+      if (body.action === 'message.page') {
+        const cursor = body.payload?.cursor
+        if (!cursor) {
+          if (firstPageDelayed) { firstPageDelayed = false; await firstPageGate }
+          return { text: '第一页内容\n', nextCursor: 'cur-1', hasMore: true, done: false,
+            totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
+        }
+        if (failSecondPage) throw new Error('临时读取失败')
+        return { text: '第二页尾段内容', nextCursor: null, hasMore: false, done: true,
+          totalChars: 20, totalBytes: 200, sha256: archiveSha, bodyStatus: 'complete', bodyRef: 'message:C-000030:M-000030' }
+      }
+      return JSON.parse(JSON.stringify(archiveCollab))
+    }
+    return {}
+  }
+  const archiveHost = document.createElement('div')
+  document.body.appendChild(archiveHost)
+  const archiveRoot = ReactDOM.createRoot(archiveHost)
+  const archiveSurface = { current: archiveHost }
+  archiveRoot.render(React.createElement(Panel.Provider, { value: { t, call: archiveCall, surface: archiveSurface, navigate() {}, notify() {},
+    back() {}, openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const bodyFor = id => archiveHost.querySelector(`[data-message-body="${id}"]`)
+  const clickIn = (scope, label) => {
+    const button = [...(scope?.querySelectorAll('button') ?? [])].find(node => node.textContent === label)
+    button?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    return button
+  }
+  const longBody = bodyFor('M-000030')
+  const legacyBody = bodyFor('M-000031')
+  check('UC-MESSAGE-ARCHIVE-01 truncated message shows summary preview, explicit truncated marker and view-original button',
+    /摘要预览（非完整）/.test(longBody?.textContent ?? '') && /已截断/.test(longBody?.textContent ?? '')
+      && /非完整原文/.test(longBody?.textContent ?? '') && Boolean(longBody?.querySelector('[data-view-original="M-000030"]'))
+      && longBody?.getAttribute('data-body-status') === 'complete',
+    longBody?.textContent?.slice(0, 160) ?? 'missing')
+  check('UC-MESSAGE-ARCHIVE-01 legacy message without bodyMeta is marked unverified and offers no fetch',
+    /历史消息未留存完整原文标记/.test(legacyBody?.textContent ?? '')
+      && !legacyBody?.querySelector('[data-view-original]') && legacyBody?.getAttribute('data-body-status') === 'legacy-unverified',
+    legacyBody?.textContent?.slice(0, 160) ?? 'missing')
+  longBody?.querySelector('[data-view-original="M-000030"]')?.focus()
+  clickIn(longBody, '查看原文')
+  await sleep(40)
+  let viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  check('UC-MESSAGE-ARCHIVE-01 loading state announces progress and does not claim the full original',
+    /原文加载中/.test(viewer?.textContent ?? '') && !/完整原文/.test(viewer?.textContent ?? '')
+      && !/已加载部分原文/.test(viewer?.textContent ?? '') && !viewer?.querySelector('[data-message-body-text]'),
+    viewer?.textContent?.slice(0, 160) ?? 'missing viewer')
+  releaseFirstPage()
+  await sleep(220)
+  viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  let firstPageCall = archiveCalls.map(entry => entry.options?.body).find(body => body?.action === 'message.page')
+  check('UC-MESSAGE-ARCHIVE-01 opening the original fetches the first bounded page without cursor',
+    firstPageCall?.payload?.messageId === 'M-000030' && firstPageCall?.payload?.cursor === undefined
+      && /第一页内容/.test(viewer?.querySelector('[data-message-body-text]')?.textContent ?? '')
+      && /message:C-000030:M-000030/.test(viewer?.textContent ?? '') && !/完整原文/.test(viewer?.textContent ?? '')
+      && /已加载部分原文/.test(viewer?.textContent ?? '')
+      && /已加载 6 \/ 20 字符/.test(viewer?.textContent ?? '')
+      && !/第二页尾段内容/.test(viewer?.textContent ?? ''),
+    viewer?.textContent?.slice(0, 220) ?? 'missing viewer')
+  clickIn(archiveHost.querySelector('.sa-modal'), '加载更多')
+  await sleep(220)
+  viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  const moreCall = archiveCalls.map(entry => entry.options?.body).filter(body => body?.action === 'message.page')[1]
+  check('UC-MESSAGE-ARCHIVE-01 load-more error announces failure with role=alert, keeps loaded text and offers retry',
+    moreCall?.payload?.cursor === 'cur-1' && viewer?.querySelector('[data-message-body-error]')?.getAttribute('role') === 'alert'
+      && /原文加载失败/.test(viewer?.querySelector('[data-message-body-error]')?.textContent ?? '')
+      && /第一页内容/.test(viewer?.querySelector('[data-message-body-text]')?.textContent ?? '')
+      && !/完整原文/.test(viewer?.textContent ?? '')
+      && Boolean([...archiveHost.querySelectorAll('.sa-modal button')].find(button => button.textContent === '重试')),
+    viewer?.textContent?.slice(0, 240) ?? 'missing viewer')
+  failSecondPage = false
+  clickIn(archiveHost.querySelector('.sa-modal'), '重试')
+  await sleep(220)
+  viewer = archiveHost.querySelector('[data-message-body-viewer="M-000030"]')
+  const appended = viewer?.querySelector('[data-message-body-text]')?.textContent ?? ''
+  check('UC-MESSAGE-ARCHIVE-01 retry appends the next page in order and reports end-of-original with no load-more',
+    /第一页内容[\s\S]*第二页尾段内容/.test(appended) && /已到末尾/.test(viewer?.textContent ?? '')
+      && /完整原文/.test(viewer?.textContent ?? '')
+      && ![...archiveHost.querySelectorAll('.sa-modal button')].find(button => button.textContent === '加载更多')
+      && viewer?.querySelector('.sa-modal-body [role="status"][aria-live="polite"]') !== null,
+    `${appended.length} chars text=${viewer?.textContent?.slice(0, 200)}`)
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(220)
+  check('UC-MESSAGE-ARCHIVE-01 Escape closes the original viewer dialog and returns focus to the opener',
+    archiveHost.querySelector('.sa-modal') === null
+      && document.activeElement === archiveHost.querySelector('[data-view-original="M-000030"]'),
+    `modal=${Boolean(archiveHost.querySelector('.sa-modal'))} focused=${document.activeElement?.getAttribute?.('data-view-original') ?? document.activeElement?.tagName}`)
+  const rejectionCard = archiveHost.querySelector('[data-conclusion-rejections]')
+  const reasonCodes = [...archiveHost.querySelectorAll('[data-reason-code]')].map(node => node.getAttribute('data-reason-code'))
+  check('UC-MESSAGE-ARCHIVE-02 rejected evidence shows reason codes and append-only rejection history without pass wording',
+    /拒绝通过历史/.test(rejectionCard?.textContent ?? '') && /拒绝作为通过证据/.test(rejectionCard?.textContent ?? '')
+      && /摘要不符/.test(rejectionCard?.textContent ?? '') && /artifact:missing.md/.test(archiveHost.textContent ?? '')
+      && /原件缺失/.test(archiveHost.textContent ?? '')
+      && reasonCodes.includes('evidence.digest-mismatch') && reasonCodes.includes('evidence.missing')
+      && archiveHost.querySelectorAll('[data-rejection-entry]').length === 1
+      && !archiveHost.querySelector('.sa-modal [data-reason-code="evidence.digest-mismatch"]'),
+    rejectionCard?.textContent?.slice(0, 220) ?? 'missing rejection card')
+  archiveRoot.unmount()
+  archiveHost.remove()
+  t.lang = 'en'
+  const enHost = document.createElement('div')
+  document.body.appendChild(enHost)
+  const enRoot = ReactDOM.createRoot(enHost)
+  enRoot.render(React.createElement(Panel.Provider, { value: { t, call: archiveCall, navigate() {}, notify() {},
+    back() {}, openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CollaborationsView, { route: {} }))))
+  await sleep(400)
+  const enText = enHost.textContent ?? ''
+  check('UC-MESSAGE-ARCHIVE-01/02 English copy covers truncated notice, view original, rejection reason and history',
+    /Truncated/.test(enText) && /View original/.test(enText) && /Legacy message has no full-original marker/.test(enText)
+      && /Rejected as passing evidence/.test(enText) && /Original digest mismatch/.test(enText)
+      && /Rejection history/.test(enText) && /Original missing/.test(enText),
+    enText.slice(0, 260))
+  enRoot.unmount()
+  enHost.remove()
+  t.lang = 'zh'
+}
+
+// UC-COORD-OBSERVATION: 待采纳普通修订的观察轮次/阈值、差异与影响、仅提示徽标、已读/忽略不授权与旧字段回退。
+{
+  t.lang = 'zh'
+  const obsSession = { payload: null, calls: [] }
+  const obsPlanTasks = [
+    { id: 'PT-000001', title: '调查现状与约束', description: '梳理现状与约束', roleId: 'role-builtin-investigator',
+      roleName: '调查岗', roleVersion: 1, status: 'ready', dependsOn: [], requiredOutputs: ['调查结论'] },
+    { id: 'PT-000002', title: '实现改动', description: '实现并验证', roleId: 'R-000001',
+      roleName: '前端开发岗', roleVersion: 2, status: 'active', dependsOn: [], requiredOutputs: ['改动与验证证据'] },
+  ]
+  const obsCurrent = { id: 'P-000001', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '初始计划', summary: '初始安排', rationale: '先调查', tasks: obsPlanTasks }
+  const obsProposed = { id: 'P-000002', revision: 2, status: 'proposed', changeClass: 'ordinary',
+    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查', tasks: [...obsPlanTasks,
+      { id: 'PT-000004', title: '补充风险调查', roleId: 'role-builtin-investigator', roleName: '调查岗',
+        roleVersion: 1, status: 'planned', dependsOn: ['PT-000001'], requiredOutputs: ['风险清单'] }] }
+  const obsBase = { goalId: 'G-000001', changeClass: 'ordinary', count: 3, threshold: 3, status: 'prompted',
+    planId: 'P-000002',
+    prompt: { id: 'OP-P-000002', planId: 'P-000002', status: 'prompted', count: 3, threshold: 3, createdAt: nowIso },
+    diff: {
+      addedTasks: [{ id: 'PT-000004', title: '补充风险调查' }],
+      removedTasks: [{ id: 'PT-000009', title: '旧任务' }],
+      affectedTasks: [{ id: 'PT-000002', title: '实现改动' }],
+      dependencyChanges: [{ taskId: 'PT-000004', title: '补充风险调查', added: ['PT-000001'], removed: [] }],
+      scope: { changeClass: { from: 'initial', to: 'ordinary' }, titleChanged: true, summaryChanged: true,
+        rationaleChanged: false, title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查' },
+    },
+    impact: {
+      affectedTasks: [{ id: 'PT-000002', title: '实现改动' }],
+      addedTasks: [{ id: 'PT-000004', title: '补充风险调查' }],
+      waitingTasks: [{ id: 'PT-000004', title: '补充风险调查' }],
+      removedTasks: [{ id: 'PT-000009', title: '旧任务' }],
+      counts: { added: 1, removed: 1, affected: 1, waiting: 1 },
+    } }
+  const makeObsPayload = observation => ({
+    collaborations: [{
+      id: 'C-000001', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+      title: '前端改造协同', objective: '完成前端改造', status: 'active', coordinatorInstanceId: null, coordinator: null,
+      coordinatorUnavailable: false, coordinatorNote: '',
+      policy: { autoAdopt: [], autoWake: false }, budget: { usedTokens: 0, usedRuns: 0 },
+      currentPlanId: obsCurrent.id, currentPlanRevision: 1, currentPlan: obsCurrent,
+      proposedPlans: [obsProposed], plans: [obsCurrent, obsProposed], pendingEvents: [], events: [],
+      wakeups: [], runningWakeup: null, suggestions: [], messages: [], conclusions: [], latestConclusion: null,
+      ...(observation ? { observation: JSON.parse(JSON.stringify(observation)) } : {}),
+      createdAt: nowIso, updatedAt: nowIso,
+      capabilities: { canProposePlan: true, canWake: false, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true },
+    }],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [],
+  })
+  const obsCall = async (route, options = {}) => {
+    obsSession.calls.push({ route, options })
+    if (route === 'GET engine/collaborations') return JSON.parse(JSON.stringify(obsSession.payload))
+    if (route === 'POST engine/collaboration/:id/action') {
+      const action = options?.body?.action
+      const collab = obsSession.payload.collaborations[0]
+      if (action === 'observation.read' || action === 'observation.ignore') {
+        collab.observation.prompt.status = action === 'observation.read' ? 'read' : 'ignored'
+        collab.observation.status = collab.observation.prompt.status
+        collab.observation.prompt[action === 'observation.read' ? 'readAt' : 'ignoredAt'] = nowIso
+      }
+      return JSON.parse(JSON.stringify({ ...collab, autoAdopted: false, proposedPlan: collab.proposedPlans?.[0] ?? null }))
+    }
+    return {}
+  }
+  const obsHost = document.createElement('div')
+  document.body.appendChild(obsHost)
+  let obsRoot = ReactDOM.createRoot(obsHost)
+  const renderObservation = async (lang, payload) => {
+    t.lang = lang
+    obsSession.payload = payload
+    obsRoot.unmount()
+    obsRoot = ReactDOM.createRoot(obsHost)
+    obsRoot.render(React.createElement(Panel.Provider, { value: { t, call: obsCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CollaborationsView, { route: {} }))))
+    await sleep(350)
+  }
+  const obsButtons = () => [...(obsHost.querySelector('.sa-collab-observation')?.querySelectorAll('button') ?? [])]
+  await renderObservation('zh', makeObsPayload(obsBase))
+  const obsSection = obsHost.querySelector('.sa-collab-observation')
+  const obsText = obsSection?.textContent ?? ''
+  const statusBadge = obsSection?.querySelector('[role="status"]')
+  check('UC-COORD-OBSERVATION-02 pending ordinary revision shows observation rounds/threshold, diff, impact and prompt-only badge',
+    Boolean(obsSection) && /观察轮次 3\/3/.test(obsText) && /仅提示/.test(obsText) && /不构成授权/.test(obsText)
+      && /修订差异/.test(obsText) && /新增任务/.test(obsText) && /补充风险调查/.test(obsText)
+      && /移除任务/.test(obsText) && /旧任务/.test(obsText) && /依赖变化/.test(obsText) && /PT-000001/.test(obsText)
+      && /范围说明/.test(obsText) && /初始 → 普通只读调整|initial.*ordinary|类别/.test(obsText)
+      && /影响摘要/.test(obsText) && /受影响任务/.test(obsText) && /实现改动/.test(obsText)
+      && /等待任务/.test(obsText) && /待读提示/.test(obsText)
+      && statusBadge?.getAttribute('aria-live') === 'polite' && /仅提示/.test(statusBadge?.textContent ?? ''),
+    obsText.slice(0, 420))
+  const readButton = obsButtons().find(button => button.textContent === '已读')
+  const ignoreButton = obsButtons().find(button => button.textContent === '忽略提示')
+  check('UC-COORD-OBSERVATION-02 observation actions are native buttons with aria-labels stating no authorization',
+    Boolean(readButton) && readButton.tagName === 'BUTTON' && /不授权/.test(readButton.getAttribute('aria-label') ?? '')
+      && Boolean(ignoreButton) && ignoreButton.tagName === 'BUTTON' && /不授权/.test(ignoreButton.getAttribute('aria-label') ?? ''),
+    JSON.stringify(obsButtons().map(button => ({ text: button.textContent, aria: button.getAttribute('aria-label') }))))
+  readButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const readCall = obsSession.calls.find(item => item.options?.body?.action === 'observation.read')
+  const readSectionText = obsHost.querySelector('.sa-collab-observation')?.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 marking the prompt read does not authorize or adopt the plan and hides repeat actions',
+    readCall?.options?.body?.payload?.promptId === 'OP-P-000002'
+      && !obsSession.calls.some(item => item.options?.body?.action === 'plan.adopt')
+      && obsSession.payload.collaborations[0].proposedPlans[0].status === 'proposed'
+      && obsSession.payload.collaborations[0].currentPlanId === 'P-000001'
+      && JSON.stringify(obsSession.payload.collaborations[0].policy.autoAdopt) === '[]'
+      && /观察轮次 3\/3/.test(readSectionText) && /已读/.test(readSectionText)
+      && !obsButtons().some(button => /已读|忽略提示/.test(button.textContent ?? '')),
+    obsHost.querySelector('.sa-collab-observation')?.textContent?.slice(0, 300) ?? 'missing')
+  check('UC-COORD-OBSERVATION-02 after read the prompt does not post duplicate read actions',
+    obsSession.calls.filter(item => item.options?.body?.action === 'observation.read').length === 1,
+    JSON.stringify(obsSession.calls.filter(item => item.route?.includes('action')).map(item => item.options?.body?.action)))
+  await renderObservation('zh', makeObsPayload(JSON.parse(JSON.stringify(obsBase))))
+  const ignoreButton2 = obsButtons().find(button => button.textContent === '忽略提示')
+  ignoreButton2?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const ignoreCall = obsSession.calls.find(item => item.options?.body?.action === 'observation.ignore')
+  check('UC-COORD-OBSERVATION-02 ignoring the prompt only records the prompt state without authorizing',
+    ignoreCall?.options?.body?.payload?.promptId === 'OP-P-000002'
+      && obsSession.payload.collaborations[0].observation.prompt.status === 'ignored'
+      && obsSession.payload.collaborations[0].proposedPlans[0].status === 'proposed'
+      && obsSession.payload.collaborations[0].currentPlanId === 'P-000001'
+      && JSON.stringify(obsSession.payload.collaborations[0].policy.autoAdopt) === '[]'
+      && !obsSession.calls.some(item => item.options?.body?.action === 'plan.adopt'),
+    JSON.stringify(obsSession.calls.slice(-2)))
+  await renderObservation('en', makeObsPayload(JSON.parse(JSON.stringify(obsBase))))
+  const obsEnText = obsHost.querySelector('.sa-collab-observation')?.textContent ?? ''
+  const enButtons = obsButtons().map(button => button.textContent)
+  check('UC-COORD-OBSERVATION-02 observation card and actions follow English copy',
+    /Observation 3\/3/.test(obsEnText) && /Prompt only/.test(obsEnText) && /does not authorize/.test(obsEnText)
+      && /Revision differences/.test(obsEnText) && /Added tasks/.test(obsEnText) && /Removed tasks/.test(obsEnText)
+      && /Dependency changes/.test(obsEnText) && /Scope/.test(obsEnText) && /Impact summary/.test(obsEnText)
+      && /Affected tasks/.test(obsEnText) && /Waiting tasks/.test(obsEnText)
+      && enButtons.includes('Mark read') && enButtons.includes('Ignore prompt')
+      && !/观察轮次|修订差异|影响摘要/.test(obsEnText),
+    obsEnText.slice(0, 320))
+  await renderObservation('zh', makeObsPayload(null))
+  const legacyText = obsHost.textContent ?? ''
+  check('UC-COORD-OBSERVATION-02 old collaboration without observation hides the observation card and keeps the plan UI',
+    !obsHost.querySelector('.sa-collab-observation') && /待采纳计划 r2/.test(legacyText) && /采纳计划/.test(legacyText)
+      && !/undefined/.test(legacyText), legacyText.slice(0, 260))
+  obsRoot.unmount()
+  obsHost.remove()
   t.lang = 'zh'
 }
 
 // The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
 // The prototype CSS ships verbatim, but a copied rule only bites where the class is really rendered: this pins the
 // blocks we claim to render "as the prototype" (see scripts/proto-parity.mjs for the list and the deliberate omissions).
+// UC-WAIT-CYCLE：等待链空态、完整链与引用、四类动作守卫、理由必填、回执及中英文。
 {
+  t.lang = 'zh'
+  const waitTasks = [
+    { id: 'PT-000001', title: '准备接口', roleId: 'role-builtin-implementer', roleName: '实现岗', roleVersion: 1,
+      instanceId: 'A-000011', instanceTaskId: 'T-000011', instanceName: '成员甲', status: 'waiting', dependsOn: [] },
+    { id: 'PT-000002', title: '联调接口', roleId: 'role-builtin-implementer', roleName: '实现岗', roleVersion: 1,
+      instanceId: 'A-000012', instanceTaskId: 'T-000012', instanceName: '成员乙', status: 'waiting', dependsOn: ['PT-000001'] },
+  ]
+  const waitPlan = { id: 'P-000011', revision: 1, status: 'adopted', changeClass: 'initial',
+    title: '互等计划', summary: '', rationale: '', tasks: waitTasks }
+  const waitCycle = {
+    id: 'WC-000001', snapshotHash: 'hash-wait-1', tasks: ['PT-000001', 'PT-000002'],
+    nodes: [{ id: 'task:PT-000001', kind: 'task', taskId: 'PT-000001', instanceId: 'A-000011', name: '成员甲' },
+      { id: 'task:PT-000002', kind: 'task', taskId: 'PT-000002', instanceId: 'A-000012', name: '成员乙' }],
+    edges: [
+      { fromInstanceId: 'A-000011', toInstanceId: 'A-000012', reason: 'response', taskId: 'PT-000001',
+        ticketId: 'T-000101', messageId: 'M-000011' },
+      { fromInstanceId: 'A-000012', toInstanceId: 'A-000011', reason: 'dependency', taskId: 'PT-000002',
+        blockerTaskId: 'PT-000001' },
+    ],
+    messageIds: ['M-000011'], allowedActions: ['cancel_wait', 'break_dependency'],
+    disabledReasons: { reassign: 'coordination.wait.required-task', terminate: 'coordination.wait.task-inflight' },
+  }
+  const makeWaitCollab = cycles => ({
+    id: 'C-000011', goalId: 'G-000001', goal: { id: 'G-000001', title: '目标示例', state: 'active' },
+    title: '互等协同', objective: '验证等待链', status: 'active', coordinatorInstanceId: 'A-000010',
+    coordinator: { id: 'A-000010', name: '协同协调者', roleId: 'role-builtin-coordinator', roleVersion: 1,
+      role: { id: 'role-builtin-coordinator', name: '协同协调岗', status: 'active', workType: 'coordination' },
+      roleStatus: 'active', status: 'idle', scope: { goalId: 'G-000001', collaborationId: 'C-000011' }, runs: [] },
+    coordinatorUnavailable: false, coordinatorNote: '', policy: { autoAdopt: [], autoWake: false },
+    budget: { usedTokens: 0, maxTokens: 200, usedRuns: 0, maxRuns: 10 },
+    currentPlanId: waitPlan.id, currentPlanRevision: 1, currentPlan: waitPlan, proposedPlans: [], plans: [waitPlan],
+    pendingEvents: [], events: [], wakeups: [], runningWakeup: null, suggestions: [], messages: [], messageGaps: [],
+    conclusions: [], latestConclusion: null, waitCycles: cycles, waitDecisions: [], waitOutbox: [],
+    createdAt: nowIso, updatedAt: nowIso,
+    capabilities: { canProposePlan: true, canWake: true, canReplaceCoordinator: true, canSubmitConclusion: true, canClose: true },
+  })
+  const waitCalls = []
+  const waitPayload = { collaborations: [makeWaitCollab([waitCycle])],
+    goals: [{ id: 'G-000001', title: '目标示例', state: 'active', repo: 'web' }],
+    roles: [{ id: 'role-builtin-coordinator', name: '协同协调岗', source: 'builtin', workType: 'coordination', currentVersion: 1, summary: '协调' }] }
+  let waitGetError = null
+  let waitActionError = null
+  let waitReconcileError = null
+  const waitUnknownStep = { key: 'wait:WD-000009:terminate_task:PT-000002', decisionId: 'WD-000009',
+    collaborationId: 'C-000011', action: 'terminate', kind: 'terminate_task',
+    payload: { taskId: 'PT-000002' }, status: 'unknown', attempts: 1, note: '结果未知：待人工核对' }
+  const waitUnknownDecision = { id: 'WD-000009', action: 'terminate', reason: '停止运行中任务',
+    operator: { id: 'ui-peer', kind: 'bot' }, at: nowIso }
+  const waitCall = async (route, options = {}) => {
+    waitCalls.push({ route, options })
+    if (route === 'GET engine/collaborations') {
+      if (waitGetError) throw waitGetError
+      return JSON.parse(JSON.stringify(waitPayload))
+    }
+    if (route === 'POST engine/collaboration/:id/action') {
+      const payload = options.body?.payload ?? {}
+      if (options.body?.action === 'wait.reconcile') {
+        if (waitReconcileError) throw waitReconcileError
+        return JSON.parse(JSON.stringify({ ...makeWaitCollab([]),
+          waitDecisions: [{ ...waitUnknownDecision, operator: { id: 'auth-peer', kind: 'bot' } }],
+          waitOutbox: [{ ...waitUnknownStep, status: 'done', reconcile: true, reconciledBy: 'auth-peer',
+            reconcileReason: payload.reason, attempts: 2 }], reconciledSteps: 1 }))
+      }
+      if (options.body?.action === 'wait.resolve' && waitActionError) throw waitActionError
+      return JSON.parse(JSON.stringify({ ...makeWaitCollab([]),
+        waitDecision: { id: 'WD-000001', action: payload.action, reason: payload.reason,
+          operator: { id: 'ui-peer', kind: 'bot' }, createdAt: nowIso } }))
+    }
+    return {}
+  }
+  const waitMount = async (payload, lang) => {
+    t.lang = lang
+    waitPayload.collaborations = payload
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = ReactDOM.createRoot(host)
+    root.render(React.createElement(Panel.Provider, { value: { t, call: waitCall, navigate() {}, notify() {}, back() {}, openSession() {},
+      backLabel: '', route: { page: 'members', member: 'collaborations' } } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CollaborationsView, { route: {} }))))
+    await sleep(350)
+    return { host, root }
+  }
+  const emptyView = await waitMount([makeWaitCollab([])], 'zh')
+  const emptyWaitText = emptyView.host.querySelector('.sa-wait-cycles')?.textContent ?? ''
+  check('UC-WAIT-CYCLE empty wait state explains no mutual wait in Chinese',
+    /等待链/.test(emptyWaitText) && /当前没有互相等待的运行任务或成员/.test(emptyWaitText),
+    emptyWaitText.slice(0, 220))
+  emptyView.root.unmount(); emptyView.host.remove()
+
+  const cycleView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  const waitSection = cycleView.host.querySelector('.sa-wait-cycles')
+  const waitText = waitSection?.textContent ?? ''
+  const waitButtons = [...(waitSection?.querySelectorAll('button') ?? [])]
+  const waitButton = label => waitButtons.find(button => button.textContent === label)
+  check('UC-WAIT-CYCLE wait chain shows both directions, reasons, member names, tasks, ticket and message refs',
+    /成员甲 等待 成员乙：回应等待/.test(waitText) && /成员乙 等待 成员甲：依赖等待/.test(waitText)
+      && /准备接口/.test(waitText) && /联调接口/.test(waitText) && /T-000101/.test(waitText) && /M-000011/.test(waitText),
+    waitText.slice(0, 400))
+  check('UC-WAIT-CYCLE wait chain exposes all four actions and disables disallowed ones with reason',
+    ['取消等待', '改派', '打破依赖', '终止任务'].every(label => Boolean(waitButton(label)))
+      && waitButton('取消等待')?.disabled === false
+      && waitButton('打破依赖')?.disabled === false
+      && waitButton('改派')?.disabled === true && waitButton('终止任务')?.disabled === true
+      && /当前不可执行：改派/.test(waitButton('改派')?.getAttribute('title') ?? ''),
+    JSON.stringify(waitButtons.filter(button => ['取消等待', '改派', '打破依赖', '终止任务'].includes(button.textContent))
+      .map(button => [button.textContent, button.disabled, button.getAttribute('title')])))
+  const waitDisabledText = [...(waitSection?.querySelectorAll('[data-wait-disabled]') ?? [])].map(node => node.textContent).join(' | ')
+  check('UC-WAIT-CYCLE disabled actions show localized reasons in visible text',
+    /改派不可用：必需任务 PT-000001/.test(waitDisabledText) && /终止任务不可用：任务 PT-000001 仍在运行/.test(waitDisabledText),
+    waitDisabledText.slice(0, 260))
+  const depLockedCycle = { ...waitCycle, allowedActions: ['cancel_wait', 'break_dependency', 'terminate'],
+    disabledReasons: { ...waitCycle.disabledReasons, reassign: 'coordination.wait.dependency-cycle-requires-break' } }
+  const depLockedView = await waitMount([makeWaitCollab([depLockedCycle])], 'zh')
+  const depLockedDisabled = [...(depLockedView.host.querySelectorAll('[data-wait-disabled]') ?? [])].map(node => node.textContent).join(' | ')
+  check('UC-WAIT-CYCLE dependency cycle disables reassign with localized break-dependency reason',
+    /改派不可用：依赖互等不能仅靠改派解除：请打破依赖或终止任务/.test(depLockedDisabled),
+    depLockedDisabled.slice(0, 260))
+  depLockedView.root.unmount(); depLockedView.host.remove()
+  const waitRefs = [...(waitSection?.querySelectorAll('[data-wait-ref]') ?? [])]
+  const waitRefKinds = new Set(waitRefs.map(node => node.getAttribute('data-wait-ref')))
+  check('UC-WAIT-CYCLE wait chain exposes task, instance, ticket and message reference links',
+    ['task', 'instance', 'ticket', 'message'].every(kind => waitRefKinds.has(kind))
+      && waitRefs.every(node => node.tagName === 'BUTTON' && Boolean(node.textContent.trim())),
+    JSON.stringify(waitRefs.map(node => [node.getAttribute('data-wait-ref'), node.textContent.trim()])))
+  waitButton('取消等待')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const waitModal = cycleView.host.querySelector('.sa-modal')
+  const waitSubmit = () => [...(waitModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认解除')
+  check('UC-WAIT-CYCLE resolve dialog requires a non-empty reason before submission',
+    /解除理由（必填）/.test(waitModal?.textContent ?? '') && waitSubmit()?.disabled === true,
+    waitModal?.textContent?.slice(0, 260))
+  const waitReason = waitModal?.querySelector('textarea')
+  if (waitReason) {
+    const key = Object.keys(waitReason).find(name => name.startsWith('__reactProps'))
+    waitReason[key].onChange({ target: { value: '撤销请求并通知对方' } })
+  }
+  await sleep(150)
+  waitSubmit()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const waitResolveCall = waitCalls.filter(item => item.options?.body?.action === 'wait.resolve').at(-1)
+  const waitPayloadSent = waitResolveCall?.options?.body?.payload ?? {}
+  check('UC-WAIT-CYCLE resolve posts action, cycle snapshot, requestId, message and reason',
+    waitPayloadSent.action === 'cancel_wait' && waitPayloadSent.cycleId === 'WC-000001'
+      && waitPayloadSent.snapshotHash === 'hash-wait-1' && typeof waitPayloadSent.requestId === 'string'
+      && waitPayloadSent.requestId.length > 0 && waitPayloadSent.messageId === 'M-000011'
+      && waitPayloadSent.reason === '撤销请求并通知对方', JSON.stringify(waitPayloadSent))
+  const waitReceiptText = cycleView.host.querySelector('[aria-live="polite"]')?.textContent ?? ''
+  check('UC-WAIT-CYCLE successful resolution announces decision, operator, time and reason in aria-live',
+    /WD-000001/.test(waitReceiptText) && /ui-peer/.test(waitReceiptText) && /撤销请求并通知对方/.test(waitReceiptText),
+    waitReceiptText.slice(0, 260))
+  cycleView.root.unmount(); cycleView.host.remove()
+
+  waitActionError = Object.assign(new Error('等待链已变化或已被解除'), { status: 409,
+    details: { errorI18n: { code: 'coordination.wait.cycle-stale' } }, errorI18n: { code: 'coordination.wait.cycle-stale' } })
+  const conflictView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  const conflictSection = conflictView.host.querySelector('.sa-wait-cycles')
+  const conflictButtons = () => [...(conflictSection?.querySelectorAll('button') ?? [])]
+  conflictButtons().find(button => button.textContent === '取消等待')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(160)
+  const conflictModal = conflictView.host.querySelector('.sa-modal')
+  const conflictReason = conflictModal?.querySelector('textarea')
+  if (conflictReason) {
+    const key = Object.keys(conflictReason).find(name => name.startsWith('__reactProps'))
+    conflictReason[key].onChange({ target: { value: '陈旧的解除尝试' } })
+  }
+  await sleep(140)
+  ;[...(conflictModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认解除')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const conflictNotice = conflictView.host.querySelector('[data-wait-conflict]')
+  check('UC-WAIT-CYCLE stale resolution offers conflict notice and reload without leaving the dialog open',
+    conflictNotice?.getAttribute('data-wait-conflict') === 'stale' && /等待链已变化/.test(conflictNotice?.textContent ?? '')
+      && conflictView.host.querySelector('.sa-modal') === null,
+    conflictNotice?.textContent?.slice(0, 220) ?? 'missing')
+  const getsBeforeReload = waitCalls.filter(item => item.route === 'GET engine/collaborations').length
+  ;[...(conflictNotice?.querySelectorAll('button') ?? [])].find(button => button.textContent === '刷新最新状态')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(250)
+  check('UC-WAIT-CYCLE conflict reload refetches the collaboration state',
+    waitCalls.filter(item => item.route === 'GET engine/collaborations').length > getsBeforeReload,
+    `${getsBeforeReload} -> ${waitCalls.filter(item => item.route === 'GET engine/collaborations').length}`)
+  conflictView.root.unmount(); conflictView.host.remove()
+  waitActionError = null
+
+  waitGetError = Object.assign(new Error('协同台账损坏，已失败关闭'), { status: 503,
+    details: { errorI18n: { code: 'coordination.store-corrupt' } }, errorI18n: { code: 'coordination.store-corrupt' } })
+  const corruptView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  const corruptNotice = corruptView.host.querySelector('[data-wait-corrupt]')
+  check('UC-WAIT-CYCLE corrupt ledger fails closed with an explicit alert and reload action',
+    corruptNotice?.getAttribute('role') === 'alert' && /协同台账损坏/.test(corruptNotice?.textContent ?? '')
+      && /失败关闭/.test(corruptNotice?.textContent ?? '')
+      && Boolean([...(corruptNotice?.querySelectorAll('button') ?? [])].find(button => button.textContent === '刷新最新状态')),
+    corruptNotice?.textContent?.slice(0, 220) ?? 'missing')
+  corruptView.root.unmount(); corruptView.host.remove()
+  waitGetError = null
+
+  const enView = await waitMount([makeWaitCollab([waitCycle])], 'en')
+  const enWaitText = enView.host.querySelector('.sa-wait-cycles')?.textContent ?? ''
+  const enButtons = [...(enView.host.querySelectorAll('.sa-wait-cycles button'))].map(button => button.textContent)
+  check('UC-WAIT-CYCLE wait chain follows English copy',
+    /Wait cycles/.test(enWaitText) && /Response wait/.test(enWaitText) && /Dependency wait/.test(enWaitText)
+      && enButtons.includes('Cancel wait') && enButtons.includes('Reassign')
+      && enButtons.includes('Break dependency') && enButtons.includes('Terminate task')
+      && !/等待链|回应等待|依赖等待/.test(enWaitText), enWaitText.slice(0, 360))
+  enView.root.unmount(); enView.host.remove()
+
+  // unknown outbox 展示与 wait.reconcile 核对闭环。
+  const unknownCollab = { ...makeWaitCollab([]), waitDecisions: [waitUnknownDecision], waitOutbox: [waitUnknownStep] }
+  const outboxView = await waitMount([unknownCollab], 'zh')
+  const outboxSection = outboxView.host.querySelector('[data-wait-outbox]')
+  const outboxText = outboxSection?.textContent ?? ''
+  check('UC-WAIT-CYCLE unknown outbox step shows status, kind, decision, attempts, note and reconcile entry',
+    /解除恢复步骤/.test(outboxText) && /退出未确认/.test(outboxText) && /停止任务与关联工单/.test(outboxText)
+      && /决定 WD-000009/.test(outboxText) && /已尝试 1 次/.test(outboxText) && /结果未知：待人工核对/.test(outboxText)
+      && Boolean(outboxSection?.querySelector('[data-wait-step="wait:WD-000009:terminate_task:PT-000002"]'))
+      && Boolean(outboxSection?.querySelector('button[data-wait-reconcile="WD-000009"]')),
+    outboxText.slice(0, 360))
+  const emptyOutboxView = await waitMount([makeWaitCollab([waitCycle])], 'zh')
+  check('UC-WAIT-CYCLE empty outbox state explains no recovery steps yet',
+    /暂无解除恢复步骤/.test(emptyOutboxView.host.querySelector('[data-wait-outbox]')?.textContent ?? ''),
+    emptyOutboxView.host.querySelector('[data-wait-outbox]')?.textContent?.slice(0, 160) ?? 'missing')
+  emptyOutboxView.root.unmount(); emptyOutboxView.host.remove()
+  outboxSection?.querySelector('button[data-wait-reconcile="WD-000009"]')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(180)
+  const reconcileModal = outboxView.host.querySelector('.sa-modal')
+  check('UC-WAIT-CYCLE reconcile dialog explains verification and requires a non-empty reason',
+    /核对退出未确认步骤/.test(reconcileModal?.textContent ?? '')
+      && /请先确认关联工单或 Run 已停止退出/.test(reconcileModal?.textContent ?? '')
+      && /核对理由（必填）/.test(reconcileModal?.textContent ?? '')
+      && [...(reconcileModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认核对')?.disabled === true,
+    reconcileModal?.textContent?.slice(0, 260) ?? 'missing')
+  const reconcileTextarea = reconcileModal?.querySelector('textarea')
+  if (reconcileTextarea) {
+    const key = Object.keys(reconcileTextarea).find(name => name.startsWith('__reactProps'))
+    reconcileTextarea[key].onChange({ target: { value: '确认工单已停止退出' } })
+  }
+  await sleep(150)
+  ;[...(reconcileModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认核对')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const reconcileCall = waitCalls.filter(item => item.options?.body?.action === 'wait.reconcile').at(-1)
+  check('UC-WAIT-CYCLE reconcile posts decisionId and reason to wait.reconcile',
+    reconcileCall?.options?.body?.payload?.decisionId === 'WD-000009'
+      && reconcileCall?.options?.body?.payload?.reason === '确认工单已停止退出',
+    JSON.stringify(reconcileCall?.options?.body ?? null))
+  const reconcileReceiptText = outboxView.host.querySelector('[data-wait-reconcile-receipt]')?.textContent ?? ''
+  check('UC-WAIT-CYCLE reconcile receipt announces decision, step, operator, time and reason in aria-live',
+    /WD-000009/.test(reconcileReceiptText) && /auth-peer/.test(reconcileReceiptText)
+      && /确认工单已停止退出/.test(reconcileReceiptText)
+      && outboxView.host.querySelector('[data-wait-reconcile-receipt]')?.getAttribute('aria-live') === 'polite',
+    reconcileReceiptText.slice(0, 260))
+  outboxView.root.unmount(); outboxView.host.remove()
+
+  waitReconcileError = Object.assign(new Error('工单仍在运行，退出尚未确认，不能标记完成'), { status: 409,
+    details: { errorI18n: { code: 'coordination.wait.run-active' } }, errorI18n: { code: 'coordination.wait.run-active' } })
+  const reconcileFailView = await waitMount([unknownCollab], 'zh')
+  reconcileFailView.host.querySelector('button[data-wait-reconcile="WD-000009"]')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(160)
+  const failModal = reconcileFailView.host.querySelector('.sa-modal')
+  const failTextarea = failModal?.querySelector('textarea')
+  if (failTextarea) {
+    const key = Object.keys(failTextarea).find(name => name.startsWith('__reactProps'))
+    failTextarea[key].onChange({ target: { value: '尝试提前核对' } })
+  }
+  await sleep(140)
+  ;[...(failModal?.querySelectorAll('button') ?? [])].find(button => button.textContent === '确认核对')
+    ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const reconcileFail = reconcileFailView.host.querySelector('[data-wait-reconcile-error]')
+  check('UC-WAIT-CYCLE failed reconcile keeps dialog open and shows an alert with the reason',
+    reconcileFail?.getAttribute('role') === 'alert' && /核对失败/.test(reconcileFail?.textContent ?? '')
+      && /退出尚未确认/.test(reconcileFail?.textContent ?? '')
+      && Boolean(reconcileFailView.host.querySelector('.sa-modal')),
+    reconcileFail?.textContent?.slice(0, 220) ?? 'missing')
+  reconcileFailView.root.unmount(); reconcileFailView.host.remove()
+  waitReconcileError = null
+
+  const enOutboxView = await waitMount([unknownCollab], 'en')
+  const enOutboxText = enOutboxView.host.querySelector('[data-wait-outbox]')?.textContent ?? ''
+  check('UC-WAIT-CYCLE outbox and reconcile entry follow English copy',
+    /Resolution recovery steps/.test(enOutboxText) && /Exit unconfirmed/.test(enOutboxText)
+      && /Verify run exit/.test(enOutboxText) && !/解除恢复步骤|退出未确认|核对运行退出/.test(enOutboxText),
+    enOutboxText.slice(0, 320))
+  enOutboxView.root.unmount(); enOutboxView.host.remove()
+  t.lang = 'zh'
+}
+
+{
+  // AC-READONLY-ROLE-GUARD-02: role-guard pending/review panel exposes confirm/reassign with dialogs, focus,
+  // snapshot binding, disabled reasons and both languages.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const rRoot = ReactDOM.createRoot(host)
+  const surface = { current: host }
+  const calls = []
+  const notes = []
+  let done = 0
+  const guardBase = {
+    status: 'pending_human', reasonCode: 'role_guard_prompt_conflict', confirmable: true, reviewRequired: false,
+    snapshot: { snapshotDigest: 'abcdef1234567890', roleId: 'role-ro', roleVersion: 3, roleName: '调查员' },
+    conflictPoints: [{ field: 'task.prompt', excerpt: '顺便改一下代码', rule: 'write-instruction' }],
+    basis: { task: { structuredWrite: false } },
+  }
+  const actions = {
+    instances: async () => ({ instances: [
+      { id: 'inst-ro', name: '只读实例', roleId: 'role-ro', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'investigation', readOnly: true } },
+      { id: 'inst-neutral', name: '中性实例', roleId: 'role-neutral', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'neutral', responsibilities: '协助整理资料' } },
+      { id: 'inst-ro-norm', name: '只读约束实例', roleId: 'role-ro-norm', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', norms: '只读，不得修改代码' } },
+      { id: 'inst-rw', name: '实现实例', roleId: 'role-rw', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', responsibilities: '实现需求并修改代码' } },
+    ] }),
+    roleGuardDecision: async payload => { calls.push(payload); return { ok: true } },
+  }
+  const mountGuard = (guard, target = { targetType: 'ticket', targetId: 't1', expectedRevision: 4 }) => {
+    rRoot.render(React.createElement(Panel.Provider, { value: { t, notify: (text, tone) => notes.push({ text, tone }), surface } },
+      React.createElement(PanelState.Provider, { value: { actions } },
+        React.createElement(RoleGuardPanel, { guard, target, onDone: async () => { done += 1 } }))))
+  }
+  mountGuard(guardBase)
+  await sleep(120)
+  const pending = host.querySelector('[data-testid="role-guard-panel"]')
+  const pendingText = pending?.textContent ?? ''
+  const buttons = () => [...(host.querySelectorAll('.sa-role-guard-actions button') ?? [])]
+  check('role guard pending panel renders status, conflict points, snapshot and enabled confirm/reassign (AC-READONLY-ROLE-GUARD-02)',
+    pending?.getAttribute('role') === 'status' && /临时说明与岗位约束冲突/.test(pendingText)
+      && /task\.prompt/.test(pendingText) && /顺便改一下代码/.test(pendingText) && /abcdef123456/.test(pendingText)
+      && buttons().length === 2 && buttons().every(button => !button.disabled)
+      && Boolean(host.querySelector('.sa-role-guard-points li')), pendingText.slice(0, 200))
+  buttons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(80)
+  const confirmModal = host.querySelector('.sa-modal')
+  const confirmDialogText = confirmModal?.textContent ?? ''
+  check('role guard confirm dialog explains scope, locks scroll, focuses dialog and returns focus on Esc (AC-READONLY-ROLE-GUARD-02)',
+    confirmModal?.getAttribute('role') === 'dialog' && /确认范围/.test(confirmDialogText)
+      && /仅当前输入与岗位快照/.test(confirmDialogText) && document.activeElement === confirmModal
+      && host.querySelector('.sa-modal-footer button') && !host.querySelector('.sa-modal-root [role="alert"]'),
+    confirmDialogText.slice(0, 220))
+  const modalButtons = () => [...(host.querySelectorAll('.sa-modal button') ?? [])]
+  const submitConfirm = modalButtons().find(button => button.textContent === '确认按只读继续')
+  submitConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(60)
+  check('role guard confirm requires a reason before calling the host',
+    host.querySelector('.sa-modal [role="alert"]')?.textContent?.includes('理由') && calls.length === 0,
+    host.querySelector('.sa-modal [role="alert"]')?.textContent ?? 'missing')
+  const reasonInput = host.querySelector('.sa-modal input')
+  if (reasonInput) {
+    const key = Object.keys(reasonInput).find(name => name.startsWith('__reactProps'))
+    reasonInput[key].onChange({ target: { value: '按只读范围输出报告' } })
+  }
+  await sleep(60)
+  modalButtons().find(button => button.textContent === '确认按只读继续')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(160)
+  const confirmCall = calls[0]
+  check('role guard confirm posts snapshot-bound idempotent decision and refreshes',
+    confirmCall?.action === 'confirm_readonly' && confirmCall?.targetType === 'ticket' && confirmCall?.targetId === 't1'
+      && confirmCall?.reason === '按只读范围输出报告' && confirmCall?.expectedSnapshot === 'abcdef1234567890'
+      && confirmCall?.expectedRevision === 4 && /^ui-/.test(confirmCall?.requestId ?? '')
+      && done === 1 && notes.length === 1 && !host.querySelector('.sa-modal'),
+    JSON.stringify(confirmCall ?? null))
+  // Esc closes the dialog and returns focus to the trigger.
+  const trigger = buttons()[1]
+  trigger?.focus()
+  trigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(80)
+  check('role guard reassign shows writable-target picker and scope copy',
+    /改派将按目标实例的冻结说明重新判定守卫/.test(host.querySelector('.sa-modal')?.textContent ?? '') && Boolean(host.querySelector('.sa-modal select'))
+      && !/只读实例|中性实例|只读约束实例/.test(host.querySelector('.sa-modal select')?.textContent ?? '')
+      && /实现实例/.test(host.querySelector('.sa-modal select')?.textContent ?? ''),
+    host.querySelector('.sa-modal')?.textContent?.slice(0, 180) ?? 'missing')
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(80)
+  check('role guard reassign dialog closes on Esc and restores trigger focus',
+    !host.querySelector('.sa-modal') && document.activeElement === trigger,
+    `open=${Boolean(host.querySelector('.sa-modal'))} focus=${document.activeElement?.tagName}`)
+  // Structured write rejections and needs_review cannot be confirmed.
+  mountGuard({ ...guardBase, status: 'rejected', reasonCode: 'role_guard_readonly_write', confirmable: false, basis: { task: { structuredWrite: true } } }, { targetType: 'workflow-node', targetId: 'n1' })
+  await sleep(80)
+  const rejectedConfirm = buttons()[0]
+  const rejectedReason = host.querySelector('#sa-role-guard-confirm-reason')?.textContent ?? ''
+  check('role guard rejected/write panel disables confirmation with a visible reason and keeps reassign available (AC-READONLY-ROLE-GUARD-01/02)',
+    rejectedConfirm?.disabled === true && rejectedConfirm?.getAttribute('aria-describedby') === 'sa-role-guard-confirm-reason'
+      && /只能改派/.test(rejectedReason) && buttons()[1]?.disabled === false
+      && /只读岗位不能承接写任务/.test(host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''),
+    `reason=${rejectedReason}`)
+  mountGuard({ ...guardBase, status: 'needs_review', reasonCode: 'role_guard_review_required', confirmable: false, reviewRequired: true })
+  await sleep(80)
+  const reviewText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
+  check('role guard needs_review waits for a human and disables automatic confirm',
+    /需人工审阅/.test(reviewText) && buttons()[0]?.disabled === true && /不满足按只读继续的确认条件/.test(host.querySelector('#sa-role-guard-confirm-reason')?.textContent ?? ''),
+    reviewText.slice(0, 200))
+  mountGuard({ ...guardBase, status: 'allowed', reasonCode: null,
+    decision: { id: 'rgd_receipt', action: 'confirm_readonly', actor: 'u1', at: '2026-12-19T00:00:00Z', reason: '按只读范围输出报告' },
+    ignoredConflictPoints: guardBase.conflictPoints })
+  await sleep(80)
+  const receiptText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
+  check('role guard allowed receipt renders ignored conflict points recorded on the guard',
+    /task\.prompt/.test(receiptText) && /顺便改一下代码/.test(receiptText) && /已记录决定/.test(receiptText),
+    receiptText.slice(0, 220))
+  t.lang = 'en'
+  mountGuard({ ...guardBase, status: 'pending_human' })
+  await sleep(80)
+  const enText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
+  check('role guard panel renders English copy without leaking Chinese',
+    /Temporary instructions conflict with the role constraint/.test(enText) && !/临时说明与岗位约束冲突|确认按只读继续/.test(enText),
+    enText.slice(0, 220))
+  t.lang = 'zh'
+  rRoot.unmount(); host.remove()
+
+  // Cross-backend bridge view: production component renders package summary, refusal/unknown alerts,
+  // keyboard-operable reconcile/downgrade actions, focus on the first control, and zh/en refusal copy.
+  {
+    const bridgeHost = document.createElement('div')
+    document.body.appendChild(bridgeHost)
+    const bridgeRoot = ReactDOM.createRoot(bridgeHost)
+    const bridgePkg = {
+      packageId: 'pkg-r-1', schemaVersion: 1, goalId: 'G-1', planId: 'P-1', planRevision: 2,
+      taskId: 'T-1', taskVersion: 1, instructionsEffective: '按受控任务包执行',
+      permissions: { allowTools: ['read'], denyTools: ['deploy'], writeRoots: ['ebs'], network: 'none' },
+      toolConstraints: { requiredTools: ['read'], enforcement: 'unconstrained' },
+      budget: { limitTokens: 1000, usedTokens: 100, reservedTokens: 50, reservationId: 'res-9' },
+      evidenceRefs: ['gate:1'],
+      sender: { instanceId: 'A-1', backend: 'codex', botId: 'bot-1', runId: 'R-1', roleId: 'role-1', roleVersion: 1 },
+      target: { goalId: 'G-1', collaborationId: 'C-1', planId: 'P-1', planRevision: 2, contractRevision: 1, target: 'tgt-1' },
+    }
+    const bridgeAttempt = { attemptId: 'att-1', state: 'unknown', requestKey: 'req-1', runId: 'R-1', revision: 2, goalId: 'G-1' }
+    const bridgeCalls = []
+    let released = false
+    const bridgeCall = async (route, options) => {
+      bridgeCalls.push({ route, options })
+      if (route === 'GET engine/bridge') return {
+        packages: [bridgePkg], attempts: [{ ...bridgeAttempt, ...(released ? { state: 'released' } : {}) }],
+        grants: [], receipts: [{ packageId: 'hp-1', instanceId: 'A-2', chargeKey: 'res-9|R-2' }],
+      }
+      if (route === 'POST engine/bridge/reconcile') { released = true; return { attempt: { state: 'released' } } }
+      if (route === 'POST engine/collaboration/:id/action') return { revision: 3 }
+      throw new Error(`unexpected route ${route}`)
+    }
+    const mountBridge = call => bridgeRoot.render(React.createElement(Panel.Provider,
+      { value: { t, call, navigate() {}, notify() {}, openSession() {}, terminalView: null,
+        currentSessionId: null, route: { page: 'tickets' }, refreshPanel() {}, registerReload() { return () => {} } } },
+      React.createElement(BridgeView, { goalId: 'G-1', collabId: 'C-1', showHandoff: true })))
+    mountBridge(bridgeCall)
+    await sleep(150)
+    const bridgeText = bridgeHost.textContent ?? ''
+    check('AC-CROSS-BACKEND-BRIDGE-01/02 桥视图展示任务包摘要、权限工具预算、来源与接手回执',
+      /目标 G-1 · 计划 P-1 rev 2 · 任务 T-1 v1/.test(bridgeText)
+        && /允许 read；禁止 deploy；写根 ebs；网络 no/.test(bridgeText)
+        && /工具约束：read（unconstrained）/.test(bridgeText)
+        && /限额 1000 · 已用 100 · 预留 50 · 预留号 res-9/.test(bridgeText)
+        && /发送身份：A-1 · codex · run R-1 · 角色 role-1 v1/.test(bridgeText)
+        && /权限子集与预算余额核对通过/.test(bridgeText), bridgeText.slice(0, 420))
+    const holdingAlert = [...bridgeHost.querySelectorAll('[role="alert"]')]
+      .find(node => /等待核对/.test(node.textContent ?? ''))
+    const reconcileButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === '核对占用…')
+    const downgradeButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === '确认降级…')
+    check('AC-CROSS-BACKEND-BRIDGE-02 unknown 占位以 alert 呈现，核对与降级均为原生 button',
+      Boolean(holdingAlert) && /att-1/.test(holdingAlert.textContent ?? '')
+        && reconcileButton?.tagName === 'BUTTON' && downgradeButton?.tagName === 'BUTTON'
+        && holdingAlert.closest('li')?.textContent.includes('req-1'), holdingAlert?.textContent ?? 'no alert')
+    reconcileButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(100)
+    const dialog = bridgeHost.querySelector('[role="dialog"]')
+    const dialogSelect = dialog?.querySelector('select')
+    check('AC-CROSS-BACKEND-BRIDGE-02 打开显式核对后焦点落在首个可操作控件',
+      Boolean(dialog) && Boolean(dialogSelect) && document.activeElement === dialogSelect,
+      `dialog=${Boolean(dialog)} focus=${document.activeElement?.tagName}`)
+    const dialogCancel = [...(dialog?.querySelectorAll('button') ?? [])].find(node => node.textContent === '取消')
+    dialogSelect?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    await sleep(40)
+    check('AC-CROSS-BACKEND-BRIDGE-03 dialog 焦点陷阱：Shift+Tab 从首个控件回绕到末个控件',
+      document.activeElement === dialogCancel, `focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    dialogCancel?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    await sleep(40)
+    check('AC-CROSS-BACKEND-BRIDGE-03 dialog 焦点陷阱：Tab 从末个控件回绕到首个控件',
+      document.activeElement === dialogSelect, `focus=${document.activeElement?.tagName}`)
+    const reasonInput = dialog?.querySelector('input')
+    const submitButton = [...(dialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '提交显式核对')
+    check('AC-CROSS-BACKEND-BRIDGE-02 核对原因未填时提交禁用',
+      Boolean(submitButton) && submitButton.disabled === true && Boolean(reasonInput), String(submitButton?.disabled))
+    if (reasonInput) {
+      const key = Object.keys(reasonInput).find(name => name.startsWith('__reactProps'))
+      reasonInput[key].onChange({ target: { value: '确认未执行已释放' } })
+    }
+    await sleep(60)
+    submitButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(150)
+    const reconcilePost = bridgeCalls.find(item => item.route === 'POST engine/bridge/reconcile')
+    check('AC-CROSS-BACKEND-BRIDGE-02 核对提交携带 attemptId/expectedRevision/outcome/reason 并刷新为已核对',
+      reconcilePost?.options?.body?.attemptId === 'att-1' && reconcilePost?.options?.body?.expectedRevision === 2
+        && reconcilePost?.options?.body?.outcome === 'released' && reconcilePost?.options?.body?.reason === '确认未执行已释放'
+        && /已核对：尝试 att-1 状态 released/.test(bridgeHost.textContent ?? ''),
+      JSON.stringify(reconcilePost?.options?.body ?? null))
+    downgradeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    const downgradeDialog = [...bridgeHost.querySelectorAll('[role="dialog"]')]
+      .find(node => node.getAttribute('aria-label') === '工具约束降级确认')
+    const downgradeConfirm = [...(downgradeDialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '确认降级并生成新修订')
+    check('AC-CROSS-BACKEND-BRIDGE-02 降级需独立确认对话框，未确认前不提交任何改写',
+      Boolean(downgradeDialog) && Boolean(downgradeConfirm) && document.activeElement === downgradeConfirm
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 0,
+      `dialog=${Boolean(downgradeDialog)} posts=${bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length}`)
+    downgradeDialog?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await sleep(80)
+    check('AC-CROSS-BACKEND-BRIDGE-03 降级确认框 Escape 关闭并还原焦点到触发按钮',
+      !bridgeHost.querySelector('[role="dialog"]') && document.activeElement === downgradeButton
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 0,
+      `dialog=${Boolean(bridgeHost.querySelector('[role="dialog"]'))} focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    downgradeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(80)
+    const reopenDialog = [...bridgeHost.querySelectorAll('[role="dialog"]')]
+      .find(node => node.getAttribute('aria-label') === '工具约束降级确认')
+    const reopenConfirm = [...(reopenDialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '确认降级并生成新修订')
+    reopenConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    const downgradePost = bridgeCalls.find(item => item.route === 'POST engine/collaboration/:id/action')
+    check('AC-CROSS-BACKEND-BRIDGE-02 显式确认降级才提交 bridge.tool-downgrade，不自动改写权限',
+      downgradePost?.options?.body?.action === 'bridge.tool-downgrade'
+        && downgradePost?.options?.body?.payload?.confirmed === true
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 1
+        && /已生成计划修订 3/.test(bridgeHost.textContent ?? ''),
+      JSON.stringify(downgradePost?.options?.body ?? null))
+    t.lang = 'en'
+    mountBridge(async route => {
+      if (route === 'GET engine/bridge') throw { status: 403, message: 'forged',
+        details: { errorI18n: { code: 'bridge.refused.forged-origin',
+          values: { field: 'sender.backend', expected: 'dsh', actual: 'codex' } } } }
+      throw new Error('unexpected')
+    })
+    await sleep(120)
+    const refusalAlert = bridgeHost.querySelector('.sa-error[role="alert"]')
+    const retryButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === 'Retry')
+    check('AC-CROSS-BACKEND-BRIDGE-01/03 拒绝原因以 alert 显示具体字段与中英文文案',
+      Boolean(refusalAlert) && /Forged origin refused: field sender\.backend expected dsh, actual codex/.test(refusalAlert.textContent ?? '')
+        && !/伪造来源/.test(refusalAlert.textContent ?? ''), refusalAlert?.textContent ?? 'no alert')
+    check('AC-CROSS-BACKEND-BRIDGE-03 错误出现后焦点落到首个可操作控件（重试）',
+      Boolean(retryButton) && document.activeElement === retryButton,
+      `focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    t.lang = 'zh'
+    bridgeRoot.unmount(); bridgeHost.remove()
+  }
+
   const parity = parityGaps()
   check('every prototype block the panel claims to render still carries its class',
     parity.missing.length === 0, `${parity.missing.length} of ${parity.total} missing: ${parity.missing.slice(0, 6).join(' | ')}`)

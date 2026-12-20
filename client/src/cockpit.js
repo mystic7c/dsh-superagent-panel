@@ -17,7 +17,7 @@ import { PAGE_TEXT, pt } from "./localtext.js"
 import { codedText } from "./i18n.js"
 import { useLiveResource } from "./live-model.js"
 import { panelDefaultRepo, panelRepos, ticketBaseView, ticketStatus } from "./live-ui.js"
-import { StructuredReportView, TicketDetail } from "./ticket-detail.js"
+import { RoleGuardPanel, StructuredReportView, TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
 import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
@@ -83,6 +83,30 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.scope.goal': ['整目标受阻', 'Blocks the goal'],
   'ck.needs.scope.node': ['节点等待', 'Node waiting'],
   'ck.needs.scope.ticket': ['工单等待', 'Ticket waiting'],
+  'ck.needs.sortBasis': ['排序：置顶 → 阻塞影响 → 等待时长 → 稳定 id', 'Sort: pinned → blocking impact → waiting time → stable id'],
+  'ck.needs.impact.0': ['阻断目标推进/交付', 'Blocks goal progress/delivery'],
+  'ck.needs.impact.1': ['阻断工作流节点', 'Blocks workflow node'],
+  'ck.needs.impact.2': ['阻断工单', 'Blocks Ticket'],
+  'ck.needs.impact.3': ['非阻断诊断', 'Non-blocking diagnostic'],
+  'ck.needs.pin': ['置顶', 'Pin'],
+  'ck.needs.unpin': ['取消置顶', 'Unpin'],
+  'ck.needs.pinAria': ['置顶 {title}', 'Pin {title}'],
+  'ck.needs.unpinAria': ['取消置顶 {title}', 'Unpin {title}'],
+  'ck.needs.pinnedTag': ['已置顶', 'Pinned'],
+  'ck.needs.pinError': ['置顶保存失败：{error}', 'Failed to save pin: {error}'],
+  'ck.needs.waiting': ['已等待', 'Waiting'],
+  'ck.reminders.title': ['合并提醒', 'Merged reminders'],
+  'ck.reminders.readonlyNote': ['已读或关闭不授权决定；请逐项通过原路径处理。',
+    'Reading or closing does not authorize any decision; handle each one through its original path.'],
+  'ck.reminders.openPath': ['打开原路径', 'Open original path'],
+  'ck.reminders.read': ['标为已读', 'Mark read'],
+  'ck.reminders.readDone': ['已读', 'Read'],
+  'ck.reminders.close': ['关闭提醒', 'Close reminder'],
+  'ck.reminders.status.pending': ['待处理', 'Pending'],
+  'ck.reminders.status.resolved': ['已处理', 'Handled'],
+  'ck.reminders.status.expired': ['已过期', 'Expired'],
+  'ck.reminders.decisionAria': ['决定：{title}', 'Decision: {title}'],
+  'ck.reminders.actionError': ['提醒操作失败：{error}', 'Reminder action failed: {error}'],
   'ck.needs.error': ['待办列表读取失败，以下可能不完整。', 'The inbox failed to load; items below may be incomplete.'],
   'ck.needs.retry': ['重试', 'Retry'],
   'ck.needs.kind.acConfirm': ['人工 AC 待确认', 'Manual AC awaiting a verdict'],
@@ -136,6 +160,9 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.kind.accept': ['等待验收', 'Awaiting acceptance'],
   'ck.needs.kind.publish': ['等待确认发布', 'Awaiting publish'],
   'ck.needs.kind.merge': ['合并被阻塞', 'Merge blocked'],
+  'ck.needs.kind.staleDecision': ['换版旧输入失效', 'Stale after version change'],
+  'ck.stale.inbox.title': ['旧版本 {old} 的输入已失效，不能授权 {new}，请重新确认', 'Old version {old} input is stale and cannot authorize {new}; reconfirm'],
+  'ck.stale.inbox.detail': ['旧{kind}输入 · 原因：{reason} · 已归档，未生效', 'Old {kind} input · reason: {reason} · archived, not applied'],
   'ck.needs.kind.ticket': ['工单等待', 'Ticket waiting'],
   'ck.needs.action.reviewAc': ['审阅 AC', 'Review AC'],
   'ck.needs.action.openNode': ['查看节点', 'Open node'],
@@ -290,6 +317,7 @@ Object.assign(PAGE_TEXT, {
   "ck.review.notFound": ["本次读取未找到回执。可使用同一请求、同一内容重试，服务端按请求去重。", "No receipt found in this read. Retry the same request with the same content; the server deduplicates it."],
   "ck.review.recheck": ["核对服务端回执", "Check server receipt"],
   "ck.review.legacySaved": ["已记录历史口径结论；该目标没有可回查的候选版本回执。", "Legacy verdict recorded. This goal has no candidate-bound receipt."],
+  "ck.review.replayed": ["该请求已处理：显示首次生效回执，本次不是新生效。", "Already handled: showing the first applied receipt; this submission was not applied again."],
   'ck.confirm.title': ['人工 AC 确认', 'Confirm a human AC'],
   'ck.confirm.hint': ['{ac} 判为{result}。写下你查了什么，下一轮会读它。', '{ac} reads as {result}. Say what you checked — the next round reads it.'],
   // The button is an action ("Pass"), the sentence needs the verdict ("passed"); one key cannot serve both.
@@ -394,6 +422,8 @@ Object.assign(PAGE_TEXT, {
   'ck.goalCollab.adopt.ordinary': ['普通调整', 'ordinary'],
   'ck.goalCollab.adopt.initial': ['初始计划', 'initial'],
   'ck.goalCollab.counts': ['任务 {open}/{total} 未收尾 · 实例 {instances} 个', '{open}/{total} tasks open · {instances} instances'],
+  'ck.goalCollab.observation': ['观察 {count}/{threshold}', 'Observation {count}/{threshold}'],
+  'ck.goalCollab.observationPrompt': ['仅提示 · 不构成授权', 'Prompt only · does not authorize'],
   'ck.goalCollab.latestEvent': ['最近事件', 'Latest event'],
   'ck.goalCollab.latestConclusion': ['最近结论', 'Latest conclusion'],
   'ck.goalCollab.noEvents': ['暂无事件', 'No events yet'],
@@ -708,6 +738,72 @@ Object.assign(PAGE_TEXT, {
   'ck.autonomy.resumed': ['已开启自主推进。', 'Autonomous run enabled.'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
   'ck.wf.title': ['验证台账', 'Verification ledger'],
+  // UC-CANDIDATE-INTEGRATION：整合候选（多子候选）在验证台账内独立展示，绑定摘要、状态、拒绝/失败原因与最小复验动作。
+  'ck.integration.title': ['整合候选', 'Integration candidate'],
+  'ck.integration.empty': ['暂无整合候选', 'No integration candidates'],
+  'ck.integration.bound': ['子候选绑定 {count} 个 · 基线 {baseline}', '{count} bound children · baseline {baseline}'],
+  'ck.integration.baseline': ['批准基线', 'Approved baseline'],
+  'ck.integration.id': ['整合候选 ID', 'Integration candidate ID'],
+  'ck.integration.digest': ['摘要', 'Digest'],
+  'ck.integration.tree': ['整合树', 'Integration tree'],
+  'ck.integration.current': ['当前', 'Current'],
+  'ck.integration.history': ['历史（已被替代，仅可回查）', 'History (superseded, read-only)'],
+  'ck.integration.status.pending': ['待独立复验', 'Awaiting independent verification'],
+  'ck.integration.status.verifying': ['独立复验中', 'Verifying independently'],
+  'ck.integration.status.passed': ['独立复验通过', 'Independent verification passed'],
+  'ck.integration.status.failed': ['组合检查失败', 'Combination check failed'],
+  'ck.integration.status.superseded': ['已被替代', 'Superseded'],
+  'ck.integration.status.stale': ['已过期（基线已变）', 'Stale (baseline changed)'],
+  'ck.integration.child': ['子候选 {id} · 提交 {commit} · 来源 {source}', 'Child {id} · commit {commit} · source {source}'],
+  'ck.integration.children': ['子候选绑定与来源', 'Bound children and sources'],
+  'ck.integration.verify.independent': ['本结果仅绑定整合候选自身独立复验，不沿用子候选复验。', 'This result belongs only to the integration candidate\'s own independent verification; child verifications are not reused.'],
+  'ck.integration.verify.run': ['开始独立复验', 'Run independent verification'],
+  'ck.integration.verify.retry': ['重新独立复验', 'Verify again independently'],
+  'ck.integration.verify.busy': ['正在独立复验…', 'Verifying independently…'],
+  'ck.integration.verify.blocked': ['当前整合候选已过期或处于历史，不能复验。', 'The current integration candidate is stale or historical and cannot be verified.'],
+  'ck.integration.create.title': ['发起整合（选择 2 个及以上已独立复验的子候选）', 'Create integration (select 2 or more independently verified children)'],
+  'ck.integration.create.run': ['生成整合候选', 'Create integration candidate'],
+  'ck.integration.create.busy': ['正在生成整合候选…', 'Creating integration candidate…'],
+  'ck.integration.create.needChildren': ['至少选择 2 个已独立复验通过且当前有效的子候选，才能发起整合。', 'Select at least 2 currently valid, independently verified children to create an integration candidate.'],
+  'ck.integration.create.blocked': ['当前不可发起整合：请先确认目标契约、等待提交完成或刷新。', 'Integration is unavailable now: confirm the goal contract, wait for pending work to finish, or refresh.'],
+  'ck.integration.create.empty': ['没有可用的子候选：每个子候选都需独立复验通过且覆盖当前契约全部 AC。', 'No eligible children: each child must pass its own independent verification covering every contract AC.'],
+  'ck.integration.createdToast': ['已生成新的整合候选，请独立复验', 'New integration candidate created; run its independent verification'],
+  'ck.integration.delivery.blocked': ['组合检查失败，已拒绝交付；失败证据已保留，修复后请生成新的整合候选重验。', 'The combination check failed, so delivery is blocked; failure evidence is kept. After fixing, create and verify a new integration candidate.'],
+  'ck.integration.reject.title': ['整合被拒绝', 'Integration rejected'],
+  'ck.integration.reject.item': ['{at} · {reason}', '{at} · {reason}'],
+  'ck.integration.reject.conflict': ['冲突路径：{paths}', 'Conflicting paths: {paths}'],
+  'ck.integration.reject.children': ['涉及子候选：{children}', 'Children involved: {children}'],
+  'ck.integration.evidence': ['证据引用：{refs}', 'Evidence refs: {refs}'],
+  'ck.integration.failedChecks': ['失败检查：{checks}', 'Failed checks: {checks}'],
+  'ck.integration.failure.show': ['展开失败详情', 'Show failure details'],
+  'ck.integration.failure.hide': ['收起失败详情', 'Hide failure details'],
+  'ck.integration.verifiedToast': ['整合候选独立复验完成', 'Integration candidate independently verified'],
+  'ck.stale.summary.title': ['版本变化：旧输入已失效', 'Version changed: old input invalidated'],
+  'ck.stale.summary.fromTo': ['失效 {from} → 当前 {to}', 'Stale {from} → current {to}'],
+  'ck.stale.summary.affected': ['{count} 项任务/实例受影响，请在待办中重新确认', '{count} task(s)/instance(s) affected; reconfirm from your inbox'],
+  'ck.stale.summary.reason': ['旧版批准、回应、验证与任务引用不参与当前判定，也不能授权新版本。', 'Old approvals, responses, verification and task references neither count for the current version nor authorize a new one.'],
+  'ck.stale.summary.item': ['{kind} · {id} · 原因 {reason}', '{kind} · {id} · reason {reason}'],
+  'ck.stale.summary.status': ['已失效（仅可审计）', 'Invalidated (audit only)'],
+  'ck.stale.archive.title': ['迟到归档（已归档，未生效）', 'Late records (archived, not applied)'],
+  'ck.stale.archive.empty': ['暂无迟到记录', 'No late records'],
+  'ck.stale.archive.show': ['展开迟到归档（{count}）', 'Show late archive ({count})'],
+  'ck.stale.archive.hide': ['收起迟到归档', 'Hide late archive'],
+  'ck.stale.archive.target': ['目标', 'Target'],
+  'ck.stale.archive.version': ['原版本', 'Old version'],
+  'ck.stale.archive.kind': ['类型', 'Kind'],
+  'ck.stale.archive.arrivedAt': ['到达时间', 'Arrived at'],
+  'ck.stale.archive.source': ['来源', 'Source'],
+  'ck.stale.archive.reason': ['拒绝原因', 'Rejection reason'],
+  'ck.stale.archive.approval': ['批准', 'Approval'],
+  'ck.stale.archive.response': ['回应', 'Response'],
+  'ck.stale.archive.verification': ['验证', 'Verification'],
+  'ck.stale.archive.planDecision': ['计划决定', 'Plan decision'],
+  'ck.stale.archive.message': ['消息', 'Message'],
+  'ck.stale.archive.externalDecision': ['外部决定', 'External decision'],
+  'ck.stale.archive.note': ['已归档（未生效）：到达于 {at}，原因：{reason}', 'Archived (not applied): arrived {at}, reason: {reason}'],
+  'ck.stale.conflict.title': ['版本已变化，本次提交未生效（409）', 'Version changed; this submission was not applied (409)'],
+  'ck.stale.conflict.keep': ['已保留你填写的依据草稿，旧版本的确认状态已清除。请刷新核对当前版本后手动重试。', 'Your draft input is kept and the old-version selection was cleared. Review the current version and retry manually.'],
+  'ck.stale.conflict.retry': ['采用当前版本后重试', 'Use current version and retry'],
   'ck.wf.reviewRun': ['查看验证运行', 'Open verification run'],
   'ck.wf.pending': ['正在读取验证台账…', 'Reading the verification ledger…'],
   'ck.wf.unavailable': ['验证台账暂不可用。恢复台账原件后刷新核对；当前不能确认候选或签收报告。', 'The verification ledger is unavailable. Restore the original ledger and refresh to review it before confirming a candidate or signing the report.'],
@@ -924,6 +1020,119 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.reconcile.receiptOutcome': ['核对结论', 'Outcome'],
   'ck.wf.reconcile.receiptAt': ['记录时间', 'Recorded at'],
   'ck.wf.reconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
+  // UC-RUN-RECONCILE：未知 worker 运行预留（退出未确认）人工核对——只结算预留，不伪造用量或成功，节点下一拍按事实重判。
+  'ck.wf.runReconcile.title': ['待核对的未知运行预留', 'Unknown run reservations awaiting reconciliation'],
+  'ck.wf.runReconcile.hint': ['工作流尝试的 worker 运行退出未确认，预留保持未知并继续占用名额与 token。核对实际结果后选定结论并写明依据；核对不伪造用量或成功，节点下一拍按事实重判。',
+    'A workflow attempt\'s worker run exited unconfirmed, so its reservation stays unknown and keeps occupying its run slot and tokens. Check what actually happened, then pick an outcome and record why; reconciliation never invents usage or success, and the node re-reads facts on the next tick.'],
+  'ck.wf.runReconcile.unknown': ['结果未知', 'Outcome unknown'],
+  'ck.wf.runReconcile.open': ['核对运行槽位', 'Reconcile run slot'],
+  'ck.wf.runReconcile.openLabel': ['核对运行槽位 {id}', 'Reconcile run slot {id}'],
+  'ck.wf.runReconcile.dialogTitle': ['核对未知的运行槽位', 'Reconcile unknown run slot'],
+  'ck.wf.runReconcile.confirmHint': ['核对只结算这条运行预留：不会补写运行结果、伪造用量或推进后继；结论与依据会写入不可变决定记录。',
+    'Reconciliation only settles this run reservation: it does not invent a run result or usage, and does not advance successors. The outcome and reason are recorded as an immutable decision.'],
+  'ck.wf.runReconcile.version': ['目标修订与候选', 'Target revision & candidate'],
+  'ck.wf.runReconcile.selected': ['所选槽位', 'Selected slot'],
+  'ck.wf.runReconcile.node': ['节点或阶段', 'Node or stage'],
+  'ck.wf.runReconcile.ticket': ['工单：{id}', 'Ticket: {id}'],
+  'ck.wf.runReconcile.run': ['运行：{id}', 'Run: {id}'],
+  'ck.wf.runReconcile.snapshot': ['预留快照', 'Reservation snapshot'],
+  'ck.wf.runReconcile.snapshotSummary': ['快照：状态 {state} · {tokens} tokens · 用量：{usage}',
+    'Snapshot: state {state} · {tokens} tokens · usage: {usage}'],
+  'ck.wf.runReconcile.usageReported': ['已上报', 'reported'],
+  'ck.wf.runReconcile.usageUnknown': ['未知', 'unknown'],
+  'ck.wf.runReconcile.reasonLabelWait': ['等待原因', 'Waiting reason'],
+  'ck.wf.runReconcile.outcomeLabel': ['核对结论（必选）', 'Outcome (required)'],
+  'ck.wf.runReconcile.outcome.releasedOption': ['released：确认运行未发生/未启动，归还运行名额与占用',
+    'released: confirmed the run never started; return the run slot and occupancy'],
+  'ck.wf.runReconcile.outcome.consumedOption': ['consumed：确认运行已发生/已退出，保持并结算既有用量，缺失仍记未知，不自动重放',
+    'consumed: confirmed the run started or exited; keep and settle recorded usage, keep missing usage unknown, and do not replay automatically'],
+  'ck.wf.runReconcile.outcome.released': ['确认未发生（released）', 'Confirmed not started (released)'],
+  'ck.wf.runReconcile.outcome.consumed': ['确认已发生（consumed）', 'Confirmed it happened (consumed)'],
+  'ck.wf.runReconcile.outcomeHint': ['released 确认运行未发生/未启动：归还运行名额与占用，节点回到待派由下一拍按事实重判；consumed 确认运行已发生/已退出：保持并结算既有用量，缺失用量仍记未知，不自动重放。',
+    'released confirms the run never started: it returns the run slot and occupancy and the node returns to pending for the next tick to re-read facts. consumed confirms the run started or exited: existing usage stays settled, missing usage stays unknown, and the run is not replayed automatically.'],
+  'ck.wf.runReconcile.noteLabel': ['核对依据（必填）', 'Reason for reconciliation (required)'],
+  'ck.wf.runReconcile.notePlaceholder': ['例如：已核对原运行日志与进程状态，确认运行在启动前退出',
+    'For example: checked the run log and process state and confirmed the run exited before starting'],
+  'ck.wf.runReconcile.noteHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, at most 500 characters; explain the basis for the decision and the receipt keeps this reason.'],
+  'ck.wf.runReconcile.tooLong': ['依据最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.runReconcile.confirm': ['确认核对', 'Confirm reconciliation'],
+  'ck.wf.runReconcile.cancel': ['取消', 'Cancel'],
+  'ck.wf.runReconcile.close': ['关闭', 'Close'],
+  'ck.wf.runReconcile.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.runReconcile.receiptTitle': ['核对已记录', 'Reconciliation recorded'],
+  'ck.wf.runReconcile.receiptHint': ['运行预留已按核对结论结算；节点下一拍按事实重判，核对本身不判成功、不推进后继。',
+    'The run reservation is settled by the recorded outcome; the node re-reads facts on the next tick, and reconciliation itself neither marks success nor advances successors.'],
+  'ck.wf.runReconcile.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.runReconcile.receiptSlot': ['运行槽位', 'Run slot'],
+  'ck.wf.runReconcile.receiptOutcome': ['核对结论', 'Outcome'],
+  'ck.wf.runReconcile.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.runReconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
+  // UC-WRITE-SERIALIZATION：现场归属、等待队列与未知占用（只读投影；不提供覆盖或删除现场入口）。
+  'ck.wf.sites.title': ['现场归属', 'Site ownership'],
+  'ck.wf.sites.hint': ['只读任务各用独立只读现场，可并行；可写现场同一时点只允许一个写归属，冲突任务按现场顺序排队，释放后自动继续。',
+    'Read-only tasks each use a dedicated read-only site and can run in parallel; a writable site allows only one write owner at a time, conflicting tasks wait in site order and continue automatically after release.'],
+  'ck.wf.sites.empty': ['暂无现场占用', 'No site occupancy'],
+  'ck.wf.sites.unavailable': ['现场归属暂不可用，暂不显示占用；可刷新后重试。',
+    'Site ownership is temporarily unavailable; occupancy is not shown. Refresh to try again.'],
+  'ck.wf.sites.refresh': ['刷新', 'Refresh'],
+  'ck.wf.sites.col.path': ['现场路径', 'Site path'],
+  'ck.wf.sites.col.mode': ['模式', 'Mode'],
+  'ck.wf.sites.col.state': ['状态', 'State'],
+  'ck.wf.sites.col.ticket': ['归属工单', 'Ticket'],
+  'ck.wf.sites.col.instance': ['实例', 'Instance'],
+  'ck.wf.sites.col.branch': ['分支', 'Branch'],
+  'ck.wf.sites.col.base': ['基线', 'Base commit'],
+  'ck.wf.sites.col.queue': ['等待队列', 'Waiting queue'],
+  'ck.wf.sites.mode.write': ['可写现场 · 互斥', 'Writable · exclusive'],
+  'ck.wf.sites.mode.readonly': ['只读现场 · 可并行', 'Read-only · parallel'],
+  'ck.wf.sites.state.active': ['占用中', 'Occupied'],
+  'ck.wf.sites.state.unknown': ['占用未知待核对', 'Unknown occupancy — reconcile'],
+  'ck.wf.sites.state.idle': ['空闲', 'Idle'],
+  'ck.wf.sites.retained': ['现场保留，等待核对；不会自动覆盖或删除。',
+    'Site retained pending reconciliation; it is never overwritten or deleted automatically.'],
+  'ck.wf.sites.unknownReason': ['原因：{reason}', 'Reason: {reason}'],
+  'ck.wf.sites.noReason': ['持有者状态无法确认', 'Owner state could not be confirmed'],
+  'ck.wf.sites.queueEmpty': ['无等待任务', 'No waiting tasks'],
+  'ck.wf.sites.queuePosition': ['第 {position} 位 · 工单 {ticket} · 实例 {instance}', '#{position} · ticket {ticket} · instance {instance}'],
+  'ck.wf.sites.queueResume': ['前序释放后自动继续', 'Continues automatically after the owner releases'],
+  'ck.wf.sites.reconcile.open': ['核对现场占用', 'Reconcile site occupancy'],
+  'ck.wf.sites.reconcile.openLabel': ['核对现场占用 {id}', 'Reconcile site occupancy {id}'],
+  'ck.wf.sites.reconcile.dialogTitle': ['核对未知现场占用', 'Reconcile unknown site occupancy'],
+  'ck.wf.sites.reconcile.confirmHint': ['核对只结算这条未知归属并保留现场与审计记录，不会覆盖或删除现场，也不会伪造任务结果；结论与依据写入不可变决定记录。',
+    'Reconciliation only settles this unknown claim and keeps the site and audit trail; it never overwrites or deletes the site or invents task results. The outcome and reason are recorded as an immutable decision.'],
+  'ck.wf.sites.reconcile.selected': ['所属现场', 'Site'],
+  'ck.wf.sites.reconcile.claim': ['归属标识', 'Claim'],
+  'ck.wf.sites.reconcile.ticket': ['工单与实例', 'Ticket & instance'],
+  'ck.wf.sites.reconcile.branchBase': ['分支与基线', 'Branch & base'],
+  'ck.wf.sites.reconcile.reason': ['未知占用原因', 'Unknown occupancy reason'],
+  'ck.wf.sites.reconcile.outcomeLabel': ['核对结论（必选）', 'Outcome (required)'],
+  'ck.wf.sites.reconcile.outcome.releasedOption': ['released：确认未启动/可回收，释放占用并按序推进队首',
+    'released: confirmed not started or reclaimable; release the claim and promote the queue head in order'],
+  'ck.wf.sites.reconcile.outcome.consumedOption': ['consumed：确认已结束，结算占用并按序推进队首，不自动重放',
+    'consumed: confirmed finished; settle the claim and promote the queue head in order without replaying it'],
+  'ck.wf.sites.reconcile.outcome.released': ['确认未启动/可回收（released）', 'Confirmed not started/reclaimable (released)'],
+  'ck.wf.sites.reconcile.outcome.consumed': ['确认已结束（consumed）', 'Confirmed finished (consumed)'],
+  'ck.wf.sites.reconcile.outcomeHint': ['released 适合确认未启动或已按回收规则确认可回收的现场；consumed 适合确认持有者已结束的现场。两种结论都保留现场与审计，仅释放归属并让队列继续。',
+    'released is for a site confirmed never started or confirmed reclaimable; consumed is for a site whose owner is confirmed finished. Both keep the site and audit record, release only the claim, and let the queue continue.'],
+  'ck.wf.sites.reconcile.noteLabel': ['核对依据（必填）', 'Reason for reconciliation (required)'],
+  'ck.wf.sites.reconcile.notePlaceholder': ['例如：已核对持有实例日志与进程，确认写任务已退出且现场保留',
+    'For example: checked the owner instance logs and process and confirmed the writer exited while the site was retained'],
+  'ck.wf.sites.reconcile.noteHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, at most 500 characters; explain the basis for the decision and the receipt keeps this reason.'],
+  'ck.wf.sites.reconcile.tooLong': ['依据最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.sites.reconcile.confirm': ['确认核对', 'Confirm reconciliation'],
+  'ck.wf.sites.reconcile.cancel': ['取消', 'Cancel'],
+  'ck.wf.sites.reconcile.close': ['关闭', 'Close'],
+  'ck.wf.sites.reconcile.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.sites.reconcile.receiptTitle': ['核对已记录', 'Reconciliation recorded'],
+  'ck.wf.sites.reconcile.receiptHint': ['现场占用已按核对结论结算；现场与决定记录保留，等待队列由 Host 按序推进。',
+    'Site occupancy is settled by the recorded outcome; the site and decision record are kept, and the Host advances the waiting queue in order.'],
+  'ck.wf.sites.reconcile.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.sites.reconcile.receiptClaim': ['归属标识', 'Claim'],
+  'ck.wf.sites.reconcile.receiptOutcome': ['核对结论', 'Outcome'],
+  'ck.wf.sites.reconcile.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.sites.reconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -1131,7 +1340,16 @@ const stampMsOf = value => {
   const parsed = Date.parse(value)
   return Number.isNaN(parsed) ? 0 : parsed
 }
-const attentionRankOf = item => item?.scope === 'goal' ? 0 : item?.scope === 'node' ? 1 : 2
+const attentionImpactOf = item => {
+  const explicit = Number(item?.impact)
+  if (Number.isFinite(explicit) && explicit >= 0 && explicit <= 3) return explicit
+  if (item?.kind === 'compliance') return 3
+  return item?.scope === 'goal' ? 0 : item?.scope === 'node' ? 1 : 2
+}
+const compareCodePoints = (left, right) => {
+  const a = String(left ?? ''), b = String(right ?? '')
+  return a === b ? 0 : a < b ? -1 : 1
+}
 const attentionSinceMs = item => { const ms = stampMsOf(item?.since); return ms > 0 ? ms : Number.POSITIVE_INFINITY }
 /**
  * Host 投影缺 `attention` 时的兼容回退：用同一份 needsHumanKind 与 projection 字段拼出最小待办项。
@@ -1170,8 +1388,9 @@ const attentionItemView = (t, goal, raw) => {
   const target = String(raw?.target ?? contract.target ?? '')
   const revision = raw?.revision ?? contract.revision ?? null
   const since = raw?.since ?? goal?.lastActivityAt ?? null
-  const base = { key: `goal:${goal.id}:${raw?.id ?? kind}:${raw?.acId ?? raw?.nodeId ?? ''}`,
-    id: String(raw?.id ?? `need:${kind}`), source: 'goal', kind, scope, since,
+  const base = { key: `attention:${goal.id}:${raw?.id ?? kind}`,
+    id: String(raw?.id ?? `need:${kind}`), source: 'goal', kind, scope, since, goalId: goal.id,
+    impact: attentionImpactOf(raw),
     target, revision: revision === null || revision === undefined ? null : revision }
   if (kind === 'ac-confirm') {
     const acId = String(raw?.acId ?? '')
@@ -1245,18 +1464,43 @@ const attentionItemView = (t, goal, raw) => {
 }
 const inboxAttentionItemView = (t, raw, ticketId, goalId, ticketTitles) => {
   const kind = String(raw?.kind ?? 'ticket')
+  const stableKey = `inbox:${String(raw?.dedupeKey ?? '').trim()
+    || `${ticketId || raw?.id || 'unknown'}:${kind}:${raw?.id ?? ''}`}`
+  const impact = attentionImpactOf(raw)
+  if (kind === 'stale-decision') {
+    const oldVersion = String(raw?.refs?.oldVersion ?? '')
+    const newVersion = String(raw?.refs?.newVersion ?? '')
+    const inputKind = String(raw?.refs?.inputKind ?? '')
+    const reason = String(raw?.refs?.reasonCode ?? '')
+    return { key: stableKey, dedupeKey: raw?.dedupeKey, id: String(raw?.id ?? ''), source: 'inbox', kind,
+      scope: 'ticket', ticketId, runId: '', goalId: goalId ?? '', title: pt(t, 'ck.stale.inbox.title', { old: oldVersion, new: newVersion }),
+      label: pt(t, 'ck.needs.kind.staleDecision'),
+      action: goalId ? pt(t, 'ck.needs.action.openGoal') : pt(t, 'ck.needs.action.openTicket'),
+      detail: pt(t, 'ck.stale.inbox.detail', { kind: inputKind, reason }),
+      target: newVersion, revision: null, since: raw?.createdAt ?? raw?.updatedAt ?? null, impact }
+  }
   const labelKey = kind === 'gate' ? 'ck.needs.kind.gate'
     : kind === 'accept' ? 'ck.needs.kind.accept'
       : kind === 'publish' ? 'ck.needs.kind.publish'
         : kind === 'merge' ? 'ck.needs.kind.merge' : 'ck.needs.kind.ticket'
   const title = String(ticketTitles.get(ticketId) ?? '').trim()
     || (t.lang === 'zh' ? String(raw?.title ?? '').trim() : '') || ticketId || String(raw?.id ?? '')
-  return { key: `inbox:${raw?.id ?? ticketId}:${kind}`, id: String(raw?.id ?? ''), source: 'inbox', kind,
+  return { key: stableKey, dedupeKey: raw?.dedupeKey, id: String(raw?.id ?? ''), source: 'inbox', kind,
     scope: 'ticket', ticketId, runId: raw?.refs?.runId ?? '', goalId: goalId ?? '', title,
     label: pt(t, labelKey), action: pt(t, 'ck.needs.action.openTicket'), detail: '', target: '', revision: null,
-    since: raw?.createdAt ?? raw?.updatedAt ?? null }
+    since: raw?.createdAt ?? raw?.updatedAt ?? null, impact }
 }
-const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles }) => {
+const compareAttentionItems = (pinned) => (left, right) => {
+  const leftPin = pinned.has(left.key) ? 0 : 1
+  const rightPin = pinned.has(right.key) ? 0 : 1
+  if (leftPin !== rightPin) return leftPin - rightPin
+  const impact = attentionImpactOf(left) - attentionImpactOf(right)
+  if (impact !== 0) return impact
+  const leftSince = attentionSinceMs(left), rightSince = attentionSinceMs(right)
+  if (leftSince !== rightSince) return leftSince < rightSince ? -1 : 1
+  return compareCodePoints(left.key, right.key)
+}
+const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles, pins = [] }) => {
   const goalById = new Map(goals.map(goal => [goal.id, goal]))
   const ticketGoal = new Map()
   for (const goal of goals) {
@@ -1290,17 +1534,20 @@ const buildAttentionGroups = ({ t, goals, inboxItems, ticketTitles }) => {
     const goalId = explicit && goalById.has(explicit) ? explicit : (ticketGoal.get(ticketId) ?? '')
     groupOf(goalId).items.push(inboxAttentionItemView(t, raw, ticketId, goalId, ticketTitles))
   }
-  const byKindThenWait = (left, right) => attentionRankOf(left) - attentionRankOf(right)
-    || attentionSinceMs(left) - attentionSinceMs(right) || String(left.id).localeCompare(String(right.id))
-  const list = [...groups.values()].filter(group => group.items.length).map(group => ({
-    ...group,
-    items: [...group.items].sort(byKindThenWait),
-    rank: Math.min(...group.items.map(attentionRankOf)),
-    since: Math.min(...group.items.map(attentionSinceMs)),
-  }))
-  return list.sort((left, right) => left.rank - right.rank
-    || (left.since === right.since ? 0 : left.since < right.since ? -1 : 1)
-    || String(left.key).localeCompare(String(right.key)))
+  const pinned = new Set(Array.isArray(pins) ? pins : [])
+  const compare = compareAttentionItems(pinned)
+  const list = [...groups.values()].filter(group => group.items.length).map(group => {
+    const items = [...group.items].sort(compare)
+    return {
+      ...group,
+      items,
+      rank: Math.min(...items.map(attentionImpactOf)),
+      since: Math.min(...items.map(attentionSinceMs)),
+      pinned: items.some(item => pinned.has(item.key)),
+    }
+  })
+  return list.sort((left, right) => compare(left.items[0], right.items[0])
+    || compareCodePoints(left.key, right.key))
 }
 const scopeIdsOf = goal => (Array.isArray(goal?.scope) ? goal.scope : [])
   .map(entry => (typeof entry === 'string' ? entry : entry?.uc))
@@ -1355,16 +1602,20 @@ const todoCountOf = (goal) => {
 }
 
 /** UI-01/UI-02「需要你」工作台：按目标分组的待办项，每项都是同一目标/工单的直达入口。 */
-function NeedsBoard({ groups, error, loading, onOpenItem, onOpenGoal, onRetry }) {
+function NeedsBoard({ groups, reminders = [], error, loading, onOpenItem, onOpenGoal, onRetry,
+  pins = [], pinsSupported = false, pinBusy, onTogglePin, onOpenDecision, reminderBusy, onReadReminder, onCloseReminder }) {
   const { t } = usePanel()
   const total = groups.reduce((sum, group) => sum + group.items.length, 0)
-  if (!total && !error) return null
+  const pinnedSet = new Set(Array.isArray(pins) ? pins : [])
+  if (!total && !error && !reminders.length) return null
+  const decisionStatusKey = status => `ck.reminders.status.${['pending', 'resolved', 'expired'].includes(status) ? status : 'pending'}`
   return <section className="sa-needs" aria-label={pt(t, 'ck.needs.title')}>
     <div className="sa-needs-head">
       <span className="sa-needs-title">{pt(t, 'ck.needs.title')}</span>
       <span className="sa-count" data-empty={total ? 'false' : 'true'}>{total}</span>
       <span className="sa-hint sa-needs-hint">{pt(t, 'ck.needs.hint')}</span>
     </div>
+    {total ? <p className="sa-hint sa-needs-basis">{pt(t, 'ck.needs.sortBasis')}</p> : null}
     {error ? <div className="sa-needs-error" role="alert">
       <span>{pt(t, 'ck.needs.error')}</span>
       <Button size="sm" variant="ghost" disabled={loading} onClick={onRetry}>{pt(t, 'ck.needs.retry')}</Button>
@@ -1379,29 +1630,85 @@ function NeedsBoard({ groups, error, loading, onOpenItem, onOpenGoal, onRetry })
           : null}
       </div>
       <ul className="sa-needs-list">
-        {group.items.map(item => <li key={item.key}>
-          <button type="button" className="sa-needs-item" onClick={() => onOpenItem?.(item, group.goalId)}
-            aria-label={`${item.label}：${item.title}（${item.action}）`}>
-            <span className="sa-needs-item-main">
-              <span className="sa-needs-item-top">
-                <span className="sa-needs-kind">{item.label}</span>
-                <span className="sa-needs-item-title">{item.title}</span>
-              </span>
-              <span className="sa-needs-item-meta">
+        {group.items.map(item => {
+          const isPinned = pinnedSet.has(item.key)
+          const isBusy = Boolean(pinBusy?.has?.(item.key))
+          const impact = attentionImpactOf(item)
+          return <li key={item.key}>
+          <div className="sa-needs-row" data-pinned={isPinned ? 'true' : 'false'}>
+            <button type="button" className="sa-needs-item" onClick={() => onOpenItem?.(item, group.goalId)}
+              aria-label={`${item.label}：${item.title}（${item.action}）`}>
+              <span className="sa-needs-item-main">
+                <span className="sa-needs-item-top">
+                  <span className="sa-needs-kind">{item.label}</span>
+                  {isPinned ? <span className="sa-needs-pinned-tag">{pt(t, 'ck.needs.pinnedTag')}</span> : null}
+                  <span className="sa-needs-item-title">{item.title}</span>
+                </span>
+                <span className="sa-needs-item-meta">
+                  <span className="sa-needs-impact" data-impact={impact}>{pt(t, `ck.needs.impact.${impact}`)}</span>
                 <span className="sa-needs-scope" data-scope={item.scope}>
                   {pt(t, item.scope === 'goal' ? 'ck.needs.scope.goal' : item.scope === 'node' ? 'ck.needs.scope.node' : 'ck.needs.scope.ticket')}
                 </span>
                 {item.ticketId ? <span className="sa-mono">{item.ticketId}</span> : null}
                 {item.target ? <span className="sa-mono">{item.target}{item.revision !== null ? ` · r${item.revision}` : ''}</span> : null}
                 {item.detail ? <span className="sa-needs-detail">{item.detail}</span> : null}
-                {item.since ? <span className="sa-needs-since"><When at={item.since} /></span> : null}
+                {item.since ? <span className="sa-needs-since"><span>{pt(t, 'ck.needs.waiting')}</span> <When at={item.since} /></span> : null}
+                </span>
               </span>
-            </span>
-            <span className="sa-needs-action">{item.action}</span>
-          </button>
-        </li>)}
+              <span className="sa-needs-action">{item.action}</span>
+            </button>
+            {pinsSupported && onTogglePin
+              ? <button type="button" className="sa-needs-pin" aria-pressed={isPinned ? 'true' : 'false'}
+                aria-label={pt(t, isPinned ? 'ck.needs.unpinAria' : 'ck.needs.pinAria', { title: item.title })}
+                aria-busy={isBusy ? 'true' : undefined} disabled={isBusy}
+                onClick={() => onTogglePin(item, !isPinned)}>
+                {pt(t, isPinned ? 'ck.needs.unpin' : 'ck.needs.pin')}
+              </button>
+              : null}
+          </div>
+        </li>
+        })}
       </ul>
     </div>)}
+    {reminders.length ? <div className="sa-reminders" aria-label={pt(t, 'ck.reminders.title')}>
+      <div className="sa-reminders-head">
+        <span className="sa-needs-title">{pt(t, 'ck.reminders.title')}</span>
+        <span className="sa-hint sa-reminders-note">{pt(t, 'ck.reminders.readonlyNote')}</span>
+      </div>
+      {reminders.map(reminder => {
+        const busy = Boolean(reminderBusy?.has?.(reminder.id))
+        return <article key={reminder.id} className="sa-reminder">
+          <div className="sa-reminder-head">
+            <span className="sa-reminder-title">{reminder.priority ? `${reminder.priority} · ` : ''}{pt(t, 'ck.reminders.title')}</span>
+            {reminder.createdAt ? <span className="sa-needs-since"><When at={reminder.createdAt} /></span> : null}
+            <span className="sa-reminder-actions">
+              <Button size="sm" variant="ghost" disabled={busy || Boolean(reminder.readAt)}
+                onClick={() => onReadReminder?.(reminder)}>
+                {pt(t, reminder.readAt ? 'ck.reminders.readDone' : 'ck.reminders.read')}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => onCloseReminder?.(reminder)}>
+                {pt(t, 'ck.reminders.close')}
+              </Button>
+            </span>
+          </div>
+          <ul className="sa-reminder-decisions">
+            {reminder.decisions.map(decision => <li key={decision.decisionKey} className="sa-reminder-decision">
+              <span className="sa-reminder-decision-main">
+                <span className="sa-needs-item-title">{decision.title || decision.decisionKey}</span>
+                {decision.ticketCode ? <span className="sa-mono">T-{decision.ticketCode}</span> : null}
+                <span className="sa-reminder-status" data-status={decision.status ?? 'pending'}>
+                  {pt(t, decisionStatusKey(decision.status))}
+                </span>
+              </span>
+              <button type="button" className="sa-reminder-open" onClick={() => onOpenDecision?.(decision)}
+                aria-label={pt(t, 'ck.reminders.decisionAria', { title: decision.title || decision.decisionKey }) + ` · ${pt(t, 'ck.reminders.openPath')}`}>
+                {pt(t, 'ck.reminders.openPath')}
+              </button>
+            </li>)}
+          </ul>
+        </article>
+      })}
+    </div> : null}
   </section>
 }
 
@@ -1413,7 +1720,9 @@ function unlinkedTicketRows(goals, queue) {
 }
 
 function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew, compact = false,
-  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox, onOpenTicket }) {
+  attentionGroups = [], inboxError, inboxLoading, onOpenAttention, onOpenGoal, onRetryInbox, onOpenTicket,
+  attentionPins, pinsSupported = false, pinBusy, onTogglePin, mergedReminders = [], onOpenDecision,
+  reminderBusy, onReadReminder, onCloseReminder }) {
   const { t } = usePanel()
   // 计数与筛选口径沿用原侧栏：进行中＝未收口/未停止；需要你＝needs/blocked；已停止＝stopped。
   const counts = { all: goals.length, active: goals.filter(isOpen).length, needs: goals.filter(isNeeds).length,
@@ -1449,7 +1758,10 @@ function GoalTable({ goals, queue, filter, onFilter, selectedId, onSelect, onNew
     </div>
     {!compact
       ? <NeedsBoard groups={attentionGroups} error={inboxError} loading={inboxLoading}
-        onOpenItem={onOpenAttention} onOpenGoal={onOpenGoal} onRetry={onRetryInbox} />
+        onOpenItem={onOpenAttention} onOpenGoal={onOpenGoal} onRetry={onRetryInbox}
+        pins={attentionPins} pinsSupported={pinsSupported} pinBusy={pinBusy} onTogglePin={onTogglePin}
+        reminders={mergedReminders} onOpenDecision={onOpenDecision} reminderBusy={reminderBusy}
+        onReadReminder={onReadReminder} onCloseReminder={onCloseReminder} />
       : null}
     <div className="sa-ck2-grid">
       <div className="sa-ck2-head" aria-hidden="true">
@@ -1773,14 +2085,21 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
   const submit = async () => {
     if (!pending || inFlight.current || changed || reviewUnavailable || disabled || busy || !checked || !text.trim() || locked) return
     const token = generation.current
+    const intent = JSON.stringify({ acId: pending.acId, result: pending.result, goalId: pending.goalId,
+      expectedRevision: pending.expectedRevision, expectedTarget: pending.expectedTarget, evidence: text.trim() })
+    const requestId = pending.lastIntent === undefined || pending.lastIntent === intent
+      ? pending.requestId : `ac-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    const request = { ...pending, requestId, lastIntent: intent }
+    setPending(request)
     inFlight.current = true; setStatus('sending'); setProblem('')
     try {
-      const data = await confirm(pending, text.trim())
+      const data = await confirm(request, text.trim())
       if (generation.current !== token) return
-      if (contract && !matchesAcReceipt(data?.receipt, pending, text)) {
+      if (contract && !matchesAcReceipt(data?.receipt, request, text)) {
         setStatus('unknown'); setProblem(pt(t, 'ck.review.unknown')); return
       }
-      setReceipt(data?.receipt); setStatus('saved')
+      setReceipt(data?.receipt ? { ...data.receipt, replayed: data.replayed === true || data.receipt.replayed === true } : data?.receipt)
+      setStatus('saved')
     } catch (error) {
       if (generation.current !== token) return
       // A definite HTTP rejection is retryable after correction. A lost response may already have committed.
@@ -1820,13 +2139,20 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
     if (!evidenceAc || evidenceInFlight.current || evidenceChanged || reviewUnavailable || disabled || busy
       || !note || evidenceLocked || typeof requestEvidence !== 'function') return
     const token = generation.current
+    const intent = JSON.stringify({ acId: evidenceAc.acId, note, expectedRevision: evidenceAc.expectedRevision,
+      expectedTarget: evidenceAc.expectedTarget, goalId: evidenceAc.goalId })
+    const requestId = evidenceAc.lastIntent === undefined || evidenceAc.lastIntent === intent
+      ? evidenceAc.requestId : `evr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    const request = { ...evidenceAc, requestId, lastIntent: intent }
+    setEvidenceAc(request)
     evidenceInFlight.current = true; setEvidenceStatus('sending'); setEvidenceProblem('')
     try {
-      const data = await requestEvidence({ acId: evidenceAc.acId, note,
-        expectedRevision: evidenceAc.expectedRevision, expectedTarget: evidenceAc.expectedTarget,
-        requestId: evidenceAc.requestId })
+      const data = await requestEvidence({ acId: request.acId, note,
+        expectedRevision: request.expectedRevision, expectedTarget: request.expectedTarget,
+        requestId: request.requestId })
       if (generation.current !== token) return
-      setEvidenceReceipt(data?.receipt); setEvidenceStatus('saved')
+      setEvidenceReceipt(data?.receipt ? { ...data.receipt, replayed: data.replayed === true || data.receipt.replayed === true } : data?.receipt)
+      setEvidenceStatus('saved')
     } catch (error) {
       if (generation.current !== token) return
       setEvidenceStatus('rejected'); setEvidenceProblem(errorTextOf(error))
@@ -1894,6 +2220,8 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
               <dt>{pt(t, 'ck.confirm.label')}</dt><dd>{receipt.observed}</dd>
               <dt>{pt(t, 'ck.review.at')}</dt><dd><When at={receipt.at} /></dd>
             </dl> : <p>{pt(t, 'ck.review.legacySaved')}</p>}
+            {receipt?.replayed === true
+              ? <p role="status" className="sa-hint">{pt(t, 'ck.review.replayed')}</p> : null}
           </div> : <>
             <p>{pt(t, 'ck.confirm.hint', { ac: pending?.acId ?? '', result: pending ? pt(t, `ck.confirm.result.${pending.result}`) : '' })}</p>
             <textarea className="sa-textarea" rows={5} name="ac-evidence" autoComplete="off" maxLength={1000} value={text} disabled={locked || status === 'retry'} aria-label={pt(t, 'ck.confirm.label')}
@@ -2081,17 +2409,217 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId }) {
+function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegration }) {
+  const { t } = usePanel()
+  const integration = wf?.integration && typeof wf.integration === 'object' ? wf.integration : {}
+  const items = Array.isArray(integration.items) ? integration.items : []
+  const rejections = Array.isArray(integration.rejections) ? integration.rejections : []
+  const current = items.find(item => item.id === integration.currentId) ?? null
+  const history = items.filter(item => item.id !== integration.currentId)
+  const eligible = Array.isArray(integration.eligibleChildren) ? integration.eligibleChildren : []
+  const [pending, setPending] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [selected, setSelected] = useState([])
+  const [error, setError] = useState(undefined)
+  const [expandedFailures, setExpandedFailures] = useState({})
+  useEffect(() => {
+    setSelected(previous => previous.filter(id => eligible.some(child => child.id === id)))
+  }, [eligible.map(child => child.id).join('|')])
+  const canCreate = Boolean(integration.baseline ?? wf?.contract?.target)
+    && integration.contractRevision !== undefined && Boolean(wf?.contract?.confirmedAt)
+  const toggleChild = id => {
+    setSelected(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id])
+  }
+  const create = async () => {
+    if (creating || busy || disabled || selected.length < 2 || !createIntegration) return
+    setCreating(true)
+    setError(undefined)
+    try {
+      const children = selected.map(id => eligible.find(child => child.id === id)).filter(Boolean).map(child => ({
+        id: child.id, commit: child.commit, tree: child.tree, digest: child.digest,
+        baseSha: child.baseSha ?? integration.baseline, source: child.source,
+        ...(child.verificationRef ? { verificationRef: child.verificationRef } : {}),
+      }))
+      const requestId = globalThis.crypto?.randomUUID?.() ?? `int-create-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const result = await createIntegration({
+        children, requestId,
+        expectedRevision: integration.contractRevision,
+        expectedTarget: integration.baseline ?? wf?.contract?.target,
+      })
+      if (result && result.ok === false) setError(result.error)
+      else setSelected([])
+    } catch (failure) { setError(failure) } finally { setCreating(false) }
+  }
+  const refText = refs => (Array.isArray(refs) ? refs : []).map(ref => typeof ref === 'string'
+    ? ref : ref?.id ?? ref?.path ?? ref?.ref ?? JSON.stringify(ref)).join(' · ')
+  const sourceText = source => typeof source === 'string' ? source
+    : source && typeof source === 'object' ? (source.id ?? source.ticketId ?? source.ref ?? JSON.stringify(source)) : '—'
+  const statusKey = status => ['pending', 'verifying', 'passed', 'failed', 'superseded', 'stale'].includes(status)
+    ? `ck.integration.status.${status}` : 'ck.integration.status.pending'
+  const statusTone = status => status === 'passed' ? 'success' : status === 'failed' ? 'danger'
+    : status === 'superseded' || status === 'stale' ? 'outline' : 'warning'
+  const statusIcon = status => status === 'passed' ? 'circle-check' : status === 'failed' ? 'alert-triangle'
+    : status === 'superseded' || status === 'stale' ? 'history' : 'clock'
+  const statusText = (status, key) => <Tag tone={statusTone(status)}>
+    <Icon name={statusIcon(status)} size={12} /> {pt(t, key ?? statusKey(status))}
+  </Tag>
+  const verify = async () => {
+    if (!current || pending) return
+    setPending(true)
+    setError(undefined)
+    try {
+      const requestId = globalThis.crypto?.randomUUID?.() ?? `int-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const result = await verifyIntegration?.({ candidateId: current.id, requestId })
+      if (result && result.ok === false) setError(result.error)
+    } catch (failure) { setError(failure) } finally { setPending(false) }
+  }
+  const candidateCard = (item, historical) => {
+    const binding = item.binding ?? item
+    const children = Array.isArray(item.children) ? item.children : []
+    const verification = item.verification ?? null
+    const checks = Array.isArray(verification?.checks) ? verification.checks : []
+    const failedChecks = checks.filter(check => check?.status !== 'passed' && check?.status !== 'pass' && check?.status !== 'ok')
+    const hasFailureDetails = failedChecks.length > 0 || (Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length > 0)
+    const failureOpen = Boolean(expandedFailures[item.id])
+    const failureDetailsId = `sa-integration-failure-${item.id}`
+    return <div key={item.id} className="sa-ck-wf-fact" data-field="integration-candidate" data-history={historical ? 'true' : 'false'}>
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.integration.title')}</span>
+        <span role="status" aria-live="polite" aria-atomic="true" data-field="integration-status">
+          {statusText(historical ? 'superseded' : item.status)}
+        </span>
+      </div>
+      <span className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+        {pt(t, 'ck.integration.bound', { count: children.length, baseline: String(binding.baseline ?? '').slice(0, 12) })}
+      </span>
+      <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+        `${pt(t, 'ck.integration.id')}: ${item.id ?? '—'} · ${pt(t, 'ck.integration.digest')}: ${item.digest ?? binding.digest ?? '—'}`}</div>
+      <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+        `${pt(t, 'ck.integration.baseline')}: ${binding.baseline ?? '—'} · ${pt(t, 'ck.integration.tree')}: ${binding.tree ?? '—'}`}</div>
+      {children.length ? <ul className="sa-ck-wf-integration-children">
+        {children.map((child, index) => <li key={child.id ?? index} className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>
+          {pt(t, 'ck.integration.child', { id: child.id ?? '—', commit: child.commit ?? '—', source: sourceText(child.source) })}
+        </li>)}
+      </ul> : null}
+      {!historical && current ? <div className="sa-ck-manual-head">
+        <Button size="sm" variant="outline" disabled={busy || disabled || pending || Boolean(item.stale)} onClick={() => { void verify() }}>
+          {pending ? pt(t, 'ck.integration.verify.busy')
+            : pt(t, item.status === 'failed' ? 'ck.integration.verify.retry' : 'ck.integration.verify.run')}
+        </Button>
+        <span className="sa-hint">{pt(t, 'ck.integration.verify.independent')}</span>
+      </div> : null}
+      {!historical && current && (busy || disabled || pending || item.stale)
+        ? <span className="sa-hint">{pending ? pt(t, 'ck.integration.verify.busy')
+          : pt(t, 'ck.integration.verify.blocked')}</span> : null}
+      {error ? <p className="sa-hint sa-info-warn" role="alert">{
+        codedText(t, error?.error ?? error?.message ?? '', error?.errorI18n ?? error?.i18n)}</p> : null}
+      {!historical && current && item.status === 'failed' ? <div className="warn-box" role="alert">
+        <div className="warn-item"><Icon name="alert" size={14} /><span>{pt(t, 'ck.integration.delivery.blocked')}</span></div>
+        {hasFailureDetails ? <button type="button" className="link-btn sa-ck-expand"
+          data-field="integration-failure-toggle"
+          aria-expanded={failureOpen ? 'true' : 'false'} aria-controls={failureDetailsId}
+          onClick={() => setExpandedFailures(previous => ({ ...previous, [item.id]: !previous[item.id] }))}>
+          {pt(t, failureOpen ? 'ck.integration.failure.hide' : 'ck.integration.failure.show')}
+        </button> : null}
+        {failureOpen && hasFailureDetails ? <div id={failureDetailsId} data-field="integration-failure-details">
+          {failedChecks.length ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>{
+            pt(t, 'ck.integration.failedChecks', { checks: failedChecks.map(check => `${check.id ?? ''}${check.detail ? ` (${check.detail})` : ''}`).join(' · ') })}</div> : null}
+          {Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length
+            ? <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+              pt(t, 'ck.integration.evidence', { refs: refText(verification.evidenceRefs) })}</div> : null}
+        </div> : null}
+      </div> : null}
+      {!historical && current && item.status === 'passed' && verification
+        ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+          {pt(t, 'ck.integration.verify.independent')}
+          {Array.isArray(verification.evidenceRefs) && verification.evidenceRefs.length
+            ? ` ${pt(t, 'ck.integration.evidence', { refs: refText(verification.evidenceRefs) })}` : ''}
+        </div> : null}
+      {historical && item.supersededBy
+        ? <span className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>→ {item.supersededBy}</span> : null}
+    </div>
+  }
+  const createBlocked = busy || disabled || creating || !createIntegration
+  const createReason = createBlocked ? pt(t, 'ck.integration.create.blocked')
+    : selected.length < 2 ? pt(t, 'ck.integration.create.needChildren') : ''
+  const createCard = <div className="sa-ck-wf-fact" data-field="integration-create">
+    <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.integration.create.title')}</span></div>
+    {eligible.length ? <ul className="sa-ck-wf-integration-children">
+      {eligible.map(child => <li key={child.id} className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 6, cursor: createBlocked ? 'not-allowed' : 'pointer' }}>
+          <input type="checkbox" checked={selected.includes(child.id)} disabled={createBlocked}
+            onChange={() => toggleChild(child.id)} />
+          <span>{pt(t, 'ck.integration.child', { id: child.id ?? '—', commit: child.commit ?? '—', source: sourceText(child.source) })}</span>
+        </label>
+      </li>)}
+    </ul> : <span className="sa-hint">{pt(t, 'ck.integration.create.empty')}</span>}
+    <div className="sa-ck-manual-head">
+      <Button size="sm" variant="outline" disabled={createBlocked || selected.length < 2} onClick={() => { void create() }}>
+        {creating ? pt(t, 'ck.integration.create.busy') : pt(t, 'ck.integration.create.run')}
+      </Button>
+      {createReason ? <span className="sa-hint">{createReason}</span> : null}
+    </div>
+    {error ? <p className="sa-hint sa-info-warn" role="alert">{
+      codedText(t, error?.error ?? error?.message ?? '', error?.errorI18n ?? error?.i18n)}</p> : null}
+  </div>
+  const integrationState = items.length || rejections.length ? 'active' : 'empty'
+  return <section className="sa-ck-wf-integration" aria-label={pt(t, 'ck.integration.title')} data-integration={integrationState}>
+    <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.integration.title')}</span></div>
+    {!items.length && !rejections.length ? <span className="sa-hint">{pt(t, 'ck.integration.empty')}</span> : null}
+    {current ? candidateCard(current, false) : null}
+    {createCard}
+    {rejections.length ? <div className="sa-ck-wf-integration-rejections">
+      <div className="sa-ck-evidence-title">{pt(t, 'ck.integration.reject.title')}</div>
+      <ul>
+        {rejections.slice(0, 8).map((rejection, index) => {
+          const details = rejection.details && typeof rejection.details === 'object' ? rejection.details : {}
+          const labels = { code: rejection.code, values: details.values ?? details }
+          const reason = codedText(t, rejection.reason ?? '', labels)
+          const paths = Array.isArray(details.paths) ? details.paths : details.path ? [details.path] : []
+          return <li key={rejection.id ?? index} className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+            <span>{pt(t, 'ck.integration.reject.item', { at: rejection.at ?? '', reason: reason || rejection.code || '' })}</span>
+            {paths.length ? <span> · {pt(t, 'ck.integration.reject.conflict', { paths: paths.join(', ') })}</span> : null}
+            {details.childId || details.children
+              ? <span> · {pt(t, 'ck.integration.reject.children', {
+                children: Array.isArray(details.children)
+                  ? details.children.map(child => `${child?.id ?? child}${child?.path ? ` [${child.path}]` : ''}${child?.source ? ` (${sourceText(child.source)})` : ''}`).join(', ')
+                  : `${details.childId}${details.path ? ` [${details.path}]` : ''}${details.source ? ` (${sourceText(details.source)})` : ''}`,
+              })}</span> : null}
+          </li>
+        })}
+      </ul>
+    </div> : null}
+    {history.length ? <div className="sa-ck-wf-integration-history">
+      <div className="sa-ck-evidence-title">{pt(t, 'ck.integration.history')}</div>
+      {history.map(item => candidateCard(item, true))}
+    </div> : null}
+  </section>
+}
+
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
   const [reconcile, setReconcile] = useState(undefined)
+  const [runReconcile, setRunReconcile] = useState(undefined)
+  const [siteReconcile, setSiteReconcile] = useState(undefined)
   const [expandedNodes, setExpandedNodes] = useState({})
+  const [showArchive, setShowArchive] = useState(false)
+  const [staleConflict, setStaleConflict] = useState(undefined)
+  const [replayNotice, setReplayNotice] = useState('')
+  const staleAlertRef = useRef(null)
+  useEffect(() => {
+    if (staleConflict && typeof staleAlertRef.current?.focus === 'function') staleAlertRef.current.focus()
+  }, [staleConflict])
   const reconcileInFlight = useRef(false)
+  const runReconcileInFlight = useRef(false)
+  const siteReconcileInFlight = useRef(false)
   useEffect(() => {
     setReconcile(current => current && current.goalId === goal?.id ? current : undefined)
+    setRunReconcile(current => current && current.goalId === goal?.id ? current : undefined)
+    setSiteReconcile(current => current && current.goalId === goal?.id ? current : undefined)
   }, [goal?.id])
   if (!wf) return null
   if (wf.legacy) {
@@ -2118,6 +2646,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
     : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
   const open = (kind, acId, findingId) => {
+    setStaleConflict(undefined)
+    setReplayNotice('')
     setTarget(kind === 'confirm' && frozenCandidate ? frozenCandidate.commit : ''); setReason('')
     setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
@@ -2144,6 +2674,148 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const reconcileReceipt = activeReconcile?.receipt ?? undefined
   const reconcileReasonText = String(activeReconcile?.reason ?? '').trim()
   const reconcileTooLong = reconcileReasonText.length > 500
+  // UC-RUN-RECONCILE：未知 worker 运行预留（退出未确认）由 Host 投影列出，独立状态与弹窗避免影响程序槽位核对。
+  const reconcilableRuns = Array.isArray(wf.unknownRunSlots)
+    ? wf.unknownRunSlots.filter(item => item && typeof item.id === 'string' && item.id.trim())
+    : []
+  const runSnapshotText = snapshot => {
+    if (!snapshot || typeof snapshot !== 'object') return ''
+    const usage = snapshot.usageReported === true
+      ? pt(t, 'ck.wf.runReconcile.usageReported') : pt(t, 'ck.wf.runReconcile.usageUnknown')
+    return pt(t, 'ck.wf.runReconcile.snapshotSummary', {
+      state: String(snapshot.state ?? 'unknown'), tokens: Number(snapshot.tokens ?? 0), usage,
+    })
+  }
+  const activeRunReconcile = runReconcile && runReconcile.goalId === goal?.id ? runReconcile : undefined
+  const runReceipt = activeRunReconcile?.receipt ?? undefined
+  const runNoteText = String(activeRunReconcile?.note ?? '').trim()
+  const runNoteTooLong = runNoteText.length > 500
+  const siteSnapshot = (claim, key) => ({
+    key: claim.key ?? key ?? '', claimId: claim.claimId, ticketId: claim.ticketId, instanceId: claim.instanceId,
+    branch: claim.branch, baseSha: claim.baseSha, mode: claim.mode, attemptId: claim.attemptId,
+    repo: claim.repo, path: claim.path, state: claim.state,
+  })
+  const activeSiteReconcile = siteReconcile && siteReconcile.goalId === goal?.id ? siteReconcile : undefined
+  const siteReceipt = activeSiteReconcile?.receipt ?? undefined
+  const siteNoteText = String(activeSiteReconcile?.note ?? '').trim()
+  const siteNoteTooLong = siteNoteText.length > 500
+  const openSiteReconcile = (item, claim) => {
+    setSiteReconcile({
+      goalId: goal?.id,
+      claimId: claim.claimId,
+      path: claim.path || item.path || '',
+      ticketId: claim.ticketId || '',
+      instanceId: claim.instanceId || '',
+      branch: claim.branch || '',
+      baseSha: claim.baseSha || '',
+      mode: claim.mode || item.mode || '',
+      siteReason: claim.reason || '',
+      expectedRevision: wf.sites?.revision,
+      expectedTarget: contract.target,
+      expectedSnapshot: siteSnapshot(claim, item.key),
+      outcome: 'released',
+      requestId: `site-reconcile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      note: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeSiteReconcile = () => {
+    if (siteReconcileInFlight.current) return
+    setSiteReconcile(undefined)
+  }
+  const submitSiteReconcile = async () => {
+    const current = siteReconcile
+    if (!current || current.goalId !== goal?.id || current.receipt || siteReconcileInFlight.current) return
+    const textReason = String(current.note ?? '').trim()
+    if (busy || disabled || !textReason || textReason.length > 500) return
+    siteReconcileInFlight.current = true
+    setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await reconcileSite?.({
+        claimId: current.claimId,
+        outcome: current.outcome,
+        reason: textReason,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        expectedSnapshot: current.expectedSnapshot,
+        requestId: current.requestId,
+      })
+      const receipt = data?.receipt ?? data?.result?.receipt
+      if (receipt && typeof receipt === 'object') {
+        setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: false, receipt } : entry)
+      } else {
+        setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: false, error: pt(t, 'ck.wf.sites.reconcile.receiptTitle') } : entry)
+      }
+    } catch (error) {
+      const message = reconcileErrorText(error)
+      setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      siteReconcileInFlight.current = false
+    }
+  }
+  const openRunReconcile = item => {
+    setRunReconcile({
+      goalId: goal?.id,
+      slotId: item.id,
+      nodeId: item.nodeId,
+      nodeLabel: item.nodeLabel || '',
+      ticketId: item.ticketId || '',
+      runId: item.runId || '',
+      runReason: item.reason || '',
+      reasonI18n: item.reasonI18n,
+      snapshot: item.snapshot ?? null,
+      expectedRevision: contract.revision,
+      expectedTarget: contract.target,
+      expectedSnapshot: item.snapshot ?? null,
+      outcome: 'released',
+      requestId: `run-reconcile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      note: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeRunReconcile = () => {
+    if (runReconcileInFlight.current) return
+    setRunReconcile(undefined)
+  }
+  const submitRunReconcile = async () => {
+    const current = runReconcile
+    if (!current || current.goalId !== goal?.id || current.receipt || runReconcileInFlight.current) return
+    const text = String(current.note ?? '').trim()
+    if (busy || disabled || !text || text.length > 500) return
+    runReconcileInFlight.current = true
+    setRunReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await reconcileRun?.({
+        slotId: current.slotId,
+        outcome: current.outcome,
+        reason: text,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        expectedSnapshot: current.expectedSnapshot,
+        requestId: current.requestId,
+      })
+      const source = data?.receipt ?? {}
+      const receipt = {
+        recordId: String(source.recordId ?? source.id ?? data?.record?.id ?? ''),
+        slotId: String(source.slotId ?? current.slotId),
+        outcome: String(source.outcome ?? current.outcome),
+        at: source.at ?? data?.record?.at ?? '',
+        replayed: source.replayed === true,
+      }
+      setRunReconcile(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: '', receipt } : entry)
+    } catch (error) {
+      const message = reconcileErrorText(error)
+      setRunReconcile(entry => entry && entry.requestId === current.requestId
+        ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      runReconcileInFlight.current = false
+    }
+  }
   const openReconcile = item => {
     setReconcile({
       goalId: goal?.id,
@@ -2199,19 +2871,46 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   }
   const submit = async () => {
     if (!dialog) return
-    let saved = false
+    // 409 之后旧版本的可提交状态已清除；再次点击提交是用户确认后的手动重试，绑定刷新后的当前版本。
+    const expected = dialog.stale
+      ? { expectedRevision: contract.revision, expectedTarget: contract.target }
+      : { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget }
+    // 同一意图（同一快照与同一输入）重试复用 requestId；内容或快照变化时换新键。
+    const intent = JSON.stringify({ kind: dialog.kind, acId: dialog.acId ?? null, findingId: dialog.findingId ?? null,
+      target: dialog.kind === 'confirm' ? target.trim() : '', reason: reason.trim(),
+      expectedRevision: expected.expectedRevision ?? null, expectedTarget: expected.expectedTarget ?? null,
+      expectedFailureDigest: dialog.expectedFailureDigest ?? null, expectedFindingDigest: dialog.expectedFindingDigest ?? null,
+      expectedAcceptanceDigest: dialog.expectedAcceptanceDigest ?? null })
+    const requestId = dialog.lastIntent === undefined || dialog.lastIntent === intent
+      ? dialog.requestId : `${dialog.kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    setDialog(entry => entry ? { ...entry, requestId, lastIntent: intent } : entry)
+    /** @type {any} */
+    let result = false
     if (dialog.kind === 'accept') {
-      saved = await acceptWorkflow?.({ note: reason.trim(), expectedRevision: dialog.expectedRevision,
-        expectedTarget: dialog.expectedTarget, expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
+      result = await acceptWorkflow?.({ note: reason.trim(), ...expected,
+        expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId })
     }
-    else if (dialog.kind === 'confirm') saved = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
-      { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget })
-    else if (dialog.kind === 'finding') saved = await resolveFinding?.(dialog.findingId, reason.trim(), {
-      expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget,
-      expectedFindingDigest: dialog.expectedFindingDigest, requestId: dialog.requestId })
-    else saved = await acceptException?.(dialog.acId, reason.trim(), { expectedRevision: dialog.expectedRevision,
-      expectedTarget: dialog.expectedTarget, expectedFailureDigest: dialog.expectedFailureDigest })
-    if (saved) setDialog(undefined)
+    else if (dialog.kind === 'confirm') result = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
+      { ...expected, requestId })
+    else if (dialog.kind === 'finding') result = await resolveFinding?.(dialog.findingId, reason.trim(), {
+      ...expected,
+      expectedFindingDigest: dialog.expectedFindingDigest, requestId })
+    else result = await acceptException?.(dialog.acId, reason.trim(), { ...expected,
+      expectedFailureDigest: dialog.expectedFailureDigest, requestId })
+    const outcome = result && typeof result === 'object' ? result : null
+    const saved = result === true || outcome?.ok === true
+    if (saved) {
+      if (outcome?.data?.replayed === true) setReplayNotice(pt(t, 'ck.review.replayed'))
+      setStaleConflict(undefined); setDialog(undefined)
+    }
+    else if (outcome && outcome.ok === false) {
+      const failure = outcome.error
+      if (Number(failure?.status) === 409) {
+        setStaleConflict({ message: errorTextOf(failure), code: String(failure?.details?.code ?? '') })
+        // 保留 target/reason 草稿；清掉旧版本的可提交状态，等用户核对当前版本后手动重试。
+        setDialog(entry => entry ? { ...entry, stale: true, expectedRevision: undefined, expectedTarget: undefined } : entry)
+      }
+    }
   }
   const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
   const acceptNode = (wf.nodes ?? []).find(node => node.taskRole === 'accept' && node.kind === 'human')
@@ -2283,9 +2982,154 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
     </div>
+    <IntegrationBlock wf={wf} busy={busy} disabled={disabled} verifyIntegration={verifyIntegration} createIntegration={createIntegration} />
+    {(() => {
+      const invalidations = Array.isArray(wf.invalidations) ? wf.invalidations : []
+      const archive = Array.isArray(wf.staleArchive) ? wf.staleArchive : []
+      const versionText = value => {
+        if (!value || typeof value !== 'object') return '—'
+        return [value.contractRevision !== undefined ? `r${value.contractRevision}` : '',
+          value.target ? String(value.target) : '',
+          value.planId ? String(value.planId) : '',
+          value.planRevision !== undefined ? `p${value.planRevision}` : ''].filter(Boolean).join(' · ') || '—'
+      }
+      const first = invalidations[0]
+      const affected = new Set(invalidations.map(fact => fact.taskId || fact.instanceId || fact.collaborationId || fact.goalId || fact.key)).size
+      const kindKey = kind => kind === 'approval' ? 'ck.stale.archive.approval'
+        : kind === 'response' ? 'ck.stale.archive.response'
+          : kind === 'verification' ? 'ck.stale.archive.verification'
+            : kind === 'plan-decision' ? 'ck.stale.archive.planDecision'
+              : kind === 'message' ? 'ck.stale.archive.message'
+                : kind === 'external-decision' ? 'ck.stale.archive.externalDecision' : kind
+      const rows = archive.slice(0, showArchive ? archive.length : 3)
+      return <>
+        {invalidations.length ? <div className="sa-ck-wf-stale" role="status" aria-live="polite">
+          <div className="sa-ck-manual-head">
+            <Tag tone="warning">{pt(t, 'ck.stale.summary.title')}</Tag>
+            {first ? <span className="sa-hint sa-ck-wf-stale-versions">
+              {pt(t, 'ck.stale.summary.fromTo', { from: versionText(first.from), to: versionText(first.to) })}
+            </span> : null}
+          </div>
+          <span className="sa-hint">{pt(t, 'ck.stale.summary.affected', { count: affected })}</span>
+          <span className="sa-hint">{pt(t, 'ck.stale.summary.reason')}</span>
+          <ul className="sa-ck-wf-stale-list">
+            {invalidations.map(fact => <li key={fact.key} className="sa-ck-wf-stale-item">
+              <Tag tone="danger">{pt(t, 'ck.stale.summary.status')}</Tag>
+              <span className="sa-mono sa-ck-wrap">
+                {pt(t, 'ck.stale.summary.item', { kind: String(fact.inputKind ?? ''), id: String(fact.taskId ?? fact.inputId ?? ''), reason: String(fact.reasonCode ?? '') })}
+              </span>
+              <span className="sa-hint">{pt(t, 'ck.stale.summary.fromTo', { from: versionText(fact.from), to: versionText(fact.to) })}</span>
+            </li>)}
+          </ul>
+        </div> : null}
+        <div className="sa-ck-wf-archive" data-field="stale-archive">
+          <div className="sa-ck-manual-head">
+            <span className="sa-ck-evidence-title">{pt(t, 'ck.stale.archive.title')}</span>
+            {archive.length > 3 ? <Button size="sm" variant="outline" aria-expanded={showArchive}
+              onClick={() => setShowArchive(value => !value)}>
+              {showArchive ? pt(t, 'ck.stale.archive.hide') : pt(t, 'ck.stale.archive.show', { count: archive.length })}
+            </Button> : null}
+          </div>
+          {!archive.length ? <p className="sa-hint">{pt(t, 'ck.stale.archive.empty')}</p>
+            : <table className="sa-ck-wf-archive-table">
+              <thead><tr>
+                <th scope="col">{pt(t, 'ck.stale.archive.target')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.version')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.kind')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.arrivedAt')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.source')}</th>
+                <th scope="col">{pt(t, 'ck.stale.archive.reason')}</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(entry => <tr key={entry.id ?? `${entry.inputKind}:${entry.requestId ?? entry.messageId}`} data-stale-archived="true">
+                  <td className="sa-mono sa-ck-wrap">{String(entry.target ?? '')}</td>
+                  <td className="sa-mono sa-ck-wrap">{versionText(entry.version)}</td>
+                  <td>{pt(t, kindKey(String(entry.inputKind ?? '')))}</td>
+                  <td>{String(entry.arrivedAt ?? '')}</td>
+                  <td className="sa-mono sa-ck-wrap">{String(entry.source ?? '')}</td>
+                  <td className="sa-ck-wrap">
+                    <span className="sa-hint">{pt(t, 'ck.stale.archive.note', { at: String(entry.arrivedAt ?? '—'), reason: String(entry.reasonCode ?? '') })}</span>
+                  </td>
+                </tr>)}
+              </tbody>
+            </table>}
+        </div>
+      </>
+    })()}
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
+    {wf.sites && typeof wf.sites === 'object' ? (() => {
+      const sites = wf.sites
+      const items = Array.isArray(sites.items) ? sites.items.filter(item => item && typeof item === 'object') : []
+      const unavailable = sites.available === false || Boolean(sites.readProblem)
+      return <div className="sa-ck-wf-rows sa-wf-sites" data-state={unavailable ? 'unavailable' : items.length ? 'occupied' : 'empty'}>
+        <div className="sa-ck-manual-head">
+          <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.sites.title')}</span>
+          {!unavailable && items.length ? <Tag tone="info">{items.length}</Tag> : null}
+          {typeof onRefresh === 'function' ? <Button size="sm" variant="ghost" disabled={busy || disabled}
+            onClick={() => onRefresh()}>{pt(t, 'ck.wf.sites.refresh')}</Button> : null}
+        </div>
+        {unavailable
+          ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.sites.unavailable')}
+            {sites.readProblem ? ` ${codedText(t, sites.readProblem, sites.readProblemI18n)}` : ''}</p>
+          : !items.length
+            ? <p className="sa-hint">{pt(t, 'ck.wf.sites.empty')}</p>
+            : <>
+              <p className="sa-hint">{pt(t, 'ck.wf.sites.hint')}</p>
+              <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.wf.sites.title')} tabIndex={0}>
+                <table className="sa-ck-table sa-ck-sites-table">
+                  <caption className="sa-sr-only">{pt(t, 'ck.wf.sites.title')}</caption>
+                  <thead><tr>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.path')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.mode')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.state')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.ticket')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.instance')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.branch')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.base')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.queue')}</th>
+                  </tr></thead>
+                  <tbody>{items.map(item => {
+                    const claim = item.claim && typeof item.claim === 'object' ? item.claim : null
+                    const queue = Array.isArray(item.queue) ? item.queue.filter(entry => entry && typeof entry === 'object') : []
+                    const mode = claim?.mode || item.mode
+                    const state = claim?.state === 'unknown' || item.state === 'unknown' ? 'unknown'
+                      : claim ? 'active' : 'idle'
+                    return <tr key={item.key || item.path || item.repo} data-state={state}>
+                      <td className="sa-mono sa-site-path">{String(item.path || claim?.path || '—')}</td>
+                      <td>{pt(t, mode === 'readonly' ? 'ck.wf.sites.mode.readonly' : 'ck.wf.sites.mode.write')}</td>
+                      <td>
+                        {state === 'unknown'
+                          ? <><Tag tone="warning">{pt(t, 'ck.wf.sites.state.unknown')}</Tag>
+                            <span className="sa-hint sa-site-unknown">{pt(t, 'ck.wf.sites.unknownReason', { reason: claim?.reason || pt(t, 'ck.wf.sites.noReason') })}</span>
+                            <span className="sa-hint sa-site-unknown">{pt(t, 'ck.wf.sites.retained')}</span>
+                            {claim ? <Button size="sm" variant="outline" disabled={busy || disabled}
+                              aria-label={pt(t, 'ck.wf.sites.reconcile.openLabel', { id: claim.claimId })}
+                              onClick={() => openSiteReconcile(item, claim)}>{pt(t, 'ck.wf.sites.reconcile.open')}</Button> : null}</>
+                          : <Tag tone={state === 'active' ? 'info' : 'quiet'}>{pt(t, state === 'active' ? 'ck.wf.sites.state.active' : 'ck.wf.sites.state.idle')}</Tag>}
+                      </td>
+                      <td className="sa-mono">{claim?.ticketId || '—'}</td>
+                      <td className="sa-mono">{claim?.instanceId || '—'}</td>
+                      <td className="sa-mono">{claim?.branch || '—'}</td>
+                      <td className="sa-mono sa-site-base">{claim?.baseSha ? String(claim.baseSha).slice(0, 12) : '—'}</td>
+                      <td>{queue.length
+                        ? <><ol className="sa-site-queue">{queue.map(entry => <li key={entry.claimId || `${entry.ticketId}-${entry.position}`}>
+                          <span className="sa-mono">{pt(t, 'ck.wf.sites.queuePosition', {
+                            position: entry.position ?? queue.indexOf(entry) + 1,
+                            ticket: entry.ticketId || '—', instance: entry.instanceId || '—',
+                          })}</span>
+                          {entry.branch ? <span className="sa-hint sa-mono"> · {entry.branch}</span> : null}
+                        </li>)}</ol>
+                          <span className="sa-hint">{pt(t, 'ck.wf.sites.queueResume')}</span></>
+                        : <span className="sa-hint">{pt(t, 'ck.wf.sites.queueEmpty')}</span>}</td>
+                    </tr>
+                  })}</tbody>
+                </table>
+              </div>
+            </>}
+      </div>
+    })() : null}
     {reconcilable.length ? <div className="sa-ck-wf-rows sa-wf-program-reconcile">
       <div className="sa-ck-manual-head">
         <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.reconcile.title')}</span>
@@ -2299,6 +3143,26 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <Button size="sm" variant="outline" disabled={busy || disabled}
           aria-label={pt(t, 'ck.wf.reconcile.openLabel', { id: item.id })}
           onClick={() => openReconcile(item)}>{pt(t, 'ck.wf.reconcile.open')}</Button>
+      </div>)}
+    </div> : null}
+    {reconcilableRuns.length ? <div className="sa-ck-wf-rows sa-wf-run-reconcile">
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.runReconcile.title')}</span>
+        <Tag tone="warning">{reconcilableRuns.length}</Tag>
+      </div>
+      <p className="sa-hint sa-info-warn">{pt(t, 'ck.wf.runReconcile.hint')}</p>
+      {reconcilableRuns.map(item => <div key={item.id} className="sa-ck-manual-row"
+        data-state={item.snapshot?.state ?? 'unknown'}>
+        <span className="sa-mono">{item.id}</span>
+        <span className="sa-ck-manual-title">{item.nodeLabel || slotNodeLabel(item)}</span>
+        <span className="sa-hint sa-mono">{pt(t, 'ck.wf.runReconcile.ticket', { id: item.ticketId || '—' })}</span>
+        <span className="sa-hint sa-mono">{pt(t, 'ck.wf.runReconcile.run', { id: item.runId || '—' })}</span>
+        <span className="sa-hint">{codedText(t, item.reason ?? '', item.reasonI18n)}</span>
+        {item.snapshot ? <span className="sa-hint sa-mono">{runSnapshotText(item.snapshot)}</span> : null}
+        <Tag tone="warning">{pt(t, 'ck.wf.runReconcile.unknown')}</Tag>
+        <Button size="sm" variant="outline" disabled={busy || disabled}
+          aria-label={pt(t, 'ck.wf.runReconcile.openLabel', { id: item.id })}
+          onClick={() => openRunReconcile(item)}>{pt(t, 'ck.wf.runReconcile.open')}</Button>
       </div>)}
     </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
@@ -2335,7 +3199,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
             const expanded = Boolean(expandedNodes[node.id])
             const summaryId = `sa-node-summary-${node.id}`
             const current = currentNode?.id === node.id
-            return <tr key={node.id} className={`sa-ck-node-row${current ? ' is-highlighted' : ''}`} data-state={node.status}
+            return <React.Fragment key={node.id}>
+            <tr className={`sa-ck-node-row${current ? ' is-highlighted' : ''}`} data-state={node.status}
               data-current={current ? 'true' : undefined}
               data-attention-id={`node:${node.id}`}>
               <td>{wfStageText(t, node.lifecycleStage ?? node.id)}</td>
@@ -2385,6 +3250,13 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
                 {!node.ticketId && !['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status) ? '—' : null}
               </div></td>
             </tr>
+            {node.dispatchGuard && node.dispatchGuard.status !== 'allowed'
+              ? <tr className="sa-ck-node-guard-row"><td colSpan={6}>
+                <RoleGuardPanel guard={node.dispatchGuard}
+                  target={{ targetType: 'workflow-node', goalId: goal.id, nodeId: node.id,
+                    expectedRevision: node.roleGuardRevision ?? 0 }} onDone={() => onRefresh?.()} />
+              </td></tr> : null}
+            </React.Fragment>
           })}</tbody>
         </table>
       </div>
@@ -2465,6 +3337,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         </table>
       </div>
     </div>
+    {replayNotice ? <p role="status" className="sa-hint">{replayNotice}</p> : null}
     {canAccept ? <Button size="sm" variant="outline" disabled={busy || disabled}
       onClick={() => open('accept')}>{pt(t, 'ck.wf.accept')}</Button> : null}
     <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
@@ -2476,6 +3349,16 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <Button variant="primary" size="sm" disabled={busy || (dialog?.kind === 'confirm' ? !target.trim() : !reason.trim())}
           onClick={submit}>{pt(t, 'ck.wf.submit')}</Button>
       </>}>
+      {staleConflict ? <div className="sa-ck-wf-stale-conflict" role="alert" tabIndex={-1} ref={staleAlertRef}>
+        <Tag tone="danger">{pt(t, 'ck.stale.conflict.title')}</Tag>
+        <p className="sa-hint">{staleConflict.message}</p>
+        <p className="sa-hint">{pt(t, 'ck.stale.conflict.keep')}</p>
+        <span className="sa-mono sa-ck-wrap">{contract.target ?? ''} · r{contract.revision ?? 1}</span>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+          setDialog(entry => entry ? { ...entry, stale: false, expectedRevision: contract.revision, expectedTarget: contract.target } : entry)
+          setStaleConflict(undefined)
+        }}>{pt(t, 'ck.stale.conflict.retry')}</Button>
+      </div> : null}
       {dialog?.kind === 'confirm'
         ? <>
           <p className="sa-hint">{pt(t, 'ck.wf.confirmHint')}</p>
@@ -2554,6 +3437,149 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
           <p className="sa-hint">{pt(t, 'ck.wf.reconcile.reasonHint')}</p>
           {reconcileTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.reconcile.tooLong')}</p> : null}
           {activeReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeReconcile.error}</p> : null}
+        </> : null}
+    </Modal>
+    <Modal open={Boolean(activeRunReconcile)} onClose={closeRunReconcile}
+      title={pt(t, runReceipt ? 'ck.wf.runReconcile.receiptTitle' : 'ck.wf.runReconcile.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.runReconcile.cancel')}
+      footer={runReceipt
+        ? <Button variant="primary" size="sm" onClick={closeRunReconcile}>{pt(t, 'ck.wf.runReconcile.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeRunReconcile?.submitting}
+            onClick={closeRunReconcile}>{pt(t, 'ck.wf.runReconcile.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeRunReconcile?.submitting || busy || disabled || !runNoteText || runNoteTooLong)}
+            onClick={() => { void submitRunReconcile() }}>
+            {pt(t, activeRunReconcile?.submitting ? 'ck.wf.runReconcile.submitting' : 'ck.wf.runReconcile.confirm')}
+          </Button>
+        </>}>
+      {activeRunReconcile && runReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.receiptHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptRecord')}</dt><dd className="sa-mono">{runReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptSlot')}</dt><dd className="sa-mono">{runReceipt.slotId || activeRunReconcile.slotId}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptOutcome')}</dt>
+            <dd>{pt(t, runReceipt.outcome === 'consumed'
+              ? 'ck.wf.runReconcile.outcome.consumed' : 'ck.wf.runReconcile.outcome.released')}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.receiptAt')}</dt><dd>{runReceipt.at ? <When at={runReceipt.at} /> : '—'}</dd>
+          </dl>
+          {runReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.replayed')}</p> : null}
+        </div>
+        : activeRunReconcile ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.runReconcile.version')}</dt>
+            <dd className="sa-mono">{activeRunReconcile.expectedTarget
+              ? pt(t, 'ck.wf.target', { target: activeRunReconcile.expectedTarget, revision: activeRunReconcile.expectedRevision ?? '—' })
+              : pt(t, 'ck.wf.noTarget')}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.selected')}</dt><dd className="sa-mono">{activeRunReconcile.slotId}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.node')}</dt>
+            <dd>{activeRunReconcile.nodeLabel || slotNodeLabel(activeRunReconcile)}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.ticket', { id: '' })}</dt>
+            <dd className="sa-mono">{activeRunReconcile.ticketId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.runReconcile.run', { id: '' })}</dt>
+            <dd className="sa-mono">{activeRunReconcile.runId || '—'}</dd>
+            {activeRunReconcile.runReason ? <>
+              <dt>{pt(t, 'ck.wf.runReconcile.reasonLabelWait')}</dt>
+              <dd>{codedText(t, activeRunReconcile.runReason, activeRunReconcile.reasonI18n)}</dd>
+            </> : null}
+            {activeRunReconcile.snapshot ? <>
+              <dt>{pt(t, 'ck.wf.runReconcile.snapshot')}</dt>
+              <dd className="sa-mono">{runSnapshotText(activeRunReconcile.snapshot)}</dd>
+            </> : null}
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.runReconcile.outcomeLabel')}</span>
+            <Select value={activeRunReconcile.outcome}
+              label={pt(t, 'ck.wf.runReconcile.outcomeLabel')}
+              disabled={activeRunReconcile.submitting}
+              options={[
+                { value: 'released', label: pt(t, 'ck.wf.runReconcile.outcome.releasedOption') },
+                { value: 'consumed', label: pt(t, 'ck.wf.runReconcile.outcome.consumedOption') },
+              ]}
+              onChange={value => setRunReconcile(entry => entry && entry.requestId === activeRunReconcile.requestId
+                ? { ...entry, outcome: value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.outcomeHint')}</p>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.runReconcile.noteLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeRunReconcile.note}
+              disabled={activeRunReconcile.submitting}
+              aria-label={pt(t, 'ck.wf.runReconcile.noteLabel')}
+              placeholder={pt(t, 'ck.wf.runReconcile.notePlaceholder')}
+              onChange={event => setRunReconcile(entry => entry && entry.requestId === activeRunReconcile.requestId
+                ? { ...entry, note: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.noteHint')}</p>
+          {runNoteTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.runReconcile.tooLong')}</p> : null}
+          {activeRunReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeRunReconcile.error}</p> : null}
+        </> : null}
+    </Modal>
+    <Modal open={Boolean(activeSiteReconcile)} onClose={closeSiteReconcile}
+      title={pt(t, siteReceipt ? 'ck.wf.sites.reconcile.receiptTitle' : 'ck.wf.sites.reconcile.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.sites.reconcile.cancel')}
+      footer={siteReceipt
+        ? <Button variant="primary" size="sm" onClick={closeSiteReconcile}>{pt(t, 'ck.wf.sites.reconcile.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeSiteReconcile?.submitting}
+            onClick={closeSiteReconcile}>{pt(t, 'ck.wf.sites.reconcile.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeSiteReconcile?.submitting || busy || disabled || !siteNoteText || siteNoteTooLong)}
+            onClick={() => { void submitSiteReconcile() }}>
+            {pt(t, activeSiteReconcile?.submitting ? 'ck.wf.sites.reconcile.submitting' : 'ck.wf.sites.reconcile.confirm')}
+          </Button>
+        </>}>
+      {activeSiteReconcile && siteReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.receiptHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptRecord')}</dt><dd className="sa-mono">{siteReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptClaim')}</dt><dd className="sa-mono">{siteReceipt.claimId || activeSiteReconcile.claimId}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptOutcome')}</dt>
+            <dd>{pt(t, siteReceipt.outcome === 'consumed'
+              ? 'ck.wf.sites.reconcile.outcome.consumed' : 'ck.wf.sites.reconcile.outcome.released')}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptAt')}</dt><dd>{siteReceipt.at ? <When at={siteReceipt.at} /> : '—'}</dd>
+          </dl>
+          {siteReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.replayed')}</p> : null}
+        </div>
+        : activeSiteReconcile ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.sites.reconcile.selected')}</dt><dd className="sa-mono sa-site-path">{activeSiteReconcile.path || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.claim')}</dt><dd className="sa-mono">{activeSiteReconcile.claimId}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.ticket')}</dt>
+            <dd className="sa-mono">{activeSiteReconcile.ticketId || '—'} · {activeSiteReconcile.instanceId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.branchBase')}</dt>
+            <dd className="sa-mono">{activeSiteReconcile.branch || '—'} · {activeSiteReconcile.baseSha || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.reason')}</dt>
+            <dd>{activeSiteReconcile.siteReason || pt(t, 'ck.wf.sites.noReason')}</dd>
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.sites.reconcile.outcomeLabel')}</span>
+            <Select value={activeSiteReconcile.outcome}
+              label={pt(t, 'ck.wf.sites.reconcile.outcomeLabel')}
+              disabled={activeSiteReconcile.submitting}
+              options={[
+                { value: 'released', label: pt(t, 'ck.wf.sites.reconcile.outcome.releasedOption') },
+                { value: 'consumed', label: pt(t, 'ck.wf.sites.reconcile.outcome.consumedOption') },
+              ]}
+              onChange={value => setSiteReconcile(entry => entry && entry.requestId === activeSiteReconcile.requestId
+                ? { ...entry, outcome: value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.outcomeHint')}</p>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.sites.reconcile.noteLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeSiteReconcile.note}
+              disabled={activeSiteReconcile.submitting}
+              aria-label={pt(t, 'ck.wf.sites.reconcile.noteLabel')}
+              placeholder={pt(t, 'ck.wf.sites.reconcile.notePlaceholder')}
+              onChange={event => setSiteReconcile(entry => entry && entry.requestId === activeSiteReconcile.requestId
+                ? { ...entry, note: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.noteHint')}</p>
+          {siteNoteTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.sites.reconcile.tooLong')}</p> : null}
+          {activeSiteReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeSiteReconcile.error}</p> : null}
         </> : null}
     </Modal>
   </section>
@@ -2865,6 +3891,12 @@ function GoalCollabSummary({ collaboration }) {
       : item === 'initial' ? pt(t, 'ck.goalCollab.adopt.initial') : String(item)).join(' / ')
     policyChips.push(<Tag key="autoAdopt" tone="outline">{pt(t, 'ck.goalCollab.policy.autoAdopt', { scope })}</Tag>)
   }
+  const observation = collaboration.observation && typeof collaboration.observation === 'object' ? collaboration.observation : null
+  const obsCount = Number(observation?.count)
+  const obsThreshold = Number(observation?.threshold)
+  const hasObservation = Boolean(observation) && Number.isFinite(obsCount) && Number.isFinite(obsThreshold) && obsThreshold > 0
+  const obsPrompted = hasObservation && (['prompted', 'read', 'ignored', 'timedOut', 'closed'].includes(observation.status)
+    || ['prompted', 'read', 'ignored', 'timedOut', 'closed'].includes(observation.prompt?.status) || obsCount >= obsThreshold)
   const coordinator = collaboration.coordinator
   const coordinatorStatus = coordinator?.status ? (GOAL_COLLAB_INSTANCE_KEYS[coordinator.status] ?? null) : null
   const event = collaboration.latestEvent
@@ -2916,6 +3948,10 @@ function GoalCollabSummary({ collaboration }) {
           {policyChips.length ? policyChips : <span className="sa-hint">{pt(t, 'ck.goalCollab.policyNone')}</span>}
         </dd>
       </div>
+      {hasObservation ? <div className="sa-ck-goal-collab-item sa-ck-goal-observation">
+        <dt>{pt(t, 'ck.goalCollab.observation', { count: obsCount, threshold: obsThreshold })}</dt>
+        <dd>{obsPrompted ? <Tag tone="info">{pt(t, 'ck.goalCollab.observationPrompt')}</Tag> : null}</dd>
+      </div> : null}
       <div className="sa-ck-goal-collab-item">
         <dt>{pt(t, 'ck.goalCollab.counts', {
           open: Number(collaboration.openTaskCount ?? 0),
@@ -4021,11 +5057,12 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <ComplianceCard goal={goal} />
-    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
+    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} verifyIntegration={actions.verifyIntegration} createIntegration={actions.createIntegration} acceptException={actions.acceptException}
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
+      reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
-      highlightAcId={focusAc?.id} />
+      highlightAcId={focusAc?.id} onRefresh={actions.refresh} />
     <ActivityBlock goal={goal} />
     <GoalCommentModal goal={goal} open={noteOpen} initialKind={noteKind} stopped={state === 'stopped'}
       busy={actions.busy} onClose={() => setNoteOpen(false)} onSubmit={actions.correction} />
@@ -4070,7 +5107,16 @@ export function CockpitPage({ route }) {
     }
   }
   const inboxItems = Array.isArray(inbox.data?.items) ? inbox.data.items : []
-  const attentionGroups = buildAttentionGroups({ t, goals, inboxItems, ticketTitles })
+  const pinsSupported = Array.isArray(inbox.data?.attentionPins)
+  const serverPins = pinsSupported ? inbox.data.attentionPins.filter(key => typeof key === 'string') : []
+  const mergedReminders = Array.isArray(inbox.data?.mergedReminders) ? inbox.data.mergedReminders : []
+  const [pinPreview, setPinPreview] = useState({})
+  const [pinBusy, setPinBusy] = useState(() => new Set())
+  const [reminderBusy, setReminderBusy] = useState(() => new Set())
+  const pinSet = new Set(serverPins)
+  for (const [key, value] of Object.entries(pinPreview)) { if (value) pinSet.add(key); else pinSet.delete(key) }
+  const attentionPins = [...pinSet]
+  const attentionGroups = buildAttentionGroups({ t, goals, inboxItems, ticketTitles, pins: attentionPins })
   const preferred = goals.find(goal => isNeeds(goal)) ?? goals.find(goal => stateOf(goal) === 'active') ?? goals.find(goal => stateOf(goal) === 'queued') ?? goals[0]
   const selected = goals.find(goal => goal.id === route.goal) ?? preferred
   const select = useCallback(id => navigate({ page: 'cockpit', goal: id }), [navigate])
@@ -4082,6 +5128,34 @@ export function CockpitPage({ route }) {
   const reloadAll = useCallback(async () => {
     await Promise.all([reload(), panelReload?.(), reloadInbox?.()])
   }, [reload, panelReload, reloadInbox])
+  const togglePin = useCallback(async (item, nextPinned) => {
+    const key = item?.key
+    if (!key || !pinsSupported) return
+    setPinPreview(prev => ({ ...prev, [key]: nextPinned }))
+    setPinBusy(prev => new Set(prev).add(key))
+    try {
+      await call('POST engine/attention/pin', { body: { key, pinned: nextPinned } })
+      await reloadInbox?.().catch(() => {})
+    } catch (error) {
+      notify(pt(t, 'ck.needs.pinError', { error: errorTextOf(error) }))
+    } finally {
+      setPinPreview(prev => { const next = { ...prev }; delete next[key]; return next })
+      setPinBusy(prev => { const next = new Set(prev); next.delete(key); return next })
+    }
+  }, [call, notify, pinsSupported, reloadInbox, t])
+  const reminderAct = useCallback(async (reminder, action) => {
+    const id = reminder?.id
+    if (!id || !['read', 'close'].includes(action)) return
+    setReminderBusy(prev => new Set(prev).add(id))
+    try {
+      await call(`POST engine/notification/:id/${action}`, { id })
+      await reloadInbox?.().catch(() => {})
+    } catch (error) {
+      notify(pt(t, 'ck.reminders.actionError', { error: errorTextOf(error) }))
+    } finally {
+      setReminderBusy(prev => { const next = new Set(prev); next.delete(id); return next })
+    }
+  }, [call, notify, reloadInbox, t])
 
   const busy = useRef(false)
   const act = useCallback(async (action, body = {}) => {
@@ -4100,6 +5174,19 @@ export function CockpitPage({ route }) {
       return true
     } catch (error) { notifyError(error); return false }
   })
+  // 工作流写动作把失败对象交还弹窗，409 时保留草稿、清旧版本可提交状态并刷新当前版本，由用户手动重试。
+  const runWorkflow = useCallback(async (action, body, successKey, values) => {
+    try {
+      const data = await act(action, body)
+      if (successKey) notify(pt(t, successKey, values))
+      await reloadAll().catch(() => {})
+      return { ok: true, data }
+    } catch (error) {
+      notifyError(error)
+      await reloadAll().catch(() => {})
+      return { ok: false, error }
+    }
+  }, [act, notify, reloadAll, notifyError, t])
   const correction = useCallback(async (correctionKind, text) => {
     try {
       const saved = await act('correction.create', { kind: correctionKind, text })
@@ -4133,6 +5220,15 @@ export function CockpitPage({ route }) {
     if (!goalId) return
     setPendingAttention({ goalId, id: item.id, kind: item.kind })
     select(goalId)
+  }, [navigate, select])
+  const openDecision = useCallback(decision => {
+    if (!decision) return
+    if (decision.source === 'inbox' && decision.ticketId) {
+      navigate({ page: 'cockpit', id: String(decision.ticketId), ...(decision.goalId ? { goal: String(decision.goalId) } : {}) })
+      return
+    }
+    if (decision.goalId) { select(String(decision.goalId)); return }
+    if (decision.ticketId) navigate({ page: 'cockpit', id: String(decision.ticketId) })
   }, [navigate, select])
   useEffect(() => {
     if (!pendingAttention || route.goal !== pendingAttention.goalId) return undefined
@@ -4206,21 +5302,62 @@ export function CockpitPage({ route }) {
     },
     refresh: () => { void reloadAll().catch(notifyError) },
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
-    confirmTarget: (target, environment, expected) => run.run('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
-    acceptException: (acId, reason, expected) => run.run('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
-    acceptWorkflow: payload => run.run('workflow.accept', payload, 'ck.wf.acceptedToast'),
+    confirmTarget: (target, environment, expected) => runWorkflow('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
+    verifyIntegration: async payload => {
+      try {
+        const data = await act('workflow.integration.verify', payload)
+        notify(pt(t, 'ck.integration.verifiedToast'))
+        await reloadAll().catch(() => {})
+        return { ok: true, data }
+      } catch (error) {
+        await reloadAll().catch(() => {})
+        return { ok: false, error }
+      }
+    },
+    createIntegration: async payload => {
+      try {
+        const data = await act('workflow.integration.create', payload)
+        notify(pt(t, 'ck.integration.createdToast'))
+        await reloadAll().catch(() => {})
+        return { ok: true, data }
+      } catch (error) {
+        await reloadAll().catch(() => {})
+        return { ok: false, error }
+      }
+    },
+    acceptException: (acId, reason, expected) => runWorkflow('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
+    acceptWorkflow: payload => runWorkflow('workflow.accept', payload, 'ck.wf.acceptedToast'),
     // P0：未知程序槽位核对成功后的刷新失败同样不能把已落账的决定误报为失败。
     reconcileProgram: async payload => {
       const data = await act('workflow.reconcile-program', payload)
       try { await reloadAll() } catch (error) { notifyError(error) }
       return data
     },
+    // UC-RUN-RECONCILE：未知运行预留核对成功后刷新失败同样不能把已落账的决定误报为失败。
+    reconcileRun: async payload => {
+      const data = await act('workflow.reconcile-run', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
+    reconcileSite: async payload => {
+      const data = await act('workflow.reconcile-site', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
       const contract = selected?.workflow?.contract ?? {}
-      const requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      const storageKey = `sa.nodeRetry.v1:${selected?.id ?? ''}:${nodeId}:${contract.revision ?? ''}:${contract.target ?? ''}`
+      let requestId = ''
+      try { requestId = globalThis.localStorage?.getItem(storageKey) || '' } catch { /* private mode */ }
+      if (!requestId) {
+        requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        try { globalThis.localStorage?.setItem(storageKey, requestId) } catch { /* storage unavailable */ }
+      }
       void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
-        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
+        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId }).then(ok => {
+        if (ok) { try { globalThis.localStorage?.removeItem(storageKey) } catch { /* storage unavailable */ } }
+      })
     },
     resolveFinding: (findingId, note, expected) => run.run('workflow.resolve-finding', { findingId, note, ...expected }, 'ck.wf.finding.resolvedToast', { id: findingId }),
     correction,
@@ -4340,6 +5477,10 @@ export function CockpitPage({ route }) {
         filter={filter ?? (goals.some(isNeeds) ? 'needs' : 'active')} compact={Boolean(drawerGoal)} onFilter={changeFilter} selectedId={drawerGoal?.id} onSelect={select}
         attentionGroups={attentionGroups} inboxError={inbox.error} inboxLoading={inbox.loading}
         onOpenAttention={openAttention} onOpenGoal={id => select(id)} onRetryInbox={() => { void inbox.reload() }}
+        attentionPins={attentionPins} pinsSupported={pinsSupported} pinBusy={pinBusy} onTogglePin={togglePin}
+        mergedReminders={mergedReminders} onOpenDecision={openDecision} reminderBusy={reminderBusy}
+        onReadReminder={reminder => { void reminderAct(reminder, 'read') }}
+        onCloseReminder={reminder => { void reminderAct(reminder, 'close') }}
         onOpenTicket={id => navigate({ page: 'cockpit', id })}
         onNew={() => { setReuseGoal(undefined); setNewOpen(true) }} />}
       {/* 抽屉常驻挂载（如 HEAD 的 GoalSheet），用 hidden 收起：切换目标只换 props，不让整棵子树重挂载。 */}
