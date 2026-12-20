@@ -8,6 +8,7 @@ import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
 import { RoleGuardPanel } from "./ticket-detail.js"
+import { HandoffPackageView, handoffErrorText } from "./handoff-package.js"
 import { React, h, useEffect, useMemo, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
@@ -92,6 +93,8 @@ Object.assign(PAGE_TEXT, {
   'members.collab.coordinator.replaced': ['协调者已替换为 {id}，交接卡已保留', 'Coordinator replaced with {id}; handoff card preserved'],
   'members.collab.coordinator.unavailableDone': ['协调者状态已更新', 'Coordinator availability updated'],
   'members.collab.coordinator.handoff': ['从 {from} 接手：{reason}', 'Handoff from {from}: {reason}'],
+  'members.collab.coordinator.handoffPackage': ['交接包 v{version} · 摘要 {digest}', 'Handoff package v{version} · digest {digest}'],
+  'members.collab.coordinator.handoffLegacy': ['此交接来自旧版交接卡，没有可核验的交接包', 'Legacy handoff card; no verifiable package'],
   'members.collab.coordinator.openInstance': ['查看实例', 'Open instance'],
   'members.collab.coordinator.roleLine': ['{name} · v{version} · {status}', '{name} · v{version} · {status}'],
   'members.collab.replace.title': ['替换协调者', 'Replace coordinator'],
@@ -1167,7 +1170,7 @@ export function CollaborationsView({ route }) {
     try { return await fn() }
     catch (failure) {
       const code = String(failure?.details?.errorI18n?.code ?? failure?.details?.code ?? '')
-      if (Number(failure?.status) === 409 && /stale|superseded/i.test(code)) {
+      if (Number(failure?.status) === 409 && /stale|superseded/i.test(code) && !code.startsWith('handoff.')) {
         const message = errText(failure)
         const staleAction = reviseTarget ? 'plan-revise' : rejectTarget ? 'plan-reject'
           : planForm ? 'plan-propose' : replyTarget ? 'reply' : messageOpen ? 'message'
@@ -1186,7 +1189,7 @@ export function CollaborationsView({ route }) {
       const message = decision && resultKey
         ? pt(t, 'members.collab.plan.conflictDecision', {
           actor: decision.actor?.id ?? '—', at: decision.at ?? '—', result: pt(t, resultKey) })
-        : errText(failure)
+        : handoffErrorText(t, failure)
       setError(message); notify(message); return undefined
     }
     finally { setBusy(false) }
@@ -1941,8 +1944,11 @@ export function CollaborationsView({ route }) {
                   name: selected.coordinator.role?.name ?? selected.coordinator.roleId,
                   version: selected.coordinator.roleVersion,
                   status: selected.coordinator.role?.status ?? selected.coordinator.roleStatus ?? '' })}</span>
-                {selected.coordinator.handoff ? <span className="sa-hint">{pt(t, 'members.collab.coordinator.handoff', {
-                  from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span> : null}
+                {selected.coordinator.handoff ? <>
+                  <span className="sa-hint">{pt(t, 'members.collab.coordinator.handoff', {
+                    from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span>
+                  <HandoffPackageView packageRef={selected.coordinator.handoff.packageRef} legacy />
+                </> : null}
                 <span className="sa-hint sa-mono">{budgetText}</span>
                 {collabBudget.holds?.map(hold => <span key={hold.id} className="sa-hint sa-mono">
                   {pt(t, hold.state === 'reserved' ? 'members.collab.budget.pending' : 'members.collab.budget.reconcile')} · {hold.id}
@@ -2380,6 +2386,7 @@ export function CollaborationsView({ route }) {
             <Input value={replaceForm.reason} maxLength={1000}
               onChange={event => setReplaceForm(current => ({ ...current, reason: event.target.value }))} /></label>
         </div>
+        {error ? <p className="sa-error" role="alert">{error}</p> : null}
       </div>
     </Modal> : null}
 

@@ -47,6 +47,7 @@
     "lib/live/goal-access.js",
     "lib/live/worker-tools.js",
     "lib/live/acceptance.js",
+    "lib/live/handoff-package.js",
     "lib/live/evidence.js",
     "lib/live/operations.js",
     "lib/live/backend-quota.js",

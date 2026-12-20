@@ -6,6 +6,7 @@ import { ConfirmButton, EmptyState, ErrorState, KeyValues, Section, Skeleton, Wh
 import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
+import { HandoffPackageView, handoffErrorText } from "./handoff-package.js"
 import { React, h, useCallback, useEffect, useMemo, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
@@ -153,6 +154,8 @@ Object.assign(PAGE_TEXT, {
   'members.instances.handoffOldStatus': ['旧成员退出状态：{status}', 'Previous member exit state: {status}'],
   'members.instances.handoffInputVersion': ['输入版本：v{version}', 'Input version: v{version}'],
   'members.instances.handoffBudget': ['剩余预算：{budget}', 'Remaining budget: {budget}'],
+  'members.instances.handoffPackage': ['交接包 v{version} · 摘要 {digest}', 'Handoff package v{version} · digest {digest}'],
+  'members.instances.handoffLegacy': ['此交接来自旧版交接卡，没有可核验的交接包', 'Legacy handoff card; no verifiable package'],
   'members.instances.form.title': ['新建 Agent 实例', 'New Agent instance'],
   'members.instances.form.role': ['岗位（仅启用岗位）', 'Role (active only)'],
   'members.instances.form.version': ['岗位版本', 'Role version'],
@@ -732,6 +735,7 @@ export function InstancesView({ route }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [taskOpen, setTaskOpen] = useState(false)
   const [replaceOpen, setReplaceOpen] = useState(false)
+  const [replaceError, setReplaceError] = useState('')
   const [briefOpen, setBriefOpen] = useState(false)
   const [createForm, setCreateForm] = useState({ roleId: '', roleVersion: '', goalId: '', name: '', backend: '',
     collaborationId: '', modelProvider: '', modelModel: '' })
@@ -809,21 +813,28 @@ export function InstancesView({ route }) {
       : target?.currentVersion ?? ''
     setReplaceForm({ roleId: target?.id ?? '', roleVersion: targetVersion ? String(targetVersion) : '', name: '',
       reason: '', backend: '' })
-    setError(''); setReplaceOpen(true)
+    setError(''); setReplaceError(''); setReplaceOpen(true)
   }
   const replaceInstance = async () => {
     if (!selected) return
-    const result = await act(() => call('POST engine/instance/:id/action', { id: selected.id, body: { action: 'replace', payload: {
-      ...(replaceForm.roleId ? { roleId: replaceForm.roleId } : {}),
-      ...(replaceForm.roleVersion ? { roleVersion: Number(replaceForm.roleVersion) } : {}),
-      ...(replaceForm.name?.trim() ? { name: replaceForm.name.trim() } : {}),
-      ...(replaceForm.reason?.trim() ? { reason: replaceForm.reason.trim() } : {}),
-      ...(replaceForm.backend ? { backend: replaceForm.backend } : {}),
-    } } }))
-    if (result?.instance?.id) {
-      setSelectedId(result.instance.id); setReplaceOpen(false)
-      notify(pt(t, 'members.instances.replace.done', { id: result.instance.id }))
-    }
+    setBusy(true); setError(''); setReplaceError('')
+    try {
+      const result = await call('POST engine/instance/:id/action', { id: selected.id, body: { action: 'replace', payload: {
+        ...(replaceForm.roleId ? { roleId: replaceForm.roleId } : {}),
+        ...(replaceForm.roleVersion ? { roleVersion: Number(replaceForm.roleVersion) } : {}),
+        ...(replaceForm.name?.trim() ? { name: replaceForm.name.trim() } : {}),
+        ...(replaceForm.reason?.trim() ? { reason: replaceForm.reason.trim() } : {}),
+        ...(replaceForm.backend ? { backend: replaceForm.backend } : {}),
+      } } })
+      await reload()
+      if (result?.instance?.id) {
+        setSelectedId(result.instance.id); setReplaceOpen(false)
+        notify(pt(t, 'members.instances.replace.done', { id: result.instance.id }))
+      }
+    } catch (failure) {
+      const message = handoffErrorText(t, failure)
+      setReplaceError(message); setError(message); notify(message)
+    } finally { setBusy(false) }
   }
   const activate = () => selected && act(() => call('POST engine/instance/:id/action', { id: selected.id,
     body: { action: 'activate', payload: {} } }))
@@ -908,6 +919,7 @@ export function InstancesView({ route }) {
               <span className="sa-ck-evidence-title">{pt(t, 'members.instances.handoff')}</span>
               {selected.handoffFrom ? <span className="sa-hint">{pt(t, 'members.instances.handoffFrom', { id: selected.handoffFrom })}</span> : null}
               {selected.handoff ? <>
+                <HandoffPackageView packageRef={selected.handoff.packageRef} legacy />
                 <span className="sa-hint">{pt(t, 'members.instances.handoffReason', { reason: selected.handoff.reason ?? '—' })}</span>
                 {selected.handoff.oldStatus ? <span className="sa-hint">{pt(t, 'members.instances.handoffOldStatus', {
                   status: pt(t, INSTANCE_STATUS_KEY[selected.handoff.oldStatus] ?? selected.handoff.oldStatus) })}</span> : null}
@@ -1044,6 +1056,7 @@ export function InstancesView({ route }) {
             options={[{ value: '', label: pt(t, 'members.roles.inherit') }, ...['dsh', 'claude', 'codex'].map(value => ({ value, label: value }))]} /></label>
         <label className="sa-field"><span className="sa-field-head">{pt(t, 'members.instances.replace.reason')}</span>
           <Input value={replaceForm.reason} maxLength={1000} onChange={event => setReplaceForm(current => ({ ...current, reason: event.target.value }))} /></label>
+        {replaceError ? <p className="sa-error" role="alert">{replaceError}</p> : null}
       </div>
     </Modal> : null}
     {briefOpen && selected ? <Modal open onClose={() => setBriefOpen(false)} title={pt(t, 'members.instances.brief.title')}

@@ -4,6 +4,7 @@ import { Button, CopyButton, InfoTip, Input, Menu, Modal, SegmentedControl, Sele
 import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, MarkdownLite, PageHead, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
+import { HandoffPackageView } from "./handoff-package.js"
 import { routeLabel } from "./router.js"
 import { useLiveResource } from "./live-model.js"
 import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, codedFailure, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
@@ -229,6 +230,8 @@ Object.assign(PAGE_TEXT, {
   'detail.handoff': ['交接摘要', 'Handoff'],
   'detail.compliance': ['方法合规与评审', 'Method compliance & review'],
   'detail.handoffNext': ['下一步：{next}', 'Next: {next}'],
+  'detail.handoffPackage': ['交接包', 'Handoff package'],
+  'detail.handoffPackageLine': ['版本 v{version} · 摘要 {digest}', 'Version v{version} · digest {digest}'],
 
   // ---- 任务交接卡：一个人接手前要核对的事实聚合（docs/handoff.md §面板中的任务交接）-----------------------------
   'ticket.handoffCard': ['任务交接', 'Handover'],
@@ -885,6 +888,12 @@ export function TicketHandoffCard({ ticket, runs, decision, routeSelection, onOp
         onClick={() => (onOpenRun ? onOpenRun(latest.id) : onJump?.('sa-ticket-runs'))}>{liveShortId(latest.id, 10)}</button>
       {stop ? <> <span className="sa-hint">{stop.label}</span></> : null}
     </>])
+  }
+  const packageRef = ticket?.handoffPackageRef ?? ticket?.handoffCard?.packageRef ?? latest?.handoffPackageRef ?? handoff?.packageRef
+  const legacyHandoff = !packageRef?.packageId && Boolean(ticket?.handoffCard || latest?.handoff || handoff?.from || latest?.handoffPackageRef)
+  if (packageRef?.packageId || legacyHandoff) {
+    rows.push([pt(t, 'detail.handoffPackage'),
+      <HandoffPackageView packageRef={packageRef} legacy={legacyHandoff} />])
   }
   if (candidate) {
     rows.push([pt(t, 'detail.handoffCandidate'), <>

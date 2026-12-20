@@ -516,6 +516,18 @@ export function apply(ctx, config = {}) {
           }
           send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {})); return
         }
+        if (method === 'GET' && second === 'handoff-packages') {
+          send(res, 200, engine.handoffPackagesView({
+            instanceId: url.searchParams.get('instance') ?? url.searchParams.get('instanceId') ?? undefined,
+            goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined,
+          })); return
+        }
+        if (method === 'GET' && second === 'handoff-package') {
+          send(res, 200, await engine.handoffPackageView(url.searchParams.get('id') ?? url.searchParams.get('packageId') ?? '')); return
+        }
+        if (method === 'POST' && second === 'handoff-package' && third === 'load') {
+          send(res, 200, await engine.loadHandoffPackage(body ?? {})); return
+        }
         if (method === 'POST' && second === 'role-guard' && (third === 'decision' || third === 'resolve')) {
           send(res, 200, await engine.resolveRoleGuardDecision(body ?? {})); return
         }
