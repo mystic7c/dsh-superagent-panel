@@ -92,13 +92,13 @@ CLI 退出码非零且结果文件仍写入。
 
 负载观测：目标 100／活动 10／协同 10／每协同成员 4／动态任务 12／主动消息 40／同时执行 2/2（池满）。
 
-压测（`--load`）：`stateRead` p95 **1.754ms**（30 样本），`detailRead` p95 **0.162ms**（30 样本），
-`stopAccepted` p95 **9.876ms**（10 样本），退出耗时 `exitMs=91.084ms`（夹具模拟，`exitConfirmed=true`）。三项 p95 均
+压测（`--load`）：`stateRead` p95 **1.638ms**（30 样本），`detailRead` p95 **0.165ms**（30 样本），
+`stopAccepted` p95 **16.066ms**（10 样本），退出耗时 `exitMs=119.578ms`（夹具模拟，`exitConfirmed=true`）。三项 p95 均
 ≤ 1000ms 阈值。
 
 套件（`--suite`）：`replay`/`fault`/`access`/`backend` 全部 `passed`（共 4 场景、11 步），汇总
-`total=4 passed=4 failed=0 error=0 verdict=pass`；负载 `stateRead` p95 1.495ms、`detailRead` p95 0.153ms、
-`stopAccepted` p95 10.060ms、夹具退出 `exitMs=92.72ms`。
+`total=4 passed=4 failed=0 error=0 verdict=pass`；负载 `stateRead` p95 1.842ms、`detailRead` p95 0.161ms、
+`stopAccepted` p95 16.911ms、夹具退出 `exitMs=138.345ms`。
 
 ## 边界与风险
 
