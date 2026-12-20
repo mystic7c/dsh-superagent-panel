@@ -32,6 +32,7 @@
 - [目标兼容契约](reference/goal-contract.md)保留现有目标动作、状态与需要你原因码。
 - [固定工作流行为与验收编号](reference/workflow-contract.md)保留 FR-SDLC 和 AC-SDLC 编号与行为，实际模板和执行以当前代码核对。
 - [统一决定请求身份与守卫](unified-decision-request.md)说明跨入口请求身份、串行幂等回执、拒绝归档与客户端重试语义。
+- [约定负载与组合验证](load-replay.md)说明 `load-replay.mjs` 压测/组合套件入口、指标口径与最近本机结果。
 - [Bot 派单兼容说明](reference/worker-bots.md) · [评估与接单](reference/intake-and-eval.md)说明现有入口；新实例、协同与渠道能力按产品设计落实。
 - [自开发流程](self-development.md) · [交付与发布](delivery.md)说明开发入口、分支、闸门和发布。
 
