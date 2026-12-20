@@ -1,9 +1,0 @@
----
-type: fix
-title: A0-A 旧 HTTP 工单运行、发布、修订、关卡、回答、恢复与运行核对受控写代理
----
-背景：独立内核兼容入口此前只代理旧工单创建/验收/忽略/停止/自动化与部分目标、工作流动作；旧面板的 `run`/`publish`/`revision`/`gate`/`answer`/`resume`/`acknowledge-run` 仍被 409 拒绝，无法在迁移目录上登记运行意图、人工关卡决定、回答重跑或未确认运行核对，同时不能启动内嵌 Engine、执行外部副作用或改写迁移快照。
-
-修改点：`lib/orchestration/legacy-http.js` 扩展受控旧写白名单，校验七条路由的字段白名单与 `route`/未知字段覆盖，由显式 `requestId`/`actionId` 或 route+ticketId+规范化 payload 的 SHA-256 摘要生成动作键，新登记返回 202、同内容重放 200 `replayed`/`unchanged`、同键异内容 409 `KERNEL_LEGACY_ACTION_CONFLICT`，未知工单 404，字段/覆盖 400，状态守卫 409 并带结构化字段。`lib/orchestration/legacy-runtime.js` 新增受 `withRuntimeLock` 保护的 `legacyTicketWrite`，把意图/决定/审计与工单变更同次原子写入运行副本 `live-state.json` 的 `legacyHttpIntents` 账本（回放查找先于状态守卫，重启可回放）；`run`/`publish`/`revision`、`gate release|retry`、`answer`、`resume` 校验旧前置状态后把工单推进 `queued` 待旧执行器或 `advance-legacy` 消费并由 `legacy-settle` 回写；`gate stop` 仅记录人工停止决定并置 `failed`；`answer` 追加 `answers`、删除 `pendingQuestion` 并记录重跑意图；`resume` 校验 `interrupted`/`stopped` 运行、`runId` 与 `canResume!==false`；`acknowledge-run` 仅写 `links.runChecks` 与 `run-check` 活动，不改 `runs`/工单状态/中断历史；未核对中断运行保持 409 待核对后放行。不启动内嵌 Engine、不执行 git/模型/命令/工作树/推送、不创建根目录旧文件、`legacy/state` 快照字节不变；不改 `client/src`、i18n 或构建产物，不升 `package.json` 版本、不改 `CHANGELOG.md`。同步更新 `docs/plans/a0/storage-slice.md`、`docs/ac-orch-progress.md` 并新增本碎片。
-
-验证：`lib/live/legacy-http-write.test.js` 新增 3 项并更新既有未支持路由断言，覆盖七条路由合法 202/重放 200、未知字段与 `route` 覆盖 400、未知工单 404、忙碌/终态/未就绪守卫 409、`requestId`/内容幂等、同键异内容 409、重启后重放、`legacy-settle` 回写、gate 三种决定、answer 重跑、resume 可恢复性、acknowledge-run 审计且不改 `runs`、快照不变、无内嵌 Engine 文件与插件鉴权边界；`lib/live/legacy-compat.test.js` 同步更新。`node --test lib/live/*.test.js` Host 2365/2365、`node --test scripts/release.test.mjs` 12/12、`node scripts/render-check.mjs` 通过、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs` 均通过。
