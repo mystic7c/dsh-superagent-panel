@@ -3,6 +3,639 @@
 本文件只记录**已发布**版本，最新在上。开发中的改动写在 `changelog.d/`（每个改动一个碎片）；
 发布时运行 `node scripts/release.mjs` 聚合碎片、按最高变更类型定版并写入这里。
 
+## [1.8.7] — 2026-12-20
+
+### 稳定 i18n-engine-status 测试的异步站点刷新清理竞态
+
+背景：`lib/live/i18n-engine-status.test.js` 的「backend verification and smoke failures keep reason twins」用例在 `engine.refresh()` 两次调用间触发了未等待的 `flushPromotedSites()` 后台任务，`finally` 里的 `rm(stateDir)` 与后台落盘竞争出现 `ENOTEMPTY`，使 CI `test (22)` / `test (24)` 偶发失败（例如 #308/#309 与文档 PR #311 的检查）。
+
+修改点：该用例在 stub `scheduleAutomation/schedule/scheduleVerify/goalTick` 的同一处补上 `engine.flushPromotedSites = async () => {}`，与 `write-serialization.test.js` 的测试桩保持一致；不改变生产代码。
+
+验证：`node --test lib/live/i18n-engine-status.test.js` 连续 30 次全部通过；`node --test lib/live/*.test.js` 通过。
+
+### 报告主张绑定认证身份与计划版本，已验收结论读取时重查验证台账
+
+背景：复核发现节点报告的结构化主张只信任报告自述的提交实例、目标与计划，伪造字段可通过校验；协同视图与已验收结论交接只读取提交时固化的台账快照，台账失效后仍显示可验收并放行父节点；客户端逐行主张输入缺少原件摘要、字节数、记录时间与所属目标，无法提交假设/反证/已证实绑定。
+
+修改点：`lib/live/evidence-claims.js` 的 `normalizeClaims` 支持强制认证提交者并校验计划/修订，`validateReportClaims` 改为要求调用方传入认证 actor、工作流目标、节点计划与修订（比对报告自述的 `goalId`/绑定字段）；`lib/live/workflow-run.js` 从工单/运行/节点认证上下文构造可信绑定并传入节点报告校验；`lib/live/collab-handoff.js` 的 `acceptedConclusionOf` 改为异步，必须用独立台账查询重新求值并拒绝缺少查询或结果未就绪的已验收结论，`collaborationHandoffForNode` 交接前刷新台账；`lib/live/coordination.js` 的 `refreshLedgers` 与 `_visible` 在列表/详情投影时重查台账（同步查询失败或异常按阻断处理），`lib/live/engine.js` 与 `index.js` 的协同视图/详情读取先刷新台账；`client/src/coordination.js` 逐行主张格式补齐 `SHA-256 | 字节数 | 记录时间 | 所属目标` 并默认当前目标，中英文文案与 `scripts/render-check.mjs` 断言同步；更新 `docs/pages.md`。
+
+验证：新增 `lib/live/evidence-claims.test.js` 覆盖伪造报告身份/目标/计划版本拒绝、台账失效后列表投影与已验收结论交接失效；更新 `lib/live/collab-handoff.test.js` 异步交接断言；渲染断言覆盖带摘要/字节数/记录时间/目标的逐行主张提交；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node --test lib/live/*.test.js`、`node scripts/render-check.mjs` 全部通过。
+
+### 约定负载压测与重放/故障/越权/多后端组合验证入口
+
+背景：产品 UC-LOAD-REPLAY 要求按约定负载（100 目标中 10 活动、每协同 ≤4 成员、12 动态任务、40 条主动消息、同时执行 ≤2）
+测量状态/详情读取与停止受理 p95（≤1 秒）并单列实际退出耗时，同时把重放、故障注入、越权与多后端差异场景收进同一入口汇总。
+
+修改点：新增 `lib/live/load-replay.js`（夹具、指标汇总与套件编排）、`scripts/load-replay.mjs`（`--load`/`--suite` CLI，
+原子落盘、失败非零退出码）、`lib/live/load-replay.test.js`、`docs/load-replay.md`；`lib/live/engine.js` 仅导出既有
+`percentileOf` 复用 nearest-rank 口径。停止受理 `stopAccepted` 与夹具退出 `exit` 分开报告，`exitConfirmed=false`
+时 `exitMs=null` 标注未确认；组合套件固定顺序 replay→fault→access→backend，失败定位到 scenarioId/场景/步骤。
+不改客户端与版本号，不改 `CHANGELOG.md`。
+
+验证：`node --test lib/live/load-replay.test.js` 8/8 通过；`node scripts/load-replay.mjs --load` 与 `--suite`
+均退出码 0，负载观测 100/10/≤4/12/40/2-2，p95 均 ≤1000ms（本机 `--load`：stateRead 1.754ms、detailRead 0.162ms、
+stopAccepted 9.876ms，夹具 exitMs 91.084ms；套件 4/4 场景通过）。
+
+### 交接后旧身份写隔离统一守卫与所有权代号校验
+
+背景：复核发现实例被撤销写入权（writeRevokedAt）后，activate、scope.bind、rename、task.add 仍可写入，且未校验 expectedEpoch，违反“原实例退出/停止或移交后旧身份不能再写、所有写入校验当前身份+代号”。
+
+修改点：lib/live/roles.js 新增统一写入口守卫 _assertInstanceWritable，activate / scope.bind / rename / task.add / task.update / run.record 统一拒绝已退出、待改派或 writeRevokedAt 实例（409 roles.instance-revoked）并校验 expectedEpoch（409 roles.stale-owner）；replace 在幂等重放分支后同样拒绝被撤销身份与过期代号；lib/live/handoff-package.test.js 新增回归测试覆盖旧身份各写入动作拒绝、过期代号拒绝与当前代号成功写入。
+
+验证：node --test lib/live/handoff-package.test.js lib/live/roles.test.js 27/27；node --test lib/store.test.js lib/live/*.test.js 2509/2509；node --check index.js、node scripts/build-client.mjs --check、node scripts/check-keys.mjs、npm run types、npm run check:js、node scripts/render-check.mjs、node scripts/check-method.mjs 均通过。
+
+### 修复统一决定守卫的已提交重放与节点动作崩溃对账
+
+背景：独立复核发现：validation.import 已提交请求在契约修订/被测版本前进后重放被误判过期并写入 stale；workflow.node 在领域写入后、决定记录写入前崩溃时，对账误判 absent 并删除 pending，导致同键重试永久 409。
+
+修改点：goals.js 的 validation.import 对已提交请求改为校验并返回首次落盘记录（保留签名校验结果），不重跑当前快照校验，并在重放时补回历史崩溃孤儿的记录索引；workflow.node 节点状态改动与决定记录改为经 workflow-store.js 的 commitRecord 在单次串行写内落盘（新增 applyNodePatch 供事务内复用），对账要求记录已在索引中，并对旧版本已写领域缺记录的 pending 按节点更新证据补写决定记录后返回首次回执。新增两个回归测试覆盖两处场景。
+
+验证：node --test lib/live/*.test.js 2495/2495；unified-request-hardening.test.js 7/7；语法、构建、key、方法包与文档检查见工单报告。
+
+### A0-A 旧 HTTP 工单运行、发布、修订、关卡、回答、恢复与运行核对受控写代理
+
+背景：独立内核兼容入口此前只代理旧工单创建/验收/忽略/停止/自动化与部分目标、工作流动作；旧面板的 `run`/`publish`/`revision`/`gate`/`answer`/`resume`/`acknowledge-run` 仍被 409 拒绝，无法在迁移目录上登记运行意图、人工关卡决定、回答重跑或未确认运行核对，同时不能启动内嵌 Engine、执行外部副作用或改写迁移快照。
+
+修改点：`lib/orchestration/legacy-http.js` 扩展受控旧写白名单，校验七条路由的字段白名单与 `route`/未知字段覆盖，由显式 `requestId`/`actionId` 或 route+ticketId+规范化 payload 的 SHA-256 摘要生成动作键，新登记返回 202、同内容重放 200 `replayed`/`unchanged`、同键异内容 409 `KERNEL_LEGACY_ACTION_CONFLICT`，未知工单 404，字段/覆盖 400，状态守卫 409 并带结构化字段。`lib/orchestration/legacy-runtime.js` 新增受 `withRuntimeLock` 保护的 `legacyTicketWrite`，把意图/决定/审计与工单变更同次原子写入运行副本 `live-state.json` 的 `legacyHttpIntents` 账本（回放查找先于状态守卫，重启可回放）；`run`/`publish`/`revision`、`gate release|retry`、`answer`、`resume` 校验旧前置状态后把工单推进 `queued` 待旧执行器或 `advance-legacy` 消费并由 `legacy-settle` 回写；`gate stop` 仅记录人工停止决定并置 `failed`；`answer` 追加 `answers`、删除 `pendingQuestion` 并记录重跑意图；`resume` 校验 `interrupted`/`stopped` 运行、`runId` 与 `canResume!==false`；`acknowledge-run` 仅写 `links.runChecks` 与 `run-check` 活动，不改 `runs`/工单状态/中断历史；未核对中断运行保持 409 待核对后放行。不启动内嵌 Engine、不执行 git/模型/命令/工作树/推送、不创建根目录旧文件、`legacy/state` 快照字节不变；不改 `client/src`、i18n 或构建产物，不升 `package.json` 版本、不改 `CHANGELOG.md`。同步更新 `docs/plans/a0/storage-slice.md`、`docs/ac-orch-progress.md` 并新增本碎片。
+
+验证：`lib/live/legacy-http-write.test.js` 新增 3 项并更新既有未支持路由断言，覆盖七条路由合法 202/重放 200、未知字段与 `route` 覆盖 400、未知工单 404、忙碌/终态/未就绪守卫 409、`requestId`/内容幂等、同键异内容 409、重启后重放、`legacy-settle` 回写、gate 三种决定、answer 重跑、resume 可恢复性、acknowledge-run 审计且不改 `runs`、快照不变、无内嵌 Engine 文件与插件鉴权边界；`lib/live/legacy-compat.test.js` 同步更新。`node --test lib/live/*.test.js` Host 2365/2365、`node --test scripts/release.test.mjs` 12/12、`node scripts/render-check.mjs` 通过、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs` 均通过。
+
+### 交接包只读展示与渲染回归：绑定、恢复上下文、额度占用、无法核对缺口与旧版空态
+
+背景：实例替换、协调者替换与同工单新 Run 交接卡需要展示可核验的持久交接包；此前只读视图缺少列表展开（发现/决定/未决/证据）、字段级过期/缺失就地报错与旧版空态断言，且含 undefined 字段的包摘要经 JSON 持久化后会误报摘要不符。
+
+修改点：新增 client/src/handoff-package.js 只读交接包组件与字段级错误文案映射，接入实例交接卡、协调者交接卡与任务交接卡；修复展开按钮的 i18n 传参，展示版本/摘要、额度占用、无法核对项与可折叠技术详情（长摘要可换行）；交接包摘要/内容指纹先做 JSON 归一化，保证持久化前后一致；scripts/render-check.mjs 增加交接包版本摘要、缺口、折叠字段、发现/决定/未决/证据、旧版空态与过期就地报错断言，lib/live/handoff-package.test.js 增加摘要往返回归。
+
+验证：node --test lib/live/*.test.js 2506/2506；node scripts/render-check.mjs 899 项断言通过、0 失败；node scripts/build-client.mjs --check 通过；node scripts/check-keys.mjs 通过；npm run check:js 通过；node scripts/check-method.mjs 通过。
+
+### 旧 HTTP 工作流签收与验证导入补齐类型、规格漂移与跨请求复用守卫
+
+背景：旧 HTTP 兼容入口的 `workflow.accept` 与 `workflow.validation.import` 已具备受控写代理，但仍有三个边界缺口：`expectedRevision` 接受数组等非标量值经 `Number()` 强制转换后可能误签收；验证导入未校验运行副本 `specDrift` 与 `goal.specs.digest` 相对契约规格摘要的漂移；跨 `requestId` 复用同 ID 同内容记录时新批次元数据未记录原件的实际请求归属，导致后续重放被误判为批次原件不符。
+
+修改点：`lib/orchestration/legacy-runtime.js` 的 `workflow.accept` 仅接受数字或非空数字字符串作为 `expectedRevision`，拒绝数组、对象、布尔等类型；`workflow.validation.import` 在整批校验前拒绝 `ledger.specDrift` 或 `goal.specs.digest` 与契约 `specDigest` 不符的过期请求（409，零写入）。`lib/orchestration/legacy-records.js` 的 `recordBatches` 对正常归属本请求的成员保持 `{index,id,digest}` 形状，对复用自其他请求或无请求标记的同 ID 同内容原件额外记录 `originRequestId`/`originRequestIndex`，供重放时核对原件真实归属与固定摘要。`lib/live/legacy-http-write.test.js` 新增 3 项回归覆盖类型守卫、规格漂移与跨请求同 ID 复用/混合批次重放。不升 `package.json` 版本、不改 `CHANGELOG.md`、不改客户端与内嵌行为。
+
+验证：`node --test lib/live/legacy-http-write.test.js` 28/28 通过（新增 3 项先红后绿）；全量 Host 套件、发布工具、渲染检查与完整 gates 结果见交付报告。docs/ac-orch-progress.md、docs/handoff.md、docs/plans/a0/storage-slice.md 同步记录本次加固。
+
+### 旧 HTTP 验证导入按显式批次元数据拒绝缺件或损坏成员重放
+
+背景：`workflow.validation.import` 对同一 `requestId` 的重放原先只从可读原件重建批次集合；当批次中某条原件缺失、不可解析，重放缩短批次时会按剩余可读原件误判为完整批次并返回 200，未做到损坏/缺件 409 且零写入。
+
+修改点：`lib/orchestration/legacy-records.js` 新增 `legacyRecordBatchOf`/`legacyRecordBatchEntry`/`indexLegacyRecordBatch`，在台账 `state.json` 的 `recordBatches` 显式保存每个请求批次的成员数、顺序、ID 与固定摘要；`lib/orchestration/legacy-runtime.js` 的 `workflow.validation.import` 先扫描记录完整性并拒绝任何非孤儿可修复的缺失、不可读、索引不符或批次元数据不合法，再逐条重读批次成员原件校验 `requestId`/`requestIndex`/摘要/索引一致（缺失或不可解析均 409 `KERNEL_LEGACY_RECORD_CORRUPT` 零写入），最后才比对请求批次的条数与内容（缩短/扩展/内容变化 409 `KERNEL_LEGACY_RECORD_CONFLICT` 零写入）；成功导入或显式孤儿修复后原子写入批次元数据，完整同内容重放保持状态与原件字节/时间不变。`workflow.accept` 语义、插件路由鉴权、客户端、版本号与 `CHANGELOG.md` 均未改。
+
+验证：`lib/live/legacy-http-write.test.js` 新增“完整导入→删除或损坏成员原件→原批/缩短批重放”回归（含删除原件与索引、篡改批次元数据场景），25 项全部通过；`node --test lib/live/legacy-http-write.test.js` 25/25、`node --test lib/store.test.js lib/live/*.test.js` Host 2375/2375 通过。
+
+### 配置预览高风险路由文案与 Bot 节点名快照完整性修复
+
+背景：UC-CONFIG-PREVIEW 复核发现两处遗漏：设置页高风险确认块把路由/工作器的原始对象直接填入 `{from}`/`{to}`，渲染为 `[object Object]`；历史快照只把 `nodeRoles`/`stageRoles` 当作用户节点名映射，`nodeBots`/`stageBots` 中名为 `tokenizer`、`secret-review` 的节点会被脱敏规则误删，导致快照与恢复不一致。
+
+修改点：
+- `lib/live/config-impact.js`：导出 `formatRouting`/`formatWorkers`，复用影响预览的同一格式化文案。
+- `client/src/settings.js`：高风险变更的 `executor.routing`/`executor.workers` 使用共享格式化函数生成可读的 `from → to`；重建 `client/index.js`。
+- `lib/live/live-json.js`：将 `nodeBots`/`stageBots` 纳入不透明节点映射，节点名不再被秘密键正则误删；快照、差异与恢复保持一致，真实凭据键仍被过滤并由恢复保留当前值。
+- 测试：`lib/live/config-preview.test.js` 新增 Bot 节点名快照/差异/恢复用例；`scripts/render-check.mjs` 新增高风险路由/工作器可读文案断言。
+
+验证：Red 证据为修改前 `node --test lib/live/config-preview.test.js` 与 `node scripts/render-check.mjs` 均退出 1。修复后 `node --test lib/live/config-preview.test.js` 6/6；`node --test lib/live/*.test.js` 2474/2474；`node scripts/render-check.mjs` 通过（1 项既有 UAT 条件跳过）；`node scripts/build-client.mjs` 已重建产物，`node scripts/build-client.mjs --check`、`node --check index.js`、`node scripts/check-keys.mjs`、`npm run check:js`、`npm run types`、`node --test scripts/release.test.mjs` 12/12、`node scripts/check-method.mjs` 均通过。
+
+### 收紧只读岗位守卫判定、快照绑定与人工确认/改派入口
+
+背景：只读守卫复核发现正常只读任务会因只读约束被误拒、自由文本写任务在只读岗位被静默放行、未匹配语义未保守转人工审阅，且人工确认/改派缺少完整快照绑定、范围/仓库兼容校验与客户端弹窗交互；协同派发未始终使用实例冻结的 effectiveBrief。需要修复这些绕过与误拦，并补齐三入口与客户端渲染回归。
+
+修改点：`lib/live/role-guard.js` 按冻结 effectiveBrief、结构化交付与明确写指令判定，区分拒绝/未决/需审阅，补全输入快照摘要与确认适用范围（结构化写任务与 needs_review 不可确认）；`lib/live/executor.js`、`lib/live/engine.js` 与 `lib/live/workflow-run.js` 三入口统一先守卫后资源预留，协同按实例冻结 effectiveBrief workType 判定，确认/改派绑定完整输入与岗位快照并校验目标启用、可写、范围与仓库兼容，工单与改派决定均支持幂等重放与陈旧快照 409；客户端 `RoleGuardPanel` 以弹窗展示确认范围/改派范围，提供键盘 Esc、焦点返回、禁用原因与中英文文案，并重建 `client/index.js`。
+
+验证：`node --test lib/live/role-guard.test.js`（新增至 10 项，含执行器/工作流/协同三入口无工单、无 worker、无预算/名额副作用断言与冻结 brief 回归）；`node scripts/render-check.mjs` 新增只读守卫面板渲染与交互断言；全量闸门结果见工单报告。
+
+### 多子候选整合候选、独立复验与组合失败交付拒绝
+
+背景：既有冻结/漂移/验证现场保护只覆盖单个候选；多个独立子候选需要在同一已批准基线上确定性地整合，并以整合候选自身身份独立复验后才能交付（UC-CANDIDATE-INTEGRATION）。
+
+修改点：
+- 新增 `lib/live/candidate-integration.js`：只接受显式批准且可解析为 commit SHA 的基线；校验 2 个及以上互异原子子候选（各自独立复验通过、当前有效且绑定基线一致）；按 `(id, commit)` 规范排序后以 `git diff | git apply --index` 在 detached 临场确定性整合，重叠路径/无法确认顺序/补丁冲突/漂移/失效分别抛稳定 code（`integration.conflict` 等）；整合候选强制 `kind=integration`、独立 `intcand_<16位摘要>` 命名空间与前缀，摘要覆盖 schemaVersion/kind/基线/有序子候选绑定（id/commit/tree/digest/来源）/结果 commit/tree；复用既有 `freezeCandidate`/`candidateDrift`；不修改单候选冻结公式。
+- `lib/live/goals.js`：`refreshWorkflow` 投影 `workflow.integration`（当前/历史整合候选与拒绝审计）；`createIntegrationCandidate`（`requestId`+规范输入摘要幂等，异内容 409；失败只追加 `integration-rejection` 审计不进入候选列表）、`verifyIntegrationCandidate`（以整合候选为唯一输入创建独立 validation scene，校验前后漂移，写入 `integration-verification` 证据绑定整合候选身份并归档迟到结果）、`integrationDeliveryHold`（当前整合候选自身 passed 且未漂移才放行；失败/未验/被替代分别返回稳定 code 与中文原文）；并在 `WorkflowStore` 记录格式中放行新记录 kind。
+- `lib/live/engine.js`：新增受鉴权动作 `workflow.integration.create` / `workflow.integration.verify` / `workflow.integration.history`，actor 由服务端注入；`deliveryHold` 对整合目标独立判定并要求自身复验通过，单候选既有口径保持不变。
+- `client/src/cockpit.js` + `client/src/i18n.js`：验证台账内新增整合候选卡片（独立类型标记、基线/子候选来源/摘要/树、状态文字+图标、拒绝与组合失败证据、交付已阻止说明、独立复验动作与防重复/错误保留输入），中英双语词条；重建 `client/index.js`。
+- 测试 `lib/live/candidate-integration.test.js` 覆盖 AC-CANDIDATE-INTEGRATION-01/02/03；文档补充 `docs/pages.md` 验证台账说明。不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：
+- `node --test lib/live/candidate-integration.test.js`：7/7 通过（后续复核修复新增用例后共 10/10，见 `tkt_c9d3c51fe4c84871-candidate-integration-review-fixes.md`）
+- `node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`node scripts/render-check.mjs`、`node scripts/gates.mjs`：见工单报告
+
+### 旧 HTTP 兼容入口补齐工作流签收与验证记录导入受控写代理
+
+背景：旧 HTTP 兼容入口的 `goal/:id/action` 白名单缺少 `workflow.accept` 与 `workflow.validation.import`，旧客户端对运行副本中的验证工作流签收或导入人工/外部验证记录时返回 409 `KERNEL_COMPAT_WRITE_UNSUPPORTED`。需要按同一受控写代理模式补齐，保持不可变决定/原件、验收快照、幂等冲突、越权拒绝与运行副本重启持久语义。
+
+修改点：`lib/orchestration/legacy-records.js` 增加记录目录与 `recordRefs` 对账扫描 `listLegacyRecords`（缺失/空/不符的 kind/at/digest、不可解析与未索引证据均报告为待核对，孤儿决定保持可读但不自动回填索引）、不可覆盖原子写原件 `writeLegacyRecordOriginal` 与完整索引匹配 `legacyRecordRefMatches`；`lib/orchestration/legacy-program.js` 的验证求值改用共享完整性读取并导出证据可读性探测。`lib/orchestration/legacy-runtime.js` 白名单与字段校验新增两个动作，操作者始终由服务端注入并忽略请求体 `actor`：`workflow.accept` 仅接受 `validation-only` 且含 human `accept` 节点、目标未收口/停止/排队、契约已确认、上游全部成功、无 specDrift 与不可豁免硬规则、AC 求值为 `passed`/`accepted-with-exceptions` 且 `expectedRevision`/`expectedTarget`/`expectedAcceptanceDigest` 与重算验收快照一致的签收；按 `requestId` 派生确定性决定 ID，写不可变 `accept` 决定原件，写前写后重读决定与全部验证/例外原件并校验 `recordRefs` 一一对应及完整元数据/摘要（只校验不回填），成功后更新签收节点（`outputDigest`/`decisionRefs`/`outputs`/`summary`）、台账（`completed`/`report-delivered`/`outcome`/`acceptance`）与目标（`done`/`verdict`/`report-delivered` 与条件），同请求重放复用原件并返回 `replayed`、异内容 409，决定已落盘而台账未提交时同请求补齐台账且不生成第二份签名，原件缺失/篡改/索引缺失或字段不全/未索引证据/并发变化均 409 不自动修复、不伪造回执。`workflow.validation.import` 支持 `records`/`inputs`（`records` 优先）整批复用 `validateVerification` 校验记录 ID/类型/非空合法时间、AC 与契约修订/规格摘要/目标/环境/AC 摘要绑定且不代填被测身份，整批任一错误 400 零写入；预检同 `requestId` 完整批次集合（条数/索引/内容任一处不同即 409 零写入）、同 ID 内容与冲突、索引完整元数据后逐个原子写 `workflow/<goalId>/records/<id>.json`（0600，不覆盖历史字节）并单次提交 `recordRefs`，返回 `created`/`reused` 与原件引用，同请求重放不重写原件与索引，已索引记录缺失/空/不符的 kind/at/digest 返回 409 待核对且不从原件回填，孤儿原件同内容重放补齐索引且 `created=0`，缺件/损坏/索引不符/过期绑定/签收后导入拒绝。`lib/orchestration/legacy-http.js` 更新支持动作说明；插件路由鉴权、`legacy-state` 投影与既有旧写路由不改，不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：`lib/live/legacy-http-write.test.js` 25 项覆盖签收正常/重放/冲突/字段与快照守卫/原件篡改、不完整或错配 `recordRefs` 拒绝且不回填、非工作流/模板/上游/停止/硬规则/缺件/未索引证据与崩溃重放、导入正常 `created`/`reused`/冲突/整批原子/派生 ID/孤儿补索引/缺件损坏/不完整索引拒绝、同 `requestId` 缩短/扩展批次 409 零写入、完整导入后删除或损坏成员原件及元数据篡改的原批/缩短批 409 零写入、插件路由鉴权与 peer 操作者注入与文档碎片同步；`node --test lib/live/legacy-http-write.test.js` 25/25、`node --test lib/live/legacy-program.test.js` 6/6、`node --test lib/live/*.test.js` Host 2375/2375、`node --test scripts/release.test.mjs` 12/12 通过；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs`、`node scripts/render-check.mjs` 通过（另跳过 1 项 UAT 归属夹具）。不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+### 协同长消息原文归档分页回读，缺件或摘要不符的原件拒绝作为通过证据
+
+背景：协同消息此前在写入前按 4000 字符截断，列表投影无法区分摘要与完整原文，也没有按需取回原文的入口；证据与结论引用原件在缺失、不可读、大小或摘要不符时缺少统一原因码，签收与结论接受可能把不完整原件当作通过依据。
+
+修改点：`lib/live/coordination.js` 的 `addMessage` 完整持久保存原文与 `bodyMeta`/`bodyRef`，`_visible` 仅投递有界 `bodyPreview` 与 `truncated`/`bodyStatus` 标记，旧消息标记 `legacy-unverified`；新增只读 `messagePage` 按游标分页（字符与字节双上限、UTF-8 安全切分、重启可读、篡改/缺页报错），`backfillMessages` 增加游标与有界分页；`decideConclusion` 在证据未通过时追加拒绝历史并保留评估快照。`lib/live/evidence-claims.js` 新增 `inspectBinding`，区分 `evidence.missing/unreadable/size-mismatch/digest-mismatch/truncated/unbound/stale` 并阻断共识通过；`lib/live/goals.js`、`lib/live/verification.js`、`lib/live/acceptance-signature.js` 在验证投影与签收中统一核对原件存在性、可读性、大小与 sha256，异常时返回 `evidenceProblems`/稳定原因码并 409 拒绝签收；`lib/live/engine.js` 接入 `message.page`；`client/src/coordination.js` 与 `client/src/i18n.js` 增加截断标记、查看原文分页弹层、加载/错误重试/末尾状态、旧消息不可回读提示、拒绝原因与历史展示及中英词条，重建 `client/index.js`；文档补充 `docs/pages.md`。
+
+验证：新增 `lib/live/message-archive.test.js` 覆盖长消息完整持久化与投影截断、游标分页顺序/大小上限/重启回读/篡改报错、结论拒绝历史追加、证据缺件/不可读/大小不符/摘要不符拒绝通过及签收拒绝；更新 `lib/live/api.test.js`、`lib/live/coordination.test.js` 投影断言与渲染回归断言；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`npm run types`、`node scripts/check-method.mjs`、`node --test lib/store.test.js lib/live/*.test.js`、`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs` 均通过。
+
+### 加固长消息原文分页边界、拒绝签收原子性与原文状态文案
+
+背景：长消息原文分页在 `limit=1` 且游标/起始位置落在代理对时可能返回空页并重复游标；验收签收在核对证据前先落盘通过决定原件，失败签收会残留 `decision:'accept'` 记录；原文弹层在加载中或加载失败时仍显示“完整原文”，状态失真。
+
+修改点：`lib/live/coordination.js` 的 `sliceMessagePage` 保证至少推进一个完整码点（代理对不拆分），`messagePage` 拒绝落在代理对中间的游标并返回稳定 400 错误；`lib/live/workflow-store.js` 新增 `commitRecord`，在同一串行事务内先校验、再写不可变原件与索引，失败不残留新原件；`lib/live/goals.js` 的 `acceptWorkflow` 改用 `commitRecord` 原子完成证据复核与签收，拒绝时不产生通过决定记录；`client/src/coordination.js` 仅在原文加载完成且到达末尾时显示“完整原文”，部分加载显示“已加载部分原文”，加载中/失败不显示完整标记，并重建 `client/index.js`。
+
+验证：`lib/live/message-archive.test.js` 新增 `limit=1` 代理对分页推进与非法游标拒绝用例；`lib/live/goals.test.js` 强化失败签收不残留通过决定原件与崩溃孤儿恢复断言；`scripts/render-check.mjs` 新增加载中、首页部分加载、加载失败不显示“完整原文”及到末尾才显示的断言；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node --test lib/store.test.js lib/live/*.test.js`、`node scripts/render-check.mjs` 均通过。
+
+### 跨入口统一目标决定请求身份与并发竞争守卫
+
+背景：目标决定（AC/契约确认、计划采纳/拒绝/修订、发现处理、节点动作等）此前分别依赖各入口的请求编号与进程内锁，群回复、面板与 API 对同一决定缺少统一身份与跨进程串行边界；同键异内容、跨目标或过期快照的拒绝留痕不统一，双入口并发需要保证只生效一次。
+
+修改点：新增 `lib/live/decision-lock.js`（stateDir 级跨进程文件锁与进程内队列，过期/死进程回收）和 `lib/live/decision-request.js`（统一请求身份 `{version, goalId, action, snapshot, contentDigest, requestKey}`、规范化语义摘要排除操作者/来源/传输元数据、共享登记 `decision-requests.json`、同键重放/409 冲突/跨目标与伪造目标拒绝、拒绝留痕到 stale-decision）；`lib/live/goals.js` 的 AC 确认、契约/候选确认、节点改派/重试、发现处理、例外、签收接入守卫并保留无 requestId 旧调用兼容与原件重放校验；`lib/live/engine.js` 的计划决定（采纳/拒绝/修订）与群/面板入口收口到同一守卫，计划副作用不重复；补充中英文 `reason.decision.*` 文案并重建 `client/index.js`；在 `docs/reference/goal-contract.md` 记录统一身份、串行边界与错误语义。
+
+验证：`node --test lib/live/*.test.js` 2487/2487 通过（新增 `lib/live/unified-request.test.js` 6 项覆盖统一身份、幂等重放、异内容/过期快照 409 留痕、跨目标与伪造目标、双入口及跨进程并发、计划副作用不重复）；`npm run check:js`、`npm run types`、`node --check index.js`、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`node scripts/render-check.mjs`、`node scripts/check-method.mjs` 均通过。
+
+### 收口跨后端桥协调者替换的接手校验与认证 actor 实例绑定
+
+背景：跨后端执行桥复核发现协调者替换直接调用协同 `replaceCoordinator`，绕过 `acceptHandoff` 的权限、预算、
+预留、幂等回执与计费校验；普通协同消息仍可自选已有 `fromInstanceId` 获得 verified origin，缺少认证 actor
+到实例的绑定与跨 peer 冒充反例。
+
+修改点：
+- `lib/live/engine.js`：`replaceCollaborationCoordinator` 在切换前调用 `loadHandoffPackage`（透传
+  `payload.bridge`、`runId`）走完整 `acceptHandoff` 校验；失败回滚交接加载回执、bridge 接手回执/计费、角色
+  变更与交接包，重试幂等只计费一次。新增 `_actorForPeer` 与 `_assertInstanceActorBinding`，普通
+  `message.add`、`bridge.exchange-evidence`、`bridge.tool-downgrade` 校验实例 `createdBy` 与认证 actor
+  绑定；认证 peer 无绑定实例不得落 operator/verified 来源。目标、实例、协同、计划采纳/修订与任务派单方法透传
+  `peer`。
+- `lib/live/cross-backend-bridge.js`：新增 `rollbackHandoff` 回滚未提交的接手回执与计费。
+- `lib/live/handoff-package.js`：新增 `removeReceipt` 回滚未提交的持久加载回执。
+- `lib/live/roles.js`：新增 `restoreInstances`，重放分支接手失败时恢复继任/前任实例快照（含所有权纪元与写撤销刻），
+  保证同 `requestId` 重试不被陈旧纪元拒绝。
+- `index.js`：目标、实例、协同写路由透传认证 `peer`。
+- `lib/live/cross-backend-bridge-wiring.test.js`：补协调者替换越权/篡改预算拒绝、失败原子回滚与重试幂等计费
+  反例、重放分支接手失败回滚与重试案例，跨 peer/未认证冒用 `fromInstanceId` 拒绝与本人成功案例，以及真实 HTTP
+  路由透传 peer 的冒充反例。
+- `docs/cross-backend-bridge.md` 同步替换接手与 actor 绑定规则。
+
+验证：`node --test lib/live/cross-backend-bridge-wiring.test.js lib/live/cross-backend-bridge.test.js
+lib/live/roles.test.js lib/live/handoff-package.test.js lib/live/coordination.test.js lib/live/wait-cycle.test.js
+lib/live/api.test.js` 175/175 通过；全量 `node --test lib/store.test.js lib/live/*.test.js` 2556/2556 通过；
+`npm run check:js`、`node scripts/render-check.mjs`、`node scripts/check-method.mjs` 通过。
+
+### 协同成员定向消息、按接收者分态回执与乱序/失败恢复
+
+背景：协同成员交流此前只支持广播式记录与单一 status，无法指定接收实例、追踪按接收者的投递与处理状态，也缺少乱序去重、缺失补读、投递失败重试幂等与回应证据关联。本改动实现 `docs/specs/use-cases/fix-targeted-message.md`（UC-TARGETED-MESSAGE）的定向投递、分态回执、恢复与面板追溯，不改变既有观察/提问/回答/冲突/解决与建议流程；被测版本未确认。
+
+修改点：`lib/live/coordination.js` 扩展消息 schema：新增 `toInstanceId`、`taskId`、`expectedAction`、`evidenceRefs`、`snapshot{seq,planRevision,taskSnapshot}`、`actionResult`、`replyTo`/`replyIds`，按接收者独立维护 `receipts`（`deliveryStatus`、`deliveredAt`、`readAt`、`repliedAt`、`resolvedAt`、`lastDeliveryError`、`deliveryAttempts`、`retryable`），状态只前进不倒退且 resolved 与 replied 独立；旧消息读取时归一化并保留旧字段。消息按协同 `seq` 升序去重排序，`clientId` 在协同内幂等，同 `clientId` 异载荷抛 `coordination.message-client-conflict`；`_visible` 输出缺失序号区间 `messageGaps`；新增 `markMessageRead`、`recordDeliveryOutcome`、`backfillMessages`（按区间返回且不重复已有消息），`resolveMessage` 支持 `instanceId` 校验接收者，回应原子校验接收实例身份、证据非空、期望动作需 result，写入回应并推进原消息回执 `replied`/`resolved`，原消息仍可追溯。`lib/live/engine.js` 在 `addCollaborationMessage` 校验发送方/接收实例存在、有效、同目标范围且任务属于当前计划，跨目标/未知实例/空接收者拒绝并在事件中留痕（不含正文）；新增 `_deliverTargetedMessage` 与 `readCollaborationMessage`、`retryCollaborationMessage`、`listCollaborationMessages`、`backfillCollaborationMessages`，投递失败记录原因可重试，重试成功仅首次产生状态变更、事件与自动唤醒；新增 `message.list`/`message.read`/`message.retry`/`message.backfill` 协同动作。`client/src/coordination.js` 协同视图新增接收实例选择、期望动作、证据引用、版本快照提示；消息行展示接收实例（同岗不同实例以名称+ID 区分）、任务、期望动作、证据引用、版本快照、回应关联跳转、缺省不臆造的 delivered/read/replied/resolved 分态与时间、投递失败原因与重试、标记已读、缺失序号区间补读、长文本展开及回应弹窗（证据/期望动作结果/同时解决）；`client/src/i18n.js` 补充 8 条新 Host reason code 中英文文案，`scripts/render-check.mjs` 增加定向消息夹具与 7 项 AC-TARGETED-MESSAGE-03 断言；重建 `client/index.js`，不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：`node --test lib/live/coordination.test.js lib/live/api.test.js` 115/115 通过（AC-TARGETED-MESSAGE-01/02 定向投递、拒绝留痕、分态时间、乱序去重、补读、失败重试幂等、回应关联更新原状态，含 `message.retry` API 路由幂等不重复投递）；`node --test lib/live/*.test.js` Host 2400/2400 通过；`node --test --test-name-pattern "AC-TARGETED-MESSAGE" lib/live/coordination.test.js` 红测对旧 Host 源失败 2 项后转绿；`node scripts/render-check.mjs` 红测对旧客户端源失败 8/808 后转绿（新 7 项 AC-TARGETED-MESSAGE-03 断言通过，退出码 0，仅跳过既有 UAT 归属 1 项）；`node --check index.js`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs` 通过。
+
+### 整合候选基线改绑失效守卫与失败详情可访问性
+
+背景：独立复核发现契约基线改绑后旧整合候选仍可在投影中显示为当前通过，且复验、子候选校验、交付绑定缺少与当前 `contract.target` 的一致性核对；整合候选失败详情也缺少 `aria-live` 状态播报与带 `aria-expanded` 的可展开原生按钮。
+
+修改点：
+- `lib/live/goals.js`：新增整合基线规范化与一致性校验助手；`confirmWorkflowTarget` 在基线改绑时标记旧整合候选为 `stale`；`integrationViewOf` 将基线或子候选 `baseSha` 不匹配当前契约的候选投影为已过期；`_integrationChildCheck` 校验 `child.baseSha` 且排除整合自身验证记录；`createIntegrationCandidate` 拒绝基线不一致的子候选；`verifyIntegrationCandidate` 在复验前（含幂等重放）与复验收尾核对当前基线与已批准契约，变化后写入失败检查、原因与证据；`integrationDeliveryHold` 在放行前核对候选/子候选基线与 `contract.target`，漂移一律返回 `engine.delivery-integration-drift`。
+- `lib/live/engine.js`：`bindIntegrationDelivery` 在改动交付工作树前校验候选与子候选基线仍匹配当前已批准契约，旧基线候选直接拒绝。
+- `client/src/cockpit.js`：整合候选状态区使用 `role="status"`/`aria-live="polite"` 播报；过期状态中英双语展示并禁用复验；失败详情默认收起，由带 `aria-expanded`/`aria-controls` 的原生按钮展开/折叠失败检查与证据，交付阻止说明保持 `role="alert"`；重建 `client/index.js`。
+- 测试与文档：`lib/live/candidate-integration.test.js` 增加基线改绑与复验期间改绑的失败测试；`scripts/render-check.mjs` 增加 `aria-live`、失败详情展开/收起的可访问性断言；更新 `docs/pages.md`。
+
+验证：
+- `node --test lib/live/candidate-integration.test.js`：14/14 通过
+- `node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`node scripts/render-check.mjs`：通过（render-check 920 项）
+
+### 配置预览计数同源、恢复前影响预览与岗位名脱敏修复
+
+背景：UC-CONFIG-PREVIEW 复核发现：仓库编辑弹窗的高风险确认块未复用保存前影响列表；客户端预览按工单阶段计数而 Host 按活跃 Run 计数，历史快照与保存前预览不一致；恢复旧快照前没有影响预览；缺少新运行使用新生效值与在跑任务保留快照的集成断言；秘密键正则误伤 nodeRoles/stageRoles 中名为 tokenizer/secret-review 的节点。
+
+修改点：
+- `lib/live/live-json.js`：`nodeRoles`/`stageRoles` 作为不透明映射处理，秘密键正则不再误伤节点名，快照与差异保留这些岗位；新增只读 `previewRestoreLiveConfig`，与恢复共用目标解析与影响预览；旧快照缺容器时仍保留当前凭据指针（`secretLeaves`）。
+- `lib/live/engine.js`、`index.js`、`client/src/live-model.js`：新增恢复前影响预览接口（`POST engine/settings/history/:id/preview`，不改写文件）；`status.load.activeRuns` 与保存/恢复的 `previewContext().running` 同源。
+- `client/src/settings.js`、`i18n.js`、`style.js`：预览优先使用 `load.activeRuns`；仓库编辑高风险确认块同时渲染共享影响列表；历史行「恢复」先展开同源影响预览并确认，取消不写入；预览错误 `role=alert`，补齐中英文文案。
+- 测试：`config-preview.test.js` 覆盖节点名脱敏、恢复预览只读与一致性、旧快照回退；`engine.test.js` 断言 `activeRuns` 与恢复预览/恢复计数一致；`executor.test.js` 集成断言在跑 Run 保留原快照、新 Run 使用新生效值；`render-check.mjs` 覆盖高风险同源列表、恢复预览交互与错误态。
+
+验证：Red 证据 `node --test lib/live/config-preview.test.js lib/live/engine.test.js && node scripts/render-check.mjs` 在基线退出 1。实现后：`node --test lib/live/*.test.js` 2473/2473（含 `config-preview.test.js` 5/5、`engine.test.js` 165/165、`executor.test.js` 新增集成用例）；`node --test scripts/release.test.mjs` 12/12；`node scripts/render-check.mjs` 通过（新增 8 项断言，1 项既有 UAT 条件跳过）；`node scripts/build-client.mjs` 已重建 `client/index.js`；`node scripts/check-keys.mjs`、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run check:js`、`npm run types`、`node scripts/check-method.mjs` 均通过。
+
+### 补齐互等解除的计划修订授权、恢复幂等、未知核对与面板冲突/损坏态
+
+背景：复核发现互等解除的改派/打破依赖/终止未完全复用计划修订授权、必需任务与在飞守卫；恢复 outbox 缺少锁与持久幂等，resume 未推进恢复，unknown 无核对入口；面板缺少引用链接、禁用原因、409 冲突与台账损坏失败关闭展示。
+
+修改点：coordination/engine 补齐解除快照与计划版本校验、必需任务/在飞守卫、outbox 串行锁与重启幂等、resume 恢复推进及 unknown 核对 `wait.reconcile`；面板新增任务/实例/工单/消息引用入口、禁用原因明示与本地化、陈旧冲突重载及损坏台账告警；补充并发/重启/陈旧/权限/防伪造测试与 render-check 断言；重建 client/index.js。
+
+验证：node --test lib/live/*.test.js 2406/2406；node --test lib/live/wait-cycle.test.js 6/6；node scripts/render-check.mjs 退出码 0；build-client --check、check-keys、check-method、check:js、node --check index.js 通过。
+
+### 引擎停止等待在途现场队列恢复，避免测试清理竞态
+
+背景：`refresh()`/`start()` 以 `void flushPromotedSites()` 触发后台现场队列恢复，测试清理在后台仍持有
+`sites.lock` 时删除临时 stateDir，偶发 `ENOTEMPTY` 导致 Host tests 在 CI 失败（AC-LOAD-REPLAY-03 回归）。
+
+修改点：`Engine.stop()` 返回在途 `flushPromotedSites` 的收敛 Promise（无在途任务时立即完成，调用方可选 `await`）；
+`engine.test.js` 补「stop 等待在途现场队列恢复」回归用例并等待 stop 后再清理；`i18n-engine-status.test.js`
+在删除临时目录前 `await engine.stop()`。不改业务语义，不改客户端。
+
+验证：`node --test --test-name-pattern "stop waits for an in-flight" lib/live/engine.test.js` 通过；
+`node --test lib/live/i18n-engine-status.test.js` 连续 15 次通过；完整 Host 测试 2535/2535 通过，配置/类型/文档/渲染/
+发布工具闸门均通过。
+
+### 修复依赖互等环改派失败、部分 obsolete 副作用与同请求重放不续跑
+
+背景：复核发现依赖互等环把改派投影为可用但新计划必然因依赖成环失败；改派继任任务换 key 后其它任务 dependsOn 悬空；提案失败前旧实例任务已被标 obsolete；同 requestId 重放不重试 failed outbox，解除与一次性恢复无法完成。
+
+修改点：coordination 增加计划依赖环检测，依赖互等时投影禁用改派并以 409 拒绝且不落决定；engine 改派继任任务沿用旧任务 key 作为新任务 key 以重连依赖，旧任务 obsolete 移到新计划提案成功之后执行；解除路由同 requestId 重放继续执行未完成 outbox，unknown 步骤作为顺序屏障不盲重试；补齐中英文禁用原因词条与 render-check 断言，新增回归测试并重建 client。
+
+验证：node --test lib/live/wait-cycle.test.js 11/11。
+
+### 收紧结构化 report 的只读守卫放行并补齐常见写任务识别
+
+背景：复核发现只读岗位收到 `deliverable=report`、`structured=true` 的任务时，若标题/描述为“把接口对接一下 / 对接登录接口 / 登录问题要改 / 接入支付接口 / 上线新版本 / integrate the login API / apply the patch / drop the old column”等常见写任务，会凭 `structuredTask`/`readIntent` 直接放行；未分类文本同样可能静默放行。
+
+修改点：`lib/live/role-guard.js` 扩展中英文写指令与变更语气模式（对接/接入/上线/升级/“要改”与 integrate/apply/drop 等），任务字段逐条分类，任何未分类文本不再因结构化 report 或单字段 readIntent 放行而转 `role_guard_review_required`；可写/中性岗位的 report 放行同样要求字段全部已分类。`lib/live/role-guard.test.js` 新增两组断言覆盖 8 条写任务在 title/body/description 的双向场景与未分类文本等待审阅。
+
+验证：`node --test lib/live/role-guard.test.js` 18/18；`node --test lib/live/*.test.js` 2429/2429；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/render-check.mjs` 均通过（未改 client/src，无需重建 client/index.js）。
+
+### 独立内核目标访问授权变更入口
+
+背景：独立内核迁移目录的目标读取权限此前只能手工改运行副本策略文件，缺少持单控制者锁的授权变更命令、操作者归因与不可变审计；根目录旧 Engine 文件被内核存储拒绝，坏策略/账本需失败关闭且不能破坏迁移快照与现有 HTTP 404/403/503 边界。
+
+修改点：新增共享纯规则 `lib/goal-access-policy.js`（严格 v1 校验、规范 JSON/SHA-256、`goals` 与可选 `requiredTaskCancellers` 去重排序、未知字段与非法 peer 拒绝、64 KiB 上限），`lib/live/goal-access.js` 改为复用同一解析并保持缺策略认证边界、坏策略 503、未授权 404、全局 403 与 `canCancelRequiredTask` 语义。新增 `lib/orchestration/access-policy.js`：`KernelControl.accessShow/accessSet` 与 `scripts/kernel-control.mjs access-show|access-set /abs/policy.json` 在单控制者锁与迁移/回滚守卫下读写有效策略，输入严格为 `{operator,reason,policy}` 且操作者与原因必填，输入文件先以 `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` 打开并由 `fstat` 校验绝对路径/非符号链接/普通文件/属主/不可他人写，再以固定 64 KiB+1 字节缓冲循环读取（FIFO 不阻塞，增长竞态仍拒绝超限）；`requiredTaskCancellers` 省略继承当前策略、显式 `{}` 清空。实际变更才按需装配私有运行副本并只写 `legacy/runtime/state/goal-access.json`（0600，临时文件+fsync+原子替换），不写根目录旧文件也不改 `legacy/state` 快照；规范策略相同幂等且不增审计、不装配副本。追加式不可变审计账本 `goal-access-ledger.json` 记录 revision/时间/操作者/原因/前后摘要/前条摘要/自身摘要，提交日志 `.goal-access-journal.json` 按“日志落盘→替换策略→替换账本→删除日志”提交并在下次锁内恢复或返回 `KERNEL_ACCESS_RECOVERY_REQUIRED` 失败关闭；新增错误码 `KERNEL_ACCESS_INPUT_INVALID`/`KERNEL_ACCESS_POLICY_CORRUPT`/`KERNEL_ACCESS_LEDGER_CORRUPT`/`KERNEL_ACCESS_SHADOWED`/`KERNEL_ACCESS_RECOVERY_REQUIRED`，未迁移/回滚/锁占用沿用既有内核错误，根目录有效策略遮蔽时 show 报告实际来源而 set 拒绝写入。插件 HTTP 与重启保持不改业务路由、schema 或客户端；`docs/plans/a0/storage-slice.md` 与 `docs/ac-orch-progress.md` 补对应说明，不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：新增 `lib/live/kernel-access.test.js` 6 项覆盖授予/收紧/恢复、`requiredTaskCancellers` 继承/清空、规范幂等与审计不增、审计字段与不可变回读、坏输入与不安全文件拒绝、锁/关闭句柄/未迁移/回滚/根遮蔽/坏策略/坏账本/日志崩溃恢复、迁移目录插件路由即时生效/撤权/坏策略 503/重启保持、快照与 manifest 未变及文档检查；`node --test lib/live/*.test.js` 2333/2333、`node --test scripts/release.test.mjs` 12/12、`node scripts/render-check.mjs` 791 项通过（另跳过 1 项 UAT 归属夹具），语法/构建一致性/词条/类型/checkJs/文档/方法检查通过。
+
+### 收口跨后端执行桥的权威身份、交接校验与可访问性
+
+背景：跨后端执行桥复核发现任务包身份仍信任 payload 自报、`reconcile` 用了错误的预留键、默认交接包跳过
+核心校验且可按 run 重复计费、工具降级使用未入账任务包与错误错误码，以及降级确认/错误聚焦/对话框键盘
+可达性缺少生产断言。
+
+修改点：
+- `lib/live/engine.js` 身份来源只取服务端登记的任务包与权威 run/instance/role 记录，普通协同消息也写入
+  `origin` 并拒绝声明伪造身份；`reconcile` 改用 `attempt.reservationId`；`loadHandoffPackage` 强制走
+  `acceptHandoff` 校验默认交接包，重复加载同摘要/同 run 幂等、异 run 返回冲突；工具降级要求任务包已入账且
+  权限为子集，确认码统一为 `bridge.tool.downgrade-confirm`。
+- `index.js`/`lib/live/decision-request.js` 身份黑名单补 `instanceId`/`runId`，仅对既有的读回执/列表类
+  协同动作保留 `instanceId` 成员寻址；`lib/live/executor.js` 移除不存在的工具清单注入并修正降级错误码；
+  `lib/live/roles.js` 生成持久交接包时写入默认权限与预算预留上下文。
+- `client/src/bridge.js` 将降级确认与显式核对拆为独立 `role=dialog`（焦点陷阱、Escape 关闭并还原焦点），
+  未确认前不提交，错误出现后聚焦首个可操作控件（加载错误聚焦重试）；`scripts/render-check.mjs` 补相应断言。
+- `docs/cross-backend-bridge.md` 同步校验、接手与可访问性语义。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js` Host 2553/2553；桥接单测与生产接线测试 14/14；
+`node scripts/render-check.mjs` 通过；`node --check index.js`、`build-client.mjs --check`、`check-keys.mjs`、
+`npm run check:js` 均通过。
+
+### 换版失效与迟到归档补齐 Engine 守卫、共享归档与客户端 409 交互
+
+背景：复核发现迟到协同消息未经过 stale 守卫且 stale 时仍按成功返回；GoalStore 与 CoordinationStore 各自持有归档实例导致写入丢失且 API 筛选不全；首次确认 target 即产生失效事实与阻塞待办；绑定候选未递增契约 revision；迟到验证导入返回 400；客户端协同侧缺少 stale 归档与 409 交互。
+
+修改点：`lib/live/stale-decision.js` 按归档文件路径共享同一 `StaleDecisionArchive` 实例与写入队列；`lib/live/engine.js` 将 `message.add` 显式版本绑定接入 stale 守卫（含仅旧 target），迟到消息只归档并返回 409、不写拒绝事件不改当前状态，`coordination/stale-decisions` 路由补全 scope/goal/target/inputKind/requestId/messageId/status/versionKey/planId/planRevision/contractRevision 筛选；`lib/live/coordination.js` 计划决定/回复/消息的旧 target 同样归档 409；`lib/live/goals.js` 首次确认不生成失效事实、`bindWorkflowCandidate` 递增 revision、迟到验证导入返回 409；`client/src/coordination.js` 增加只读迟到归档表（>3 条折叠、aria-expanded、长 ID 换行）、失效摘要与 409 交互（保留草稿、清除旧勾选、禁用提交、刷新后聚焦 role=alert、手动重试），补齐中英文 i18n 与 render-check 断言，重建 `client/index.js`。
+
+验证：`node --test lib/live/*.test.js` 2449/2449 通过；`node scripts/render-check.mjs` 852 项通过、0 失败；`node scripts/check-keys.mjs` 通过；`node scripts/build-client.mjs --check` 通过；`npm run check:js` 通过；`node scripts/check-method.mjs` 通过。
+
+### 假设与反证绑定原件版本，缺少实验证据的共识保守拒绝
+
+背景：协同结论包与工作流报告此前依赖自述与任务完成情况，缺少可核对的原件版本绑定与逐项验证，无法区分假设、观察、已证实与反证，容易在无实验支持时自动验收并关闭协同。
+
+修改点：新增 `lib/live/evidence-claims.js`（主张规范化、原件 sha256/字节/时间/目标/责任方/实例绑定、原件失效与缺失派生、验证台账逐项校验、可区分假设的实验建议）；`lib/live/coordination.js` 消息/结论接入结构化主张与证据绑定，`submitConclusion`/`decideConclusion`/`closureFacts` 以独立验证台账与新鲜绑定为准，未就绪时保持未决或建议并返回实验建议，不写 accepted/closed；`lib/live/engine.js` 提供 `goals.evaluateEvidence` 只读台账；`lib/live/workflow-run.js` 校验节点报告结构化主张，`lib/live/collab-handoff.js` 只交接证据校验通过的已接受结论；`client/src/coordination.js` 与 `client/src/i18n.js` 增加主张表单、逐项校验、失效/缺失与实验建议展示（中英文），并重建 `client/index.js`；更新 `docs/pages.md` 与渲染断言。
+
+复核修复：报告与协同提交强制校验假设/反证/已证实的提交实例、目标、验证责任方与显式原件摘要/字节/时间，缺项、空证据或伪造拒绝；验证台账适配与协同转接强制校验 goalId/planId/planRevision/target；已验收结论在读取与交接时按当前原件、计划、目标重新求值；补齐 14 个原因码中英文文案并重建客户端；render-check 的固定等待按 0.35 缩放以在 180 秒预算内完成全部断言。
+
+验证：新增 `lib/live/evidence-claims.test.js` 覆盖绑定、双方来源、篡改与缺失失效、无实验/无台账保守拒绝、有效台账通过、实验建议与报告校验；补充 `lib/live/coordination.test.js` 自动验收/收口阻断用例；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`npm run types`、`node --test lib/store.test.js lib/live/*.test.js`、`node scripts/render-check.mjs`、`node scripts/check-method.mjs` 均通过。
+
+### 待办按阻塞影响与等待时长排序，支持单项置顶与合并提醒
+
+背景：待办板原先只按目标分组展示，缺少确定性的注意力优先级、人工置顶入口；多条待决定事项只能逐条通知，容易刷屏且提醒已读/关闭与决定授权边界不清。
+
+修改点：Host 为目标/inbox 待办投影补充稳定 `impact` 与 `since`（保留旧投影回退与 `needsHuman` 判定），新增独立原子台账 `lib/live/attention-pins.js` 与 `POST engine/attention/pin` 幂等置顶接口；`lib/live/notify.js`/`lib/live/outbox.js` 按决定聚合提醒、逐决定保留来源状态与原路径、以批次/决定键幂等去重，新增只改提醒态的 `POST engine/notification/:id/read|close`。客户端 `buildAttentionGroups` 按置顶 → 阻塞影响 → 等待时长 → 稳定键码点序排序，拆分待办行打开按钮与置顶兄弟按钮（`aria-pressed`、焦点可见），展示排序依据、影响层级与合并提醒卡片，补齐中英文词条与窄屏/长文本样式；同步更新 `docs/pages.md`、`scripts/render-check.mjs` 并重建 `client/index.js`。
+
+验证：`node --test lib/store.test.js lib/live/*.test.js` 2479/2479 通过（新增 `lib/live/attention-priority.test.js` 5 项及 goals-attention/inbox 断言）；`node scripts/render-check.mjs` 883 项通过 1 项跳过（含 AC-ATTENTION-PRIORITY 排序依据、置顶 API 重排、无障碍、合并提醒只读与中英文断言）；`node scripts/check-keys.mjs`、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run check:js` 通过。
+
+### 协同普通只读修订的观察轮次与只提示
+
+背景：协同允许普通只读修订反复进入待采纳，需要按目标观察轮次并在达到可配置阈值时只提示一次，同时明确提示不构成授权、不自动采纳。
+
+修改点：Host 在 `coordination.json` 新增可选 `observations`（schema 1 兼容），按目标与 ordinary 类别幂等计数、阈值只生成一次 prompt/`plan.observation` 事件并持久化；采纳/拒绝/替代关闭提示且不改计数与策略；新增 `observation.read`/`observation.ignore` 动作与惰性超时，均只更新提示状态。`workflow.coordination.observationThreshold` 默认 3（repos 归一化 + live-json 校验）。Host 在协同视图与目标摘要暴露只读 `observation`（含确定性差异与影响摘要）。客户端新增待采纳计划观察卡（轮次/阈值、差异/影响、仅提示徽标、已读/忽略按钮与中英文词条）、目标页观察标记及事件词条；旧数据/旧 Host 缺字段回退隐藏。补 docs/pages.md 说明与 client 构建产物。
+
+验证：Host 测试 2397/2397 通过（含新增观察 5 项与配置归一化断言）；render-check 801/801 通过；build-client --check、check-keys、types、check:js、release 测试与 check-method 均通过。
+
+### 补全按需岗位生命周期：草案随采纳发布与幂等复用、在用影响预览与版本冻结
+
+背景：按需生成的岗位草案、重复内容复用、计划拒绝后的零副作用，以及停用/移除/新版本对在用实例与历史任务的影响边界此前缺少完整实现与验证。
+
+修改点：`lib/live/roles.js` 草案来源/计费字段与未知用量、createRole 规范化摘要复用（仅 active/draft 自定义岗位，旧 Bot 不参与）、影响投影逐条任务与版本预览冻结说明、disable/remove 并发 `expectedVersion` 校验与计费确认幂等；`lib/live/coordination.js` 提案 `requestId`+摘要幂等与重启冲突；`lib/live/engine.js` 协调者采纳发布/计费确认、拒绝零发布与失败清理；客户端岗位库影响/预览弹窗与协同待采纳卡展示来源、复用、消耗、受影响任务与冻结提示，并补中英文案；补充 `lib/live/roles.test.js`、`lib/live/coordination.test.js` 与 `scripts/render-check.mjs` 断言，更新 `docs/pages.md`。
+
+验证：`node --test lib/live/roles.test.js lib/live/coordination.test.js` 全绿；`node --test lib/live/*.test.js` 2539/2539 通过；`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`node scripts/render-check.mjs` 通过（本碎片提交前由执行器闸门复跑）。
+
+### 整合候选依赖引导测试在登录 shell 重置 PATH 后仍保留 Node 路径
+
+背景：`lib/live/candidate-integration.test.js` 的 pnpm shim 通过 `BASH_ENV` 在登录 shell 读完 profile 后前置 shim 目录，但 Ubuntu runner 的 profile 可能重置 PATH，导致后续前端闸门里的 `node -e ...` 找不到 Node（exit 127）；本地 mock PATH 测试未覆盖这一层，表现为 CI `test (22)` 失败。
+
+修改点：
+- `BASH_ENV` 同时前置 `binDir` 与 `dirname(process.execPath)`，确保无宿主 pnpm 且登录 profile 重置 PATH 时，pnpm 走测试 shim、Node 仍可执行；不修改生产代码。
+- 断言保持：`bootstrap:pnpm`/`gate:frontend` 通过，shim 参数日志为 `install --frozen-lockfile`。
+
+验证：
+- Red：`env -i PATH=/usr/bin:/bin HOME=/tmp/tkt_8c04-redhome /tmp/node22official/bin/node --test --test-name-pattern "default verifier runs executor dependency bootstrap" lib/live/candidate-integration.test.js` 修复前 `gate:frontend` 失败 `exit=127`，退出码 1（日志 `/tmp/tkt_8c04-red.log`）。
+- Green：同一模拟 profile 重置 PATH 的命令通过；另在无 pnpm 的 `PATH` 下 Node 22 运行 `node --test lib/live/candidate-integration.test.js` 14/14 通过。
+
+### 定向消息补同协同成员校验与接收者身份强制
+
+背景：定向消息评审发现同目标但属于其他协同的实例仍可作为发送方或接收者，且 `message.resolve`/`message.retry` 在缺失 `instanceId` 时默认按接收者处理，发送方可越权推进接收者回执为 resolved；面板解决定向消息时也未携带身份。本改动收紧同协同成员边界与接收者身份校验，不改变既有观察/提问/回答/冲突/解决与建议流程。
+
+修改点：`lib/live/engine.js` 在 `addCollaborationMessage` 对 `fromInstanceId` 与 `toInstanceId` 增加 `scope.collaborationId === collabId` 校验，跨协同（含同目标不同协同）拒绝并记录脱敏拒绝事件，错误码 `coordination.message-member-outside-collaboration`；`_deliverTargetedMessage` 增加 `collaboration-mismatch` 失败原因，实例被改绑到其他协同后重试投递失败且保持可重试；`retryCollaborationMessage` 要求显式 `instanceId` 且等于接收实例，不再回退默认接收者。`lib/live/coordination.js` 的 `resolveMessage` 对定向消息要求显式 `instanceId` 且等于 `toInstanceId`，缺失或发送方/第三方身份均抛 `coordination.message-reader-mismatch` 且不改变状态。`client/src/coordination.js` 的 `resolveMessage` 解决定向消息时携带 `toInstanceId` 作为 `instanceId`；`client/src/i18n.js` 补 `coordination.message-member-outside-collaboration` 中英文 reason 文案；重建 `client/index.js`，不升版本、不改 `CHANGELOG.md`。
+
+验证：`node --test --test-name-pattern "AC-TARGETED-MESSAGE" lib/live/coordination.test.js` 红测 2/2 失败（同目标跨协同实例被接受、缺失身份 retry/resolve 被接受）后转绿 2/2；`node scripts/render-check.mjs` 红测 1/809 失败（定向解决未携带 instanceId）后转绿；新增断言覆盖跨协同发送/接收/双向拒绝与脱敏留痕、缺失身份与发送方越权解决不改变状态、缺失身份补投拒绝、改绑跨协同补投失败 `collaboration-mismatch` 并恢复后可重试、面板解决定向消息携带接收实例身份。
+
+### 整合候选验证证据绑定冻结候选与权威工单来源并防伪子候选
+
+背景：G-000087 第 8 轮复核发现生产 gate/fullVerify/autonomous 验证记录缺少 `candidate` 身份与 `ticketId`/`source` 来源，`eligibleChildren` 依赖 `record.candidate` 导致真实目标无可选子候选，`_integrationChildCheck` 退化为按 target commit 匹配且信任调用方传入的来源，被替代子候选可通过伪造或省略 source 通过校验；相关测试只使用人工记录，且 `lib/live/i18n-engine-status.test.js` 清理临时目录偶发 `ENOTEMPTY`。
+
+修改点：
+- `lib/live/verification.js`：新增候选身份/权威工单来源的归一化、校验与解析 helper；`validateVerification` 支持 `requireBinding`，绑定记录必须携带完整 `candidate`（id/commit/tree/digest/baseSha）、`ticketId`、`source={kind:'ticket',id,ticketId,goalId}` 且 `target===candidate.commit`；部分/非法字段拒绝，三项全缺的旧记录仅保留 AC 求值兼容（`legacy-unbound`）；`normalizeVerification` 保留绑定字段并纳入整条记录摘要。
+- `lib/live/gate-evidence.js`、`lib/live/workflow-run.js`：`recordGateAcEvidence`、`fullVerify`、`autoVerifyAcs` 只从权威冻结候选与工单台账派生身份/来源（忽略入参），候选与节点/工单/契约目标不一致或工单缺失即失败且 0 写入；全部记录校验通过后经 `WorkflowStore.appendRecords` 单次原子批量追加。
+- `lib/live/workflow-store.js`：新增 `exclusive` 排他事务（锁内重读台账、嵌套写复用同一锁）与 `appendRecords` 原子批量追加（同 id 幂等/异内容 409，写失败删除本批文件并恢复索引/状态）。
+- `lib/live/goals.js`、`lib/live/candidate-integration.js`：`integrationViewOf` 的 `eligibleChildren` 只从落盘 bound 记录构造并复制来源，`_integrationChildCheck` 校验落盘 candidate 身份、请求来源一致性、权威工单存在/目标归属、被替代/撤销、全部 AC 最新通过、git 树/候选摘要/候选 id 漂移；`createIntegrationCandidate` 在排他事务内复检并原子提交候选与拒绝审计；新增 `childBindingDrift`。
+- 测试改用真实验证记录生产者并补反例（新增 `lib/live/integration-evidence.test.js`），更新既有集成/工作流/闸门/autonomous/executor 夹具；`lib/live/i18n-engine-status.test.js` 在加载前替换后台入口为同步桩、跟踪 `ensureClient` 并在删除临时目录前停止全部引擎与等待在途任务。
+- `docs/pages.md` 补绑定与防伪说明；不改客户端、不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：`node --test lib/live/integration-evidence.test.js`（新测试在 HEAD 生产代码上 Red 失败，实现后通过）；`node --test lib/live/i18n-engine-status.test.js` 连续 30 次通过；`node --test lib/live/*.test.js` 2575/2575 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node --check index.js`、`build-client.mjs --check`、`check-keys.mjs`、`npm run types`、`npm run check:js`、`render-check.mjs`、`check-method.mjs` 均通过（render-check 另有 1 项既有 SKIPPED）。
+
+### 跨后端桥任务包校验强制要求 digest 必填
+
+背景：复核发现 `validateTaskPackage` 的必填字段检查跳过了 `digest`，缺少 digest 的任务包会被判为合法，
+违反 schemaVersion=1 必填字段与“缺字段默认拒绝”契约。
+
+修改点：
+- `lib/live/cross-backend-bridge.js`：`fieldErrors` 对 `REQUIRED_FIELDS` 仅豁免 `schemaVersion`（由版本检查单独
+  拒绝），缺失/为 null 的 `digest` 报 `missing-field`；空串/非字符串报 `invalid-field`，摘要不符仍报
+  `digest-mismatch`。
+- `lib/live/cross-backend-bridge.test.js`：新增“缺少或非法 digest 的任务包默认拒绝且不落账”反例测试，逐字段
+  删除全部必填字段断言拒绝，并验证缺 digest 的任务包在 `exchangeEvidence` 与 `recordAttempt` 生产入口均被
+  409 拒绝且不落消息/尝试。
+- `docs/cross-backend-bridge.md`：必填字段清单补全 `digest`。
+
+验证：`node --test lib/live/cross-backend-bridge.test.js lib/live/cross-backend-bridge-wiring.test.js` 18/18 通过。
+
+### 补齐只读守卫对后置动词与“把”字写指令及结构化 report 写描述的判定
+
+背景：第三轮复核发现只读守卫对“把登录问题修复一下 / 把代码改了 / 把测试补一下 / 把样式更新为蓝色”等后置动词或“把”字写任务缺少识别，结构化 report 夹带写描述时仍可能走 report+readIntent/structuredTask 放行路径。
+
+修改点：`lib/live/role-guard.js` 扩展中文写指令模式，覆盖“把…动词”与“对象+动词+补语/时态”后置表达及常见变更动词，歧义与未分类变更语气统一归入 `role_guard_review_required`，写任务在标题/正文仍按 `role_guard_readonly_write` 拒绝、在临时提示/说明中转未决；收紧英文变更语气匹配避免误伤工作流节点标识 `implement`，并保留结构化 report 任务无写信号时正常放行。`lib/live/role-guard.test.js` 新增后置动词、“把”字写指令、结构化 report 夹带写描述与中英文未分类变更语气断言共 1 项（16 项全过），补齐 sanitize 回归覆盖。
+
+验证：`node --test lib/live/role-guard.test.js` 16/16；`node --test lib/live/*.test.js` 2427/2427；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`node scripts/render-check.mjs` 均通过（未改 client/src，无需重建 client/index.js）。
+
+### 计划/候选换版后旧输入失效与迟到决定归档（UC-STALE-DECISION）
+
+背景：计划修订被替代、契约 revision/target 变化或候选切换后，旧版批准/回应/验证输入/任务引用未统一失效并通知，迟到消息与决定也缺少 stale 归档，旧回应可能被误认为可授权新版本。
+
+修改点：新增 `lib/live/stale-decision.js`（版本信封、共享版本守卫、失效事实键、追加型 `stale-decisions.json` 归档）；goals/workflow/coordination 写动作接入共享守卫，旧 revision/target 返回 409 并落拒绝记录、零业务副作用；换版在所属台账原子写入失效事实与 outbox，inbox 幂等派生「需要你」待办；迟到计划决定/消息/验证导入只归档不应用，同键重放幂等、不同内容拒绝；工作流区与协同详情投影失效摘要与只读迟到归档，客户端 409 保留草稿并清除旧版本可提交状态；补中英文 i18n 与 render-check 断言。
+
+验证：Host 全量 `node --test lib/live/*.test.js`、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`node scripts/render-check.mjs` 均通过（见工单报告）。
+
+### 未确认 worker 退出的人工核对与结算入口
+
+背景：工作流尝试的 worker Run 退出未确认（`exitConfirmed=false` 或 interrupted/unknown/lost）时，预留保持 `unknown` 继续占用名额，节点停在 `waiting-external`（`run-interrupted`），后继不推进也不自动重放；此前只能等待迟到确认自动恢复，没有操作者显式核对并人工结算/释放的入口。
+
+修改点：`lib/live/workflow-store.js` 新增共享纯约束 `reconcileAttemptInState`、`WorkflowStore.reconcileAttempt` 与 `runReconcileSnapshotOf`，仅允许核对 `unknown` 的 worker 预留为 `consumed`（保持并结算既有用量，缺失用量仍记未知，不伪造 0）或 `released`（归还 `agentRuns` 名额、移除 token 占用并清除用量标记），写入不可变 `runReconciliation`（决定引用、结论、操作者、时间、原因与原 unknown 快照），同决定引用幂等、另一决定拒绝、`reserved`/非 `unknown`/程序槽位/过期快照拒绝，`released` 后同键可重新预留并清除当前核对标记，`consumed` 后同运行禁止重新预留或自动重放，迟到确认不二次结算；停在 `run-interrupted` 的节点回到 `pending`、台账 `waiting` 回 `active`，持久化校验接受 `runReconciliation`。`lib/live/goals.js` 新增 `reconcileWorkflowRunSlot`（必填校验、修订/目标/快照守卫、目标与台账状态守卫、落记录前复用 `attemptOwnerProblem`/`runOwnershipProblem` 校验节点/工单/Run/目标归属绑定并拒绝错配槽位且不写状态、`requestId` 幂等与冲突（先按 `requestId` 读既有决定并对同内容补索引/回放、异内容拒绝，再做槽位归属/状态/快照守卫，`released` 后改派或显式重试同请求仍回放）、不可变决定记录 `run-slot-reconcile` 与原件索引回读、崩溃后同请求补结算、`goals.run-slot-*` 错误码），`refreshWorkflow` 投影新增 `unknownRunSlots`（id、节点、工单、Run、原因与快照）；`lib/live/engine.js` 新增目标动作 `workflow.reconcile-run` 并注入服务端操作者；`WorkflowStore.reconcileAttempt` 仅在核对成功落账时清理 `accountingHolds`，任何拒绝或持久化异常都保留内存与持久占用且不写状态；`consumed` 核对写入一次性待重判标记（绑定本次预留/决定/节点/工单/Run），`lib/live/workflow-run.js` 与 `lib/orchestration/legacy-runtime.js` 仅消费一次、下一拍按事实重判并停在 `run-interrupted`（不自动重放），之后操作者显式 `workflow.retry` 开新尝试，`released` 后下一拍重新派发。`client/src/cockpit.js` 在验证台账列出未知运行预留并提供「核对运行槽位」弹窗（中英文案、必填依据 ≤500 字、失败保留输入与同一 requestId 重试、回执与刷新），`client/src/i18n.js` 补错误码，重建客户端产物；`docs/pages.md` 同步说明。
+
+验证：新增台账与共享约束、Engine/API 动作与投影、面板渲染断言；补 `accountingHolds` 拒绝/异常保留与成功清理、内嵌/独立显式重试新尝试、节点/工单/Run 归属错配拒绝且不落记录回归；`node --test lib/live/*.test.js` 2323/2323、`node --test scripts/release.test.mjs` 12/12、`node scripts/render-check.mjs` 791 项检查通过（另跳过 1 项 UAT 归属夹具，0 失败）、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs` 与 proto 校验通过；不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+### 协同 target 守卫改用当前契约目标，旧目标决定/消息 409 归档
+
+背景：复核发现协同写入口把请求 target 与 `collab.goalId` 比较，而非与当前契约/候选 target 比较；导致当前 target 被误拒、旧 target 被误放行，且协同响应/计划错误路径缺少目标版本归档测试。
+
+修改点：`CoordinationStore` 支持注入 `targetOfGoal`，`lib/live/engine.js` 以当前工作流契约 target 绑定；计划决定/回复、消息、等待恢复的 target 守卫与 stale 归档均以当前契约 target 对照请求 target，归档记录原/当前 target 与 `contract-changed` 原因；`adoptPlan`/`rejectPlan` 与 Engine 面板计划动作透传 target；补协同单测与 Engine 协同目标守卫集成测试（当前 target 生效、旧 target 409 归档且业务状态不变、重放幂等）。
+
+验证：`node --test lib/live/*.test.js` 2451/2451 通过；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/render-check.mjs`、`node scripts/check-method.mjs`、`node --test scripts/release.test.mjs` 均通过。
+
+### 整合子候选权威工单校验改为 fail-closed 并补反例测试
+
+背景：G-000087 第 8 轮复核指出 `_integrationChildCheck` 对权威工单的校验 fail-open：工单 `id`/`goalId`/`workflow.goalId`/`workflow.nodeId` 缺失时被放行，也未核对 `workflow.nodeId` 是否对应实施节点，导致被篡改或伪造来源的子候选可通过准入。
+
+修改点：
+- `lib/live/goals.js`：`_integrationChildCheck` 强制目标 id、实施节点存在，且 `ticket.id===ticketId`、`ticket.goalId===goalId`、`ticket.workflow.goalId===goalId`、`ticket.workflow.nodeId===实施节点 id`；任一缺失或不一致返回 `integration.child-source-unknown`。
+- `lib/live/integration-evidence.test.js`：补 `id`/`goalId`/`workflow`/`workflow.goalId`/`nodeId` 缺失、错配及实施节点缺失的反例断言。
+- `docs/pages.md`：文档明确权威工单字段的 fail-closed 规则。
+
+验证：新增反例在修复前 Red（`node --test lib/live/integration-evidence.test.js` 退出 1，输出见 `/tmp/tkt_a68df5fd0b5648c4-red.log`）；修复后 `node --test lib/live/integration-evidence.test.js lib/live/candidate-integration.test.js` 18/18 通过，`node --test lib/live/i18n-engine-status.test.js` 5/5 通过。
+
+### 修复互等解除恢复顺序，补齐 unknown outbox 核对闭环与并发/重启测试
+
+背景：复核发现 unknown 终止步骤后 resume 被提前标记 done、wait.reconcile 完成后不再推进恢复；解除决定与 outbox 执行之间缺少统一串行锁与唯一键守卫；面板缺少 unknown outbox 与 `wait.reconcile` 核对入口，测试未覆盖并发、重启 pending/failed 续跑与 API peer 防伪造。
+
+修改点：engine 将解除决定与 outbox 执行、核对与恢复推进纳入同一协同锁；outbox 恢复按序执行，unknown/failed 后续步骤保持 pending，核对后继续推进剩余步骤；coordination 拒绝重复决定 ID/outbox key 并校验台账引用；面板新增恢复步骤列表、unknown 退出未确认提示、核对弹窗与 aria-live 回执/失败告警及中英文词条；补并发解除、重启续跑、核对后恢复、API 操作者防伪造测试与 render-check 断言；重建 client/index.js。
+
+验证：node --test lib/live/wait-cycle.test.js 9/9；node scripts/render-check.mjs 退出码 0；build-client --check、check-keys、check:js 通过。
+
+### 现场归属恢复、队列晋升与只读现场边界修正
+
+背景：只读任务与同现场写任务需要严格的持久现场归属；独立复核发现 reconcile 重放会重复派单、晋升不校验工单状态、损坏台账被投影为空、释放失败仍清理现场、未绑定实例的 report 任务伪造归属等问题。
+
+修改点：`site-ownership.js` 重放 reconcile 返回 `promoted:null` 且不重复晋升；升级带 `accept` 过滤与队列退回/清理能力；`engine.js` 晋升时过滤停止/暂停/失效工单，派发前保留 pending 并在拒绝或暂停时幂等释放/退回，重启恢复与核对联动只派发一次；`goals.js` 透传现场投影 `readProblem`/`available:false`，新增 `workflow.reconcile-site` 动作及中英文词条；`executor.js` 所有 report 任务使用独立只读现场，缺少真实实例时拒绝派发，写任务保持既有工单实例兼容，release 失败保留现场转 unknown；`client/src/i18n.js` 补齐 `executor.site-instance-missing` 与 `site.ledger-unreadable` 并重建 `client/index.js`。
+
+验证：`node --test lib/live/site-ownership.test.js lib/live/write-serialization.test.js` 17/17；`node --test lib/live/*.test.js` 2526/2526；`node scripts/build-client.mjs --check` 通过；`node scripts/check-keys.mjs` 通过；`npm run check:js` 通过；`node scripts/render-check.mjs` 通过；`node scripts/check-method.mjs` 4/4。
+
+### 跨后端受控执行桥与证据交换（UC-CROSS-BACKEND-BRIDGE）
+
+背景：DSH 与 CLI 后端交换证据、调整计划、工具缺失降级、取消/未知退出与换后端接手缺少联合受控路径，容易越权或重复计费。
+
+修改点：新增 `lib/live/cross-backend-bridge.js`（任务包校验/摘要、来源绑定证据交换、工具策略、unknown 占位与显式核对、交接接手权限/预算/幂等计费）与 durable 台账；接入 `executor.js` 派单前校验与退出未知占位、`coordination.js` 消息 origin 版本落账、`engine.js` 普通协同消息与桥动作的来源/目标防伪及只读视图、交接加载的接手核对；新增 `client/src/bridge.js` 桥视图与 zh/en 文案（含网络权限 none 文案修正）并重建 `client/index.js`；补 `docs/cross-backend-bridge.md`、生产接线反例测试与渲染可访问性断言。
+
+验证：`node --test lib/live/*.test.js` 2552/2552 通过（含 `cross-backend-bridge.test.js` 与 `cross-backend-bridge-wiring.test.js`）；`npm run check:js`、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`node scripts/render-check.mjs`（920 项断言）、`node scripts/check-method.mjs` 均通过。
+
+### 整合候选复核修复：子候选逐 AC 核对最新验证与独立复验复用依赖引导
+
+背景：复核发现整合候选子候选准入使用单个通配槽位记录最新验证，后到的部分 AC 通过会覆盖先前 AC 的失败/撤销；默认整合复验未复用 executor 的依赖引导，前端闸门在无 node_modules 的全新验证现场失败（UC-CANDIDATE-INTEGRATION）。
+
+修改点：
+- `lib/live/goals.js`：`_integrationChildCheck` 按契约每个 AC 记录其最新验证记录（不再使用 `*` 通配槽位），要求缺失的 AC 覆盖仍报 `integration.child-scope-incomplete`，任一 AC 最新记录失败/撤销/被替代即拒绝整合与交付；默认整合复验器在仓库闸门前调用 `runGateBootstrap`，在前端闸门存在时执行 `pnpm install --frozen-lockfile` 并记录 `bootstrap:pnpm` 检查，引导失败保存失败证据并跳过后续闸门。
+- `lib/live/executor.js`：导出 `runGateBootstrap` 供整合候选独立复验器复用。
+- `lib/live/candidate-integration.test.js`：新增部分 AC 通过不掩盖先前失败记录与默认复验器先执行依赖引导再跑前端闸门两项回归断言（12/12）。
+- `docs/pages.md`：补充逐 AC 最新验证核对与整合复验依赖引导说明。
+
+验证：
+- Red 证据：/tmp/tkt_b138d835748e45c1-red.log（新测试在修复前失败，12 项中 2 项失败）
+- `node --test lib/live/candidate-integration.test.js`：12/12 通过
+- `node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run -s types`、`npm run -s check:js` 通过
+- `node --test lib/live/*.test.js`：2538/2538 通过；`node scripts/check-docs.mjs`、`node scripts/check-method.mjs`、`node scripts/render-check.mjs` 通过
+
+### 补齐只读岗位守卫的自由文本/修订判定、人工确认复算与改派入口语义
+
+背景：第二轮复核发现只读守卫会把常见自由文本写任务与结构化 report 中的写描述静默放行，ticket.revisions/answers/workflowBrief 进入 worker 输入却未纳入守卫快照与确认清洗范围，人工确认未按当前冻结说明复算快照，工作流确认缺少岗位快照校验，中性岗位写任务被放行且改派范围/目标过滤语义不一致，确认回执读取的忽略冲突点位置有误。
+
+修改点：`lib/live/role-guard.js` 扩展中英文写指令模式（补上/修复问题/合计行等）并把 revisions/answers/workflowBrief 纳入任务输入与快照摘要，新增共享 `ticketGuardInputsFromTicket`，中性岗位遇写任务不再放行；`lib/live/executor.js`、`lib/live/engine.js`、`lib/live/workflow-run.js` 统一使用完整快照字段，工单/协同/工作流确认按当前冻结 effectiveBrief 与输入重算 digest 并校验岗位快照，修订或岗位变化后返回 409，工单改派读取 `collaboration.collaborationId`，协同交付按完整可写语义判定，确认后清洗 revisions/answers/workflowBrief 再交给 worker；`engine.instancesView` 附加 writable 标记；客户端 `RoleGuardPanel` 按完整可写语义过滤改派目标并优先使用服务端 writable 标记，确认回执从 guard.ignoredConflictPoints 读取，已重建 `client/index.js`。
+
+验证：`node --test lib/live/role-guard.test.js` 15/15；`node scripts/render-check.mjs` 新增中性/只读约束目标过滤与回执断言；其余闸门结果见工单报告。
+
+### 群内计划决定回复协议与双入口竞争
+
+背景：待采纳计划修订此前只能在面板采纳/拒绝，Octo 群内没有统一的计划决定回复协议与请求身份，群与面板并发决定、重复投递与拒绝路径缺少权威约束。
+
+修改点：新增 `lib/live/plan-reply.js` 纯函数协议（`PL-XXXX` 稳定码、编号/稳定码+必填修订 `rN`+动作+理由解析、歧义与来源可信引用/转发字段识别、通知与回执文案）；`lib/live/coordination.js` 新增统一 `decidePlan`/`preflightPlanDecision`/`auditPlanReply`/`markPlanReceipt`，维护不可变 `planDecisions`、请求身份/消息身份幂等与异输入 409、首条有效决定竞争、`revision-requested` 语义与回执状态，保留旧 `adoptPlan`/`rejectPlan` 兼容；`lib/live/engine.js` 将 `candidateOfSync`/`candidateOf` 的 raw/payload 引用转发字段保留至 `handlePlanReplyCommand`，新增 `plan.revise` 与 Octo 直发命令处理（先于 intake、可信字段鉴权、目标群绑定、缺 rN/旧修订拒绝、通用拒绝回执、回执独立投递），新提案在绑定群发送 `renderPlanNotice` 通知，面板/群/自动采纳/等待链与恢复共享同一提交锁与前置校验，输家无实例/任务副作用；`index.js` 冲突错误透传 `planDecision`；`client/src/coordination.js` 待采纳卡新增「要求修改」（必填理由、长文本换行）、三动作提交锁定、requestId 持久化、冲突决定者/时间提示与 `aria-live=polite` 结果播报，补中英文词条并重建 `client/index.js`；同步 `docs/pages.md` 与测试。
+
+验证：见 PR 检查（`node --test lib/live/*.test.js`、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`node scripts/render-check.mjs`、`npm run check:js`、`npm run types`）。
+
+### 旧执行器结果回写登记运行归属与用量
+
+背景：独立内核兼容路径结算预算时要求运行属于当前工单并从运行记录读取用量；此前 `legacy-settle` 不能登记归属或用量，真实旧执行器回写会被保守拒结算或冻结。
+
+修改点：`lib/orchestration/legacy-runtime.js` 的 `normalizeSettlementOutcome` 接受可选 `usage`/`worker.usage`（snake_case 与 camelCase 等价字段，非负安全整数、非法/未知/别名冲突 400 拒绝，双来源规范化一致），`settleLegacyTicketLocked` 与注入执行器分支按 `runId` 创建或匹配运行归属后把用量写入运行副本 `live-state.json` 的 `runs[].worker.usage`，已有运行仅补空 `ticketId` 且拒绝跨工单/目标/节点归属冲突，终态幂等比较纳入用量，ticket 与 run 同次原子落盘；缺失用量不写用量、保持 `usageReported:false` 未知语义，兼容推进继续按共享归属与单次计量结算，运行缺失或归属不符停 `waiting-external`（`run-owner-mismatch`）且不采纳外部用量。`lib/live/legacy-runtime.test.js` 与 `lib/live/shared-constraints.test.js` 补回写归属/用量/缺失/非法/冲突/重放/重启/迟到确认/归属拒绝回归。
+
+验证：新增 4 项 AC 回归；`node --test lib/live/*.test.js` 2382/2382、`node --test scripts/release.test.mjs`、`node scripts/render-check.mjs`、`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs` 通过；不改客户端、不升版本、不改 `CHANGELOG.md`。
+
+### 交接包跨台账回滚收敛与同工单新 Run 恢复闭环
+
+背景：复核发现协调者替换在跨 roles/coordination 失败时可能遗留旧身份已退出与孤儿交接包，同 requestId 重试会重复创建继任实例；同工单新 Run 继任只绑定 packageRef，未从交接包加载恢复上下文、未决项与余额占用。
+
+修改点：RoleStore 增加未提交包清理、旧实例快照回滚、未提交继任实例移除与冲突保护，instanceAction 失败时清理未提交交接包；Engine.replaceCollaborationCoordinator 识别已提交替换的同 requestId 重放并复用继任与包，替换或创建任一步失败时回滚旧身份/继任实例并仅在回滚成功时清理未提交包，失败回滚保留包供重放收敛；executor 同工单新 Run 生成包后调用 loadHandoffPackage 恢复，持久化 run/ticket.handoffRestored 并将绑定、任务上下文、未决项、发现、决定、证据、原预算预留引用与“无法核对”缺口注入 worker 上下文；补充中英文 roles.replace-conflict reason 文案并重建 client/index.js；新增复核回归测试覆盖跨台账失败回滚、同 requestId 重试单实例收敛、已退出旧协调者重放、角色保存失败无半包与 executor 恢复闭环。
+
+验证：node --test lib/live/handoff-package.test.js 13/13；node --test lib/live/coordination.test.js lib/live/roles.test.js 67/67；node --test lib/store.test.js lib/live/*.test.js 2508/2508；npm run types、npm run check:js、node --check index.js、node scripts/build-client.mjs --check、node scripts/check-keys.mjs、node scripts/check-method.mjs、node --test scripts/release.test.mjs（12/12）、node scripts/render-check.mjs 均通过。
+
+### 只读任务并行与写任务现场排队隔离
+
+背景：只读任务曾可能复用实施工作树，同现场写任务缺少派发前的持久归属校验与排队，异常退出后占用不可核对。
+
+修改点：新增 `lib/live/site-ownership.js` 持久现场归属台账（跨进程锁、claim/queue/release/promote/recover/reconcile、快照与 requestId 幂等、unknown 保留现场不自动覆盖）；执行器写任务准备前原子 claim/排队，只读任务使用独立 detached 只读现场（`candidate.js` `createReadonlySite` + 清单），记录工单/实例/分支/基线/模式/尝试；引擎启动恢复与队列晋升去重派发；目标投影增加只读 `sites`、`workflow.reconcile-site` 核对动作；驾驶舱验证台账新增现场归属表、等待队列、unknown 核对弹窗及中英文文案，`render-check` 增加归属/排队/unknown/空态/不可用/双语断言；同步 `docs/pages.md`。
+
+验证：`node --test lib/live/site-ownership.test.js lib/live/write-serialization.test.js` 8/8；全量 `node --test lib/live/*.test.js` 2517/2517；`node scripts/check-keys.mjs` OK（2419 literal keys、1585 shared keys、878 Host reason codes）；`npm run check:js` 通过；`node scripts/check-method.mjs` 4/4；`node scripts/build-client.mjs --check` 通过；`node scripts/render-check.mjs` 912/912（新增现场归属断言，0 失败）。
+
+### 持久交接包：可核验快照、继任恢复、缺口标注与旧身份写隔离
+
+背景：实例替换/继任、协调者替换与同工单新 Run 接手需要可核验的持久交接，避免上下文、未决项与预算占用在交接中丢失或重复计费。
+
+修改点：新增 lib/live/handoff-package.js（schema v1 校验、canonical SHA-256 摘要、append-only 幂等存储、字段级新鲜度与 gap 推导）；RoleStore replace 生成/绑定 handoffPackageRef、按幂等请求键重放、撤销旧实例写权并拒绝旧身份/过期代号写入；Engine 增加 handoffAuthorities、generateHandoffPackage、loadHandoffPackage（仅凭包+权威快照恢复并标缺口、重复加载幂等、不重复占用预算），协调者替换转发幂等键与 expected 并保留包引用；index.js 增加只读交接包查询与加载路由；客户端实例交接卡、协调者交接与任务交接卡展示包版本/摘要与旧版空态，补充中英文 reason 文案。
+
+验证：node --test lib/live/handoff-package.test.js 6/6；key 检查、types、check:js 与 Host 全量测试闸门通过。
+
+### 整合候选复核修复：独立复核节点与自动复验、交付绑定路径、子候选替代校验与闸门同口径
+
+背景：复核发现整合候选缺少生产路径的绑定独立复核节点/自动复验与交付链绑定，默认复验器闸门语义与 executor 偏离，子候选被替代未校验，且原碎片前缀与测试数声明不准确（UC-CANDIDATE-INTEGRATION）。
+
+修改点：
+- `lib/live/goals.js`：创建整合候选时生成绑定其自身 `kind/id/commit/tree/digest` 的待办独立复核节点 `review-integration-<id>`；子候选有效性校验补上来源工单被替代（`status=superseded`/`supersededBy`）与验证记录被替代/撤销的拒绝；默认整合复验器直接复用 executor 的 `gateCommands`/`gateCommandFor`/`evidenceMissing`/`insideRealRoot`/`runCommand`，与 executor 同口径校验 `passChangedFiles`、`requireOutput` 与越界 `cwd`，失败检查证据照常落盘。
+- `lib/live/workflow-run.js`：独立复核节点结果绑定整合候选身份；工作流循环在绑定该整合候选的独立复核节点通过后自动调用 `verifyIntegrationCandidate` 在全新现场复验；交付节点在整合候选自身复验通过后自动调用 `bindIntegrationDelivery` 将待交付工单/run/工作树指向整合候选，未通过或失败时保持交付 hold 并说明原因，单候选交付路径不变。
+- `lib/live/engine.js`：新增 `Engine.bindIntegrationDelivery` 与 `workflow.integration.bind`：校验当前整合候选自身已独立复验通过、子候选有效且无漂移，重定向 held 工单/run/工作树到整合候选 commit/tree，记录 `integrationBindings` 与 `previousCandidates` 审计，同绑定重放幂等，缺候选/未验证/被替代/树漂移稳定拒绝。
+- `lib/live/candidate-integration.test.js`：新增/扩展用例覆盖子候选被替代拒绝、绑定复核节点、工作流循环自动复验、默认复验器闸门同口径与交付绑定重定向/幂等（10/10）。
+- 修正 `changelog.d/tkt_3f32cd3b3df94a2e-candidate-integration.md` 的整合候选前缀（`intcand_<16位摘要>`）与测试数声明；更新 `docs/pages.md` 说明新生产路径；不改客户端、不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：
+- Red 证据：/tmp/tkt_c9d3c51fe4c84871-red.log（新测试跑在 HEAD 生产代码上，10 项中 5 项失败）
+- `node --test lib/live/candidate-integration.test.js`：10/10 通过
+- 其余闸门见工单报告
+
+### 派发前执行只读岗位守卫，拒绝写任务并将临时说明冲突转未决
+
+背景：只读岗位/实例收到写任务、写交付或写工作流节点时缺少统一派发前校验；临时提示词或工单说明与只读约束冲突时也会直接进入执行，存在越权改动风险。
+
+修改点：新增 `lib/live/role-guard.js` 共享纯判定与快照/幂等模型（`allowed` / `rejected` / `pending_human` / `needs_review`，结构化错误码与冲突点）；在 `lib/live/executor.js`、`lib/live/engine.js`（协同任务派发与人工确认/改派）、`lib/live/workflow-run.js` 派发前接入守卫，先于 attempt/预算/并发槽/worker，拒绝不改派、不启动、不占名额；只读岗位写任务/写交付/写节点返回 `role_guard_readonly_write`，临时说明冲突转未决（`role_guard_prompt_conflict`），语义不确定转人工审阅（`role_guard_review_required`）；支持绑定输入与岗位快照摘要的人工确认只读继续或改派可写岗位并记录决定/活动，幂等重放与陈旧快照 409；工单详情、协同与工作流节点展示拒绝/未决状态、冲突点与操作入口，中英文案覆盖并重建 `client/index.js`。
+
+验证：`node --test lib/live/role-guard.test.js`（新增 5 项，覆盖只读拒绝写任务/写交付/写节点、正常放行、冲突转未决与需审阅、人工确认幂等与改派、英文与标题指令识别）；全量 `node --test lib/live/*.test.js` 与客户端渲染、键覆盖、类型与 check:js 闸门见工单报告。
+
+### 跨入口统一决定请求身份、幂等回执与并发守卫
+
+背景：AC 确认、契约确认、计划采纳/修订/拒绝、发现处理、槽位核对、补证与验证导入等目标决定此前分散在面板、群回复与 API 入口，部分入口缺少稳定请求键、目标快照或并发串行边界；缺键/缺快照 fail-open、伪造身份未被拒绝留痕，双入口并发或崩溃后重试可能重复生效。
+
+修改点：
+- 新增 `lib/live/decision-request.js` 统一版本 1 决定身份（目标、规范动作、按动作快照、内容摘要、稳定请求键），同键同内容幂等返回首次回执，同键异内容/跨目标/伪造身份/缺键/缺快照/过期修订或旧码统一 409 并追加写 `stale-decisions.json` 归档；操作者与来源只取服务端可信上下文。
+- 新增 `lib/live/decision-lock.js` 进程内队列加 `decision-requests.lock` 跨进程锁（PID 存活与超时回收、长请求不被抢占）；`decision-requests.json` 以 pending/committed 登记并在锁内对账崩溃遗留请求，已提交结果重放不重复执行副作用。
+- `goals.js`、`engine.js`、`index.js` 将 AC/补证/契约/候选/例外/签收/发现/节点/槽位核对/验证导入及群回复决定统一接入守卫；`coordination.js` 计划决定通过共享守卫串行，重放不重复创建成员/任务实例；同步适配既有测试夹具与断言，新增 `unified-request-hardening.test.js` 覆盖 fail-closed、遗留入口、pending 对账、锁超时与旧码归档。
+- 面板 `cockpit.js`/`coordination.js` 为同一意图保留稳定 requestId，内容或快照变化才换新键；补齐 workflow.confirm/workflow.decide 请求键、409 保留草稿并刷新核对、回执与重放（非新生效）文案；新增 `docs/unified-decision-request.md` 并在文档索引链接。
+
+验证：`node --test lib/live/*.test.js` 2490/2490 通过；`node --test lib/live/unified-request.test.js lib/live/unified-request-hardening.test.js` 9/9 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run check:js`、`npm run types`、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs`、`node scripts/render-check.mjs` 均通过。
+
+### 设置保存前影响预览、生效值快照与历史回查
+
+背景：预算上限、协同试点与岗位/路由配置在保存前缺少影响预览，保存后也无法从历史快照回查生效值与当时的预览（UC-CONFIG-PREVIEW）。
+
+修改点：
+- 新增 `lib/live/config-impact.js` 纯函数：归一化/比较前后配置，按实际变化生成预算上限、协同试点、岗位/路由、Worker 影响行（含受影响目标、岗位、在跑数量、新运行生效范围与历史快照提示）；缺字段旧配置按默认值回退；高风险判断与预览共享输出。
+- `lib/live/live-json.js`：白名单补 `executor.maxConcurrent` 与仓库 `workflow.coordination.enabled/nodeRoles/stageRoles` 校验；保存快照 schema v2 记录脱敏后的 `config`、`after`、`effective` 与 `preview`，过滤秘密字段并兼容旧历史条目；历史差异继续识别外部写入。
+- `lib/live/config.js`、`engine.js`、`executor.js`、`index.js`：补齐默认值/生效值投影，保存返回生效信息，新运行使用新生效值，在跑任务保留启动快照。
+- 设置页（`client/src/settings.js`）：保存栏与高风险确认块渲染同一影响预览；仓库编辑弹窗支持协同试点与岗位映射并同步展示影响/高风险确认；历史弹窗展示生效值与保存前预览，旧快照温和降级；补齐中英文文案并重建 `client/index.js`。
+- 测试：新增 `lib/live/config-preview.test.js`，扩展 `scripts/render-check.mjs` 覆盖预览纯函数、高风险同步、历史回查与旧快照降级。
+
+验证：`node --test lib/live/*.test.js` 2469/2469；`node scripts/render-check.mjs` 通过（1 项既有 UAT 条件跳过）；`node scripts/check-keys.mjs`、`node --check index.js`、`node scripts/build-client.mjs --check`、`npm run check:js`、`node scripts/check-method.mjs` 均通过。
+
+### 协同运行中互等检测、等待链展示与受守卫解除
+
+背景：运行中任务依赖或成员双向回应可能形成互等环，导致协调者空转唤醒或重复派单，且面板缺少定位与解除入口。
+
+修改点：协同台账新增等待图检测（依赖边 + 未解决回应请求边）、完整等待环投影与版本快照、四类解除动作（取消等待/改派/打破依赖/终止任务）及不可变决定、幂等与冲突守卫、持久恢复 outbox；引擎在等待链存在时跳过唤醒/自动与手动派发，解除后恰好一次恢复并支持重启重放，台账损坏失败关闭；协同面板新增等待链区与解除弹窗/回执，补中英文词条、样式、render-check 断言与文档；重建 client/index.js。
+
+验证：node --test lib/live/wait-cycle.test.js 5/5；node scripts/render-check.mjs 退出码 0；其余闸门见工单验证记录。
+
+### 修正只读守卫的工作流 scaffold 误拒与协同改派目标执行语义
+
+背景：复核发现工作流节点 controller 生成的 scaffold 标题/正文含写动词时会误拒只读岗位的正常调查节点；工单改派到可写实例后协同执行仍使用旧只读实例与旧 deliverable，导致目标实例无法进入执行选择或改派写任务重判失败。
+
+修改点：`lib/live/role-guard.js` 将 scaffold 字段排除出任务文本判定（保留无任务文本的结构化报告任务放行，并使临时提示读写混合冲突可确认）；`lib/live/engine.js` 工单改派同步更新协同关联实例并清除旧实例任务引用，工单/协同改派按目标实例冻结说明或结构化 deliverable 重算守卫；`lib/live/executor.js` 优先按改派目标实例解析协同 Bot 并修正实例任务回写；`lib/live/role-guard.test.js` 补齐 scaffold 双向断言、协同任务/工单改派真实派发与执行态断言。
+
+验证：`node --test lib/live/*.test.js` 2435/2435；`node --test lib/live/role-guard.test.js` 24/24；`node scripts/render-check.mjs`、`node scripts/check-method.mjs` 通过。
+
+### 整合候选独立复验全范围覆盖、失败证据持久化与交付前重核
+
+背景：UC-CANDIDATE-INTEGRATION 的多子候选整合独立复验此前未覆盖全部契约 AC、独立复核与工程/方法闸门，默认复验器失败时不落盘证据；交付守卫在放行前未重核子候选有效性与漂移，且交付对象缺失候选时放行；客户端缺少发起整合入口，冲突审计的 paths 字段展示不完整。
+
+修改点：`lib/live/goals.js` 的默认整合复验器在全新验证现场执行仓库 gates、方法门禁、`workflow.fullVerify` 全 AC 覆盖（逐 AC 结果校验、人工 AC 需绑定当前整合候选的通过记录）与绑定当前整合候选的独立复核，所有检查（含失败）写入证据工件并在检查缺少引用时补写失败工件；`integrationDrift` 增加候选父提交/摘要与子候选摘要重算；`integrationDeliveryHold` 改为异步并在交付前重核当前候选绑定、子候选有效性、候选与子候选树/摘要漂移，缺候选不再放行；`engine.deliveryHold` 对通过自身复验的当前整合候选放行，未改变单候选语义。客户端 `client/src/cockpit.js` 增加选择子候选发起整合入口与冲突 `paths` 展示，并同步重建 `client/index.js`；新增中英文原因码与 UI 文案；`docs/pages.md` 更新为实际 `intcand_<16位>` 标识与完整行为。
+
+验证：`node --test lib/live/candidate-integration.test.js` 7/7 通过（新增 AC-01 缺候选/重复子候选拒绝、AC-02 默认复验器全范围通过/失败证据持久化/交付前子候选失效与漂移重核）；`node scripts/build-client.mjs`、`node scripts/check-keys.mjs` 通过。
+
+### 修复待办置顶与合并提醒的路由、键校验和决定状态同步
+
+背景：复核发现 `POST engine/attention/pin` 与 `POST engine/notification/:id/read|close` 路由分段数判断错误导致接口不可达，置顶键只校验目标前缀未校验当前待办项，intake 决定按原动作处理或关闭工单后仍显示为待处理。
+
+修改点：修正两处路由的 `segments.length`，并让置顶校验错误带 `httpStatus` 正确返回 400/409；`_attentionPinEligible` 通过当前目标投影校验 attention 项存在；`reminderDecisionStatus` 与 intake 事件派生读取工单终态/验收链接，使原动作处理后决定解析且不影响其余决定。补充 `lib/live/attention-priority.test.js` 覆盖路由可达、非法键拒绝、合并提醒部分处理与关闭工单后的状态同步。
+
+验证：`node --test lib/live/attention-priority.test.js` 7/7 通过；`node --test lib/store.test.js lib/live/*.test.js` 2481/2481 通过；`node scripts/render-check.mjs`、`node scripts/check-keys.mjs`、`node scripts/build-client.mjs --check`、`npm run check:js`、`node --check index.js`、`node scripts/check-method.mjs` 通过。
+
+### 旧兼容路径程序槽位人工核对入口
+
+背景：旧 HTTP 写代理白名单与旧兼容运行时缺少 `workflow.reconcile-program`，停在 `workflow.program-reconcile` 的旧工作流目标无法人工核对 `unknown` 程序槽位；内嵌路径已有核对动作与不可变决定记录，需要让旧兼容路径复用同一套槽位约束并补齐授权、幂等与重启语义。
+
+修改点：`lib/live/workflow-store.js` 抽取并导出共享纯约束 `reconcileProgramSlotInState`，`WorkflowStore.reconcileProgramSlot` 委托之且行为/文案不变（仅 `unknown` 程序槽位可核对，`consumed` 确认外部动作已发生、`released` 可重新武装并清除核对标记，节点回 `pending`、台账 `waiting` 回 `active`，快照过期/`reserved`/非程序槽位/重复决定拒绝）。`lib/orchestration/legacy-runtime.js` 白名单新增 `workflow.reconcile-program`，校验 `slotId`/`outcome`/`reason`/`expectedRevision`/`expectedTarget`/`requestId` 与目标、台账、契约、槽位归属节点，写不可变决定记录 `program-slot-reconcile`（结论、原因、服务端操作者、槽位快照、契约修订/目标）与 `recordRefs` 索引并原子落盘；`requestId` 同内容幂等并修复缺失索引、异内容/记录或索引损坏 409，记录先行写入后崩溃可凭同请求恢复一次，返回完整回执；操作者由选项注入，请求体 `actor` 被忽略，直连兼容代理/CLI 回退 `local-operator`。`lib/orchestration/legacy-http.js` 透传新动作与操作者；`index.js` 从鉴权 `peer.id` 生成服务端操作者，保持原授权先于代理且不放宽其他旧动作。`lib/live/legacy-http-write.test.js` 新增旧 HTTP 写代理核对成功/幂等/冲突/索引修复/重启/守卫/consumed 禁止重预留与插件路由授权/peer 操作者覆盖测试；`lib/live/shared-constraints.test.js` 新增纯约束与内嵌/旧兼容双模式 released 重武装完成、consumed 阻塞、重启、崩溃恢复与并发互斥回归；`docs/ac-orch-progress.md` 更新 A0-A 进展与剩余缺口。
+
+验证：`node --test lib/live/*.test.js` 2327/2327 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 792 项通过（另跳过 1 项 UAT 归属夹具）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs`、`node scripts/check-docs.mjs` 通过。不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+### 统一跨入口目标决定请求身份、幂等与跨进程竞争守卫
+
+背景：群回复、面板与 API 对同一目标决定各自校验、各自加进程内锁，重试或并发可能重复生效，旧快照/旧码与伪造身份缺少统一留痕与回执。
+
+修改点：新增 lib/live/decision-request.js 统一决定身份（目标、动作、快照、内容摘要、稳定请求键）与守卫：同键同内容返回首次回执且不重复副作用，同键异内容、过期修订/target/计划修订/旧码、跨目标与伪造身份返回 409 并追加拒绝归档；新增 lib/live/decision-lock.js 提供按状态目录的跨进程文件锁，陈旧锁回收使用保险目录与 token 条件删除，避免误删新持有者锁。接入 goals.js、engine.js、coordination.js（含直接 legacy adoptPlan/rejectPlan 回退路径）与 workflow 节点动作；pending 登记在崩溃/提交失败后按领域台账对账，已写回放首次结果、未写仅执行一次、无法确认返回 decision.pending。同步中英文案、客户端冲突/已处理回执、docs/unified-decision-request.md 及浏览器回归断言。
+
+验证：node --test lib/live/*.test.js 2493/2493；重点用例 unified-request.test.js 7/7、unified-request-hardening.test.js 5/5、coordination.test.js、octo-plan-reply.test.js 通过；node --check index.js、node scripts/build-client.mjs --check、node scripts/check-keys.mjs、npm run check:js、npm run types、node scripts/check-method.mjs、node scripts/check-docs.mjs、node scripts/render-check.mjs 均通过。
+
+### 整合候选依赖引导测试自备 pnpm shim，去除 CI 对宿主 pnpm 的依赖
+
+背景：PR #308 的 GitHub Actions `test (22)` / `test (24)` 在无 `pnpm` 的 runner 上失败——`lib/live/candidate-integration.test.js` 的依赖引导用例直接调用宿主 `pnpm install --frozen-lockfile`，结果为 `exit 127`，而本机装有 pnpm 所以本地闸门为绿。
+
+修改点：
+- 测试临时目录生成可执行 `pnpm` shim（记录参数并创建 `node_modules`），通过 `PATH` 与 `BASH_ENV` 在登录 shell 读取 profile 后再前置该 shim 目录，避免宿主 pnpm 或 `bash -lc` 重排 PATH 影响结果；测试结束恢复 `PATH`/`BASH_ENV`。
+- 断言 shim 参数日志为 `install --frozen-lockfile`，证明执行器依赖引导确实调用 shim 且随后前端闸门通过；不修改生产代码。
+
+验证：
+- Red（无 pnpm 环境）：`BASH_ENV=/tmp/tkt_fb7110aca7e145b3-redenv.sh /opt/homebrew/bin/node --test --test-name-pattern "default verifier runs executor dependency bootstrap" lib/live/candidate-integration.test.js` 修复前 `bootstrap:pnpm` 失败 `pnpm install failed (exit 127)`，退出码 1（日志 `/tmp/tkt_fb7110aca7e145b3-red.log`）。
+- Green（`PATH` 仅含 node 符号链接与系统目录、无 pnpm）：`env -i PATH=/tmp/tkt_fb7110aca7e145b3-redbin:/usr/bin:/bin HOME=/tmp/tkt_fb7110aca7e145b3-emptyhome /opt/homebrew/bin/node --test lib/live/candidate-integration.test.js` 14/14 通过（日志 `/tmp/tkt_fb7110aca7e145b3-green-nopnpm.log`）。
+
+### A0-A 旧状态迁移支持显式在飞任务接管与 unknown 占用冻结
+
+背景：旧 Engine 状态迁移默认在存在在飞工单、开放预留、运行中唤醒或未结束实例 Run 时以 `KERNEL_MIGRATION_BLOCKED` 阻塞。真实切换需要显式接管路径，把在飞事实冻结为 `unknown` 占用而不是阻塞、重放或释放。
+
+修改点：`preview-legacy` 在保留原阻塞项的同时输出结构化 `handoff`（`legacy-inflight-handoff.v1`，逐项类型/稳定 ID/原状态/快照摘要，并绑定 `sourceRoot` 与快照摘要）。`migrateLegacy`/`migrate-legacy --allow-inflight <file>` 仅在显式授权且提交清单与当前预览逐项一致时迁移；选项非法、清单缺项/多项/篡改/摘要不符或源已变化均拒绝且不写目标；普通无在飞迁移路径与既有错误码不变。接管清单严格校验顶层与项字段（多余/未知字段拒绝，避免成功后 verify 自报损坏），写入 `legacy/manifest.json`、迁移记录 `summary_json` 与 `verify-migration` 校验，同快照重放须同清单才幂等；空接管清单不阻断回滚，仅实际接管项构成回滚门槛。运行副本装配时把接管的工单、预留、唤醒、实例 Run 冻结为 `unknown`（保留原预算/并发份额、不自动派发/释放/伪造成功），工作流节点停 `waiting-external` 并带 `workflow.handoff-unknown`，`advance-legacy` 报告等待且重启幂等；marker 缺失时仅当运行副本仍与冻结种子逐字节一致才重装配，已含核对/结算事实时拒绝丢弃。新增受控 `reconcile-handoff <input.json>` / `KernelControl.reconcileHandoff` 入口：要求 `requestId/itemId/outcome/actor/reason` 等证据，仅核对已冻结的接管项，写不可变核对账本 `handoff-reconciliations.json`，同请求幂等、异内容或重复决定冲突；工单经既有 `legacy-settle` 结算，协调/工作流预留走既有核对并把节点放回 `pending`，唤醒与实例 Run 转终态，全部核对后恢复等待台账；不自动重放、不无证据恢复。存在接管事实时 `rollback-migration` 返回 `KERNEL_ROLLBACK_BLOCKED` 且保留快照；旧控制者仍受控制者排他锁与来源标记隔离。
+
+验证：新增 `lib/live/legacy-inflight-handoff.test.js` 9 项（先红后绿，覆盖严格清单/空清单回滚、marker 保护、reconcile-handoff 四类恢复与冲突幂等、既有结算恢复、CLI 核对）；`node --test lib/live/legacy-inflight-handoff.test.js lib/live/legacy-runtime.test.js` 23/23；完整闸门结果见交付记录。文档补充 `docs/ac-orch-progress.md` 与 `docs/plans/a0/storage-slice.md`；不改客户端、不升版本、不改 `CHANGELOG.md`。
+
+### 旧 roles.json 岗位与实例并入独立内核（schema 6）
+
+背景：独立内核兼容层此前只把旧 `worker-bots.json` 映射为不可变 `legacy-bot` 岗位快照，旧 `roles.json` 的岗位定义与 Agent 实例既未并入内核表，只读投影的岗位/实例计数不完整，回滚门槛也没有计入这份兼容事实。本改动以不可变快照把迁移快照 `legacy/state/roles.json` 的岗位定义与实例按原 ID 并入内核 SQLite，不执行旧状态、不新建岗位版本或补造实例、不改写快照与运行副本、不改客户端 UI。
+
+修改点：`lib/orchestration/migrations.js` 升 schema 到 6，新增不可变 `kernel_legacy_role_defs`（岗位 ID、名称、来源、状态、`legacyBotId`、当前版本、规范摘要、完整原始快照、来源快照摘要、导入时间）与 `kernel_legacy_instances`（实例 ID、角色与版本、目标/协同作用域、状态、冻结说明、完整原始快照、摘要、来源摘要、导入时间），并以 BEFORE INSERT（重复主键，含 `INSERT OR REPLACE`/upsert）/BEFORE UPDATE/DELETE 触发器拒绝改删与覆盖；`upgradeKernelSchema` 支持 v1–v5 显式升级到 v6，`store.js` 接受旧版本 1–5 并要求显式 `upgrade: true`。`lib/orchestration/legacy-compat.js` 严格校验 `roles.json`（`schemaVersion=1`、唯一非空 ID、岗位来源/状态/版本/摘要/草案/审计/`legacyBotId`、实例角色版本引用/作用域/状态/`effectiveBrief` 冻结说明/任务与 Run/工单引用/退出/继任），拒绝非法定义（422 `KERNEL_LEGACY_ROLES_INVALID`）且零写入；新增 `mergeLegacyRoles` 固定从已验证的 `legacy/state/roles.json` 快照读取，忽略运行副本，单事务按原 ID 合并，同内容幂等返回 existing，异内容/异版本/异摘要或与 `legacy-bot` 岗位 ID 跨来源碰撞返回 409 `KERNEL_LEGACY_ROLES_CONFLICT` 并整批回滚；缺 `roles.json` 视为空，坏 JSON/篡改快照沿用既有 503 损坏错误，读取存储行重验摘要失败以 503 `KERNEL_LEGACY_ROLES_CORRUPT` 失败关闭。只读投影 `legacyRolesView`/`legacyStateView` 合并 `legacy-bot` 与 `legacy-roles` 岗位及旧实例并逐项标记 `source`，保留 `roles`/`instances` 与既有 `snapshotRoles`/`snapshotInstances`/`mappedRoles` 形状并加法扩展 `legacyBotRoles`/`legacyRoles`/`legacyInstances` 与计数；`KernelControl.mergeLegacyRoles`、CLI `merge-legacy-roles` 与插件只读路由 `GET engine/roles|instances` 共用同源投影并映射 409/422/503（HTTP 保持既有 `roles`/`instances` 旧快照投影字段形状，加法返回 `legacyBotRoles`/`legacyRoles`/`legacyInstances` 与计数）。`lib/orchestration/legacy.js` 把新表计数纳入回滚门槛与迁移目标忙碌检查；已有内核/兼容写命令不改两表。文档更新 `docs/plans/a0/storage-slice.md` 与 `docs/ac-orch-progress.md`，不升 `package.json` 版本、不改 `CHANGELOG.md`。
+
+验证：`node --test lib/live/legacy-compat.test.js` 37/37 通过；`node --test lib/live/*.test.js` Host 2362/2362 通过；`node --test scripts/release.test.mjs` 12/12 通过；`node scripts/render-check.mjs` 通过（另跳过 1 项 UAT 归属夹具）；`node scripts/gates.mjs` 15/15 闸门通过（含 `node --check index.js`、`scripts/build-client.mjs --check`、`scripts/check-keys.mjs`、类型、checkJs、渲染、原型与文档/方法检查）；Node v24.22.2。不升 `package.json` 版本、不改 `CHANGELOG.md`、不改 `client/src` 与构建产物。
+
+### 收紧只读守卫的未分类文本与工作流绑定实例校验
+
+背景：结构化 report 任务里的常见写请求因关键词未命中被 ACTION_HINT_RE 直接跳过分类，随后经 structuredTask 放行；工作流节点绑定的实例无法解析或冻结 effectiveBrief 损坏时退化为 legacy-unbound 放行，均绕过只读守卫。
+
+修改点：lib/live/role-guard.js 不再按 ACTION_HINT_RE 跳过未命中文本，改为按分句检查每个片段必须是已分类的只读指令，否则标记 unclassified 进入 needs_review，并移除无分类依据的 structuredTask 放行条件；normalizeBrief 对空说明返回 null，绑定实例说明缺失时转需人工审阅。lib/live/workflow-run.js 对显式绑定但无法解析的 assignedInstanceId 构造 brief:null/bound:true 的依据，避免回落到其他岗位或无绑定放行；真正无岗位绑定的旧工作流仍保留 legacy-unbound。补充标题/正文/描述/提示双向断言及无实例、null/空 effectiveBrief 工作流用例；调整一处既有协同测试任务标题为明确只读指令。
+
+验证：node --test lib/live/role-guard.test.js 20/20；node --test lib/live/*.test.js 2431/2431；node --check index.js、node scripts/build-client.mjs --check、node scripts/check-keys.mjs、npm run check:js、node scripts/render-check.mjs、node scripts/check-method.mjs 均通过。
+
 ## [1.8.6] — 2026-12-18
 
 ### 移除 Agent Token 上限，识别后端额度耗尽
