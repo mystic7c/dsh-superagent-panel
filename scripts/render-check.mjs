@@ -5454,6 +5454,75 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   }
 }
 {
+  // UC-CANDIDATE-INTEGRATION: integration candidates show create entry from eligible children, disabled reason with
+  // fewer than two selected, conflict paths list, and post workflow.integration.create with selected bindings.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const children = [
+    { id: 'cand_aaaaaaaaaaaaaaaa', commit: 'a'.repeat(40), tree: '1'.repeat(40), digest: '2'.repeat(64),
+      baseSha: 'abc1234', source: { kind: 'ticket', id: 'T-1' }, verificationRef: 'ver-a' },
+    { id: 'cand_bbbbbbbbbbbbbbbb', commit: 'b'.repeat(40), tree: '3'.repeat(40), digest: '4'.repeat(64),
+      baseSha: 'abc1234', source: { kind: 'ticket', id: 'T-2' }, verificationRef: 'ver-b' },
+  ]
+  item.workflow.integration = {
+    currentId: 'intcand_cccccccccccccccc', baseline: 'abc1234', contractRevision: 2,
+    current: { id: 'intcand_cccccccccccccccc', kind: 'integration', digest: '5'.repeat(64), baseline: 'abc1234',
+      commit: 'c'.repeat(40), tree: '6'.repeat(40), status: 'failed', children: children.map(child => ({ ...child })),
+      verification: { checks: [{ id: 'integration-combined', status: 'failed', detail: 'a.txt and b.txt' }],
+        evidenceRefs: ['artifacts/combo-fail.log'] } },
+    items: [{ id: 'intcand_cccccccccccccccc', kind: 'integration', digest: '5'.repeat(64), baseline: 'abc1234',
+      commit: 'c'.repeat(40), tree: '6'.repeat(40), status: 'failed', children: children.map(child => ({ ...child })),
+      verification: { checks: [{ id: 'integration-combined', status: 'failed', detail: 'a.txt and b.txt' }],
+        evidenceRefs: ['artifacts/combo-fail.log'] } }],
+    rejections: [{ id: 'rej_1', at: nowIso, code: 'integration.conflict', reason: '子候选之间存在冲突的变更路径',
+      details: { paths: ['shared.txt', 'other.txt'], children: [{ id: 'cand_aaaaaaaaaaaaaaaa', path: 'shared.txt', source: { id: 'T-1' } }] } }],
+    eligibleChildren: children,
+  }
+  let posted = null
+  const route = { page: 'cockpit', goal: item.id }
+  root.render(React.createElement(Panel.Provider, { value: { t, call: async (routeName, body) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) return { goals: [item], queue: [] }
+    if (/engine\/goal\/:id\/action/.test(name) && body?.body?.action === 'workflow.integration.create') {
+      posted = body
+      return { ok: true }
+    }
+    return {}
+  }, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '', route } },
+  React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+    React.createElement(CockpitPage, { route }))))
+  await sleep(400)
+  const section = host.querySelector('.sa-ck-wf-integration')
+  const checks = [...host.querySelectorAll('[data-field="integration-create"] input[type="checkbox"]')]
+  const button = [...host.querySelectorAll('[data-field="integration-create"] button')].find(node => /生成整合候选/.test(node.textContent ?? ''))
+  const before = section?.textContent ?? ''
+  check('integration section shows create entry, disabled reason, and conflict paths list (UC-CANDIDATE-INTEGRATION)',
+    Boolean(section) && checks.length === 2 && Boolean(button) && button.disabled
+      && /至少选择 2 个/.test(before) && /shared\.txt, other\.txt/.test(before) && /T-1/.test(before)
+      && !/\[object Object\]/.test(before), before.slice(0, 260))
+  checks[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('integration create stays disabled with one child selected and explains why',
+    Boolean(button?.disabled) && /至少选择 2 个/.test(host.querySelector('[data-field="integration-create"]')?.textContent ?? ''),
+    host.querySelector('[data-field="integration-create"]')?.textContent?.slice(0, 180) ?? '')
+  checks[1]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('integration create enables after selecting two eligible children', Boolean(button) && button.disabled === false,
+    host.querySelector('[data-field="integration-create"]')?.textContent?.slice(0, 180) ?? '')
+  button?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  check('integration create posts workflow.integration.create with bound children, baseline and revision',
+    posted?.body?.action === 'workflow.integration.create'
+      && posted?.body?.payload?.children?.length === 2
+      && posted.body.payload.expectedRevision === 2 && posted.body.payload.expectedTarget === 'abc1234'
+      && typeof posted.body.payload.requestId === 'string' && posted.body.payload.requestId.length > 0,
+    JSON.stringify(posted?.body ?? null).slice(0, 240))
+  root.unmount()
+  host.remove()
+}
+{
   // UC-METHOD-UI-01/02：合规投影在目标工作区呈现基线、场景、风险、Red 证据、四维评审、缺口与 shadow 告警；
   // 英文切换、旧 Host 无 compliance 字段时的回退，以及 390px 下不横向溢出的样式约束。
   const host = document.createElement('div')
