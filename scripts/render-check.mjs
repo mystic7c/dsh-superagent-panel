@@ -1048,7 +1048,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  TicketHandoffCard, RoleGuardPanel,
+  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -1098,6 +1098,8 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   ticketDismissable: 'ticket-detail.js',
   TicketDetail: 'ticket-detail.js',
   TicketHandoffCard: 'ticket-detail.js',
+  HandoffPackageView: 'handoff-package.js',
+  handoffErrorText: 'handoff-package.js',
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
@@ -3682,6 +3684,92 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
       legacySummary.slice(0, 200))
     handoffRoot.unmount()
     handoffHost.remove()
+  }
+  // AC-HANDOFF-PACKAGE-01/02: 只读交接包展示绑定/发现/决定/未决/证据/额度占用/无法核对缺口/旧版空态/表单就地报错。
+  {
+    const hpHost = document.createElement('div')
+    document.body.appendChild(hpHost)
+    const hpRoot = ReactDOM.createRoot(hpHost)
+    const staleError = { status: 409, message: 'stale',
+      details: { errorI18n: { code: 'handoff.stale', values: { field: 'planRevision' } } } }
+    check('AC-HANDOFF-PACKAGE-02 交接包过期文案就地映射字段级错误',
+      /交接包已过期：planRevision 已变更/.test(handoffErrorText(t, staleError))
+        && /交接包缺少字段：digest/.test(handoffErrorText(t, { details: { errorI18n: { code: 'handoff.missing-field', values: { field: 'digest' } } } })),
+      handoffErrorText(t, staleError))
+    const samplePkg = {
+      packageId: 'hp_1', packageVersion: 2, digest: `sha256:${'d'.repeat(64)}`,
+      goalId: 'G-000085', roleId: 'builder', roleVersion: 3,
+      fromInstanceId: 'inst_old', toInstanceId: 'inst_new',
+      ticketIds: ['tkt_1'], runIds: ['run_old'], planId: 'plan_1', planRevision: 4,
+      contractRevision: 2, specDigest: 'sha256:spec', candidateCommit: `c${'1'.repeat(39)}`, candidateTree: 'tree_1',
+      snapshotAt: '2026-12-20T00:00:00Z',
+      completedFindings: [{ id: 'finding_1', state: 'open', digest: 'fd1' }],
+      decisions: [{ id: 'dec_1', kind: 'plan', digest: 'dd1' }],
+      openItems: [{ id: 'open_1', title: '剩余未决一项', status: 'pending' }],
+      evidenceRefs: [{ ref: 'artifact://long-evidence', source: 'workflow', verifiable: false }],
+      budget: { counts: { reserved: 100, unknown: 20, consumed: 5 },
+        reservations: [{ id: 'res_1', kind: 'run', state: 'reserved', tokens: 100, ticketId: 'tkt_1', runId: 'run_old' }] },
+    }
+    let hpCalls = 0
+    const mountHp = (props, call) => hpRoot.render(React.createElement(Panel.Provider,
+      { value: { t, call, navigate() {}, notify() {}, openSession() {}, terminalView: null,
+        currentSessionId: null, route: { page: 'roles' }, refreshPanel() {}, registerReload() { return () => {} } } },
+      React.createElement(HandoffPackageView, props)))
+    const readyCall = async (route, options) => {
+      hpCalls += 1
+      if (route !== 'GET engine/handoff-package' || options?.query?.id !== 'hp_1') throw new Error('unexpected route')
+      return { package: samplePkg, gaps: [{ kind: 'evidence', item: 'artifact://missing', ref: 'artifact://missing' }] }
+    }
+    mountHp({ packageRef: { packageId: 'hp_1', packageVersion: 2, digest: samplePkg.digest } }, readyCall)
+    await sleep(150)
+    const readyText = hpHost.textContent ?? ''
+    check('AC-HANDOFF-PACKAGE-01 交接包只读展示版本摘要、额度占用与不可核对缺口',
+      /版本 v2 · 摘要 sha256:dddd/.test(readyText) && /额度占用：100 预留，20 待核对，5 已用/.test(readyText)
+        && /无法核对：artifact:\/\/missing/.test(readyText) && /无法核对：artifact:\/\/long-evidence/.test(readyText)
+        && hpCalls === 1, readyText.slice(0, 300))
+    const techToggle = [...hpHost.querySelectorAll('button')]
+      .find(node => (node.textContent ?? '').trim() === '绑定与版本详情')
+    const techPanel = techToggle ? document.getElementById(techToggle.getAttribute('aria-controls')) : null
+    check('AC-HANDOFF-PACKAGE-01 技术详情默认折叠且绑定字段完整',
+      Boolean(techToggle) && techToggle.getAttribute('aria-expanded') === 'false' && Boolean(techPanel) && techPanel.hidden
+        && Boolean(techPanel?.querySelector('dl.sa-kv')) && /G-000085/.test(techPanel?.textContent ?? '')
+        && /r4/.test(techPanel?.textContent ?? '') && /c111/.test(techPanel?.textContent ?? ''),
+      techToggle?.getAttribute('aria-expanded') ?? 'no toggle')
+    const longCode = [...(techPanel?.querySelectorAll('code') ?? [])].find(node => (node.textContent ?? '').includes('c111'))
+    check('AC-HANDOFF-PACKAGE-01 长摘要代码可换行',
+      /anywhere|break-word/.test(longCode?.getAttribute('style') ?? ''), longCode?.getAttribute('style') ?? 'no style')
+    techToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(100)
+    check('AC-HANDOFF-PACKAGE-01 展开技术详情显示版本与预留引用',
+      techToggle?.getAttribute('aria-expanded') === 'true' && !techPanel?.hidden
+        && /res_1 · run · reserved · 100/.test(techPanel?.textContent ?? ''), techPanel?.textContent?.slice(-160) ?? '')
+    for (const [name, expected] of [['已完成发现', 'finding_1'], ['已作决定', 'dec_1'],
+      ['未决项', '剩余未决一项'], ['证据引用', 'artifact://long-evidence']]) {
+      const toggle = [...hpHost.querySelectorAll('button')]
+        .find(node => (node.textContent ?? '').trim() === `展开 ${name}`)
+      const panel = toggle ? document.getElementById(toggle.getAttribute('aria-controls')) : null
+      check(`AC-HANDOFF-PACKAGE-02 交接包展开${name}显示恢复上下文`,
+        Boolean(toggle) && toggle.getAttribute('aria-expanded') === 'false' && Boolean(panel) && panel.hidden)
+      toggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+      await sleep(80)
+      const opened = Boolean(panel) && !panel.hidden && (panel.textContent ?? '').includes(expected)
+        && toggle.getAttribute('aria-expanded') === 'true'
+      check(`AC-HANDOFF-PACKAGE-02 交接包${name}含 ${expected}`, opened, panel?.textContent?.slice(0, 160) ?? 'no panel')
+    }
+    let legacyCalls = 0
+    mountHp({ packageRef: null, legacy: true }, async () => { legacyCalls += 1; return {} })
+    await sleep(100)
+    check('AC-HANDOFF-PACKAGE-02 旧版交接卡显示无可核验交接包空态且不请求接口',
+      /此交接来自旧版交接卡，没有可核验的交接包/.test(hpHost.textContent ?? '') && legacyCalls === 0,
+      hpHost.textContent ?? '')
+    mountHp({ packageRef: { packageId: 'hp_1' } }, async () => { throw staleError })
+    await sleep(100)
+    const alert = hpHost.querySelector('[role="alert"]')
+    check('AC-HANDOFF-PACKAGE-02 加载交接包过期时就地显示字段级错误',
+      Boolean(alert) && /交接包已过期：planRevision 已变更，请重新生成/.test(alert.textContent ?? ''),
+      alert?.textContent ?? 'no alert')
+    hpRoot.unmount()
+    hpHost.remove()
   }
   // A settled run keeps its hand-off phase as history: the row says 交付时 and the CI spinner is gone (the Ticket has
   // already deployed and been accepted, no CI is pending).
