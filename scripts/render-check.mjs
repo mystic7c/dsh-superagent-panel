@@ -6221,6 +6221,230 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   t.lang = 'zh'
 }
 {
+  // UC-WRITE-SERIALIZATION / AC-WRITE-SERIALIZATION-02/03: 现场归属只读表、等待队列、unknown 核对弹窗、
+  // 空态与不可用态、中英双语、失败保留输入与同 requestId 幂等重试，不提供覆盖或删除入口。
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  const item = JSON.parse(JSON.stringify(goalsState.items[0]))
+  const baseSha = 'a'.repeat(40)
+  const activeClaim = { key: 'site-key-1', claimId: 'claim-write-1', ticketId: 'tkt-writer-1', instanceId: 'inst-1',
+    branch: 'feature/tkt-writer-1', baseSha, mode: 'write', attemptId: 'run-1', repo: '/repo', path: '/repo/.worktrees/tkt-writer-1',
+    state: 'active', claimedAt: nowIso }
+  const waitingClaim = { claimId: 'claim-wait-2', ticketId: 'tkt-writer-2', instanceId: 'inst-2',
+    branch: 'feature/tkt-writer-2', baseSha, mode: 'write', attemptId: 'run-2', repo: '/repo',
+    path: '/repo/.worktrees/tkt-writer-2', state: 'queued', position: 1 }
+  const readonlyClaim = { key: 'site-key-2', claimId: 'claim-read-3', ticketId: 'tkt-reader-3', instanceId: 'inst-1',
+    branch: 'detached', baseSha, mode: 'readonly', attemptId: 'run-3', repo: '/repo',
+    path: '/repo/.readonly-sites/readonly-tkt-reader-3-run-3', state: 'active', claimedAt: nowIso }
+  const unknownClaim = { key: 'site-key-3', claimId: 'claim-unknown-4', ticketId: 'tkt-lost-4', instanceId: 'inst-4',
+    branch: 'feature/tkt-lost-4', baseSha, mode: 'write', attemptId: 'run-4', repo: '/repo',
+    path: '/repo/.worktrees/tkt-lost-4', state: 'unknown', reason: '持有者实例失联：现场保留待核对', unknownAt: nowIso }
+  item.workflow = {
+    ...item.workflow,
+    contract: { ...(item.workflow.contract ?? {}), revision: 2, target: 'abc1234' },
+    sites: {
+      available: true, revision: 7,
+      items: [
+        { key: 'site-key-1', repo: '/repo', path: activeClaim.path, mode: 'write', state: 'active', retained: false,
+          claim: activeClaim, queue: [waitingClaim], updatedAt: nowIso },
+        { key: 'site-key-2', repo: '/repo', path: readonlyClaim.path, mode: 'readonly', state: 'active', retained: false,
+          claim: readonlyClaim, queue: [], updatedAt: nowIso },
+        { key: 'site-key-3', repo: '/repo', path: unknownClaim.path, mode: 'write', state: 'unknown', retained: true,
+          claim: unknownClaim, queue: [], updatedAt: nowIso },
+      ],
+      history: [], decisions: [],
+    },
+  }
+  let lastAction = null
+  let rejectNext = false
+  let goalReads = 0
+  const seenRequests = new Set()
+  const applySiteReconcile = payload => {
+    const replayed = seenRequests.has(payload.requestId)
+    seenRequests.add(payload.requestId)
+    const sites = item.workflow.sites
+    const target = sites.items.find(entry => entry.claim?.claimId === payload.claimId)
+    if (target) {
+      const settled = { ...target.claim, state: payload.outcome, reconciledAt: nowIso, releasedAt: nowIso }
+      sites.history.push(settled)
+      sites.items = sites.items.filter(entry => entry !== target)
+    }
+    sites.revision = Number(sites.revision) + 1
+    return replayed
+  }
+  const stubCall = async (routeName, options) => {
+    const name = String(routeName)
+    if (/engine\/goals/.test(name)) { goalReads += 1; return { goals: [item], queue: [] } }
+    if (/engine\/inbox/.test(name)) return { items: [] }
+    if (/\/action$/.test(name)) {
+      const body = options?.body ?? {}
+      lastAction = body
+      if (body.action === 'workflow.reconcile-site') {
+        const payload = body.payload ?? {}
+        const replayed = applySiteReconcile(payload)
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('回归：现场归属已变化，请刷新后重新核对')
+        }
+        return { ok: true, receipt: { recordId: 'decision-ui-site-reconcile-1', claimId: payload.claimId,
+          outcome: payload.outcome, at: nowIso, replayed } }
+      }
+      return { ok: true }
+    }
+    return {}
+  }
+  const route = { page: 'cockpit', goal: item.id }
+  const renderUi = async lang => {
+    t.lang = lang
+    root.render(React.createElement(Panel.Provider, { value: { t, call: stubCall, navigate() {}, notify() {}, back() {},
+      openSession() {}, backLabel: '', route } },
+    React.createElement(PanelState.Provider, { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: {} } },
+      React.createElement(CockpitPage, { route }))))
+    await sleep(300)
+  }
+  const section = () => host.querySelector('.sa-wf-sites')
+  const modalCard = () => host.querySelector('.sa-modal')
+  const buttonsNamed = (scope, names) => [...(scope?.querySelectorAll('button') ?? [])]
+    .filter(node => names.includes((node.textContent ?? '').trim()))
+  const openSiteButton = () => buttonsNamed(section(), ['核对现场占用', 'Reconcile site occupancy'])[0]
+  const confirmSiteButton = () => buttonsNamed(modalCard(), ['确认核对', '正在提交…'])[0]
+  const siteTextarea = () => modalCard()?.querySelector('textarea[aria-label="核对依据（必填）"]')
+  const setField = (selector, value) => {
+    const input = modalCard()?.querySelector(selector)
+    const key = input && Object.keys(input).find(name => name.startsWith('__reactProps'))
+    if (key) input[key].onChange({ target: { value } })
+  }
+  await renderUi('en')
+  const enSection = section()?.textContent ?? ''
+  check('AC-WRITE-SERIALIZATION-03 现场归属表与 unknown 按钮跟随英文界面',
+    Boolean(section()) && /Site ownership/.test(enSection) && /Writable · exclusive/.test(enSection)
+      && /Read-only · parallel/.test(enSection) && /#1 · ticket tkt-writer-2 · instance inst-2/.test(enSection)
+      && /Continues automatically after the owner releases/.test(enSection)
+      && /Unknown occupancy — reconcile/.test(enSection) && /Reconcile site occupancy/.test(enSection)
+      && !/现场归属|占用中|等待队列|核对现场占用|释放后自动继续/.test(enSection),
+    enSection.slice(0, 260))
+  await renderUi('zh')
+  const zhSection = section()?.textContent ?? ''
+  check('AC-WRITE-SERIALIZATION-02/03 现场表展示路径、模式、状态、工单/实例/分支/基线、等待队列与 unknown 原因',
+    Boolean(section()) && section()?.dataset.state === 'occupied'
+      && /现场归属/.test(zhSection)
+      && zhSection.includes(activeClaim.path) && zhSection.includes(readonlyClaim.path) && zhSection.includes(unknownClaim.path)
+      && /可写现场 · 互斥/.test(zhSection) && /只读现场 · 可并行/.test(zhSection)
+      && /占用中/.test(zhSection) && /占用未知待核对/.test(zhSection)
+      && zhSection.includes('tkt-writer-1') && zhSection.includes('inst-1')
+      && zhSection.includes('feature/tkt-writer-1') && /\(baseSha \)/.test(zhSection) === false
+      && zhSection.includes(baseSha.slice(0, 12))
+      && /无等待任务/.test(zhSection) && /第 1 位 · 工单 tkt-writer-2 · 实例 inst-2/.test(zhSection)
+      && /前序释放后自动继续/.test(zhSection)
+      && /持有者实例失联：现场保留待核对/.test(zhSection) && /现场保留，等待核对；不会自动覆盖或删除。/.test(zhSection)
+      && zhSection.includes('tkt-reader-3') && zhSection.includes('detached')
+      && Boolean(section()?.querySelector('table caption.sa-sr-only'))
+      && [...(section()?.querySelectorAll('th[scope="col"]') ?? [])].length === 8
+      && !/覆盖现场|删除现场/.test(zhSection),
+    zhSection.slice(-260))
+  const openSiteReconcile = async () => {
+    openSiteButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+  }
+  await openSiteReconcile()
+  check('AC-WRITE-SERIALIZATION-02/03 现场核对弹窗展示现场/归属/工单实例/分支基线/原因与默认 released，无覆盖删除入口',
+    Boolean(modalCard()) && /核对未知现场占用/.test(modalCard()?.textContent ?? '')
+      && modalCard().textContent.includes(unknownClaim.path)
+      && /claim-unknown-4/.test(modalCard()?.textContent ?? '')
+      && /tkt-lost-4/.test(modalCard()?.textContent ?? '') && /inst-4/.test(modalCard()?.textContent ?? '')
+      && /feature\/tkt-lost-4/.test(modalCard()?.textContent ?? '') && modalCard().textContent.includes(baseSha)
+      && /持有者实例失联：现场保留待核对/.test(modalCard()?.textContent ?? '')
+      && modalCard()?.querySelector('select')?.value === 'released'
+      && /released：确认未启动\/可回收/.test(modalCard()?.textContent ?? '')
+      && /consumed：确认已结束/.test(modalCard()?.textContent ?? '')
+      && /不会覆盖或删除现场/.test(modalCard()?.textContent ?? '')
+      && !/强制覆盖|强制删除|force-remove/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'no card').slice(0, 260))
+  check('AC-WRITE-SERIALIZATION-03 现场核对空原因时确认按钮禁用', confirmSiteButton()?.disabled === true)
+  buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-WRITE-SERIALIZATION-03 现场核对取消关闭弹窗且不发请求',
+    !host.querySelector('.sa-modal') && lastAction === null)
+  await openSiteReconcile()
+  setField('textarea[aria-label="核对依据（必填）"]', '   ')
+  await sleep(80)
+  check('AC-WRITE-SERIALIZATION-03 现场核对空白原因按 trim 后为空，确认按钮仍禁用', confirmSiteButton()?.disabled === true)
+  setField('textarea[aria-label="核对依据（必填）"]', 'x'.repeat(501))
+  await sleep(80)
+  check('AC-WRITE-SERIALIZATION-03 现场核对超过 500 字限制并禁用确认且提示',
+    confirmSiteButton()?.disabled === true && /依据最多 500 字/.test(modalCard()?.textContent ?? ''))
+  setField('select', 'consumed')
+  setField('textarea[aria-label="核对依据（必填）"]', '  核对记录：已确认写任务退出且现场保留  ')
+  await sleep(80)
+  check('AC-WRITE-SERIALIZATION-03 选择 consumed 并填写依据后启用确认',
+    modalCard()?.querySelector('select')?.value === 'consumed' && confirmSiteButton()?.disabled === false)
+  rejectNext = true
+  confirmSiteButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const firstRequest = lastAction
+  check('AC-WRITE-SERIALIZATION-02/03 现场核对发送 claimId、结论、trim 原因、修订/目标/快照与 requestId，且不带 actor',
+    firstRequest?.action === 'workflow.reconcile-site'
+      && firstRequest?.payload?.claimId === 'claim-unknown-4'
+      && firstRequest?.payload?.outcome === 'consumed'
+      && firstRequest?.payload?.reason === '核对记录：已确认写任务退出且现场保留'
+      && firstRequest?.payload?.expectedRevision === 7
+      && firstRequest?.payload?.expectedTarget === 'abc1234'
+      && firstRequest?.payload?.expectedSnapshot?.claimId === 'claim-unknown-4'
+      && firstRequest?.payload?.expectedSnapshot?.key === 'site-key-3'
+      && firstRequest?.payload?.expectedSnapshot?.state === 'unknown'
+      && firstRequest?.payload?.expectedSnapshot?.baseSha === baseSha
+      && typeof firstRequest?.payload?.requestId === 'string'
+      && firstRequest.payload.requestId.startsWith('site-reconcile-')
+      && !('actor' in (firstRequest?.payload ?? {})),
+    JSON.stringify(firstRequest).slice(0, 300))
+  check('AC-WRITE-SERIALIZATION-03 服务端拒绝时显示 role=alert 错误、弹窗不关且输入保留',
+    Boolean(modalCard())
+      && Boolean([...modalCard().querySelectorAll('[role="alert"]')]
+        .find(node => /回归：现场归属已变化，请刷新后重新核对/.test(node.textContent ?? '')))
+      && siteTextarea()?.value === '  核对记录：已确认写任务退出且现场保留  '
+      && !/核对已记录/.test(modalCard()?.textContent ?? ''),
+    (modalCard()?.textContent ?? 'closed').slice(-220))
+  const readsBeforeSuccess = goalReads
+  confirmSiteButton()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('AC-WRITE-SERIALIZATION-02/03 失败重试复用同一 requestId，展示 role=status 回执与幂等重放并刷新投影',
+    Boolean(modalCard()) && /核对已记录/.test(modalCard()?.textContent ?? '')
+      && /decision-ui-site-reconcile-1/.test(modalCard()?.textContent ?? '')
+      && /claim-unknown-4/.test(modalCard()?.textContent ?? '')
+      && /确认已结束（consumed）/.test(modalCard()?.textContent ?? '')
+      && Boolean(modalCard()?.querySelector('[role="status"]'))
+      && Boolean(modalCard()?.querySelector('time[datetime]'))
+      && /幂等重放/.test(modalCard()?.textContent ?? '')
+      && lastAction?.payload?.requestId === firstRequest?.payload?.requestId
+      && goalReads > readsBeforeSuccess,
+    `reads=${goalReads - readsBeforeSuccess} card=${(modalCard()?.textContent ?? '').slice(0, 260)}`)
+  buttonsNamed(modalCard(), ['关闭'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('AC-WRITE-SERIALIZATION-02 关闭回执后已核对的 unknown 现场移出列表，其余现场与等待队列保留',
+    !host.querySelector('.sa-modal') && Boolean(section())
+      && !section().textContent.includes('claim-unknown-4') && !section().textContent.includes('/.worktrees/tkt-lost-4')
+      && section().textContent.includes(activeClaim.path) && section().textContent.includes(readonlyClaim.path)
+      && /第 1 位 · 工单 tkt-writer-2/.test(section().textContent),
+    (section()?.textContent ?? 'no section').slice(-200))
+  item.workflow.sites = { available: true, revision: 9, items: [], history: [], decisions: [] }
+  await renderUi('zh')
+  check('AC-WRITE-SERIALIZATION-02/03 无现场时显示空态文案',
+    Boolean(section()) && section()?.dataset.state === 'empty' && /暂无现场占用/.test(section()?.textContent ?? '')
+      && !section()?.querySelector('table'), (section()?.textContent ?? 'none').slice(0, 160))
+  item.workflow.sites = { available: false, revision: 9, readProblem: '现场归属文件缺失', readProblemI18n: { code: 'goals.sites-unreadable' }, items: [], history: [], decisions: [] }
+  await renderUi('zh')
+  check('AC-WRITE-SERIALIZATION-02/03 投影不可读时显示暂不可用与原因，不伪造归属',
+    Boolean(section()) && section()?.dataset.state === 'unavailable'
+      && /现场归属暂不可用/.test(section()?.textContent ?? '')
+      && /(现场归属文件缺失|现场归属台账不可读，暂不能确认占用)/.test(section()?.textContent ?? '')
+      && !section()?.querySelector('table') && Boolean(section()?.querySelector('[role="alert"]')),
+    (section()?.textContent ?? 'none').slice(0, 200))
+  root.unmount()
+  host.remove()
+  t.lang = 'zh'
+}
+{
   // UI-01/UI-02: when the Host sends projection.attention, the board renders those items verbatim (no client re-derivation),
   // opens the goal, moves focus to the waiting workflow node, and switches labels with the active UI language.
   const host = document.createElement('div')
