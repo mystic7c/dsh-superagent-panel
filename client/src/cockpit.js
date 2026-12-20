@@ -317,6 +317,7 @@ Object.assign(PAGE_TEXT, {
   "ck.review.notFound": ["本次读取未找到回执。可使用同一请求、同一内容重试，服务端按请求去重。", "No receipt found in this read. Retry the same request with the same content; the server deduplicates it."],
   "ck.review.recheck": ["核对服务端回执", "Check server receipt"],
   "ck.review.legacySaved": ["已记录历史口径结论；该目标没有可回查的候选版本回执。", "Legacy verdict recorded. This goal has no candidate-bound receipt."],
+  "ck.review.replayed": ["该请求已处理：显示首次生效回执，本次不是新生效。", "Already handled: showing the first applied receipt; this submission was not applied again."],
   'ck.confirm.title': ['人工 AC 确认', 'Confirm a human AC'],
   'ck.confirm.hint': ['{ac} 判为{result}。写下你查了什么，下一轮会读它。', '{ac} reads as {result}. Say what you checked — the next round reads it.'],
   // The button is an action ("Pass"), the sentence needs the verdict ("passed"); one key cannot serve both.
@@ -1979,14 +1980,21 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
   const submit = async () => {
     if (!pending || inFlight.current || changed || reviewUnavailable || disabled || busy || !checked || !text.trim() || locked) return
     const token = generation.current
+    const intent = JSON.stringify({ acId: pending.acId, result: pending.result, goalId: pending.goalId,
+      expectedRevision: pending.expectedRevision, expectedTarget: pending.expectedTarget, evidence: text.trim() })
+    const requestId = pending.lastIntent === undefined || pending.lastIntent === intent
+      ? pending.requestId : `ac-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    const request = { ...pending, requestId, lastIntent: intent }
+    setPending(request)
     inFlight.current = true; setStatus('sending'); setProblem('')
     try {
-      const data = await confirm(pending, text.trim())
+      const data = await confirm(request, text.trim())
       if (generation.current !== token) return
-      if (contract && !matchesAcReceipt(data?.receipt, pending, text)) {
+      if (contract && !matchesAcReceipt(data?.receipt, request, text)) {
         setStatus('unknown'); setProblem(pt(t, 'ck.review.unknown')); return
       }
-      setReceipt(data?.receipt); setStatus('saved')
+      setReceipt(data?.receipt ? { ...data.receipt, replayed: data.replayed === true || data.receipt.replayed === true } : data?.receipt)
+      setStatus('saved')
     } catch (error) {
       if (generation.current !== token) return
       // A definite HTTP rejection is retryable after correction. A lost response may already have committed.
@@ -2026,13 +2034,20 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
     if (!evidenceAc || evidenceInFlight.current || evidenceChanged || reviewUnavailable || disabled || busy
       || !note || evidenceLocked || typeof requestEvidence !== 'function') return
     const token = generation.current
+    const intent = JSON.stringify({ acId: evidenceAc.acId, note, expectedRevision: evidenceAc.expectedRevision,
+      expectedTarget: evidenceAc.expectedTarget, goalId: evidenceAc.goalId })
+    const requestId = evidenceAc.lastIntent === undefined || evidenceAc.lastIntent === intent
+      ? evidenceAc.requestId : `evr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    const request = { ...evidenceAc, requestId, lastIntent: intent }
+    setEvidenceAc(request)
     evidenceInFlight.current = true; setEvidenceStatus('sending'); setEvidenceProblem('')
     try {
-      const data = await requestEvidence({ acId: evidenceAc.acId, note,
-        expectedRevision: evidenceAc.expectedRevision, expectedTarget: evidenceAc.expectedTarget,
-        requestId: evidenceAc.requestId })
+      const data = await requestEvidence({ acId: request.acId, note,
+        expectedRevision: request.expectedRevision, expectedTarget: request.expectedTarget,
+        requestId: request.requestId })
       if (generation.current !== token) return
-      setEvidenceReceipt(data?.receipt); setEvidenceStatus('saved')
+      setEvidenceReceipt(data?.receipt ? { ...data.receipt, replayed: data.replayed === true || data.receipt.replayed === true } : data?.receipt)
+      setEvidenceStatus('saved')
     } catch (error) {
       if (generation.current !== token) return
       setEvidenceStatus('rejected'); setEvidenceProblem(errorTextOf(error))
@@ -2100,6 +2115,8 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
               <dt>{pt(t, 'ck.confirm.label')}</dt><dd>{receipt.observed}</dd>
               <dt>{pt(t, 'ck.review.at')}</dt><dd><When at={receipt.at} /></dd>
             </dl> : <p>{pt(t, 'ck.review.legacySaved')}</p>}
+            {receipt?.replayed === true
+              ? <p role="status" className="sa-hint">{pt(t, 'ck.review.replayed')}</p> : null}
           </div> : <>
             <p>{pt(t, 'ck.confirm.hint', { ac: pending?.acId ?? '', result: pending ? pt(t, `ck.confirm.result.${pending.result}`) : '' })}</p>
             <textarea className="sa-textarea" rows={5} name="ac-evidence" autoComplete="off" maxLength={1000} value={text} disabled={locked || status === 'retry'} aria-label={pt(t, 'ck.confirm.label')}
@@ -2298,6 +2315,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const [expandedNodes, setExpandedNodes] = useState({})
   const [showArchive, setShowArchive] = useState(false)
   const [staleConflict, setStaleConflict] = useState(undefined)
+  const [replayNotice, setReplayNotice] = useState('')
   const staleAlertRef = useRef(null)
   useEffect(() => {
     if (staleConflict && typeof staleAlertRef.current?.focus === 'function') staleAlertRef.current.focus()
@@ -2334,6 +2352,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
   const open = (kind, acId, findingId) => {
     setStaleConflict(undefined)
+    setReplayNotice('')
     setTarget(kind === 'confirm' && frozenCandidate ? frozenCandidate.commit : ''); setReason('')
     setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
@@ -2496,22 +2515,34 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     const expected = dialog.stale
       ? { expectedRevision: contract.revision, expectedTarget: contract.target }
       : { expectedRevision: dialog.expectedRevision, expectedTarget: dialog.expectedTarget }
+    // 同一意图（同一快照与同一输入）重试复用 requestId；内容或快照变化时换新键。
+    const intent = JSON.stringify({ kind: dialog.kind, acId: dialog.acId ?? null, findingId: dialog.findingId ?? null,
+      target: dialog.kind === 'confirm' ? target.trim() : '', reason: reason.trim(),
+      expectedRevision: expected.expectedRevision ?? null, expectedTarget: expected.expectedTarget ?? null,
+      expectedFailureDigest: dialog.expectedFailureDigest ?? null, expectedFindingDigest: dialog.expectedFindingDigest ?? null,
+      expectedAcceptanceDigest: dialog.expectedAcceptanceDigest ?? null })
+    const requestId = dialog.lastIntent === undefined || dialog.lastIntent === intent
+      ? dialog.requestId : `${dialog.kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    setDialog(entry => entry ? { ...entry, requestId, lastIntent: intent } : entry)
     /** @type {any} */
     let result = false
     if (dialog.kind === 'accept') {
       result = await acceptWorkflow?.({ note: reason.trim(), ...expected,
-        expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId: dialog.requestId })
+        expectedAcceptanceDigest: dialog.expectedAcceptanceDigest, requestId })
     }
     else if (dialog.kind === 'confirm') result = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
-      expected)
+      { ...expected, requestId })
     else if (dialog.kind === 'finding') result = await resolveFinding?.(dialog.findingId, reason.trim(), {
       ...expected,
-      expectedFindingDigest: dialog.expectedFindingDigest, requestId: dialog.requestId })
+      expectedFindingDigest: dialog.expectedFindingDigest, requestId })
     else result = await acceptException?.(dialog.acId, reason.trim(), { ...expected,
-      expectedFailureDigest: dialog.expectedFailureDigest })
+      expectedFailureDigest: dialog.expectedFailureDigest, requestId })
     const outcome = result && typeof result === 'object' ? result : null
     const saved = result === true || outcome?.ok === true
-    if (saved) { setStaleConflict(undefined); setDialog(undefined) }
+    if (saved) {
+      if (outcome?.data?.replayed === true) setReplayNotice(pt(t, 'ck.review.replayed'))
+      setStaleConflict(undefined); setDialog(undefined)
+    }
     else if (outcome && outcome.ok === false) {
       const failure = outcome.error
       if (Number(failure?.status) === 409) {
@@ -2874,6 +2905,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         </table>
       </div>
     </div>
+    {replayNotice ? <p role="status" className="sa-hint">{replayNotice}</p> : null}
     {canAccept ? <Button size="sm" variant="outline" disabled={busy || disabled}
       onClick={() => open('accept')}>{pt(t, 'ck.wf.accept')}</Button> : null}
     <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
@@ -4790,9 +4822,17 @@ export function CockpitPage({ route }) {
     retryNode: nodeId => {
       // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
       const contract = selected?.workflow?.contract ?? {}
-      const requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      const storageKey = `sa.nodeRetry.v1:${selected?.id ?? ''}:${nodeId}:${contract.revision ?? ''}:${contract.target ?? ''}`
+      let requestId = ''
+      try { requestId = globalThis.localStorage?.getItem(storageKey) || '' } catch { /* private mode */ }
+      if (!requestId) {
+        requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        try { globalThis.localStorage?.setItem(storageKey, requestId) } catch { /* storage unavailable */ }
+      }
       void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
-        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId })
+        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId }).then(ok => {
+        if (ok) { try { globalThis.localStorage?.removeItem(storageKey) } catch { /* storage unavailable */ } }
+      })
     },
     resolveFinding: (findingId, note, expected) => run.run('workflow.resolve-finding', { findingId, note, ...expected }, 'ck.wf.finding.resolvedToast', { id: findingId }),
     correction,
