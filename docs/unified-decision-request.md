@@ -32,6 +32,8 @@
 - Host 路由 `index.js` 从认证上下文注入操作者与来源；`engine.js` 的 `ac.confirm`、`workflow.confirm`/`workflow.decide`/`workflow.accept`/`workflow.retry`/`workflow.resolve-finding`、发现处理、节点动作及群回复命令统一进入守卫。
 - `goals.js` 的 AC/契约/补证/候选/例外/签收/槽位核对/验证导入等台账写入口在决定锁内校验修订、target、候选/槽位快照与旧回复码；旧码或过期快照 409 并归档。
 - `coordination.js` 的 `plan.adopt`/`plan.revise`/`plan.reject` 在共享决定锁内完成校验、决定与副作用；自动采纳与恢复路径复用同一守卫。计划采纳的副作用以决定/回执 ID 为幂等键，重放不重复创建任务或实例。
+- `goals.js` 的 `validation.import` 已提交请求重放只校验并返回首次落盘记录（仍检查原记录签名与元数据），不因契约修订/候选前进改判过期；历史崩溃孤儿的记录原件存在但索引缺失时，重放会补回索引。
+- `workflow.node` 节点状态改动与不可变决定记录经 `WorkflowStore.commitRecord` 同一次串行写落盘；对账要求记录已在索引中才算 `committed`，旧版本“领域已写、决定记录缺失”的 pending 凭节点更新时间与改派/重试结果补写决定记录后返回首次回执，不永久 409。
 - 直接调用 `coordination.adoptPlan`/`rejectPlan` 的旧兼容回退路径同样进入统一守卫：无显式 `requestId` 时派生稳定的 `legacy-adopt:<collabId>:<planId>` / `legacy-reject:<collabId>:<planId>` 键，同键同内容重放不重复写计划决定与回执；同键异内容、跨目标与目标声明冲突 409 并写入协同范围的拒绝归档；pending 对账以 `planDecisions` 与 `planReceipts` 为准，已写回放、未写才执行一次。
 - 客户端面板为同一意图保留稳定 `requestId`/`requestKey`，内容或快照变化才换新键；提交中禁用按钮，409 保留输入并提示刷新/核对，重放回执以 `role=status` 标明「已处理（非新生效）」。
 
