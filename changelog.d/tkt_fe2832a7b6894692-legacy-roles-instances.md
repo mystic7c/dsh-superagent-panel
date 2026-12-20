@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 旧 roles.json 岗位与实例并入独立内核（schema 6）
 ---
 背景：独立内核兼容层此前只把旧 `worker-bots.json` 映射为不可变 `legacy-bot` 岗位快照，旧 `roles.json` 的岗位定义与 Agent 实例既未并入内核表，只读投影的岗位/实例计数不完整，回滚门槛也没有计入这份兼容事实。本改动以不可变快照把迁移快照 `legacy/state/roles.json` 的岗位定义与实例按原 ID 并入内核 SQLite，不执行旧状态、不新建岗位版本或补造实例、不改写快照与运行副本、不改客户端 UI。

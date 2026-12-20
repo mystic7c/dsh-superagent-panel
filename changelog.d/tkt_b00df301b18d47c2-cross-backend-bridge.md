@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: 跨后端受控执行桥与证据交换（UC-CROSS-BACKEND-BRIDGE）
 ---
 背景：DSH 与 CLI 后端交换证据、调整计划、工具缺失降级、取消/未知退出与换后端接手缺少联合受控路径，容易越权或重复计费。

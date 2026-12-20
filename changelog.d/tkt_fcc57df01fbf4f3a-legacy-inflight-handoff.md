@@ -1,5 +1,5 @@
 ---
-type: feat
+type: fix
 title: A0-A 旧状态迁移支持显式在飞任务接管与 unknown 占用冻结
 ---
 背景：旧 Engine 状态迁移默认在存在在飞工单、开放预留、运行中唤醒或未结束实例 Run 时以 `KERNEL_MIGRATION_BLOCKED` 阻塞。真实切换需要显式接管路径，把在飞事实冻结为 `unknown` 占用而不是阻塞、重放或释放。
