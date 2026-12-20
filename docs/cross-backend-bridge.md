@@ -8,7 +8,8 @@ DSH 与 CLI 后端（Codex/Claude 等）共享同一套任务包、证据交换�
   tmp+rename 原子写，锁内检查+预留守恒）。
   - `buildTaskPackage` / `validateTaskPackage`：schemaVersion=1 必填字段（packageId、goalId、planId、
     planRevision、taskId、taskVersion、instructionsEffective、permissions、toolConstraints、budget、
-    evidenceRefs、sender、target）与 canonical SHA-256 摘要；缺字段/未知权限键/摘要不符默认拒绝。
+    evidenceRefs、sender、target、digest）与 canonical SHA-256 摘要；缺字段（含缺少 digest）/未知权限键/
+    摘要不符默认拒绝。
   - `exchangeEvidence`：来源绑定服务端权威 `{instanceId, backend, runId, roleId, roleVersion}`，写入协同消息
     `origin`、版本与幂等键；伪造来源 403，跨目标/过期修订 403/409；同键同载荷复用、异载荷 409。
   - `checkToolPolicy`：只返回 allow / tool_missing / constraint_unenforced / downgrade_required；不静默扩大权限。
