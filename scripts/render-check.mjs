@@ -1048,7 +1048,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText,
+  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText, BridgeView,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -1100,6 +1100,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   TicketHandoffCard: 'ticket-detail.js',
   HandoffPackageView: 'handoff-package.js',
   handoffErrorText: 'handoff-package.js',
+  BridgeView: 'bridge.js',
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
@@ -10070,6 +10071,145 @@ console.log('STEP pure projections')
     enText.slice(0, 220))
   t.lang = 'zh'
   rRoot.unmount(); host.remove()
+
+  // Cross-backend bridge view: production component renders package summary, refusal/unknown alerts,
+  // keyboard-operable reconcile/downgrade actions, focus on the first control, and zh/en refusal copy.
+  {
+    const bridgeHost = document.createElement('div')
+    document.body.appendChild(bridgeHost)
+    const bridgeRoot = ReactDOM.createRoot(bridgeHost)
+    const bridgePkg = {
+      packageId: 'pkg-r-1', schemaVersion: 1, goalId: 'G-1', planId: 'P-1', planRevision: 2,
+      taskId: 'T-1', taskVersion: 1, instructionsEffective: '按受控任务包执行',
+      permissions: { allowTools: ['read'], denyTools: ['deploy'], writeRoots: ['ebs'], network: 'none' },
+      toolConstraints: { requiredTools: ['read'], enforcement: 'unconstrained' },
+      budget: { limitTokens: 1000, usedTokens: 100, reservedTokens: 50, reservationId: 'res-9' },
+      evidenceRefs: ['gate:1'],
+      sender: { instanceId: 'A-1', backend: 'codex', botId: 'bot-1', runId: 'R-1', roleId: 'role-1', roleVersion: 1 },
+      target: { goalId: 'G-1', collaborationId: 'C-1', planId: 'P-1', planRevision: 2, contractRevision: 1, target: 'tgt-1' },
+    }
+    const bridgeAttempt = { attemptId: 'att-1', state: 'unknown', requestKey: 'req-1', runId: 'R-1', revision: 2, goalId: 'G-1' }
+    const bridgeCalls = []
+    let released = false
+    const bridgeCall = async (route, options) => {
+      bridgeCalls.push({ route, options })
+      if (route === 'GET engine/bridge') return {
+        packages: [bridgePkg], attempts: [{ ...bridgeAttempt, ...(released ? { state: 'released' } : {}) }],
+        grants: [], receipts: [{ packageId: 'hp-1', instanceId: 'A-2', chargeKey: 'res-9|R-2' }],
+      }
+      if (route === 'POST engine/bridge/reconcile') { released = true; return { attempt: { state: 'released' } } }
+      if (route === 'POST engine/collaboration/:id/action') return { revision: 3 }
+      throw new Error(`unexpected route ${route}`)
+    }
+    const mountBridge = call => bridgeRoot.render(React.createElement(Panel.Provider,
+      { value: { t, call, navigate() {}, notify() {}, openSession() {}, terminalView: null,
+        currentSessionId: null, route: { page: 'tickets' }, refreshPanel() {}, registerReload() { return () => {} } } },
+      React.createElement(BridgeView, { goalId: 'G-1', collabId: 'C-1', showHandoff: true })))
+    mountBridge(bridgeCall)
+    await sleep(150)
+    const bridgeText = bridgeHost.textContent ?? ''
+    check('AC-CROSS-BACKEND-BRIDGE-01/02 桥视图展示任务包摘要、权限工具预算、来源与接手回执',
+      /目标 G-1 · 计划 P-1 rev 2 · 任务 T-1 v1/.test(bridgeText)
+        && /允许 read；禁止 deploy；写根 ebs；网络 no/.test(bridgeText)
+        && /工具约束：read（unconstrained）/.test(bridgeText)
+        && /限额 1000 · 已用 100 · 预留 50 · 预留号 res-9/.test(bridgeText)
+        && /发送身份：A-1 · codex · run R-1 · 角色 role-1 v1/.test(bridgeText)
+        && /权限子集与预算余额核对通过/.test(bridgeText), bridgeText.slice(0, 420))
+    const holdingAlert = [...bridgeHost.querySelectorAll('[role="alert"]')]
+      .find(node => /等待核对/.test(node.textContent ?? ''))
+    const reconcileButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === '核对占用…')
+    const downgradeButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === '确认降级…')
+    check('AC-CROSS-BACKEND-BRIDGE-02 unknown 占位以 alert 呈现，核对与降级均为原生 button',
+      Boolean(holdingAlert) && /att-1/.test(holdingAlert.textContent ?? '')
+        && reconcileButton?.tagName === 'BUTTON' && downgradeButton?.tagName === 'BUTTON'
+        && holdingAlert.closest('li')?.textContent.includes('req-1'), holdingAlert?.textContent ?? 'no alert')
+    reconcileButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(100)
+    const dialog = bridgeHost.querySelector('[role="dialog"]')
+    const dialogSelect = dialog?.querySelector('select')
+    check('AC-CROSS-BACKEND-BRIDGE-02 打开显式核对后焦点落在首个可操作控件',
+      Boolean(dialog) && Boolean(dialogSelect) && document.activeElement === dialogSelect,
+      `dialog=${Boolean(dialog)} focus=${document.activeElement?.tagName}`)
+    const dialogCancel = [...(dialog?.querySelectorAll('button') ?? [])].find(node => node.textContent === '取消')
+    dialogSelect?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    await sleep(40)
+    check('AC-CROSS-BACKEND-BRIDGE-03 dialog 焦点陷阱：Shift+Tab 从首个控件回绕到末个控件',
+      document.activeElement === dialogCancel, `focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    dialogCancel?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    await sleep(40)
+    check('AC-CROSS-BACKEND-BRIDGE-03 dialog 焦点陷阱：Tab 从末个控件回绕到首个控件',
+      document.activeElement === dialogSelect, `focus=${document.activeElement?.tagName}`)
+    const reasonInput = dialog?.querySelector('input')
+    const submitButton = [...(dialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '提交显式核对')
+    check('AC-CROSS-BACKEND-BRIDGE-02 核对原因未填时提交禁用',
+      Boolean(submitButton) && submitButton.disabled === true && Boolean(reasonInput), String(submitButton?.disabled))
+    if (reasonInput) {
+      const key = Object.keys(reasonInput).find(name => name.startsWith('__reactProps'))
+      reasonInput[key].onChange({ target: { value: '确认未执行已释放' } })
+    }
+    await sleep(60)
+    submitButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(150)
+    const reconcilePost = bridgeCalls.find(item => item.route === 'POST engine/bridge/reconcile')
+    check('AC-CROSS-BACKEND-BRIDGE-02 核对提交携带 attemptId/expectedRevision/outcome/reason 并刷新为已核对',
+      reconcilePost?.options?.body?.attemptId === 'att-1' && reconcilePost?.options?.body?.expectedRevision === 2
+        && reconcilePost?.options?.body?.outcome === 'released' && reconcilePost?.options?.body?.reason === '确认未执行已释放'
+        && /已核对：尝试 att-1 状态 released/.test(bridgeHost.textContent ?? ''),
+      JSON.stringify(reconcilePost?.options?.body ?? null))
+    downgradeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    const downgradeDialog = [...bridgeHost.querySelectorAll('[role="dialog"]')]
+      .find(node => node.getAttribute('aria-label') === '工具约束降级确认')
+    const downgradeConfirm = [...(downgradeDialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '确认降级并生成新修订')
+    check('AC-CROSS-BACKEND-BRIDGE-02 降级需独立确认对话框，未确认前不提交任何改写',
+      Boolean(downgradeDialog) && Boolean(downgradeConfirm) && document.activeElement === downgradeConfirm
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 0,
+      `dialog=${Boolean(downgradeDialog)} posts=${bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length}`)
+    downgradeDialog?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await sleep(80)
+    check('AC-CROSS-BACKEND-BRIDGE-03 降级确认框 Escape 关闭并还原焦点到触发按钮',
+      !bridgeHost.querySelector('[role="dialog"]') && document.activeElement === downgradeButton
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 0,
+      `dialog=${Boolean(bridgeHost.querySelector('[role="dialog"]'))} focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    downgradeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(80)
+    const reopenDialog = [...bridgeHost.querySelectorAll('[role="dialog"]')]
+      .find(node => node.getAttribute('aria-label') === '工具约束降级确认')
+    const reopenConfirm = [...(reopenDialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '确认降级并生成新修订')
+    reopenConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    const downgradePost = bridgeCalls.find(item => item.route === 'POST engine/collaboration/:id/action')
+    check('AC-CROSS-BACKEND-BRIDGE-02 显式确认降级才提交 bridge.tool-downgrade，不自动改写权限',
+      downgradePost?.options?.body?.action === 'bridge.tool-downgrade'
+        && downgradePost?.options?.body?.payload?.confirmed === true
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 1
+        && /已生成计划修订 3/.test(bridgeHost.textContent ?? ''),
+      JSON.stringify(downgradePost?.options?.body ?? null))
+    t.lang = 'en'
+    mountBridge(async route => {
+      if (route === 'GET engine/bridge') throw { status: 403, message: 'forged',
+        details: { errorI18n: { code: 'bridge.refused.forged-origin',
+          values: { field: 'sender.backend', expected: 'dsh', actual: 'codex' } } } }
+      throw new Error('unexpected')
+    })
+    await sleep(120)
+    const refusalAlert = bridgeHost.querySelector('.sa-error[role="alert"]')
+    const retryButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === 'Retry')
+    check('AC-CROSS-BACKEND-BRIDGE-01/03 拒绝原因以 alert 显示具体字段与中英文文案',
+      Boolean(refusalAlert) && /Forged origin refused: field sender\.backend expected dsh, actual codex/.test(refusalAlert.textContent ?? '')
+        && !/伪造来源/.test(refusalAlert.textContent ?? ''), refusalAlert?.textContent ?? 'no alert')
+    check('AC-CROSS-BACKEND-BRIDGE-03 错误出现后焦点落到首个可操作控件（重试）',
+      Boolean(retryButton) && document.activeElement === retryButton,
+      `focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    t.lang = 'zh'
+    bridgeRoot.unmount(); bridgeHost.remove()
+  }
 
   const parity = parityGaps()
   check('every prototype block the panel claims to render still carries its class',

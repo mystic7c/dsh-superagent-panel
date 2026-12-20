@@ -234,7 +234,7 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'POST' && second === 'goals' && third === undefined) {
-          const goal = await engine.openGoal({ draft: body?.draft ?? body })
+          const goal = await engine.openGoal({ draft: body?.draft ?? body }, { peer })
           if (goal?.skipped === 'stopped') {
             send(res, 409, { ...goal, error: '引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。',
               errorI18n: routeI18n('routes.engine-stopped-reload') })
@@ -249,7 +249,7 @@ export function apply(ctx, config = {}) {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          const result = await engine.goalAction(third, body.action, body?.payload ?? {})
+          const result = await engine.goalAction(third, body.action, body?.payload ?? {}, { peer })
           if (result?.skipped === 'stopped') {
             send(res, 409, { ...result,
               error: `${result.sent ? '群消息已发出；' : ''}引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。`,
@@ -505,7 +505,7 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'POST' && second === 'instances') {
-          send(res, 200, await engine.createInstance(body ?? {})); return
+          send(res, 200, await engine.createInstance(body ?? {}, { peer })); return
         }
         if (method === 'GET' && second === 'instance' && third && segments[3] === undefined) {
           send(res, 200, engine.instanceDetail(third)); return
@@ -514,7 +514,7 @@ export function apply(ctx, config = {}) {
           if (typeof body?.action !== 'string' || !body.action) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
-          send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {})); return
+          send(res, 200, await engine.instanceAction(third, body.action, body?.payload ?? {}, { peer })); return
         }
         if (method === 'GET' && second === 'handoff-packages') {
           send(res, 200, engine.handoffPackagesView({
@@ -524,6 +524,12 @@ export function apply(ctx, config = {}) {
         }
         if (method === 'GET' && second === 'handoff-package') {
           send(res, 200, await engine.handoffPackageView(url.searchParams.get('id') ?? url.searchParams.get('packageId') ?? '')); return
+        }
+        if (method === 'GET' && second === 'bridge') {
+          send(res, 200, await engine.bridgeView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined })); return
+        }
+        if (method === 'POST' && second === 'bridge' && third === 'reconcile') {
+          send(res, 200, await engine.bridgeReconcile(body ?? {})); return
         }
         if (method === 'POST' && second === 'handoff-package' && third === 'load') {
           send(res, 200, await engine.loadHandoffPackage(body ?? {})); return
@@ -549,7 +555,7 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'POST' && second === 'collaborations') {
-          send(res, 200, await engine.createCollaboration(body ?? {})); return
+          send(res, 200, await engine.createCollaboration(body ?? {}, { peer })); return
         }
         if (method === 'GET' && second === 'collaboration' && third && segments[3] === undefined) {
           send(res, 200, await engine.coordinationDetailFresh(third)); return
@@ -559,7 +565,11 @@ export function apply(ctx, config = {}) {
             throw new ActionError(400, 'action 不能为空', { errorI18n: routeI18n('routes.action-required') })
           }
           const collabPayload = body?.payload ?? {}
-          if (forgedIdentityFields(collabPayload).length) {
+          // Read/receipt actions address a member by instanceId (existing collaboration API); message.add, bridge
+          // actions and every other action must not self-assert sender identity.
+          const trustedIdentity = ['message.read', 'message.retry', 'message.list', 'message.resolve', 'message.page',
+            'suggestion.add', 'suggestion.resolve'].includes(body.action) ? ['instanceId'] : []
+          if (forgedIdentityFields(collabPayload, trustedIdentity).length) {
             let collabGoal = ''
             try { collabGoal = engine.coordination?.collaborationView?.(third)?.goalId ?? '' } catch { collabGoal = '' }
             await guardDecision({

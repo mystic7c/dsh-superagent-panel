@@ -9,6 +9,7 @@ import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
 import { RoleGuardPanel } from "./ticket-detail.js"
 import { HandoffPackageView, handoffErrorText } from "./handoff-package.js"
+import { BridgeView } from "./bridge.js"
 import { React, h, useEffect, useMemo, useRef, useState } from "./react.js"
 
 Object.assign(PAGE_TEXT, {
@@ -1957,6 +1958,7 @@ export function CollaborationsView({ route }) {
                     from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span>
                   <HandoffPackageView packageRef={selected.coordinator.handoff.packageRef} legacy />
                 </> : null}
+                <BridgeView goalId={selected.goalId ?? selected.goal?.id ?? ''} collabId={selected.id} showHandoff />
                 <span className="sa-hint sa-mono">{budgetText}</span>
                 {collabBudget.holds?.map(hold => <span key={hold.id} className="sa-hint sa-mono">
                   {pt(t, hold.state === 'reserved' ? 'members.collab.budget.pending' : 'members.collab.budget.reconcile')} · {hold.id}
