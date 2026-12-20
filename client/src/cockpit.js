@@ -738,6 +738,46 @@ Object.assign(PAGE_TEXT, {
   'ck.autonomy.resumed': ['已开启自主推进。', 'Autonomous run enabled.'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
   'ck.wf.title': ['验证台账', 'Verification ledger'],
+  // UC-CANDIDATE-INTEGRATION：整合候选（多子候选）在验证台账内独立展示，绑定摘要、状态、拒绝/失败原因与最小复验动作。
+  'ck.integration.title': ['整合候选', 'Integration candidate'],
+  'ck.integration.empty': ['暂无整合候选', 'No integration candidates'],
+  'ck.integration.bound': ['子候选绑定 {count} 个 · 基线 {baseline}', '{count} bound children · baseline {baseline}'],
+  'ck.integration.baseline': ['批准基线', 'Approved baseline'],
+  'ck.integration.id': ['整合候选 ID', 'Integration candidate ID'],
+  'ck.integration.digest': ['摘要', 'Digest'],
+  'ck.integration.tree': ['整合树', 'Integration tree'],
+  'ck.integration.current': ['当前', 'Current'],
+  'ck.integration.history': ['历史（已被替代，仅可回查）', 'History (superseded, read-only)'],
+  'ck.integration.status.pending': ['待独立复验', 'Awaiting independent verification'],
+  'ck.integration.status.verifying': ['独立复验中', 'Verifying independently'],
+  'ck.integration.status.passed': ['独立复验通过', 'Independent verification passed'],
+  'ck.integration.status.failed': ['组合检查失败', 'Combination check failed'],
+  'ck.integration.status.superseded': ['已被替代', 'Superseded'],
+  'ck.integration.status.stale': ['已过期（基线已变）', 'Stale (baseline changed)'],
+  'ck.integration.child': ['子候选 {id} · 提交 {commit} · 来源 {source}', 'Child {id} · commit {commit} · source {source}'],
+  'ck.integration.children': ['子候选绑定与来源', 'Bound children and sources'],
+  'ck.integration.verify.independent': ['本结果仅绑定整合候选自身独立复验，不沿用子候选复验。', 'This result belongs only to the integration candidate\'s own independent verification; child verifications are not reused.'],
+  'ck.integration.verify.run': ['开始独立复验', 'Run independent verification'],
+  'ck.integration.verify.retry': ['重新独立复验', 'Verify again independently'],
+  'ck.integration.verify.busy': ['正在独立复验…', 'Verifying independently…'],
+  'ck.integration.verify.blocked': ['当前整合候选已过期或处于历史，不能复验。', 'The current integration candidate is stale or historical and cannot be verified.'],
+  'ck.integration.create.title': ['发起整合（选择 2 个及以上已独立复验的子候选）', 'Create integration (select 2 or more independently verified children)'],
+  'ck.integration.create.run': ['生成整合候选', 'Create integration candidate'],
+  'ck.integration.create.busy': ['正在生成整合候选…', 'Creating integration candidate…'],
+  'ck.integration.create.needChildren': ['至少选择 2 个已独立复验通过且当前有效的子候选，才能发起整合。', 'Select at least 2 currently valid, independently verified children to create an integration candidate.'],
+  'ck.integration.create.blocked': ['当前不可发起整合：请先确认目标契约、等待提交完成或刷新。', 'Integration is unavailable now: confirm the goal contract, wait for pending work to finish, or refresh.'],
+  'ck.integration.create.empty': ['没有可用的子候选：每个子候选都需独立复验通过且覆盖当前契约全部 AC。', 'No eligible children: each child must pass its own independent verification covering every contract AC.'],
+  'ck.integration.createdToast': ['已生成新的整合候选，请独立复验', 'New integration candidate created; run its independent verification'],
+  'ck.integration.delivery.blocked': ['组合检查失败，已拒绝交付；失败证据已保留，修复后请生成新的整合候选重验。', 'The combination check failed, so delivery is blocked; failure evidence is kept. After fixing, create and verify a new integration candidate.'],
+  'ck.integration.reject.title': ['整合被拒绝', 'Integration rejected'],
+  'ck.integration.reject.item': ['{at} · {reason}', '{at} · {reason}'],
+  'ck.integration.reject.conflict': ['冲突路径：{paths}', 'Conflicting paths: {paths}'],
+  'ck.integration.reject.children': ['涉及子候选：{children}', 'Children involved: {children}'],
+  'ck.integration.evidence': ['证据引用：{refs}', 'Evidence refs: {refs}'],
+  'ck.integration.failedChecks': ['失败检查：{checks}', 'Failed checks: {checks}'],
+  'ck.integration.failure.show': ['展开失败详情', 'Show failure details'],
+  'ck.integration.failure.hide': ['收起失败详情', 'Hide failure details'],
+  'ck.integration.verifiedToast': ['整合候选独立复验完成', 'Integration candidate independently verified'],
   'ck.stale.summary.title': ['版本变化：旧输入已失效', 'Version changed: old input invalidated'],
   'ck.stale.summary.fromTo': ['失效 {from} → 当前 {to}', 'Stale {from} → current {to}'],
   'ck.stale.summary.affected': ['{count} 项任务/实例受影响，请在待办中重新确认', '{count} task(s)/instance(s) affected; reconfirm from your inbox'],
@@ -2369,7 +2409,194 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
+function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegration }) {
+  const { t } = usePanel()
+  const integration = wf?.integration && typeof wf.integration === 'object' ? wf.integration : {}
+  const items = Array.isArray(integration.items) ? integration.items : []
+  const rejections = Array.isArray(integration.rejections) ? integration.rejections : []
+  const current = items.find(item => item.id === integration.currentId) ?? null
+  const history = items.filter(item => item.id !== integration.currentId)
+  const eligible = Array.isArray(integration.eligibleChildren) ? integration.eligibleChildren : []
+  const [pending, setPending] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [selected, setSelected] = useState([])
+  const [error, setError] = useState(undefined)
+  const [expandedFailures, setExpandedFailures] = useState({})
+  useEffect(() => {
+    setSelected(previous => previous.filter(id => eligible.some(child => child.id === id)))
+  }, [eligible.map(child => child.id).join('|')])
+  const canCreate = Boolean(integration.baseline ?? wf?.contract?.target)
+    && integration.contractRevision !== undefined && Boolean(wf?.contract?.confirmedAt)
+  const toggleChild = id => {
+    setSelected(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id])
+  }
+  const create = async () => {
+    if (creating || busy || disabled || selected.length < 2 || !createIntegration) return
+    setCreating(true)
+    setError(undefined)
+    try {
+      const children = selected.map(id => eligible.find(child => child.id === id)).filter(Boolean).map(child => ({
+        id: child.id, commit: child.commit, tree: child.tree, digest: child.digest,
+        baseSha: child.baseSha ?? integration.baseline, source: child.source,
+        ...(child.verificationRef ? { verificationRef: child.verificationRef } : {}),
+      }))
+      const requestId = globalThis.crypto?.randomUUID?.() ?? `int-create-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const result = await createIntegration({
+        children, requestId,
+        expectedRevision: integration.contractRevision,
+        expectedTarget: integration.baseline ?? wf?.contract?.target,
+      })
+      if (result && result.ok === false) setError(result.error)
+      else setSelected([])
+    } catch (failure) { setError(failure) } finally { setCreating(false) }
+  }
+  const refText = refs => (Array.isArray(refs) ? refs : []).map(ref => typeof ref === 'string'
+    ? ref : ref?.id ?? ref?.path ?? ref?.ref ?? JSON.stringify(ref)).join(' · ')
+  const sourceText = source => typeof source === 'string' ? source
+    : source && typeof source === 'object' ? (source.id ?? source.ticketId ?? source.ref ?? JSON.stringify(source)) : '—'
+  const statusKey = status => ['pending', 'verifying', 'passed', 'failed', 'superseded', 'stale'].includes(status)
+    ? `ck.integration.status.${status}` : 'ck.integration.status.pending'
+  const statusTone = status => status === 'passed' ? 'success' : status === 'failed' ? 'danger'
+    : status === 'superseded' || status === 'stale' ? 'outline' : 'warning'
+  const statusIcon = status => status === 'passed' ? 'circle-check' : status === 'failed' ? 'alert-triangle'
+    : status === 'superseded' || status === 'stale' ? 'history' : 'clock'
+  const statusText = (status, key) => <Tag tone={statusTone(status)}>
+    <Icon name={statusIcon(status)} size={12} /> {pt(t, key ?? statusKey(status))}
+  </Tag>
+  const verify = async () => {
+    if (!current || pending) return
+    setPending(true)
+    setError(undefined)
+    try {
+      const requestId = globalThis.crypto?.randomUUID?.() ?? `int-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const result = await verifyIntegration?.({ candidateId: current.id, requestId })
+      if (result && result.ok === false) setError(result.error)
+    } catch (failure) { setError(failure) } finally { setPending(false) }
+  }
+  const candidateCard = (item, historical) => {
+    const binding = item.binding ?? item
+    const children = Array.isArray(item.children) ? item.children : []
+    const verification = item.verification ?? null
+    const checks = Array.isArray(verification?.checks) ? verification.checks : []
+    const failedChecks = checks.filter(check => check?.status !== 'passed' && check?.status !== 'pass' && check?.status !== 'ok')
+    const hasFailureDetails = failedChecks.length > 0 || (Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length > 0)
+    const failureOpen = Boolean(expandedFailures[item.id])
+    const failureDetailsId = `sa-integration-failure-${item.id}`
+    return <div key={item.id} className="sa-ck-wf-fact" data-field="integration-candidate" data-history={historical ? 'true' : 'false'}>
+      <div className="sa-ck-manual-head">
+        <span className="sa-ck-evidence-title">{pt(t, 'ck.integration.title')}</span>
+        <span role="status" aria-live="polite" aria-atomic="true" data-field="integration-status">
+          {statusText(historical ? 'superseded' : item.status)}
+        </span>
+      </div>
+      <span className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+        {pt(t, 'ck.integration.bound', { count: children.length, baseline: String(binding.baseline ?? '').slice(0, 12) })}
+      </span>
+      <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+        `${pt(t, 'ck.integration.id')}: ${item.id ?? '—'} · ${pt(t, 'ck.integration.digest')}: ${item.digest ?? binding.digest ?? '—'}`}</div>
+      <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+        `${pt(t, 'ck.integration.baseline')}: ${binding.baseline ?? '—'} · ${pt(t, 'ck.integration.tree')}: ${binding.tree ?? '—'}`}</div>
+      {children.length ? <ul className="sa-ck-wf-integration-children">
+        {children.map((child, index) => <li key={child.id ?? index} className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>
+          {pt(t, 'ck.integration.child', { id: child.id ?? '—', commit: child.commit ?? '—', source: sourceText(child.source) })}
+        </li>)}
+      </ul> : null}
+      {!historical && current ? <div className="sa-ck-manual-head">
+        <Button size="sm" variant="outline" disabled={busy || disabled || pending || Boolean(item.stale)} onClick={() => { void verify() }}>
+          {pending ? pt(t, 'ck.integration.verify.busy')
+            : pt(t, item.status === 'failed' ? 'ck.integration.verify.retry' : 'ck.integration.verify.run')}
+        </Button>
+        <span className="sa-hint">{pt(t, 'ck.integration.verify.independent')}</span>
+      </div> : null}
+      {!historical && current && (busy || disabled || pending || item.stale)
+        ? <span className="sa-hint">{pending ? pt(t, 'ck.integration.verify.busy')
+          : pt(t, 'ck.integration.verify.blocked')}</span> : null}
+      {error ? <p className="sa-hint sa-info-warn" role="alert">{
+        codedText(t, error?.error ?? error?.message ?? '', error?.errorI18n ?? error?.i18n)}</p> : null}
+      {!historical && current && item.status === 'failed' ? <div className="warn-box" role="alert">
+        <div className="warn-item"><Icon name="alert" size={14} /><span>{pt(t, 'ck.integration.delivery.blocked')}</span></div>
+        {hasFailureDetails ? <button type="button" className="link-btn sa-ck-expand"
+          data-field="integration-failure-toggle"
+          aria-expanded={failureOpen ? 'true' : 'false'} aria-controls={failureDetailsId}
+          onClick={() => setExpandedFailures(previous => ({ ...previous, [item.id]: !previous[item.id] }))}>
+          {pt(t, failureOpen ? 'ck.integration.failure.hide' : 'ck.integration.failure.show')}
+        </button> : null}
+        {failureOpen && hasFailureDetails ? <div id={failureDetailsId} data-field="integration-failure-details">
+          {failedChecks.length ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>{
+            pt(t, 'ck.integration.failedChecks', { checks: failedChecks.map(check => `${check.id ?? ''}${check.detail ? ` (${check.detail})` : ''}`).join(' · ') })}</div> : null}
+          {Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length
+            ? <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+              pt(t, 'ck.integration.evidence', { refs: refText(verification.evidenceRefs) })}</div> : null}
+        </div> : null}
+      </div> : null}
+      {!historical && current && item.status === 'passed' && verification
+        ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+          {pt(t, 'ck.integration.verify.independent')}
+          {Array.isArray(verification.evidenceRefs) && verification.evidenceRefs.length
+            ? ` ${pt(t, 'ck.integration.evidence', { refs: refText(verification.evidenceRefs) })}` : ''}
+        </div> : null}
+      {historical && item.supersededBy
+        ? <span className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>→ {item.supersededBy}</span> : null}
+    </div>
+  }
+  const createBlocked = busy || disabled || creating || !createIntegration
+  const createReason = createBlocked ? pt(t, 'ck.integration.create.blocked')
+    : selected.length < 2 ? pt(t, 'ck.integration.create.needChildren') : ''
+  const createCard = <div className="sa-ck-wf-fact" data-field="integration-create">
+    <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.integration.create.title')}</span></div>
+    {eligible.length ? <ul className="sa-ck-wf-integration-children">
+      {eligible.map(child => <li key={child.id} className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 6, cursor: createBlocked ? 'not-allowed' : 'pointer' }}>
+          <input type="checkbox" checked={selected.includes(child.id)} disabled={createBlocked}
+            onChange={() => toggleChild(child.id)} />
+          <span>{pt(t, 'ck.integration.child', { id: child.id ?? '—', commit: child.commit ?? '—', source: sourceText(child.source) })}</span>
+        </label>
+      </li>)}
+    </ul> : <span className="sa-hint">{pt(t, 'ck.integration.create.empty')}</span>}
+    <div className="sa-ck-manual-head">
+      <Button size="sm" variant="outline" disabled={createBlocked || selected.length < 2} onClick={() => { void create() }}>
+        {creating ? pt(t, 'ck.integration.create.busy') : pt(t, 'ck.integration.create.run')}
+      </Button>
+      {createReason ? <span className="sa-hint">{createReason}</span> : null}
+    </div>
+    {error ? <p className="sa-hint sa-info-warn" role="alert">{
+      codedText(t, error?.error ?? error?.message ?? '', error?.errorI18n ?? error?.i18n)}</p> : null}
+  </div>
+  const integrationState = items.length || rejections.length ? 'active' : 'empty'
+  return <section className="sa-ck-wf-integration" aria-label={pt(t, 'ck.integration.title')} data-integration={integrationState}>
+    <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.integration.title')}</span></div>
+    {!items.length && !rejections.length ? <span className="sa-hint">{pt(t, 'ck.integration.empty')}</span> : null}
+    {current ? candidateCard(current, false) : null}
+    {createCard}
+    {rejections.length ? <div className="sa-ck-wf-integration-rejections">
+      <div className="sa-ck-evidence-title">{pt(t, 'ck.integration.reject.title')}</div>
+      <ul>
+        {rejections.slice(0, 8).map((rejection, index) => {
+          const details = rejection.details && typeof rejection.details === 'object' ? rejection.details : {}
+          const labels = { code: rejection.code, values: details.values ?? details }
+          const reason = codedText(t, rejection.reason ?? '', labels)
+          const paths = Array.isArray(details.paths) ? details.paths : details.path ? [details.path] : []
+          return <li key={rejection.id ?? index} className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
+            <span>{pt(t, 'ck.integration.reject.item', { at: rejection.at ?? '', reason: reason || rejection.code || '' })}</span>
+            {paths.length ? <span> · {pt(t, 'ck.integration.reject.conflict', { paths: paths.join(', ') })}</span> : null}
+            {details.childId || details.children
+              ? <span> · {pt(t, 'ck.integration.reject.children', {
+                children: Array.isArray(details.children)
+                  ? details.children.map(child => `${child?.id ?? child}${child?.path ? ` [${child.path}]` : ''}${child?.source ? ` (${sourceText(child.source)})` : ''}`).join(', ')
+                  : `${details.childId}${details.path ? ` [${details.path}]` : ''}${details.source ? ` (${sourceText(details.source)})` : ''}`,
+              })}</span> : null}
+          </li>
+        })}
+      </ul>
+    </div> : null}
+    {history.length ? <div className="sa-ck-wf-integration-history">
+      <div className="sa-ck-evidence-title">{pt(t, 'ck.integration.history')}</div>
+      {history.map(item => candidateCard(item, true))}
+    </div> : null}
+  </section>
+}
+
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -2755,6 +2982,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
     </div>
+    <IntegrationBlock wf={wf} busy={busy} disabled={disabled} verifyIntegration={verifyIntegration} createIntegration={createIntegration} />
     {(() => {
       const invalidations = Array.isArray(wf.invalidations) ? wf.invalidations : []
       const archive = Array.isArray(wf.staleArchive) ? wf.staleArchive : []
@@ -4829,7 +5057,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <ComplianceCard goal={goal} />
-    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
+    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} verifyIntegration={actions.verifyIntegration} createIntegration={actions.createIntegration} acceptException={actions.acceptException}
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
       reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
@@ -5075,6 +5303,28 @@ export function CockpitPage({ route }) {
     refresh: () => { void reloadAll().catch(notifyError) },
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
     confirmTarget: (target, environment, expected) => runWorkflow('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
+    verifyIntegration: async payload => {
+      try {
+        const data = await act('workflow.integration.verify', payload)
+        notify(pt(t, 'ck.integration.verifiedToast'))
+        await reloadAll().catch(() => {})
+        return { ok: true, data }
+      } catch (error) {
+        await reloadAll().catch(() => {})
+        return { ok: false, error }
+      }
+    },
+    createIntegration: async payload => {
+      try {
+        const data = await act('workflow.integration.create', payload)
+        notify(pt(t, 'ck.integration.createdToast'))
+        await reloadAll().catch(() => {})
+        return { ok: true, data }
+      } catch (error) {
+        await reloadAll().catch(() => {})
+        return { ok: false, error }
+      }
+    },
     acceptException: (acId, reason, expected) => runWorkflow('workflow.decide', { acId, reason, ...expected }, 'ck.wf.exceptedToast', { ac: acId }),
     acceptWorkflow: payload => runWorkflow('workflow.accept', payload, 'ck.wf.acceptedToast'),
     // P0：未知程序槽位核对成功后的刷新失败同样不能把已落账的决定误报为失败。
