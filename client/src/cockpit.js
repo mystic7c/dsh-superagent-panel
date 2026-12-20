@@ -753,6 +753,7 @@ Object.assign(PAGE_TEXT, {
   'ck.integration.status.passed': ['独立复验通过', 'Independent verification passed'],
   'ck.integration.status.failed': ['组合检查失败', 'Combination check failed'],
   'ck.integration.status.superseded': ['已被替代', 'Superseded'],
+  'ck.integration.status.stale': ['已过期（基线已变）', 'Stale (baseline changed)'],
   'ck.integration.child': ['子候选 {id} · 提交 {commit} · 来源 {source}', 'Child {id} · commit {commit} · source {source}'],
   'ck.integration.children': ['子候选绑定与来源', 'Bound children and sources'],
   'ck.integration.verify.independent': ['本结果仅绑定整合候选自身独立复验，不沿用子候选复验。', 'This result belongs only to the integration candidate\'s own independent verification; child verifications are not reused.'],
@@ -774,6 +775,8 @@ Object.assign(PAGE_TEXT, {
   'ck.integration.reject.children': ['涉及子候选：{children}', 'Children involved: {children}'],
   'ck.integration.evidence': ['证据引用：{refs}', 'Evidence refs: {refs}'],
   'ck.integration.failedChecks': ['失败检查：{checks}', 'Failed checks: {checks}'],
+  'ck.integration.failure.show': ['展开失败详情', 'Show failure details'],
+  'ck.integration.failure.hide': ['收起失败详情', 'Hide failure details'],
   'ck.integration.verifiedToast': ['整合候选独立复验完成', 'Integration candidate independently verified'],
   'ck.stale.summary.title': ['版本变化：旧输入已失效', 'Version changed: old input invalidated'],
   'ck.stale.summary.fromTo': ['失效 {from} → 当前 {to}', 'Stale {from} → current {to}'],
@@ -2418,6 +2421,7 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState([])
   const [error, setError] = useState(undefined)
+  const [expandedFailures, setExpandedFailures] = useState({})
   useEffect(() => {
     setSelected(previous => previous.filter(id => eligible.some(child => child.id === id)))
   }, [eligible.map(child => child.id).join('|')])
@@ -2450,12 +2454,12 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
     ? ref : ref?.id ?? ref?.path ?? ref?.ref ?? JSON.stringify(ref)).join(' · ')
   const sourceText = source => typeof source === 'string' ? source
     : source && typeof source === 'object' ? (source.id ?? source.ticketId ?? source.ref ?? JSON.stringify(source)) : '—'
-  const statusKey = status => ['pending', 'verifying', 'passed', 'failed', 'superseded'].includes(status)
+  const statusKey = status => ['pending', 'verifying', 'passed', 'failed', 'superseded', 'stale'].includes(status)
     ? `ck.integration.status.${status}` : 'ck.integration.status.pending'
   const statusTone = status => status === 'passed' ? 'success' : status === 'failed' ? 'danger'
-    : status === 'superseded' ? 'outline' : 'warning'
+    : status === 'superseded' || status === 'stale' ? 'outline' : 'warning'
   const statusIcon = status => status === 'passed' ? 'circle-check' : status === 'failed' ? 'alert-triangle'
-    : status === 'superseded' ? 'history' : 'clock'
+    : status === 'superseded' || status === 'stale' ? 'history' : 'clock'
   const statusText = (status, key) => <Tag tone={statusTone(status)}>
     <Icon name={statusIcon(status)} size={12} /> {pt(t, key ?? statusKey(status))}
   </Tag>
@@ -2475,10 +2479,15 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
     const verification = item.verification ?? null
     const checks = Array.isArray(verification?.checks) ? verification.checks : []
     const failedChecks = checks.filter(check => check?.status !== 'passed' && check?.status !== 'pass' && check?.status !== 'ok')
+    const hasFailureDetails = failedChecks.length > 0 || (Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length > 0)
+    const failureOpen = Boolean(expandedFailures[item.id])
+    const failureDetailsId = `sa-integration-failure-${item.id}`
     return <div key={item.id} className="sa-ck-wf-fact" data-field="integration-candidate" data-history={historical ? 'true' : 'false'}>
       <div className="sa-ck-manual-head">
         <span className="sa-ck-evidence-title">{pt(t, 'ck.integration.title')}</span>
-        {statusText(historical ? 'superseded' : item.status)}
+        <span role="status" aria-live="polite" aria-atomic="true" data-field="integration-status">
+          {statusText(historical ? 'superseded' : item.status)}
+        </span>
       </div>
       <span className="sa-hint" style={{ overflowWrap: 'anywhere' }}>
         {pt(t, 'ck.integration.bound', { count: children.length, baseline: String(binding.baseline ?? '').slice(0, 12) })}
@@ -2493,23 +2502,32 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
         </li>)}
       </ul> : null}
       {!historical && current ? <div className="sa-ck-manual-head">
-        <Button size="sm" variant="outline" disabled={busy || disabled || pending} onClick={() => { void verify() }}>
+        <Button size="sm" variant="outline" disabled={busy || disabled || pending || Boolean(item.stale)} onClick={() => { void verify() }}>
           {pending ? pt(t, 'ck.integration.verify.busy')
             : pt(t, item.status === 'failed' ? 'ck.integration.verify.retry' : 'ck.integration.verify.run')}
         </Button>
         <span className="sa-hint">{pt(t, 'ck.integration.verify.independent')}</span>
       </div> : null}
-      {!historical && current && (busy || disabled || pending)
-        ? <span className="sa-hint">{pending ? pt(t, 'ck.integration.verify.busy') : pt(t, 'ck.integration.verify.blocked')}</span> : null}
+      {!historical && current && (busy || disabled || pending || item.stale)
+        ? <span className="sa-hint">{pending ? pt(t, 'ck.integration.verify.busy')
+          : pt(t, 'ck.integration.verify.blocked')}</span> : null}
       {error ? <p className="sa-hint sa-info-warn" role="alert">{
         codedText(t, error?.error ?? error?.message ?? '', error?.errorI18n ?? error?.i18n)}</p> : null}
       {!historical && current && item.status === 'failed' ? <div className="warn-box" role="alert">
         <div className="warn-item"><Icon name="alert" size={14} /><span>{pt(t, 'ck.integration.delivery.blocked')}</span></div>
-        {failedChecks.length ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>{
-          pt(t, 'ck.integration.failedChecks', { checks: failedChecks.map(check => `${check.id ?? ''}${check.detail ? ` (${check.detail})` : ''}`).join(' · ') })}</div> : null}
-        {Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length
-          ? <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
-            pt(t, 'ck.integration.evidence', { refs: refText(verification.evidenceRefs) })}</div> : null}
+        {hasFailureDetails ? <button type="button" className="link-btn sa-ck-expand"
+          data-field="integration-failure-toggle"
+          aria-expanded={failureOpen ? 'true' : 'false'} aria-controls={failureDetailsId}
+          onClick={() => setExpandedFailures(previous => ({ ...previous, [item.id]: !previous[item.id] }))}>
+          {pt(t, failureOpen ? 'ck.integration.failure.hide' : 'ck.integration.failure.show')}
+        </button> : null}
+        {failureOpen && hasFailureDetails ? <div id={failureDetailsId} data-field="integration-failure-details">
+          {failedChecks.length ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>{
+            pt(t, 'ck.integration.failedChecks', { checks: failedChecks.map(check => `${check.id ?? ''}${check.detail ? ` (${check.detail})` : ''}`).join(' · ') })}</div> : null}
+          {Array.isArray(verification?.evidenceRefs) && verification.evidenceRefs.length
+            ? <div className="sa-hint sa-mono" style={{ overflowWrap: 'anywhere' }}>{
+              pt(t, 'ck.integration.evidence', { refs: refText(verification.evidenceRefs) })}</div> : null}
+        </div> : null}
       </div> : null}
       {!historical && current && item.status === 'passed' && verification
         ? <div className="sa-hint" style={{ overflowWrap: 'anywhere' }}>

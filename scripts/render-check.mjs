@@ -5498,10 +5498,37 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   const checks = [...host.querySelectorAll('[data-field="integration-create"] input[type="checkbox"]')]
   const button = [...host.querySelectorAll('[data-field="integration-create"] button')].find(node => /生成整合候选/.test(node.textContent ?? ''))
   const before = section?.textContent ?? ''
+  const live = section?.querySelector('[role="status"][aria-live="polite"]')
+  const failureToggle = section?.querySelector('button[data-field="integration-failure-toggle"]')
+  const failureDetailsBefore = section?.querySelector('[data-field="integration-failure-details"]')
   check('integration section shows create entry, disabled reason, and conflict paths list (UC-CANDIDATE-INTEGRATION)',
     Boolean(section) && checks.length === 2 && Boolean(button) && button.disabled
       && /至少选择 2 个/.test(before) && /shared\.txt, other\.txt/.test(before) && /T-1/.test(before)
       && !/\[object Object\]/.test(before), before.slice(0, 260))
+  check('integration candidate status is announced through a polite live region (UC-CANDIDATE-INTEGRATION)',
+    Boolean(live) && live.getAttribute('aria-atomic') === 'true' && /组合检查失败/.test(live.textContent ?? ''),
+    live?.outerHTML?.slice(0, 200) ?? 'missing aria-live status region')
+  check('integration failure details use a collapsed native button with aria-expanded (UC-CANDIDATE-INTEGRATION)',
+    failureToggle?.tagName === 'BUTTON' && failureToggle.getAttribute('aria-expanded') === 'false'
+      && !failureDetailsBefore && !/artifacts\/combo-fail\.log/.test(before)
+      && /组合检查失败，已拒绝交付/.test(before), failureToggle?.outerHTML?.slice(0, 180) ?? 'missing failure toggle')
+  failureToggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  const expandedFailure = host.querySelector('.sa-ck-wf-integration button[data-field="integration-failure-toggle"]')
+  const expandedDetails = host.querySelector('.sa-ck-wf-integration [data-field="integration-failure-details"]')
+  check('integration failure details expand in place to show failed checks and evidence, and collapse again (UC-CANDIDATE-INTEGRATION)',
+    expandedFailure?.getAttribute('aria-expanded') === 'true' && Boolean(expandedDetails)
+      && /integration-combined/.test(expandedDetails?.textContent ?? '')
+      && /artifacts\/combo-fail\.log/.test(expandedDetails?.textContent ?? '')
+      && expandedFailure?.getAttribute('aria-controls') === expandedDetails?.id,
+    expandedDetails?.textContent?.slice(0, 180) ?? 'missing expanded details')
+  expandedFailure?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(120)
+  check('integration failure details collapse again without losing the blocked notice (UC-CANDIDATE-INTEGRATION)',
+    host.querySelector('.sa-ck-wf-integration button[data-field="integration-failure-toggle"]')?.getAttribute('aria-expanded') === 'false'
+      && !host.querySelector('.sa-ck-wf-integration [data-field="integration-failure-details"]')
+      && /组合检查失败，已拒绝交付/.test(host.querySelector('.sa-ck-wf-integration [data-field="integration-candidate"]')?.textContent ?? ''),
+    host.querySelector('[data-field="integration-candidate"]')?.textContent?.slice(0, 180) ?? '')
   checks[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(120)
   check('integration create stays disabled with one child selected and explains why',
