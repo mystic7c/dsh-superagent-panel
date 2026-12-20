@@ -1028,6 +1028,71 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.runReconcile.receiptOutcome': ['核对结论', 'Outcome'],
   'ck.wf.runReconcile.receiptAt': ['记录时间', 'Recorded at'],
   'ck.wf.runReconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
+  // UC-WRITE-SERIALIZATION：现场归属、等待队列与未知占用（只读投影；不提供覆盖或删除现场入口）。
+  'ck.wf.sites.title': ['现场归属', 'Site ownership'],
+  'ck.wf.sites.hint': ['只读任务各用独立只读现场，可并行；可写现场同一时点只允许一个写归属，冲突任务按现场顺序排队，释放后自动继续。',
+    'Read-only tasks each use a dedicated read-only site and can run in parallel; a writable site allows only one write owner at a time, conflicting tasks wait in site order and continue automatically after release.'],
+  'ck.wf.sites.empty': ['暂无现场占用', 'No site occupancy'],
+  'ck.wf.sites.unavailable': ['现场归属暂不可用，暂不显示占用；可刷新后重试。',
+    'Site ownership is temporarily unavailable; occupancy is not shown. Refresh to try again.'],
+  'ck.wf.sites.refresh': ['刷新', 'Refresh'],
+  'ck.wf.sites.col.path': ['现场路径', 'Site path'],
+  'ck.wf.sites.col.mode': ['模式', 'Mode'],
+  'ck.wf.sites.col.state': ['状态', 'State'],
+  'ck.wf.sites.col.ticket': ['归属工单', 'Ticket'],
+  'ck.wf.sites.col.instance': ['实例', 'Instance'],
+  'ck.wf.sites.col.branch': ['分支', 'Branch'],
+  'ck.wf.sites.col.base': ['基线', 'Base commit'],
+  'ck.wf.sites.col.queue': ['等待队列', 'Waiting queue'],
+  'ck.wf.sites.mode.write': ['可写现场 · 互斥', 'Writable · exclusive'],
+  'ck.wf.sites.mode.readonly': ['只读现场 · 可并行', 'Read-only · parallel'],
+  'ck.wf.sites.state.active': ['占用中', 'Occupied'],
+  'ck.wf.sites.state.unknown': ['占用未知待核对', 'Unknown occupancy — reconcile'],
+  'ck.wf.sites.state.idle': ['空闲', 'Idle'],
+  'ck.wf.sites.retained': ['现场保留，等待核对；不会自动覆盖或删除。',
+    'Site retained pending reconciliation; it is never overwritten or deleted automatically.'],
+  'ck.wf.sites.unknownReason': ['原因：{reason}', 'Reason: {reason}'],
+  'ck.wf.sites.noReason': ['持有者状态无法确认', 'Owner state could not be confirmed'],
+  'ck.wf.sites.queueEmpty': ['无等待任务', 'No waiting tasks'],
+  'ck.wf.sites.queuePosition': ['第 {position} 位 · 工单 {ticket} · 实例 {instance}', '#{position} · ticket {ticket} · instance {instance}'],
+  'ck.wf.sites.queueResume': ['前序释放后自动继续', 'Continues automatically after the owner releases'],
+  'ck.wf.sites.reconcile.open': ['核对现场占用', 'Reconcile site occupancy'],
+  'ck.wf.sites.reconcile.openLabel': ['核对现场占用 {id}', 'Reconcile site occupancy {id}'],
+  'ck.wf.sites.reconcile.dialogTitle': ['核对未知现场占用', 'Reconcile unknown site occupancy'],
+  'ck.wf.sites.reconcile.confirmHint': ['核对只结算这条未知归属并保留现场与审计记录，不会覆盖或删除现场，也不会伪造任务结果；结论与依据写入不可变决定记录。',
+    'Reconciliation only settles this unknown claim and keeps the site and audit trail; it never overwrites or deletes the site or invents task results. The outcome and reason are recorded as an immutable decision.'],
+  'ck.wf.sites.reconcile.selected': ['所属现场', 'Site'],
+  'ck.wf.sites.reconcile.claim': ['归属标识', 'Claim'],
+  'ck.wf.sites.reconcile.ticket': ['工单与实例', 'Ticket & instance'],
+  'ck.wf.sites.reconcile.branchBase': ['分支与基线', 'Branch & base'],
+  'ck.wf.sites.reconcile.reason': ['未知占用原因', 'Unknown occupancy reason'],
+  'ck.wf.sites.reconcile.outcomeLabel': ['核对结论（必选）', 'Outcome (required)'],
+  'ck.wf.sites.reconcile.outcome.releasedOption': ['released：确认未启动/可回收，释放占用并按序推进队首',
+    'released: confirmed not started or reclaimable; release the claim and promote the queue head in order'],
+  'ck.wf.sites.reconcile.outcome.consumedOption': ['consumed：确认已结束，结算占用并按序推进队首，不自动重放',
+    'consumed: confirmed finished; settle the claim and promote the queue head in order without replaying it'],
+  'ck.wf.sites.reconcile.outcome.released': ['确认未启动/可回收（released）', 'Confirmed not started/reclaimable (released)'],
+  'ck.wf.sites.reconcile.outcome.consumed': ['确认已结束（consumed）', 'Confirmed finished (consumed)'],
+  'ck.wf.sites.reconcile.outcomeHint': ['released 适合确认未启动或已按回收规则确认可回收的现场；consumed 适合确认持有者已结束的现场。两种结论都保留现场与审计，仅释放归属并让队列继续。',
+    'released is for a site confirmed never started or confirmed reclaimable; consumed is for a site whose owner is confirmed finished. Both keep the site and audit record, release only the claim, and let the queue continue.'],
+  'ck.wf.sites.reconcile.noteLabel': ['核对依据（必填）', 'Reason for reconciliation (required)'],
+  'ck.wf.sites.reconcile.notePlaceholder': ['例如：已核对持有实例日志与进程，确认写任务已退出且现场保留',
+    'For example: checked the owner instance logs and process and confirmed the writer exited while the site was retained'],
+  'ck.wf.sites.reconcile.noteHint': ['必填，最多 500 字；写明核对依据，回执会保存这段原因。',
+    'Required, at most 500 characters; explain the basis for the decision and the receipt keeps this reason.'],
+  'ck.wf.sites.reconcile.tooLong': ['依据最多 500 字。', 'Reason must be 500 characters or fewer.'],
+  'ck.wf.sites.reconcile.confirm': ['确认核对', 'Confirm reconciliation'],
+  'ck.wf.sites.reconcile.cancel': ['取消', 'Cancel'],
+  'ck.wf.sites.reconcile.close': ['关闭', 'Close'],
+  'ck.wf.sites.reconcile.submitting': ['正在提交…', 'Submitting…'],
+  'ck.wf.sites.reconcile.receiptTitle': ['核对已记录', 'Reconciliation recorded'],
+  'ck.wf.sites.reconcile.receiptHint': ['现场占用已按核对结论结算；现场与决定记录保留，等待队列由 Host 按序推进。',
+    'Site occupancy is settled by the recorded outcome; the site and decision record are kept, and the Host advances the waiting queue in order.'],
+  'ck.wf.sites.reconcile.receiptRecord': ['决定记录', 'Decision record'],
+  'ck.wf.sites.reconcile.receiptClaim': ['归属标识', 'Claim'],
+  'ck.wf.sites.reconcile.receiptOutcome': ['核对结论', 'Outcome'],
+  'ck.wf.sites.reconcile.receiptAt': ['记录时间', 'Recorded at'],
+  'ck.wf.sites.reconcile.replayed': ['幂等重放：本次请求与已记录的决定相同。', 'Idempotent replay: this request matches the recorded decision.'],
 })
 
 const PHASES = ['bootstrap', 'testing', 'triage', 'fixing', 'waiting-deploy', 'verifying', 'verdict']
@@ -2304,7 +2369,7 @@ function ComplianceCard({ goal }) {
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, reconcileRun, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
+function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -2312,6 +2377,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const [reason, setReason] = useState('')
   const [reconcile, setReconcile] = useState(undefined)
   const [runReconcile, setRunReconcile] = useState(undefined)
+  const [siteReconcile, setSiteReconcile] = useState(undefined)
   const [expandedNodes, setExpandedNodes] = useState({})
   const [showArchive, setShowArchive] = useState(false)
   const [staleConflict, setStaleConflict] = useState(undefined)
@@ -2322,9 +2388,11 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   }, [staleConflict])
   const reconcileInFlight = useRef(false)
   const runReconcileInFlight = useRef(false)
+  const siteReconcileInFlight = useRef(false)
   useEffect(() => {
     setReconcile(current => current && current.goalId === goal?.id ? current : undefined)
     setRunReconcile(current => current && current.goalId === goal?.id ? current : undefined)
+    setSiteReconcile(current => current && current.goalId === goal?.id ? current : undefined)
   }, [goal?.id])
   if (!wf) return null
   if (wf.legacy) {
@@ -2395,6 +2463,71 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
   const runReceipt = activeRunReconcile?.receipt ?? undefined
   const runNoteText = String(activeRunReconcile?.note ?? '').trim()
   const runNoteTooLong = runNoteText.length > 500
+  const siteSnapshot = (claim, key) => ({
+    key: claim.key ?? key ?? '', claimId: claim.claimId, ticketId: claim.ticketId, instanceId: claim.instanceId,
+    branch: claim.branch, baseSha: claim.baseSha, mode: claim.mode, attemptId: claim.attemptId,
+    repo: claim.repo, path: claim.path, state: claim.state,
+  })
+  const activeSiteReconcile = siteReconcile && siteReconcile.goalId === goal?.id ? siteReconcile : undefined
+  const siteReceipt = activeSiteReconcile?.receipt ?? undefined
+  const siteNoteText = String(activeSiteReconcile?.note ?? '').trim()
+  const siteNoteTooLong = siteNoteText.length > 500
+  const openSiteReconcile = (item, claim) => {
+    setSiteReconcile({
+      goalId: goal?.id,
+      claimId: claim.claimId,
+      path: claim.path || item.path || '',
+      ticketId: claim.ticketId || '',
+      instanceId: claim.instanceId || '',
+      branch: claim.branch || '',
+      baseSha: claim.baseSha || '',
+      mode: claim.mode || item.mode || '',
+      siteReason: claim.reason || '',
+      expectedRevision: wf.sites?.revision,
+      expectedTarget: contract.target,
+      expectedSnapshot: siteSnapshot(claim, item.key),
+      outcome: 'released',
+      requestId: `site-reconcile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      note: '',
+      error: '',
+      receipt: null,
+      submitting: false,
+    })
+  }
+  const closeSiteReconcile = () => {
+    if (siteReconcileInFlight.current) return
+    setSiteReconcile(undefined)
+  }
+  const submitSiteReconcile = async () => {
+    const current = siteReconcile
+    if (!current || current.goalId !== goal?.id || current.receipt || siteReconcileInFlight.current) return
+    const textReason = String(current.note ?? '').trim()
+    if (busy || disabled || !textReason || textReason.length > 500) return
+    siteReconcileInFlight.current = true
+    setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: true, error: '' } : entry)
+    try {
+      const data = await reconcileSite?.({
+        claimId: current.claimId,
+        outcome: current.outcome,
+        reason: textReason,
+        expectedRevision: current.expectedRevision,
+        expectedTarget: current.expectedTarget,
+        expectedSnapshot: current.expectedSnapshot,
+        requestId: current.requestId,
+      })
+      const receipt = data?.receipt ?? data?.result?.receipt
+      if (receipt && typeof receipt === 'object') {
+        setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: false, receipt } : entry)
+      } else {
+        setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: false, error: pt(t, 'ck.wf.sites.reconcile.receiptTitle') } : entry)
+      }
+    } catch (error) {
+      const message = reconcileErrorText(error)
+      setSiteReconcile(entry => entry && entry.requestId === current.requestId ? { ...entry, submitting: false, error: message } : entry)
+    } finally {
+      siteReconcileInFlight.current = false
+    }
+  }
   const openRunReconcile = item => {
     setRunReconcile({
       goalId: goal?.id,
@@ -2698,6 +2831,77 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
     {wf.signatureProblem ? <p className="sa-hint sa-info-warn" role="alert">
       {pt(t, 'ck.wf.signature.recover')} {wf.signatureProblem}
     </p> : null}
+    {wf.sites && typeof wf.sites === 'object' ? (() => {
+      const sites = wf.sites
+      const items = Array.isArray(sites.items) ? sites.items.filter(item => item && typeof item === 'object') : []
+      const unavailable = sites.available === false || Boolean(sites.readProblem)
+      return <div className="sa-ck-wf-rows sa-wf-sites" data-state={unavailable ? 'unavailable' : items.length ? 'occupied' : 'empty'}>
+        <div className="sa-ck-manual-head">
+          <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.sites.title')}</span>
+          {!unavailable && items.length ? <Tag tone="info">{items.length}</Tag> : null}
+          {typeof onRefresh === 'function' ? <Button size="sm" variant="ghost" disabled={busy || disabled}
+            onClick={() => onRefresh()}>{pt(t, 'ck.wf.sites.refresh')}</Button> : null}
+        </div>
+        {unavailable
+          ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.sites.unavailable')}
+            {sites.readProblem ? ` ${codedText(t, sites.readProblem, sites.readProblemI18n)}` : ''}</p>
+          : !items.length
+            ? <p className="sa-hint">{pt(t, 'ck.wf.sites.empty')}</p>
+            : <>
+              <p className="sa-hint">{pt(t, 'ck.wf.sites.hint')}</p>
+              <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.wf.sites.title')} tabIndex={0}>
+                <table className="sa-ck-table sa-ck-sites-table">
+                  <caption className="sa-sr-only">{pt(t, 'ck.wf.sites.title')}</caption>
+                  <thead><tr>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.path')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.mode')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.state')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.ticket')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.instance')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.branch')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.base')}</th>
+                    <th scope="col">{pt(t, 'ck.wf.sites.col.queue')}</th>
+                  </tr></thead>
+                  <tbody>{items.map(item => {
+                    const claim = item.claim && typeof item.claim === 'object' ? item.claim : null
+                    const queue = Array.isArray(item.queue) ? item.queue.filter(entry => entry && typeof entry === 'object') : []
+                    const mode = claim?.mode || item.mode
+                    const state = claim?.state === 'unknown' || item.state === 'unknown' ? 'unknown'
+                      : claim ? 'active' : 'idle'
+                    return <tr key={item.key || item.path || item.repo} data-state={state}>
+                      <td className="sa-mono sa-site-path">{String(item.path || claim?.path || '—')}</td>
+                      <td>{pt(t, mode === 'readonly' ? 'ck.wf.sites.mode.readonly' : 'ck.wf.sites.mode.write')}</td>
+                      <td>
+                        {state === 'unknown'
+                          ? <><Tag tone="warning">{pt(t, 'ck.wf.sites.state.unknown')}</Tag>
+                            <span className="sa-hint sa-site-unknown">{pt(t, 'ck.wf.sites.unknownReason', { reason: claim?.reason || pt(t, 'ck.wf.sites.noReason') })}</span>
+                            <span className="sa-hint sa-site-unknown">{pt(t, 'ck.wf.sites.retained')}</span>
+                            {claim ? <Button size="sm" variant="outline" disabled={busy || disabled}
+                              aria-label={pt(t, 'ck.wf.sites.reconcile.openLabel', { id: claim.claimId })}
+                              onClick={() => openSiteReconcile(item, claim)}>{pt(t, 'ck.wf.sites.reconcile.open')}</Button> : null}</>
+                          : <Tag tone={state === 'active' ? 'info' : 'quiet'}>{pt(t, state === 'active' ? 'ck.wf.sites.state.active' : 'ck.wf.sites.state.idle')}</Tag>}
+                      </td>
+                      <td className="sa-mono">{claim?.ticketId || '—'}</td>
+                      <td className="sa-mono">{claim?.instanceId || '—'}</td>
+                      <td className="sa-mono">{claim?.branch || '—'}</td>
+                      <td className="sa-mono sa-site-base">{claim?.baseSha ? String(claim.baseSha).slice(0, 12) : '—'}</td>
+                      <td>{queue.length
+                        ? <><ol className="sa-site-queue">{queue.map(entry => <li key={entry.claimId || `${entry.ticketId}-${entry.position}`}>
+                          <span className="sa-mono">{pt(t, 'ck.wf.sites.queuePosition', {
+                            position: entry.position ?? queue.indexOf(entry) + 1,
+                            ticket: entry.ticketId || '—', instance: entry.instanceId || '—',
+                          })}</span>
+                          {entry.branch ? <span className="sa-hint sa-mono"> · {entry.branch}</span> : null}
+                        </li>)}</ol>
+                          <span className="sa-hint">{pt(t, 'ck.wf.sites.queueResume')}</span></>
+                        : <span className="sa-hint">{pt(t, 'ck.wf.sites.queueEmpty')}</span>}</td>
+                    </tr>
+                  })}</tbody>
+                </table>
+              </div>
+            </>}
+      </div>
+    })() : null}
     {reconcilable.length ? <div className="sa-ck-wf-rows sa-wf-program-reconcile">
       <div className="sa-ck-manual-head">
         <span className="sa-ck-evidence-title">{pt(t, 'ck.wf.reconcile.title')}</span>
@@ -3082,6 +3286,72 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, r
           <p className="sa-hint">{pt(t, 'ck.wf.runReconcile.noteHint')}</p>
           {runNoteTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.runReconcile.tooLong')}</p> : null}
           {activeRunReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeRunReconcile.error}</p> : null}
+        </> : null}
+    </Modal>
+    <Modal open={Boolean(activeSiteReconcile)} onClose={closeSiteReconcile}
+      title={pt(t, siteReceipt ? 'ck.wf.sites.reconcile.receiptTitle' : 'ck.wf.sites.reconcile.dialogTitle')}
+      closeLabel={pt(t, 'ck.wf.sites.reconcile.cancel')}
+      footer={siteReceipt
+        ? <Button variant="primary" size="sm" onClick={closeSiteReconcile}>{pt(t, 'ck.wf.sites.reconcile.close')}</Button>
+        : <>
+          <Button variant="ghost" size="sm" disabled={activeSiteReconcile?.submitting}
+            onClick={closeSiteReconcile}>{pt(t, 'ck.wf.sites.reconcile.cancel')}</Button>
+          <Button variant="primary" size="sm"
+            disabled={Boolean(activeSiteReconcile?.submitting || busy || disabled || !siteNoteText || siteNoteTooLong)}
+            onClick={() => { void submitSiteReconcile() }}>
+            {pt(t, activeSiteReconcile?.submitting ? 'ck.wf.sites.reconcile.submitting' : 'ck.wf.sites.reconcile.confirm')}
+          </Button>
+        </>}>
+      {activeSiteReconcile && siteReceipt
+        ? <div role="status" className="sa-ac-receipt">
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.receiptHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptRecord')}</dt><dd className="sa-mono">{siteReceipt.recordId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptClaim')}</dt><dd className="sa-mono">{siteReceipt.claimId || activeSiteReconcile.claimId}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptOutcome')}</dt>
+            <dd>{pt(t, siteReceipt.outcome === 'consumed'
+              ? 'ck.wf.sites.reconcile.outcome.consumed' : 'ck.wf.sites.reconcile.outcome.released')}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.receiptAt')}</dt><dd>{siteReceipt.at ? <When at={siteReceipt.at} /> : '—'}</dd>
+          </dl>
+          {siteReceipt.replayed ? <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.replayed')}</p> : null}
+        </div>
+        : activeSiteReconcile ? <>
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.confirmHint')}</p>
+          <dl className="sa-ac-review-facts">
+            <dt>{pt(t, 'ck.wf.sites.reconcile.selected')}</dt><dd className="sa-mono sa-site-path">{activeSiteReconcile.path || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.claim')}</dt><dd className="sa-mono">{activeSiteReconcile.claimId}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.ticket')}</dt>
+            <dd className="sa-mono">{activeSiteReconcile.ticketId || '—'} · {activeSiteReconcile.instanceId || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.branchBase')}</dt>
+            <dd className="sa-mono">{activeSiteReconcile.branch || '—'} · {activeSiteReconcile.baseSha || '—'}</dd>
+            <dt>{pt(t, 'ck.wf.sites.reconcile.reason')}</dt>
+            <dd>{activeSiteReconcile.siteReason || pt(t, 'ck.wf.sites.noReason')}</dd>
+          </dl>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.sites.reconcile.outcomeLabel')}</span>
+            <Select value={activeSiteReconcile.outcome}
+              label={pt(t, 'ck.wf.sites.reconcile.outcomeLabel')}
+              disabled={activeSiteReconcile.submitting}
+              options={[
+                { value: 'released', label: pt(t, 'ck.wf.sites.reconcile.outcome.releasedOption') },
+                { value: 'consumed', label: pt(t, 'ck.wf.sites.reconcile.outcome.consumedOption') },
+              ]}
+              onChange={value => setSiteReconcile(entry => entry && entry.requestId === activeSiteReconcile.requestId
+                ? { ...entry, outcome: value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.outcomeHint')}</p>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t, 'ck.wf.sites.reconcile.noteLabel')}</span>
+            <textarea className="sa-textarea" rows={4} maxLength={500} value={activeSiteReconcile.note}
+              disabled={activeSiteReconcile.submitting}
+              aria-label={pt(t, 'ck.wf.sites.reconcile.noteLabel')}
+              placeholder={pt(t, 'ck.wf.sites.reconcile.notePlaceholder')}
+              onChange={event => setSiteReconcile(entry => entry && entry.requestId === activeSiteReconcile.requestId
+                ? { ...entry, note: event.target.value } : entry)} />
+          </label>
+          <p className="sa-hint">{pt(t, 'ck.wf.sites.reconcile.noteHint')}</p>
+          {siteNoteTooLong ? <p className="sa-hint sa-info-warn" role="alert">{pt(t, 'ck.wf.sites.reconcile.tooLong')}</p> : null}
+          {activeSiteReconcile.error ? <p className="sa-hint sa-info-warn" role="alert">{activeSiteReconcile.error}</p> : null}
         </> : null}
     </Modal>
   </section>
@@ -4561,7 +4831,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     <ComplianceCard goal={goal} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} acceptException={actions.acceptException}
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
-      reconcileRun={actions.reconcileRun}
+      reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
       retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
       highlightAcId={focusAc?.id} onRefresh={actions.refresh} />
@@ -4816,6 +5086,11 @@ export function CockpitPage({ route }) {
     // UC-RUN-RECONCILE：未知运行预留核对成功后刷新失败同样不能把已落账的决定误报为失败。
     reconcileRun: async payload => {
       const data = await act('workflow.reconcile-run', payload)
+      try { await reloadAll() } catch (error) { notifyError(error) }
+      return data
+    },
+    reconcileSite: async payload => {
+      const data = await act('workflow.reconcile-site', payload)
       try { await reloadAll() } catch (error) { notifyError(error) }
       return data
     },
