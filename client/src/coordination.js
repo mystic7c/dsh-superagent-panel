@@ -150,6 +150,13 @@ Object.assign(PAGE_TEXT, {
   'members.collab.plan.rationale': ['分工与依赖说明', 'Rationale and dependencies'],
   'members.collab.plan.tasks': ['计划任务', 'Plan tasks'],
   'members.collab.plan.newRoles': ['新岗位草案（可选，随计划一起采纳）', 'New role drafts (optional; adopted with the plan)'],
+  'members.collab.plan.newRolesUnpublished': ['草案未采纳前不会发布岗位、创建实例或启动执行；计划拒绝后草案保持不可用。', 'Drafts are not published, instantiated, or executed until the plan is adopted; rejecting the plan leaves them unusable.'],
+  'members.collab.plan.newRoleReused': ['复用既有岗位/草案', 'Reuses existing role/draft'],
+  'members.collab.plan.newRoleCreated': ['新建岗位草案', 'New role draft'],
+  'members.collab.plan.newRoleSource': ['来源 {source} · 协调实例 {instance} · Run {run}', 'Source {source} · coordinator instance {instance} · Run {run}'],
+  'members.collab.plan.newRoleUsage': ['预计消耗 {usage}', 'Expected usage {usage}'],
+  'members.collab.plan.newRoleUsageUnknown': ['未知（未上报）', 'unknown (not reported)'],
+  'members.collab.plan.newRoleUsageReported': ['{total} tokens', '{total} tokens'],
   'members.collab.plan.addRole': ['添加新岗位草案', 'Add new role draft'],
   'members.collab.role.name': ['新岗位名称', 'New role name'],
   'members.collab.role.workType': ['工作类型', 'Work type'],
@@ -1100,6 +1107,7 @@ function PlanTasksEditor({ t, form, setForm, roles }) {
             onChange={event => editRole(index, { prompt: event.target.value })} /></label>
       </div>
     </div>)}
+    {newRoles.length ? <p className="sa-hint" role="status">{pt(t, 'members.collab.plan.newRolesUnpublished')}</p> : null}
   </div>
 }
 
@@ -2079,6 +2087,23 @@ export function CollaborationsView({ route }) {
                     onAction={(name, promptId) => { void observationAction(name, promptId) }} /> : null}
                 {plan.summary ? <p className="sa-hint">{plan.summary}</p> : null}
                 {plan.rationale ? <p className="sa-hint">{plan.rationale}</p> : null}
+                {Array.isArray(plan.newRoles) && plan.newRoles.length ? <div className="sa-plan-new-roles">
+                  <span className="sa-field-head">{pt(t, 'members.collab.plan.newRoles')}</span>
+                  <ul className="sa-list">{plan.newRoles.map(entry => <li key={entry.key || entry.roleId} className="sa-hint">
+                    <span className="sa-mono">{entry.roleId || entry.key}</span>
+                    <Tag tone={entry.reused ? 'info' : 'quiet'}>{pt(t, entry.reused
+                      ? 'members.collab.plan.newRoleReused' : 'members.collab.plan.newRoleCreated')}</Tag>
+                    {entry.content?.name || entry.reason ? ` · ${entry.content?.name || entry.reason}` : ''}
+                    {entry.provenance ? ` · ${pt(t, 'members.collab.plan.newRoleSource', {
+                      source: entry.provenance.source ?? '—', instance: entry.provenance.coordinatorInstanceId ?? '—',
+                      run: entry.provenance.coordinatorRunId ?? '—' })}` : ''}
+                    {entry.provenance ? ` · ${pt(t, 'members.collab.plan.newRoleUsage', {
+                      usage: entry.provenance.usage?.status === 'reported'
+                        ? pt(t, 'members.collab.plan.newRoleUsageReported', { total: entry.provenance.usage.total_tokens ?? 0 })
+                        : pt(t, 'members.collab.plan.newRoleUsageUnknown') })}` : ''}
+                  </li>)}</ul>
+                  <p className="sa-hint" role="status">{pt(t, 'members.collab.plan.newRolesUnpublished')}</p>
+                </div> : null}
                 <div className="sa-plan-tasks">{(plan.tasks ?? []).map(task => <PlanTaskCard key={task.id} t={t} task={task} />)}</div>
               </div>)}
             </div>

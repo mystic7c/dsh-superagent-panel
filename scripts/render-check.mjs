@@ -8601,6 +8601,10 @@ console.log('STEP pure projections')
     current: roleV2, versions: [roleV1, roleV2],
     draft: { baseVersion: 2, content: content({ name: '前端开发岗草案' }), updatedAt: nowIso, updatedBy: 'u1', note: '', stale: false },
     name: '前端开发岗', summary: '实现界面', workType: 'development', copiedFrom: null, legacyBotId: null,
+    provenance: { source: 'coordination', collaborationId: 'C-000001', planId: 'P-000001',
+      coordinatorInstanceId: 'A-000009', coordinatorRunId: 'run_9', reason: '缺少前端岗位',
+      usage: { status: 'unknown' } },
+    billing: { status: 'pending', usage: { status: 'unknown' } },
     usage: { instances: 1, activeInstances: 1, inFlightTasks: 0, instanceSummaries: [
       { id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }] },
     canInstantiate: true, canEdit: true, canDisable: true, canEnable: false, canRemove: true,
@@ -8634,10 +8638,17 @@ console.log('STEP pure projections')
     if (route === 'GET engine/instances') return JSON.parse(JSON.stringify(instancesPayload))
     if (route === 'POST engine/role/:id/preview') return { valid: true, errors: [], dropped: [], truncated: [],
       diff: [{ field: 'responsibilities', before: '实现页面与交互', after: '实现页面、交互与可访问性' }],
-      impact: { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 } }, baseVersion: 2 }
+      impact: { counts: { activeInstances: 1, inFlightTasks: 1, waitingTasks: 1 }, tasks: [
+        { id: 'PT-000002', title: '在飞复核', status: 'active', instanceName: '成员 A', instanceId: 'A-000001' },
+        { id: 'PT-000003', title: '等待任务', status: 'waiting', waitingReason: '等待依赖', instanceName: '成员 A', instanceId: 'A-000001' }] },
+      freeze: { autoUpgrade: false, currentVersion: 2, nextVersion: 3, unchanged: false },
+      baseVersion: 2 }
     if (route === 'POST engine/role/:id/version') return { ...custom, currentVersion: 3 }
-    if (route === 'GET engine/role/:id/impact') return { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 },
+    if (route === 'GET engine/role/:id/impact') return { roleId: 'R-000001', roleVersion: 2,
+      counts: { activeInstances: 1, inFlightTasks: 1, waitingTasks: 1 },
       instances: [{ id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }],
+      tasks: [{ id: 'PT-000002', title: '在飞复核', status: 'active', instanceName: '成员 A', instanceId: 'A-000001' },
+        { id: 'PT-000003', title: '等待任务', status: 'waiting', waitingReason: '等待依赖', instanceName: '成员 A', instanceId: 'A-000001' }],
       alternatives: [{ id: 'role-builtin-reviewer', name: '审阅岗', workType: 'review', source: 'builtin' }], defaultsAffected: [] }
     if (route === 'POST engine/role/:id/disable') return { ...custom, status: 'disabled' }
     if (route === 'POST engine/role/:id/remove') return { role: { ...custom, status: 'removed' }, impact: {}, changed: true }
@@ -8708,7 +8719,8 @@ console.log('STEP pure projections')
   check('role library shows role sources, versions, draft warning and usage',
     /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
       && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
-      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText)
+      && /run_9/.test(customRoleText) && /未知（未上报）/.test(customRoleText), customRoleText.slice(0, 320))
   const roleRows = [...host.querySelectorAll('.sa-bot-nav .sa-bot-row')].map(node => node.textContent ?? '')
   check('role library rows omit the redundant active-instance count from the usage line',
     roleRows.length > 0 && roleRows.every(line => !line.includes('在用'))
@@ -8730,7 +8742,9 @@ console.log('STEP pure projections')
   const previewText = host.querySelector('.sa-modal')?.textContent ?? ''
   check('role version preview shows field diff and affected instance impact',
     /变更预览/.test(previewText) && /职责/.test(previewText) && /实现页面与交互/.test(previewText)
-      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText),
+      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText)
+      && /在飞复核/.test(previewText) && /等待任务/.test(previewText)
+      && /不会静默升级旧实例/.test(previewText),
     previewText.slice(-300))
   const publishButton = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /发布新版本/.test(node.textContent ?? ''))
   publishButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -8756,13 +8770,15 @@ console.log('STEP pure projections')
   await sleep(220)
   const impactText = host.querySelector('.sa-modal')?.textContent ?? ''
   check('role disable opens impact preview with affected instances and alternatives',
-    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText),
+    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText)
+      && /在飞复核/.test(impactText) && /等待任务/.test(impactText) && /不会静默升级旧实例/.test(impactText),
     impactText.slice(0, 260))
   const impactConfirm = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /确认停用/.test(node.textContent ?? ''))
   impactConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  check('confirming role disable sends confirm=true',
-    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true),
+  check('confirming role disable sends confirm=true and expectedVersion',
+    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true
+      && item.options?.body?.expectedVersion === 2),
     JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
@@ -8791,7 +8807,12 @@ console.log('STEP pure projections')
   const currentPlan = { id: 'P-000001', revision: 1, status: 'adopted', changeClass: 'initial',
     title: '初始团队与计划', summary: '调查→实现→独立复核', rationale: '先调查再实现，独立复核不兼任实现', tasks: planTasks }
   const proposedPlan = { id: 'P-000002', revision: 2, status: 'proposed', changeClass: 'ordinary',
-    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查', tasks: [...planTasks,
+    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查',
+    newRoles: [{ key: 'role1', roleId: 'R-000002', reused: false, reason: '缺少只读复核',
+      content: { name: '只读复核岗' },
+      provenance: { source: 'coordination', collaborationId: 'C-000001', planId: 'P-000002',
+        coordinatorInstanceId: 'A-000001', coordinatorRunId: 'RUN-000001', usage: { status: 'unknown' } } },
+    { key: 'role2', roleId: 'R-000001', reused: true, reason: '复用前端开发岗' }], tasks: [...planTasks,
       { id: 'PT-000004', title: '补充风险调查', roleId: 'role-builtin-investigator', roleName: '调查岗',
         roleVersion: 1, instanceName: null, status: 'planned', dependsOn: ['PT-000003'], requiredOutputs: ['风险清单'] }] }
   const pendingEvent = { id: 'EV-000001', kind: 'task.succeeded', payload: { taskId: 'PT-000001', title: '调查现状与约束' },
@@ -8861,6 +8882,10 @@ console.log('STEP pure projections')
       && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
       && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
+  check('proposed plan lists role drafts with reuse, provenance, usage and unpublished warning',
+    /只读复核岗/.test(text) && /复用既有岗位\/草案/.test(text) && /新建岗位草案/.test(text)
+      && /RUN-000001/.test(text) && /未知（未上报）/.test(text) && /草案未采纳前不会发布岗位、创建实例或启动执行/.test(text),
+    text.slice(0, 500))
   check('UC-COLLAB-GOAL-SYNC collaboration view shows coordinator run status, token usage and budget',
     /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
       && /42 tokens/.test(text) && /用量：42 tokens · 运行 1 \/ 10/.test(text)

@@ -100,7 +100,14 @@ Object.assign(PAGE_TEXT, {
   'members.roles.impact.remove': ['移除', 'removal'],
   'members.roles.impact.summary': ['在用实例 {active} 个 · 在飞任务 {tasks} 个 · 等待任务 {waiting} 个', 'Active instances {active} · in-flight tasks {tasks} · waiting tasks {waiting}'],
   'members.roles.impact.instances': ['受影响实例', 'Affected instances'],
+  'members.roles.impact.tasks': ['受影响的在飞 / 等待任务', 'Affected in-flight / waiting tasks'],
   'members.roles.impact.alternatives': ['可替代的启用岗位', 'Alternative active roles'],
+  'members.roles.impact.freeze': ['冻结说明：新版本与停用不会静默升级旧实例或历史任务，旧实例继续冻结原版本；迁移需要显式「提出替换」。', 'Freeze note: new versions and disabling never silently upgrade old instances or historical tasks; migration requires an explicit replacement.'],
+  'members.roles.provenance': ['生成来源与消耗', 'Generation source and usage'],
+  'members.roles.provenance.line': ['来源 {source} · 协调实例 {instance} · Run {run} · 计费 {billing}', 'Source {source} · coordinator instance {instance} · Run {run} · billing {billing}'],
+  'members.roles.provenance.usage': ['消耗 {usage}', 'Usage {usage}'],
+  'members.roles.provenance.usageUnknown': ['未知（未上报）', 'unknown (not reported)'],
+  'members.roles.provenance.usageReported': ['{total} tokens', '{total} tokens'],
   'members.roles.impact.defaults': ['受影响配置默认值：无（岗位未被设为默认配置）', 'Affected configuration defaults: none (no default role configured)'],
   'members.roles.impact.confirm': ['确认{action}', 'Confirm {action}'],
   'members.roles.actions.done': ['操作完成', 'Done'],
@@ -381,6 +388,13 @@ function RoleEditorModal({ t, open, mode, role, form, setForm, onClose, onPrevie
         <p className="sa-hint">{pt(t, 'members.roles.preview.impact')} · {pt(t, 'members.roles.impact.summary', {
           active: preview.impact?.counts?.activeInstances ?? 0, tasks: preview.impact?.counts?.inFlightTasks ?? 0,
           waiting: preview.impact?.counts?.waitingTasks ?? 0 })}</p>
+        {preview.freeze ? <p className="sa-hint" role="status">{pt(t, 'members.roles.impact.freeze')}</p> : null}
+        {Array.isArray(preview.impact?.tasks) && preview.impact.tasks.length ? <div>
+          <span className="sa-field-head">{pt(t, 'members.roles.impact.tasks')}</span>
+          <ul className="sa-list">{preview.impact.tasks.map(task => <li key={task.id} className="sa-hint">
+            <span className="sa-mono">{task.id}</span> · {task.title} · {ts(t, TASK_STATUS_KEY[task.status] ?? [task.status, task.status])}
+            {task.waitingReason ? ` · ${task.waitingReason}` : ''}{task.instanceName ? ` · ${task.instanceName}` : ''}</li>)}</ul>
+        </div> : null}
         {Array.isArray(preview.similarRoles) && preview.similarRoles.length
           ? <p className="sa-hint">{pt(t, 'members.roles.preview.similar')}：{preview.similarRoles.map(item =>
             `${item.name}（${item.reason || item.workType}）`).join('；')}</p> : null}
@@ -501,8 +515,10 @@ export function RolesLibrary({ onOpenInstance }) {
     if (!impact) return
     setBusy(true); setImpactError('')
     try {
-      if (impact.action === 'disable') await call('POST engine/role/:id/disable', { id: impact.role.id, body: { confirm: true } })
-      else if (impact.action === 'remove') await call('POST engine/role/:id/remove', { id: impact.role.id, body: { confirm: true } })
+      const expectedVersion = impact.data?.roleVersion
+      const body = { confirm: true, ...(expectedVersion === undefined ? {} : { expectedVersion }) }
+      if (impact.action === 'disable') await call('POST engine/role/:id/disable', { id: impact.role.id, body })
+      else if (impact.action === 'remove') await call('POST engine/role/:id/remove', { id: impact.role.id, body })
       await reload(); setImpact(undefined); notify(pt(t, 'members.roles.actions.done'))
     } catch (error) { setImpactError(errText(error)) }
     finally { setBusy(false) }
@@ -603,6 +619,12 @@ export function RolesLibrary({ onOpenInstance }) {
             {selected.draft ? <div className="sa-role-draft">
               <Tag tone="info">{pt(t, 'members.roles.draftTitle')}</Tag>
               <span className="sa-hint">{pt(t, 'members.roles.draftBase', { base: selected.draft.baseVersion })}</span>
+              {selected.provenance ? <span className="sa-hint">{pt(t, 'members.roles.provenance.line', {
+                source: selected.provenance.source ?? '—', instance: selected.provenance.coordinatorInstanceId ?? '—',
+                run: selected.provenance.coordinatorRunId ?? '—', billing: selected.billing?.status ?? 'pending' })} · {
+                pt(t, 'members.roles.provenance.usage', { usage: selected.provenance.usage?.status === 'reported'
+                  ? pt(t, 'members.roles.provenance.usageReported', { total: selected.provenance.usage.total_tokens ?? 0 })
+                  : pt(t, 'members.roles.provenance.usageUnknown') })}</span> : null}
               {selected.draft.stale
                 ? <span className="sa-hint sa-info-warn">{pt(t, 'members.roles.draftStale', { base: selected.draft.baseVersion, current: selected.currentVersion })}</span>
                 : null}
@@ -676,9 +698,15 @@ export function RolesLibrary({ onOpenInstance }) {
         <p>{pt(t, 'members.roles.impact.summary', {
           active: impact.data?.counts?.activeInstances ?? 0, tasks: impact.data?.counts?.inFlightTasks ?? 0,
           waiting: impact.data?.counts?.waitingTasks ?? 0 })}</p>
+        <p className="sa-hint" role="status">{pt(t, 'members.roles.impact.freeze')}</p>
         {impact.data?.instances?.length ? <div><span className="sa-field-head">{pt(t, 'members.roles.impact.instances')}</span>
           <ul className="sa-list">{impact.data.instances.map(item => <li key={item.id} className="sa-hint">
             <span className="sa-mono">{item.id}</span> · {item.name} · {pt(t, INSTANCE_STATUS_KEY[item.status] ?? item.status)} · {item.goalId ?? '—'}</li>)}</ul>
+        </div> : null}
+        {impact.data?.tasks?.length ? <div><span className="sa-field-head">{pt(t, 'members.roles.impact.tasks')}</span>
+          <ul className="sa-list">{impact.data.tasks.map(task => <li key={task.id} className="sa-hint">
+            <span className="sa-mono">{task.id}</span> · {task.title} · {ts(t, TASK_STATUS_KEY[task.status] ?? [task.status, task.status])}
+            {task.waitingReason ? ` · ${task.waitingReason}` : ''}{task.instanceName ? ` · ${task.instanceName}` : ''}</li>)}</ul>
         </div> : null}
         {impact.data?.alternatives?.length ? <div><span className="sa-field-head">{pt(t, 'members.roles.impact.alternatives')}</span>
           <ul className="sa-list">{impact.data.alternatives.map(item => <li key={item.id} className="sa-hint">
