@@ -5,6 +5,7 @@ import { same, stay, useAction, usePanel, usePanelData } from "./api.js"
 import { ConfirmButton, EmptyState, ErrorState, ExternalLink, Folded, Hint, KeyValues, MarkdownLite, PageHead, Section, Skeleton, When } from "./widgets.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { HandoffPackageView } from "./handoff-package.js"
+import { BridgeView } from "./bridge.js"
 import { routeLabel } from "./router.js"
 import { useLiveResource } from "./live-model.js"
 import { MergeRequestCard, RunSessionLink, TicketRow, TicketStatusTag, publishableStatusOf, UatCard, autoSkipReasonText, automationSummaryText, codedFailure, failureKnown, failureLabel, latestGatesOf, latestRunFor, liveShortId, liveText, panelDefaultRepo, panelRepos, executorOn, runStopLabel, runTriggerLabel, runView, sortRunsNewestFirst, ticketAcceptanceOf, ticketStatus } from "./live-ui.js"
@@ -894,6 +895,10 @@ export function TicketHandoffCard({ ticket, runs, decision, routeSelection, onOp
   if (packageRef?.packageId || legacyHandoff) {
     rows.push([pt(t, 'detail.handoffPackage'),
       <HandoffPackageView packageRef={packageRef} legacy={legacyHandoff} />])
+  }
+  if (ticket?.bridgePackage || ticket?.bridgeUnenforced || ticket?.goalId) {
+    rows.push([pt(t, 'bridge.title'),
+      <BridgeView goalId={ticket?.goalId ?? ticket?.goal?.id ?? ''} packageInfo={ticket?.bridgePackage ?? null} showHandoff />])
   }
   if (candidate) {
     rows.push([pt(t, 'detail.handoffCandidate'), <>

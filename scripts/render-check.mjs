@@ -1048,7 +1048,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText,
+  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText, BridgeView,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -1100,6 +1100,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   TicketHandoffCard: 'ticket-detail.js',
   HandoffPackageView: 'handoff-package.js',
   handoffErrorText: 'handoff-package.js',
+  BridgeView: 'bridge.js',
   requestIsTitle: 'ticket-detail.js',
   ticketVisibleJumps: 'ticket-detail.js',
   durationText: 'overview.js',
@@ -8697,6 +8698,10 @@ console.log('STEP pure projections')
     current: roleV2, versions: [roleV1, roleV2],
     draft: { baseVersion: 2, content: content({ name: '前端开发岗草案' }), updatedAt: nowIso, updatedBy: 'u1', note: '', stale: false },
     name: '前端开发岗', summary: '实现界面', workType: 'development', copiedFrom: null, legacyBotId: null,
+    provenance: { source: 'coordination', collaborationId: 'C-000001', planId: 'P-000001',
+      coordinatorInstanceId: 'A-000009', coordinatorRunId: 'run_9', reason: '缺少前端岗位',
+      usage: { status: 'unknown' } },
+    billing: { status: 'pending', usage: { status: 'unknown' } },
     usage: { instances: 1, activeInstances: 1, inFlightTasks: 0, instanceSummaries: [
       { id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }] },
     canInstantiate: true, canEdit: true, canDisable: true, canEnable: false, canRemove: true,
@@ -8730,10 +8735,17 @@ console.log('STEP pure projections')
     if (route === 'GET engine/instances') return JSON.parse(JSON.stringify(instancesPayload))
     if (route === 'POST engine/role/:id/preview') return { valid: true, errors: [], dropped: [], truncated: [],
       diff: [{ field: 'responsibilities', before: '实现页面与交互', after: '实现页面、交互与可访问性' }],
-      impact: { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 } }, baseVersion: 2 }
+      impact: { counts: { activeInstances: 1, inFlightTasks: 1, waitingTasks: 1 }, tasks: [
+        { id: 'PT-000002', title: '在飞复核', status: 'active', instanceName: '成员 A', instanceId: 'A-000001' },
+        { id: 'PT-000003', title: '等待任务', status: 'waiting', waitingReason: '等待依赖', instanceName: '成员 A', instanceId: 'A-000001' }] },
+      freeze: { autoUpgrade: false, currentVersion: 2, nextVersion: 3, unchanged: false },
+      baseVersion: 2 }
     if (route === 'POST engine/role/:id/version') return { ...custom, currentVersion: 3 }
-    if (route === 'GET engine/role/:id/impact') return { counts: { activeInstances: 1, inFlightTasks: 0, waitingTasks: 0 },
+    if (route === 'GET engine/role/:id/impact') return { roleId: 'R-000001', roleVersion: 2,
+      counts: { activeInstances: 1, inFlightTasks: 1, waitingTasks: 1 },
       instances: [{ id: 'A-000001', name: '成员 A', status: 'idle', goalId: 'G-000001', roleVersion: 1 }],
+      tasks: [{ id: 'PT-000002', title: '在飞复核', status: 'active', instanceName: '成员 A', instanceId: 'A-000001' },
+        { id: 'PT-000003', title: '等待任务', status: 'waiting', waitingReason: '等待依赖', instanceName: '成员 A', instanceId: 'A-000001' }],
       alternatives: [{ id: 'role-builtin-reviewer', name: '审阅岗', workType: 'review', source: 'builtin' }], defaultsAffected: [] }
     if (route === 'POST engine/role/:id/disable') return { ...custom, status: 'disabled' }
     if (route === 'POST engine/role/:id/remove') return { role: { ...custom, status: 'removed' }, impact: {}, changed: true }
@@ -8804,7 +8816,8 @@ console.log('STEP pure projections')
   check('role library shows role sources, versions, draft warning and usage',
     /岗位库/.test(rolesText) && /前端开发岗/.test(rolesText) && /审阅岗/.test(rolesText)
       && /未发布草案/.test(customRoleText) && /使用与实例/.test(customRoleText)
-      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText), customRoleText.slice(0, 320))
+      && /版本历史/.test(customRoleText) && /用户创建/.test(customRoleText)
+      && /run_9/.test(customRoleText) && /未知（未上报）/.test(customRoleText), customRoleText.slice(0, 320))
   const roleRows = [...host.querySelectorAll('.sa-bot-nav .sa-bot-row')].map(node => node.textContent ?? '')
   check('role library rows omit the redundant active-instance count from the usage line',
     roleRows.length > 0 && roleRows.every(line => !line.includes('在用'))
@@ -8826,7 +8839,9 @@ console.log('STEP pure projections')
   const previewText = host.querySelector('.sa-modal')?.textContent ?? ''
   check('role version preview shows field diff and affected instance impact',
     /变更预览/.test(previewText) && /职责/.test(previewText) && /实现页面与交互/.test(previewText)
-      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText),
+      && /实现页面、交互与可访问性/.test(previewText) && /受影响实例/.test(previewText)
+      && /在飞复核/.test(previewText) && /等待任务/.test(previewText)
+      && /不会静默升级旧实例/.test(previewText),
     previewText.slice(-300))
   const publishButton = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /发布新版本/.test(node.textContent ?? ''))
   publishButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -8852,13 +8867,15 @@ console.log('STEP pure projections')
   await sleep(220)
   const impactText = host.querySelector('.sa-modal')?.textContent ?? ''
   check('role disable opens impact preview with affected instances and alternatives',
-    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText),
+    /确认停用岗位/.test(impactText) && /在用实例 1 个/.test(impactText) && /成员 A/.test(impactText) && /审阅岗/.test(impactText)
+      && /在飞复核/.test(impactText) && /等待任务/.test(impactText) && /不会静默升级旧实例/.test(impactText),
     impactText.slice(0, 260))
   const impactConfirm = [...(host.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])].find(node => /确认停用/.test(node.textContent ?? ''))
   impactConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
-  check('confirming role disable sends confirm=true',
-    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true),
+  check('confirming role disable sends confirm=true and expectedVersion',
+    callsMade.some(item => item.route === 'POST engine/role/:id/disable' && item.options?.body?.confirm === true
+      && item.options?.body?.expectedVersion === 2),
     JSON.stringify(callsMade.slice(-3)))
   root.unmount()
   host.remove()
@@ -8887,7 +8904,12 @@ console.log('STEP pure projections')
   const currentPlan = { id: 'P-000001', revision: 1, status: 'adopted', changeClass: 'initial',
     title: '初始团队与计划', summary: '调查→实现→独立复核', rationale: '先调查再实现，独立复核不兼任实现', tasks: planTasks }
   const proposedPlan = { id: 'P-000002', revision: 2, status: 'proposed', changeClass: 'ordinary',
-    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查', tasks: [...planTasks,
+    title: '补充只读调查', summary: '新增只读调查', rationale: '只增加只读调查',
+    newRoles: [{ key: 'role1', roleId: 'R-000002', reused: false, reason: '缺少只读复核',
+      content: { name: '只读复核岗' },
+      provenance: { source: 'coordination', collaborationId: 'C-000001', planId: 'P-000002',
+        coordinatorInstanceId: 'A-000001', coordinatorRunId: 'RUN-000001', usage: { status: 'unknown' } } },
+    { key: 'role2', roleId: 'R-000001', reused: true, reason: '复用前端开发岗' }], tasks: [...planTasks,
       { id: 'PT-000004', title: '补充风险调查', roleId: 'role-builtin-investigator', roleName: '调查岗',
         roleVersion: 1, instanceName: null, status: 'planned', dependsOn: ['PT-000003'], requiredOutputs: ['风险清单'] }] }
   const pendingEvent = { id: 'EV-000001', kind: 'task.succeeded', payload: { taskId: 'PT-000001', title: '调查现状与约束' },
@@ -8957,6 +8979,10 @@ console.log('STEP pure projections')
       && /待采纳计划 r2/.test(text) && /补充风险调查/.test(text) && /成员建议/.test(text)
       && /补充测试人手/.test(text) && /待处理 1 项/.test(text)
       && /成员交流/.test(text) && /接口返回与预期不一致/.test(text) && /等待前置/.test(text), text.slice(0, 360))
+  check('proposed plan lists role drafts with reuse, provenance, usage and unpublished warning',
+    /只读复核岗/.test(text) && /复用既有岗位\/草案/.test(text) && /新建岗位草案/.test(text)
+      && /RUN-000001/.test(text) && /未知（未上报）/.test(text) && /草案未采纳前不会发布岗位、创建实例或启动执行/.test(text),
+    text.slice(0, 500))
   check('UC-COLLAB-GOAL-SYNC collaboration view shows coordinator run status, token usage and budget',
     /协调者运行与用量/.test(text) && /RUN-000001/.test(text) && /已完成/.test(text)
       && /42 tokens/.test(text) && /用量：42 tokens · 运行 1 \/ 10/.test(text)
@@ -10141,6 +10167,145 @@ console.log('STEP pure projections')
     enText.slice(0, 220))
   t.lang = 'zh'
   rRoot.unmount(); host.remove()
+
+  // Cross-backend bridge view: production component renders package summary, refusal/unknown alerts,
+  // keyboard-operable reconcile/downgrade actions, focus on the first control, and zh/en refusal copy.
+  {
+    const bridgeHost = document.createElement('div')
+    document.body.appendChild(bridgeHost)
+    const bridgeRoot = ReactDOM.createRoot(bridgeHost)
+    const bridgePkg = {
+      packageId: 'pkg-r-1', schemaVersion: 1, goalId: 'G-1', planId: 'P-1', planRevision: 2,
+      taskId: 'T-1', taskVersion: 1, instructionsEffective: '按受控任务包执行',
+      permissions: { allowTools: ['read'], denyTools: ['deploy'], writeRoots: ['ebs'], network: 'none' },
+      toolConstraints: { requiredTools: ['read'], enforcement: 'unconstrained' },
+      budget: { limitTokens: 1000, usedTokens: 100, reservedTokens: 50, reservationId: 'res-9' },
+      evidenceRefs: ['gate:1'],
+      sender: { instanceId: 'A-1', backend: 'codex', botId: 'bot-1', runId: 'R-1', roleId: 'role-1', roleVersion: 1 },
+      target: { goalId: 'G-1', collaborationId: 'C-1', planId: 'P-1', planRevision: 2, contractRevision: 1, target: 'tgt-1' },
+    }
+    const bridgeAttempt = { attemptId: 'att-1', state: 'unknown', requestKey: 'req-1', runId: 'R-1', revision: 2, goalId: 'G-1' }
+    const bridgeCalls = []
+    let released = false
+    const bridgeCall = async (route, options) => {
+      bridgeCalls.push({ route, options })
+      if (route === 'GET engine/bridge') return {
+        packages: [bridgePkg], attempts: [{ ...bridgeAttempt, ...(released ? { state: 'released' } : {}) }],
+        grants: [], receipts: [{ packageId: 'hp-1', instanceId: 'A-2', chargeKey: 'res-9|R-2' }],
+      }
+      if (route === 'POST engine/bridge/reconcile') { released = true; return { attempt: { state: 'released' } } }
+      if (route === 'POST engine/collaboration/:id/action') return { revision: 3 }
+      throw new Error(`unexpected route ${route}`)
+    }
+    const mountBridge = call => bridgeRoot.render(React.createElement(Panel.Provider,
+      { value: { t, call, navigate() {}, notify() {}, openSession() {}, terminalView: null,
+        currentSessionId: null, route: { page: 'tickets' }, refreshPanel() {}, registerReload() { return () => {} } } },
+      React.createElement(BridgeView, { goalId: 'G-1', collabId: 'C-1', showHandoff: true })))
+    mountBridge(bridgeCall)
+    await sleep(150)
+    const bridgeText = bridgeHost.textContent ?? ''
+    check('AC-CROSS-BACKEND-BRIDGE-01/02 桥视图展示任务包摘要、权限工具预算、来源与接手回执',
+      /目标 G-1 · 计划 P-1 rev 2 · 任务 T-1 v1/.test(bridgeText)
+        && /允许 read；禁止 deploy；写根 ebs；网络 no/.test(bridgeText)
+        && /工具约束：read（unconstrained）/.test(bridgeText)
+        && /限额 1000 · 已用 100 · 预留 50 · 预留号 res-9/.test(bridgeText)
+        && /发送身份：A-1 · codex · run R-1 · 角色 role-1 v1/.test(bridgeText)
+        && /权限子集与预算余额核对通过/.test(bridgeText), bridgeText.slice(0, 420))
+    const holdingAlert = [...bridgeHost.querySelectorAll('[role="alert"]')]
+      .find(node => /等待核对/.test(node.textContent ?? ''))
+    const reconcileButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === '核对占用…')
+    const downgradeButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === '确认降级…')
+    check('AC-CROSS-BACKEND-BRIDGE-02 unknown 占位以 alert 呈现，核对与降级均为原生 button',
+      Boolean(holdingAlert) && /att-1/.test(holdingAlert.textContent ?? '')
+        && reconcileButton?.tagName === 'BUTTON' && downgradeButton?.tagName === 'BUTTON'
+        && holdingAlert.closest('li')?.textContent.includes('req-1'), holdingAlert?.textContent ?? 'no alert')
+    reconcileButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(100)
+    const dialog = bridgeHost.querySelector('[role="dialog"]')
+    const dialogSelect = dialog?.querySelector('select')
+    check('AC-CROSS-BACKEND-BRIDGE-02 打开显式核对后焦点落在首个可操作控件',
+      Boolean(dialog) && Boolean(dialogSelect) && document.activeElement === dialogSelect,
+      `dialog=${Boolean(dialog)} focus=${document.activeElement?.tagName}`)
+    const dialogCancel = [...(dialog?.querySelectorAll('button') ?? [])].find(node => node.textContent === '取消')
+    dialogSelect?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    await sleep(40)
+    check('AC-CROSS-BACKEND-BRIDGE-03 dialog 焦点陷阱：Shift+Tab 从首个控件回绕到末个控件',
+      document.activeElement === dialogCancel, `focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    dialogCancel?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    await sleep(40)
+    check('AC-CROSS-BACKEND-BRIDGE-03 dialog 焦点陷阱：Tab 从末个控件回绕到首个控件',
+      document.activeElement === dialogSelect, `focus=${document.activeElement?.tagName}`)
+    const reasonInput = dialog?.querySelector('input')
+    const submitButton = [...(dialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '提交显式核对')
+    check('AC-CROSS-BACKEND-BRIDGE-02 核对原因未填时提交禁用',
+      Boolean(submitButton) && submitButton.disabled === true && Boolean(reasonInput), String(submitButton?.disabled))
+    if (reasonInput) {
+      const key = Object.keys(reasonInput).find(name => name.startsWith('__reactProps'))
+      reasonInput[key].onChange({ target: { value: '确认未执行已释放' } })
+    }
+    await sleep(60)
+    submitButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(150)
+    const reconcilePost = bridgeCalls.find(item => item.route === 'POST engine/bridge/reconcile')
+    check('AC-CROSS-BACKEND-BRIDGE-02 核对提交携带 attemptId/expectedRevision/outcome/reason 并刷新为已核对',
+      reconcilePost?.options?.body?.attemptId === 'att-1' && reconcilePost?.options?.body?.expectedRevision === 2
+        && reconcilePost?.options?.body?.outcome === 'released' && reconcilePost?.options?.body?.reason === '确认未执行已释放'
+        && /已核对：尝试 att-1 状态 released/.test(bridgeHost.textContent ?? ''),
+      JSON.stringify(reconcilePost?.options?.body ?? null))
+    downgradeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    const downgradeDialog = [...bridgeHost.querySelectorAll('[role="dialog"]')]
+      .find(node => node.getAttribute('aria-label') === '工具约束降级确认')
+    const downgradeConfirm = [...(downgradeDialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '确认降级并生成新修订')
+    check('AC-CROSS-BACKEND-BRIDGE-02 降级需独立确认对话框，未确认前不提交任何改写',
+      Boolean(downgradeDialog) && Boolean(downgradeConfirm) && document.activeElement === downgradeConfirm
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 0,
+      `dialog=${Boolean(downgradeDialog)} posts=${bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length}`)
+    downgradeDialog?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await sleep(80)
+    check('AC-CROSS-BACKEND-BRIDGE-03 降级确认框 Escape 关闭并还原焦点到触发按钮',
+      !bridgeHost.querySelector('[role="dialog"]') && document.activeElement === downgradeButton
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 0,
+      `dialog=${Boolean(bridgeHost.querySelector('[role="dialog"]'))} focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    downgradeButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(80)
+    const reopenDialog = [...bridgeHost.querySelectorAll('[role="dialog"]')]
+      .find(node => node.getAttribute('aria-label') === '工具约束降级确认')
+    const reopenConfirm = [...(reopenDialog?.querySelectorAll('button') ?? [])]
+      .find(node => node.textContent === '确认降级并生成新修订')
+    reopenConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(120)
+    const downgradePost = bridgeCalls.find(item => item.route === 'POST engine/collaboration/:id/action')
+    check('AC-CROSS-BACKEND-BRIDGE-02 显式确认降级才提交 bridge.tool-downgrade，不自动改写权限',
+      downgradePost?.options?.body?.action === 'bridge.tool-downgrade'
+        && downgradePost?.options?.body?.payload?.confirmed === true
+        && bridgeCalls.filter(item => item.route === 'POST engine/collaboration/:id/action').length === 1
+        && /已生成计划修订 3/.test(bridgeHost.textContent ?? ''),
+      JSON.stringify(downgradePost?.options?.body ?? null))
+    t.lang = 'en'
+    mountBridge(async route => {
+      if (route === 'GET engine/bridge') throw { status: 403, message: 'forged',
+        details: { errorI18n: { code: 'bridge.refused.forged-origin',
+          values: { field: 'sender.backend', expected: 'dsh', actual: 'codex' } } } }
+      throw new Error('unexpected')
+    })
+    await sleep(120)
+    const refusalAlert = bridgeHost.querySelector('.sa-error[role="alert"]')
+    const retryButton = [...bridgeHost.querySelectorAll('button')]
+      .find(node => node.textContent === 'Retry')
+    check('AC-CROSS-BACKEND-BRIDGE-01/03 拒绝原因以 alert 显示具体字段与中英文文案',
+      Boolean(refusalAlert) && /Forged origin refused: field sender\.backend expected dsh, actual codex/.test(refusalAlert.textContent ?? '')
+        && !/伪造来源/.test(refusalAlert.textContent ?? ''), refusalAlert?.textContent ?? 'no alert')
+    check('AC-CROSS-BACKEND-BRIDGE-03 错误出现后焦点落到首个可操作控件（重试）',
+      Boolean(retryButton) && document.activeElement === retryButton,
+      `focus=${document.activeElement?.textContent ?? document.activeElement?.tagName}`)
+    t.lang = 'zh'
+    bridgeRoot.unmount(); bridgeHost.remove()
+  }
 
   const parity = parityGaps()
   check('every prototype block the panel claims to render still carries its class',
