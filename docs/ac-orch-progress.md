@@ -26,12 +26,12 @@
 ## 2026-12-21 D-12–D-17：G-000094 完整执行链与自动协同
 
 - **D-12 岗位实例绑定**：自动 Bot 节点派发前解析显式实例（先按 id 查实例详情，不因默认角色不同误拒显式指派）；无绑定且未显式配置仓库 Bot 时按目标+节点+岗位 id@版本幂等创建/激活实例并写回节点与工单；无权限/岗位缺失停在 waiting-external，不伪造实例、不放宽守卫。显式仓库 Bot 行为保留。
-- **D-13 派发失败收口**：launch 异常统一调用 `failTicketDispatch`，工单终态 failed/stopReason=dispatch_failed/错误可读，释放 intention/attempt/预留，节点标记不可自动重试，避免残留 running/额度占用与无反馈。
+- **D-13 派发失败收口**：执行器 try 提前覆盖 Run 初始化、执行桥持久化、现场归属与 Worker/闸门；真实执行器已持久化 Run 后现场归属/执行桥失败统一收口 Run failed、Ticket failed/`dispatch_failed`、清理 `autoRetry`/`stopRequested`，保留现场 finally 的 release/markUnknown 与预算/意图结算，工作流释放预留并落节点 `retry:false` 与 `workflow.node-dispatch-failed` 双语原因，禁止静默重试或错误重派。未知退出保护：存在 Worker Session、执行证据或退出未确认（`exitConfirmed=false`/`unknown`/`lost`/不可恢复中断）时，即使 `dryRun=true`、`ticket.runId` 为空且 queued 停止也保留 `unknown` 占用；重试/自动派发扫描 Operations+state 全部历史 Run，须 `ticket.links.runChecks[runId]` 确认原退出后才允许新 Run；`acknowledgeInterruptedRun` 支持按 `run.ticketId` 核对；明确 `exitConfirmed=true` 的历史已结算 Run 不误判。
 - **D-14/D-15 候选绑定**：自动绑定带确定性 requestId 与 expectedRevision/expectedTarget；请求键同内容幂等、异内容冲突、过期期望零写入；绑定冻结候选不递增 contractRevision、不重开已完成节点，实施闸门记录同一运行证据后推进交付。
 - **D-16 岗位守卫**：派发指令仅取节点当前 instructions/prompt/note/task.description，不带历史 summary；完整简报、追加指令、交付类型与岗位版本校验不变，只读/写权限边界不降级。
 - **D-17 面板入口**：驾驶舱新增契约范围确认、冻结候选绑定（显示被测版本、不等同验收通过）、验证证据导入与版本绑定提示；中英文文案补齐并重建客户端产物。仅隔离渲染/API 验证，未做真实 Desktop 点击验收。
 - **P0-3 自动协同**：修复带冻结候选的 workflow-held 工单被判未推进导致协同 park/退化为 Bot 串行；保留显式 nodeBots/stageBots 并优先协同管理器绑定；协调者提示词注入绑定任务/岗位实例/交付物；执行器在成员运行终态幂等回写协同证据。隔离 E2E 验证 4 个任务各有不同实例、4 次成员运行 progressed=true/staleRuns=0/parked=false，review 独立通过后绑定候选并交付 PR。
-- **验证范围/限制**：E2E 2/2 使用真实 Engine、岗位归属管理器/RoleStore、执行桥、WorkflowStore、真实临时 Git 仓库与 bare 远端；仅用 fakeWorker 生成模型报告、fakeGitLab 模拟平台 API，未启动真实 DSH Worker 进程、未连真实 GitLab/外部模型/群、未操作 Desktop/真实 G-000094 现场。P0-3 仍保持「待真实验收」，本轮不变更 59 条 AC 结论；G-000094 恢复方法与现场核对顺序见 `handoff.md` 与 `../pending-defects-2026-12-21.md`。
+- **验证范围/限制**：仓库门禁 `npm run gates` 全 15 项通过（282.4 秒；Host 2606/2606、release 12/12、render 通过且 1 项 UAT 归属夹具跳过、parity 155 blocks/0 missing、states/routes/docs/method checks 通过，architecture 未配置跳过）；E2E 3/3 使用真实 Engine、岗位归属管理器/RoleStore、执行桥、WorkflowStore、真实临时 Git 仓库与 bare 远端（新目标、存量恢复、真实执行器 Run 后归属失败重启不重派）；仅用 fakeWorker 生成模型报告、fakeGitLab 模拟平台 API，未启动真实 DSH Worker 进程、未连真实 GitLab/外部模型/群、未操作 Desktop/真实 G-000094 现场。新增真实执行器 Run 持久化后 site claim 失败、dryRun 占位含 Worker Session/证据/退出未确认拒绝重试、真实 Worker 未确认退出+Legacy 空 runId/queued stop 拒绝重试与核对后放行、重启恢复反例。只读核查 G-000094 真实现场本轮仅一张 queued 工单且无 Run；Desktop 实际为 1.8.8-2，`dsh-superagent-panel` 仓库 workflow 开启但 coordination 缺省关闭（`nodeBots` 仅 review-code），`ml-ebs` 也关闭协同，而 E2E 夹具显式开启协同 autoStart/autoRun/autoDispatch/autoWake 与两个 Bot，二者差异已记入 `handoff.md`；本轮不改 Desktop 配置。P0-3 仍保持「待真实验收」，本轮不变更 59 条 AC 结论；G-000094 恢复方法（先确认退出/`runChecks`，再 `workflow.reconcile-run` 带快照释放 unknown 槽，再 `workflow.retry`/协同/PR）见 `handoff.md` 与 `../pending-defects-2026-12-21.md`。
 
 ## 2026-12-21 D-08/D-09：无规格范围交付型目标
 
