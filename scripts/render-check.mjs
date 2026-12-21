@@ -3686,7 +3686,7 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
     handoffRoot.unmount()
     handoffHost.remove()
   }
-  // AC-HANDOFF-PACKAGE-01/02: 只读交接包展示绑定/发现/决定/未决/证据/额度占用/无法核对缺口/旧版空态/表单就地报错。
+  // AC-HANDOFF-PACKAGE-01/02: 只读交接包展示绑定/发现/决定/未决/证据/运行记录/无法核对缺口/旧版空态/表单就地报错。
   {
     const hpHost = document.createElement('div')
     document.body.appendChild(hpHost)
@@ -3709,7 +3709,9 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
       openItems: [{ id: 'open_1', title: '剩余未决一项', status: 'pending' }],
       evidenceRefs: [{ ref: 'artifact://long-evidence', source: 'workflow', verifiable: false }],
       budget: { counts: { reserved: 100, unknown: 20, consumed: 5 },
-        reservations: [{ id: 'res_1', kind: 'run', state: 'reserved', tokens: 100, ticketId: 'tkt_1', runId: 'run_old' }] },
+        reservations: [{ id: 'res_1', kind: 'run', state: 'reserved', tokens: 100, ticketId: 'tkt_1', runId: 'run_old' },
+          { id: 'res_2', kind: 'run', state: 'unknown' }, { id: 'res_3', kind: 'run', state: 'consumed', tokens: 900 },
+          { id: 'res_4', kind: 'run', state: 'released' }] },
     }
     let hpCalls = 0
     const mountHp = (props, call) => hpRoot.render(React.createElement(Panel.Provider,
@@ -3724,8 +3726,8 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
     mountHp({ packageRef: { packageId: 'hp_1', packageVersion: 2, digest: samplePkg.digest } }, readyCall)
     await sleep(150)
     const readyText = hpHost.textContent ?? ''
-    check('AC-HANDOFF-PACKAGE-01 交接包只读展示版本摘要、额度占用与不可核对缺口',
-      /版本 v2 · 摘要 sha256:dddd/.test(readyText) && /额度占用：100 预留，20 待核对，5 已用/.test(readyText)
+    check('AC-HANDOFF-PACKAGE-01 交接包只读展示版本摘要、运行记录与不可核对缺口',
+      /版本 v2 · 摘要 sha256:dddd/.test(readyText) && /运行记录：1 预留，1 待核对，1 已结算/.test(readyText)
         && /无法核对：artifact:\/\/missing/.test(readyText) && /无法核对：artifact:\/\/long-evidence/.test(readyText)
         && hpCalls === 1, readyText.slice(0, 300))
     const techToggle = [...hpHost.querySelectorAll('button')]
@@ -3743,7 +3745,7 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
     await sleep(100)
     check('AC-HANDOFF-PACKAGE-01 展开技术详情显示版本与预留引用',
       techToggle?.getAttribute('aria-expanded') === 'true' && !techPanel?.hidden
-        && /res_1 · run · reserved · 100/.test(techPanel?.textContent ?? ''), techPanel?.textContent?.slice(-160) ?? '')
+        && /res_1 · run · reserved · tkt_1/.test(techPanel?.textContent ?? ''), techPanel?.textContent?.slice(-160) ?? '')
     for (const [name, expected] of [['已完成发现', 'finding_1'], ['已作决定', 'dec_1'],
       ['未决项', '剩余未决一项'], ['证据引用', 'artifact://long-evidence']]) {
       const toggle = [...hpHost.querySelectorAll('button')]
@@ -10204,13 +10206,13 @@ console.log('STEP pure projections')
     mountBridge(bridgeCall)
     await sleep(150)
     const bridgeText = bridgeHost.textContent ?? ''
-    check('AC-CROSS-BACKEND-BRIDGE-01/02 桥视图展示任务包摘要、权限工具预算、来源与接手回执',
+    check('AC-CROSS-BACKEND-BRIDGE-01/02 桥视图展示任务包摘要、权限工具和运行预留、来源与接手回执',
       /目标 G-1 · 计划 P-1 rev 2 · 任务 T-1 v1/.test(bridgeText)
         && /允许 read；禁止 deploy；写根 ebs；网络 no/.test(bridgeText)
         && /工具约束：read（unconstrained）/.test(bridgeText)
-        && /限额 1000 · 已用 100 · 预留 50 · 预留号 res-9/.test(bridgeText)
+        && /运行预留号 res-9/.test(bridgeText) && !/限额 1000|预算余额/.test(bridgeText)
         && /发送身份：A-1 · codex · run R-1 · 角色 role-1 v1/.test(bridgeText)
-        && /权限子集与预算余额核对通过/.test(bridgeText), bridgeText.slice(0, 420))
+        && /权限子集与运行预留核对通过/.test(bridgeText), bridgeText.slice(0, 420))
     const holdingAlert = [...bridgeHost.querySelectorAll('[role="alert"]')]
       .find(node => /等待核对/.test(node.textContent ?? ''))
     const reconcileButton = [...bridgeHost.querySelectorAll('button')]
