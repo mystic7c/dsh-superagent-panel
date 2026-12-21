@@ -2,20 +2,36 @@
 
 新接手的 Agent 从这里确认项目目标、已验证的结果和下一步，再用工单、当前工作树与 PR 核对。项目级交接记录跨会话仍然成立的进展。单项任务的交接随该工单或 PR 保存。
 
-## 当前修订 · 2026-12-21 · fix/goal-no-spec-workflow
+## 当前修订 · 2026-12-21 · fix/g000094-execution-chain（G-000094 完整执行链）
+
+交付分支 `fix/g000094-execution-chain`（PR #325）在 develop `45c347c`（1.8.8-2 后）上继续修复 G-000094 暴露的执行链与协同问题，同时保留前轮已合并的 D-08–D-11：
+
+- **D-12 岗位实例绑定**：自动 Bot 节点派发前先解析显式 `assignedInstanceId`（按 id 查询实例详情，显式指派/只读夹具不因默认角色不同被误拒）；无绑定且未显式配置仓库 Bot 时，按「目标 + 节点 + 岗位 id@版本」幂等创建并激活岗位实例，写回节点与工单绑定；权限不足/岗位缺失停在 waiting-external，不伪造实例、不放宽守卫。显式仓库 Bot 保留原行为。
+- **D-13 派发失败收口**：执行器 try 提前覆盖 Run 初始化、执行桥持久化、现场归属与 Worker/闸门；真实执行器已持久化 Run 后现场归属申请/执行桥失败，统一收口 Run failed、Ticket failed/`dispatch_failed`、清理 `autoRetry`/`stopRequested`、保留现场 finally 的 release/markUnknown 与预算/意图结算，工作流落节点 `retry:false` 与双语原因 `workflow.node-dispatch-failed`，禁止静默重试或错误重派。未知退出保护：存在 Worker Session、执行证据或退出未确认（`exitConfirmed=false`/`unknown`/`lost`/不可恢复中断）时，即使 `dryRun=true`、`ticket.runId` 为空且 queued 停止，也必须保留 `unknown` 占用；重试/自动派发扫描 Operations 与 state 全部历史 Run，须 `ticket.links.runChecks[runId]` 确认原退出后才允许新 Run；`acknowledgeInterruptedRun` 支持按 `run.ticketId` 核对；明确 `exitConfirmed=true` 的历史已结算 Run 不误判。**完整 Run 台账优先**：`state.runs`/`doc.runs` 只是 `summarizeRun` 精简索引（不含 `interruption`、steps、trace、worker 全量字段），现场归属核对、工作流结算、重试派发、恢复/发布与收口统一先读 `Operations` 完整台账，经 `mergeRunLedgers` 以完整记录覆盖同 id 精简索引（保留 index-only 旧行）；`publishHeldInner` 从完整台账续写而非精简行回写，`publishTicket`/`resumeInterruptedTicket` 扫描同 Ticket 全部 Run 并按退出证据拒绝，集成绑定同步写回完整台账，避免后续持久化把 `canResume=false` 等占用证据覆盖丢失。
+- **D-14 / D-15 候选绑定**：自动绑定带确定性 `requestId=auto-bind-candidate:<goal>:<revision>:<candidate>` 与 `expectedRevision`/`expectedTarget`；同键同内容幂等、同键异内容冲突、过期期望零写入。绑定冻结候选只追加决定，不递增 contractRevision、不重开已完成节点；实施闸门自动绑定并在记录运行证据后推进交付。
+- **D-16 岗位守卫**：指令仅由节点当前 instructions/prompt/note/task.description 构造，不复用历史 summary；完整简报/临时指令/交付类型与岗位版本校验仍生效，只读权限不放宽。
+- **D-17 面板入口**：驾驶舱新增契约范围确认、冻结候选绑定（明确非验收通过）、验证证据导入与版本绑定提示，中英文 reason/文案补齐，`client/index.js`/`.map` 已重建。仅隔离渲染/API 验证，未做真实 Desktop 点击验收。
+- **P0-3 自动协同**：修正带冻结候选提交的 workflow-held 工单被协同记账判为未推进、导致连续 3 次停车/退化为 Bot 串行的问题；保留显式 nodeBots/stageBots 且优先协同管理器绑定；协调者提示词注入绑定任务/岗位实例/交付物；执行器在成员终态幂等回写运行证据。隔离 E2E 验证 4 个节点各有不同实例、4 个成员运行 `progressed=true/staleRuns=0/parked=false`、独立 review 通过后绑定候选并交付 PR。
+
+**验证口径（本地隔离）**：仓库门禁 `npm run gates` 全 15 项通过（278.6 秒）；其中 Host 全量回归 2608/2608 通过（0 失败），`lib/live/workflow-e2e.test.js` 3/3 通过（新目标、存量恢复、真实执行器 Run 后归属失败重启不重派），使用真实 Engine、岗位归属管理器/RoleStore、执行桥、WorkflowStore、真实临时 Git 仓库与 bare 远端；仅以 fakeWorker 代替模型报告、fakeGitLab 代替平台 API，未启动真实 DSH Worker 进程、未连真实 GitLab/外部模型/群，未安装或重启 Desktop、未操作 G-000094 真实现场。新增真实执行器 Run 持久化后 site claim 失败收口（不提前模拟抛错）、dryRun 占位含 Worker Session/证据/退出未确认拒绝重试、真实 Worker 未确认退出+Legacy 空 runId/queued stop 拒绝重试与核对后放行、重启恢复反例（`executor.test.js`、`operations.test.js`、`workflow-store.test.js`、`write-serialization.test.js`、`workflow-e2e.test.js`）；E2E 断言 Ticket/Run/Operations/assignment/现场/预算/节点一致收口、精简索引丢 `interruption` 时完整台账仍保留占用且重启前后不重派。门禁包含 Host 语法、客户端产物、locale keys、types、checkJs、host tests、release tests 12/12、render（1 项 UAT 归属夹具跳过）、parity 155 blocks/0 missing、states/routes/docs、method checks（architecture 未配置跳过）。最终数字见 `ac-orch-progress.md`。
+
+**G-000094 恢复方法（本轮仅在隔离副本演练）**
+
+1. 升级并重载后重新核对现场。旧工单 `tkt_cbf63aabdea1447c` 的 `runId` 为空，但 Operations 有 `run_a26c98a3f09d4c8d`。先核对工单、完整台账及 Worker 会话，若有新活动，暂停套用本流程。
+2. 对仍在排队的旧工单请求停止。等节点进入外部等待，预留为 `unknown`。确认旧 Worker 已退出或确未启动后，在工单记录该 Run 的退出核对依据。无法确认时保持等待。
+3. 在目标核对同一预留。确认未启动才选 `released`，已发生选 `consumed`。释放后本例节点自动回到 pending，等调度器派发，无需再点重试或重跑旧工单。
+4. 核对岗位实例与任务绑定，按需启用并采纳协调计划（Desktop 默认关闭协同）。人工确认范围后跟踪设计、实现、候选、独立复核、验证与 PR。隔离模拟不替代 P0-3 真实验收。
+
+**Desktop 配置核查**：Desktop 已安装 1.8.8-2；`~/.dsh/superagent/live.json` 的 `dsh-superagent-panel` 仓库 `workflow.enabled=true`、`coordination` 缺省（`normalizeRepos` 默认 `enabled=false`、auto 策略全关）、`nodeBots` 仅 `review-code=dsh-plugin-ui`；`ml-ebs` 显式 `coordination.enabled=false`；E2E 夹具显式开启 `coordination.enabled=true`、`autoStart/autoRun/autoDispatch/autoWake=true`、`autoAdopt=['initial','ordinary']` 并使用两个 Bot。本轮未修改 Desktop 配置或真实现场，不将夹具协同结果当作桌面真实验收。
+
+**限制/下一步**：`../pending-defects-2026-12-21.md` 已补 D-12–D-17 与 P0-3，并更新 D-13 真实执行器失败收口、未知退出保护、完整 Run 台账优先与恢复方法；`docs/ac-orch-progress.md` 已同步，changelog 见 `changelog.d/fix-g000094-execution-chain.md`、`changelog.d/fix-g000094-d13-unknown-exit.md` 与 `changelog.d/fix-g000094-canonical-run-ledger.md`。P0-3 真实外部模型/真实 Worker/真实 GitLab 验收仍待做，本轮不改变 59 条 AC 结论；存量无范围目标（G-000092 类）继续不自动迁移、不回填全仓 AC。
+
+### 前轮记录（D-08–D-11，仍有效）
 
 - **D-11 派发与恢复**。G-000094 的需求简报在自动执行时被重复作为临时指令，导致岗位守卫误拦截。现在仅使用一次控制器生成的简报，追加指令单独校验。回放还发现需求节点会因自己生成的 AC 改变输入摘要而重开，已限定为仅对自身输出复用派发时的规格摘要。其他节点及外部变更仍检查漂移。
-- **G-000094 现场未动**。安装修复并重载后，先核对目标仍 active、需求节点 dispatching、原工单 `tkt_cbf63aabdea1447c` 仍 queued、无 Run 且原预留 reserved。若一致，手动执行原报告工单一次，让执行器重新判定。勿重建目标、改派或用旧冲突快照确认。状态已变化时先复核，尤其是存在 Run 或退出未核实的情况。隔离副本中模拟 Worker 的报告只被采纳一次，连续轮询停在 confirm-contract，模拟确认后仅派发 design-solution。尚未在 Desktop 实际恢复。
-- **D-10 群聊自动匹配**。G-000093 原文在旧逻辑下误选 UC-METHOD-VERIFY。移除三词即可绑定的例外，修复多段编号截断，草案提示如何切换。仓库 65 个 UC 回放无命中，隔离测试验证「开」后建立目标专属工作流。发布后仍需在群里验证普通「目标」指令。手动选择交付型可验证 D-09，不能代替 D-10 自动匹配验收。
-
-分支 `fix/goal-no-spec-workflow` 从 develop `441d9f5` 创建，基线 1.8.8。修复 G-000092 暴露的两个 P0：
-
-- **D-08 / D-09 已修复（根因此处，不是界面补丁）**：无规格范围的交付型目标不再加载全仓 AC 表，也不再绕过工作流。仓库启用工作流且 AC 表可用时，新建此类目标为 goal-local 工作流目标：选择含 `draft-requirements` 的模板（显式指定范围的目标仍沿用仓库模板），由协调 Agent 分析需求并生成 1–20 条目标专属验收条件（编号唯一，场景/动作/预期/证据类型齐全，method@1 校验 `acceptanceCriteria` 与 `acIds`/`verification` 一致）；草稿通过后原子写入 `goal.specs.acs/acIds/acCount/digest`、`doneWhen` 与工作流契约并冻结验收条件工件，再进入确认、设计、开发、复核、验证和交付节点。无可用 AC 表或规格损坏时保留原有 bootstrap 自举路径。
-- **范围与判定一致**：`acsOf` / `workflowContractOf` / `workflowSpecDrift` 对 goal-local 只读目标自身 AC，不再回退仓库全表，也不把仓库规格变化误判为该目标漂移；确认/自主确认不要求仓库 probe 或全表 AC。旧的无范围交付目标（如 G-000092）不自动迁移进工作流、不回填全表 AC，`acsOf` 返回空，投影 0/0 且无无关人工 AC 提醒，`doneWhen` 保持合并+部署判定；显式非空 scope 与 loop 空 scope 的原有语义不变。
-- **界面**：新建目标卡片在 goal-local 场景显示「协调 Agent 生成目标专属验收条件」，不再展示仓库 AC 表；SpecBar 在生成前显示待生成提示，生成后显示实际条数；旧交付目标保持无 AC 表展示。已重建 `client/index.js` / `.map`。
-- **文档/回归**：更新 `../pending-defects-2026-12-21.md` 的 D-08/D-09 记录；新增 `changelog.d/fix-goal-local-no-scope-workflow.md`；补充 `lib/live/goals.test.js`、`lib/live/engine-goals.test.js`、`lib/live/workflow-run.test.js` 反例/回归断言。
-- **验证**：Host 全量回归 2581/2581 通过（并发 6）；发布工具 12/12；渲染 933 项通过（另 1 项 UAT 归属夹具跳过）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs` 均通过（架构规则未配置）。
-- **未做/限制**：未安装或重启 Desktop、未操作真实 Desktop profile、未跑真实外部模型/群/UAT 验证；存量目标仅保证不泄漏、不自动迁移，如需旧目标获得工作流能力应由用户新建目标或显式操作。
+- **G-000094 旧现场基线**。前轮记录原工单 `tkt_cbf63aabdea1447c` queued/无 Run/原预留 reserved；恢复前必须重新只读核对，不能沿用旧快照。本轮未操作真实现场。
+- **D-10 群聊自动匹配**。G-000093 原文误选 UC-METHOD-VERIFY；移除三词例外、修复编号截断、草案提示切换。仍需真实群聊验证普通「目标」指令。
+- **D-08 / D-09**：无规格范围交付型目标不再加载全仓 AC，也不再绕过工作流；新建 goal-local 工作流目标由协调 Agent 生成 1–20 条目标专属 AC 并经 method@1 校验后冻结，随后进入确认/设计/开发/复核/验证/交付。显式范围与 loop 原有语义保留；旧无范围目标不自动迁移、不回填全仓 AC，投影 0/0 且无无关人工 AC 提醒，`doneWhen` 保持合并+部署判定。界面与回归随前轮完成。
 
 ## 历史修订 · fix/bridge-token-and-ac-audit
 

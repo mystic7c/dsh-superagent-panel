@@ -1,6 +1,6 @@
 # AC-ORCH 开发与验收进度
 
-2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 修复基于 develop `441d9f5`（1.8.8）的 `fix/goal-no-spec-workflow` 分支；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
+2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 已通过 `fix/goal-no-spec-workflow`（develop `441d9f5`，1.8.8）交付；本轮 D-12–D-17 与 P0-3 在交付分支 `fix/g000094-execution-chain`（PR #325）基于 develop `45c347c`（1.8.8-2 后）继续；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
 
 ## 当前汇总
 
@@ -23,6 +23,19 @@
 - D-11 已补 7 类 Agent 节点的守卫回归，并验证需求节点不会因采纳自身输出而重新派发。用 G-000094 状态副本、模拟 Worker 与模拟确认验证了从原工单到设计派单的恢复路径。Desktop 保留原现场，未确认、未执行、未改派。
 - **P0-3 待真实验收**。恢复后继续采集真实协作、证据改变计划、合法取消、父节点交接、冻结候选、独立复核和交付记录。本轮不变更 59 条 AC 的验收结论。
 
+## 2026-12-21 D-12–D-17：G-000094 完整执行链与自动协同
+
+- **G-000094 退出确认与预留核对**。已补存量重启反例。未确认退出时拒绝释放及计入消耗，未知预留核对前拒绝节点重试、改派及工单重跑。隔离副本按顺序确认、释放后自动再派发，完成至模拟发布入口。真实 Desktop 未恢复，P0-3 仍待真实交付验收。
+
+
+- **D-12 岗位实例绑定**：自动 Bot 节点派发前解析显式实例（先按 id 查实例详情，不因默认角色不同误拒显式指派）；无绑定且未显式配置仓库 Bot 时按目标+节点+岗位 id@版本幂等创建/激活实例并写回节点与工单；无权限/岗位缺失停在 waiting-external，不伪造实例、不放宽守卫。显式仓库 Bot 行为保留。
+- **D-13 派发失败收口**：执行器 try 提前覆盖 Run 初始化、执行桥持久化、现场归属与 Worker/闸门；真实执行器已持久化 Run 后现场归属/执行桥失败统一收口 Run failed、Ticket failed/`dispatch_failed`、清理 `autoRetry`/`stopRequested`，保留现场 finally 的 release/markUnknown 与预算/意图结算，工作流释放预留并落节点 `retry:false` 与 `workflow.node-dispatch-failed` 双语原因，禁止静默重试或错误重派。未知退出保护：存在 Worker Session、执行证据或退出未确认（`exitConfirmed=false`/`unknown`/`lost`/不可恢复中断）时，即使 `dryRun=true`、`ticket.runId` 为空且 queued 停止也保留 `unknown` 占用；重试/自动派发扫描 Operations+state 全部历史 Run，须 `ticket.links.runChecks[runId]` 确认原退出后才允许新 Run；`acknowledgeInterruptedRun` 支持按 `run.ticketId` 核对；明确 `exitConfirmed=true` 的历史已结算 Run 不误判。**完整 Run 台账优先**：`state.runs`/`doc.runs` 是 `summarizeRun` 精简索引（丢掉 `interruption`、steps、trace、worker 细节），不能用来判断退出或续写；`Operations` 完整台账经 `mergeRunLedgers` 覆盖同 id 索引行并保留 legacy index-only 行。现场归属观察、自动重试/额度恢复、工作流节点结算、`publishHeld`/`publishTicket`/`resumeInterruptedTicket`、集成绑定与执行器历史扫描均以完整台账为准；精简索引缺 `canResume=false` 或 `ticket.runId` 为空时仍拒绝接管，直到 `runChecks` 确认退出。
+- **D-14/D-15 候选绑定**：自动绑定带确定性 requestId 与 expectedRevision/expectedTarget；请求键同内容幂等、异内容冲突、过期期望零写入；绑定冻结候选不递增 contractRevision、不重开已完成节点，实施闸门记录同一运行证据后推进交付。
+- **D-16 岗位守卫**：派发指令仅取节点当前 instructions/prompt/note/task.description，不带历史 summary；完整简报、追加指令、交付类型与岗位版本校验不变，只读/写权限边界不降级。
+- **D-17 面板入口**：驾驶舱新增契约范围确认、冻结候选绑定（显示被测版本、不等同验收通过）、验证证据导入与版本绑定提示；中英文文案补齐并重建客户端产物。仅隔离渲染/API 验证，未做真实 Desktop 点击验收。
+- **P0-3 自动协同**：修复带冻结候选的 workflow-held 工单被判未推进导致协同 park/退化为 Bot 串行；保留显式 nodeBots/stageBots 并优先协同管理器绑定；协调者提示词注入绑定任务/岗位实例/交付物；执行器在成员运行终态幂等回写协同证据。隔离 E2E 验证 4 个任务各有不同实例、4 次成员运行 progressed=true/staleRuns=0/parked=false，review 独立通过后绑定候选并交付 PR。
+- **验证范围/限制**：仓库门禁 `npm run gates` 全 15 项通过（278.6 秒；Host 全量 2608/2608、release 12/12、render 通过且 1 项 UAT 归属夹具跳过、parity 155 blocks/0 missing、states/routes/docs/method checks 通过，architecture 未配置跳过）；E2E 3/3 使用真实 Engine、岗位归属管理器/RoleStore、执行桥、WorkflowStore、真实临时 Git 仓库与 bare 远端（新目标、存量恢复、真实执行器 Run 后归属失败重启不重派）；仅用 fakeWorker 生成模型报告、fakeGitLab 模拟平台 API，未启动真实 DSH Worker 进程、未连真实 GitLab/外部模型/群、未操作 Desktop/真实 G-000094 现场。新增真实执行器 Run 持久化后 site claim 失败、dryRun 占位含 Worker Session/证据/退出未确认拒绝重试、真实 Worker 未确认退出+Legacy 空 runId/queued stop 拒绝重试与核对后放行、重启恢复反例；新增精简索引丢 `interruption` 时完整台账仍保留 `unknown` 占用、重启前后自动 tick 与显式 `executeTicket` 均不重派/不新建 Run/Ticket/Ticket.runId 的 E2E 反例。只读核查 G-000094 真实现场本轮仅一张 queued 工单且无 Run；Desktop 实际为 1.8.8-2，`dsh-superagent-panel` 仓库 workflow 开启但 coordination 缺省关闭（`nodeBots` 仅 review-code），`ml-ebs` 也关闭协同，而 E2E 夹具显式开启协同 autoStart/autoRun/autoDispatch/autoWake 与两个 Bot，二者差异已记入 `handoff.md`；本轮不改 Desktop 配置。P0-3 仍保持「待真实验收」，本轮不变更 59 条 AC 结论；G-000094 恢复方法（以完整 Operations 台账确认退出证据，先确认退出/`runChecks`，再 `workflow.reconcile-run` 带快照释放 unknown 槽，再 `workflow.retry`/协同/PR）见 `handoff.md` 与 `../pending-defects-2026-12-21.md`。
+
 ## 2026-12-21 D-08/D-09：无规格范围交付型目标
 
 - **D-08 根因/修复**：`goals.acsOf` 对空 `specs.acIds` 回退 `scopeAcs(probe, scope)`，空 scope 得到全仓库 214 条 AC，进而让 `project()` 的人工待确认、UC 条件、进度与 `specs.acCount/scopeAcCount` 全部失真。现在 goal-local 只读目标自身 `specs.acs`；存量无范围交付目标 `acsOf` 返回 `[]`，投影 `specs.acCount/scopeAcCount=0`、无人工 AC 提醒、完成条件保持合并+部署；显式范围与 loop 空范围的既有语义保留。
@@ -35,7 +48,7 @@
 
 本机 macOS arm64，Node 24.22.2。以 `node scripts/load-replay.mjs --load` 默认夹具测得状态读取 p95 为 1.76 ms（30 次）、详情读取 0.17 ms（30 次）、停止受理 10.62 ms（10 次）。`--suite` 的重放、故障、访问和后端差异四组均通过。模拟退出耗时不能推断真实进程退出性能。
 
-Host 全量回归 2581/2581 通过（并发 6），发布工具 12/12，渲染 933 项通过。另有 1 项 UAT 结果归属检查因夹具未启用 UAT 而跳过。执行桥与交接包专项 35/35 属于 Host 测试子集。首轮预览测试清理临时目录时出现 ENOTEMPTY，夹具改为等待引擎停止后重跑通过。类型、构建、词条、原型、状态、路由、文档和方法检查通过，架构规则未配置。D-08/D-09 相关静态检查同样通过（`node --check index.js`、`build-client --check`、`check-keys`、`types`、`check:js`、`check-method`）。
+Host 全量回归 2601/2601 通过（0 失败，约 161.6 秒），发布工具 12/12；`lib/live/workflow-e2e.test.js` 2/2 通过（真实 Engine/岗位归属/执行桥/工作流台账/临时 Git 仓库与 bare 远端，仅替换 Worker 模型报告与 GitLab 平台 API）。渲染 934 项通过、1 项 UAT 结果归属检查因夹具未启用 UAT 而跳过。`node --check index.js`、`build-client --check`（36 modules, 1783482 bytes）、`check-keys`（2502 literal keys / 1651 shared / 3507 page-local / 924 Host reason codes）、`types`、`check:js`、`check-method`（spec/trace/docs ok，architecture 未配置跳过）均通过。既有执行桥与交接包专项属于 Host 测试子集。
 
 ## 59 条状态
 

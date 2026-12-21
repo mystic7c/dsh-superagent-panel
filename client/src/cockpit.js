@@ -898,6 +898,21 @@ Object.assign(PAGE_TEXT, {
     'Prefilled with the full commit of the latest frozen candidate; confirm as is, or replace it with another commit or deploy id.'],
   'ck.wf.confirmScopeHint': ['只绑定本次被测版本，不代表验收通过；确认后绑定旧版本的证据会标为过期。',
     'Binds the version under test only — it does not mean acceptance; evidence bound to an older version becomes stale.'],
+  'ck.wf.confirmScope': ['确认契约范围', 'Confirm contract scope'],
+  'ck.wf.confirmScopeTitle': ['确认契约范围', 'Confirm contract scope'],
+  'ck.wf.scopeConfirmedToast': ['已确认契约范围', 'Contract scope confirmed'],
+  'ck.wf.bindFrozen': ['绑定冻结候选', 'Bind frozen candidate'],
+  'ck.wf.bindTitle': ['绑定冻结候选', 'Bind frozen candidate'],
+  'ck.wf.bindHint': ['把最近冻结候选的完整提交绑定到当前契约；绑定完成后才能进入独立复核与验证。',
+    'Bind the full commit of the latest frozen candidate to this contract; review and validation unlock after binding.'],
+  'ck.wf.boundToast': ['已绑定冻结候选 {target}', 'Frozen candidate {target} bound'],
+  'ck.wf.importValidation': ['导入验证证据', 'Import verification evidence'],
+  'ck.wf.importTitle': ['导入验证证据', 'Import verification evidence'],
+  'ck.wf.importHint': ['提交 JSON 数组，每项包含 acId、result、target、contractRevision、specDigest、acDigest、observed 与证据引用；服务端会校验完整性与版本绑定。',
+    'Submit a JSON array; each item needs acId, result, target, contractRevision, specDigest, acDigest, observed and evidence refs. The server verifies integrity and version binding.'],
+  'ck.wf.importInputLabel': ['验证证据 JSON', 'Verification evidence JSON'],
+  'ck.wf.importInvalidJson': ['请输入合法的 JSON 数组', 'Enter a valid JSON array'],
+  'ck.wf.importedToast': ['已导入 {count} 条验证证据', 'Imported {count} verification records'],
   'ck.wf.nodes.col.stage': ['阶段', 'Stage'],
   'ck.wf.nodes.col.role': ['角色与类型', 'Role & kind'],
   'ck.wf.nodes.col.summary': ['摘要', 'Summary'],
@@ -2599,7 +2614,7 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
+function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
@@ -2651,8 +2666,15 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
   const open = (kind, acId, findingId) => {
     setStaleConflict(undefined)
     setReplayNotice('')
-    setTarget(kind === 'confirm' && frozenCandidate ? frozenCandidate.commit : ''); setReason('')
-    setDialog({ kind, acId, findingId, expectedRevision: contract.revision, expectedTarget: contract.target,
+    setTarget((kind === 'confirm' || kind === 'bind') && frozenCandidate ? frozenCandidate.commit : '')
+    const importSeed = kind === 'import' ? JSON.stringify(acs.map(ac => ({
+      acId: ac.id, result: 'passed', target: String(contract.target ?? ''),
+      contractRevision: contract.revision, specDigest: String(contract.specDigest ?? ''),
+      acDigest: String(ac.digest ?? ''), observed: '', evidenceRefs: [],
+      verifier: { kind: 'program', id: 'gates' }, method: '',
+    })), null, 2) : ''
+    setReason(importSeed)
+    setDialog({ kind, acId, findingId, error: '', expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
       expectedFindingDigest: (wf.findings?.items ?? []).find(finding => finding.id === findingId)?.digest,
       expectedAcceptanceDigest: wf.acceptanceDigest, requestId: `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` })
@@ -2887,6 +2909,16 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
     const requestId = dialog.lastIntent === undefined || dialog.lastIntent === intent
       ? dialog.requestId : `${dialog.kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
     setDialog(entry => entry ? { ...entry, requestId, lastIntent: intent } : entry)
+    let records
+    if (dialog.kind === 'import') {
+      try {
+        records = JSON.parse(reason)
+        if (!Array.isArray(records)) throw new Error('records must be an array')
+      } catch {
+        setDialog(entry => entry ? { ...entry, error: pt(t, 'ck.wf.importInvalidJson') } : entry)
+        return
+      }
+    }
     /** @type {any} */
     let result = false
     if (dialog.kind === 'accept') {
@@ -2895,6 +2927,9 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
     }
     else if (dialog.kind === 'confirm') result = await confirmTarget?.(target.trim(), contract.environment || goal.env || 'uat',
       { ...expected, requestId })
+    else if (dialog.kind === 'scope') result = await confirmScope?.({ ...expected, requestId })
+    else if (dialog.kind === 'bind') result = await bindCandidate?.({ candidate: target.trim(), ...expected, requestId })
+    else if (dialog.kind === 'import') result = await importValidation?.({ records, ...expected, requestId })
     else if (dialog.kind === 'finding') result = await resolveFinding?.(dialog.findingId, reason.trim(), {
       ...expected,
       expectedFindingDigest: dialog.expectedFindingDigest, requestId })
@@ -2912,7 +2947,7 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
         setStaleConflict({ message: errorTextOf(failure), code: String(failure?.details?.code ?? '') })
         // 保留 target/reason 草稿；清掉旧版本的可提交状态，等用户核对当前版本后手动重试。
         setDialog(entry => entry ? { ...entry, stale: true, expectedRevision: undefined, expectedTarget: undefined } : entry)
-      }
+      } else setDialog(entry => entry ? { ...entry, error: errorTextOf(failure) } : entry)
     }
   }
   const findings = Array.isArray(wf.findings?.items) ? wf.findings.items : []
@@ -2966,6 +3001,8 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
               env: contract.environment ?? goal.env ?? '—', at: contract.confirmedAt })
             : pt(t, 'ck.wf.range.never')}
         </span>
+        <Button size="sm" variant="outline" disabled={busy || disabled || Boolean(contract.confirmedAt) || !confirmScope}
+          onClick={() => open('scope')}>{pt(t, 'ck.wf.confirmScope')}</Button>
       </div>
       <div className="sa-ck-wf-fact" data-field="candidate">
         <span className="sa-ck-wf-fact-label">{pt(t, 'ck.wf.candidate')}</span>
@@ -2982,6 +3019,11 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
               ? ` · ${pt(t, 'ck.wf.frozenCandidateFrom', { ticket: frozenCandidate.ticketId })}` : ''}
           </span> : null}
         <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => open('confirm')}>{pt(t, 'ck.wf.confirm')}</Button>
+        {frozenCandidate && contract.confirmedAt && String(contract.target ?? '') !== frozenCandidate.commit
+          ? <Button size="sm" variant="outline" disabled={busy || disabled || !bindCandidate}
+            onClick={() => open('bind')}>{pt(t, 'ck.wf.bindFrozen')}</Button> : null}
+        <Button size="sm" variant="outline" disabled={busy || disabled || !importValidation}
+          onClick={() => open('import')}>{pt(t, 'ck.wf.importValidation')}</Button>
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
     </div>
@@ -3345,13 +3387,19 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
       onClick={() => open('accept')}>{pt(t, 'ck.wf.accept')}</Button> : null}
     <Modal open={Boolean(dialog)} onClose={() => { setDialog(undefined) }}
       title={pt(t, dialog?.kind === 'exception' ? 'ck.wf.exceptionTitle'
-        : dialog?.kind === 'accept' ? 'ck.wf.accept' : dialog?.kind === 'finding' ? 'ck.wf.finding.title' : 'ck.wf.confirmTitle')}
+        : dialog?.kind === 'accept' ? 'ck.wf.accept' : dialog?.kind === 'finding' ? 'ck.wf.finding.title'
+          : dialog?.kind === 'scope' ? 'ck.wf.confirmScopeTitle'
+            : dialog?.kind === 'bind' ? 'ck.wf.bindTitle'
+              : dialog?.kind === 'import' ? 'ck.wf.importTitle' : 'ck.wf.confirmTitle')}
       closeLabel={t('cancel')}
       footer={<>
         <Button variant="ghost" size="sm" onClick={() => { setDialog(undefined) }}>{pt(t, 'ck.wf.cancel')}</Button>
-        <Button variant="primary" size="sm" disabled={busy || (dialog?.kind === 'confirm' ? !target.trim() : !reason.trim())}
+        <Button variant="primary" size="sm"
+          disabled={busy || (['confirm', 'bind'].includes(dialog?.kind) ? !target.trim()
+            : ['accept', 'finding', 'exception', 'import'].includes(dialog?.kind) ? !reason.trim() : false)}
           onClick={submit}>{pt(t, 'ck.wf.submit')}</Button>
       </>}>
+      {dialog?.error ? <p className="sa-hint sa-info-warn" role="alert">{dialog.error}</p> : null}
       {staleConflict ? <div className="sa-ck-wf-stale-conflict" role="alert" tabIndex={-1} ref={staleAlertRef}>
         <Tag tone="danger">{pt(t, 'ck.stale.conflict.title')}</Tag>
         <p className="sa-hint">{staleConflict.message}</p>
@@ -3371,6 +3419,21 @@ function WorkflowBlock({ goal, confirmTarget, acceptException, acceptWorkflow, v
           <Input value={target} aria-label={pt(t, 'ck.wf.targetLabel')} placeholder="abc1234"
             onChange={event => setTarget(event.target.value)} />
         </>
+        : dialog?.kind === 'scope'
+          ? <p className="sa-hint">{pt(t, 'ck.wf.confirmScopeHint')}</p>
+          : dialog?.kind === 'bind'
+            ? <>
+              <p className="sa-hint">{pt(t, 'ck.wf.bindHint')}</p>
+              <Input value={target} aria-label={pt(t, 'ck.wf.targetLabel')} placeholder="abc1234"
+                onChange={event => setTarget(event.target.value)} />
+            </>
+            : dialog?.kind === 'import'
+              ? <>
+                <p className="sa-hint">{pt(t, 'ck.wf.importHint')}</p>
+                <textarea className="sa-textarea sa-mono" rows={10} value={reason}
+                  aria-label={pt(t, 'ck.wf.importInputLabel')}
+                  onChange={event => setReason(event.target.value)} />
+              </>
         : <>
           <p className="sa-hint">{pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptHint' : dialog?.kind === 'finding' ? 'ck.wf.finding.hint' : 'ck.wf.exceptionHint')}</p>
           {dialog?.kind === 'accept' ? <p className="sa-hint sa-mono">{pt(t, 'ck.wf.target', {
@@ -5067,6 +5130,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <ComplianceCard goal={goal} />
     <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} verifyIntegration={actions.verifyIntegration} createIntegration={actions.createIntegration} acceptException={actions.acceptException}
+      confirmScope={actions.confirmScope} bindCandidate={actions.bindCandidate} importValidation={actions.importValidation}
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
       reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
@@ -5312,6 +5376,9 @@ export function CockpitPage({ route }) {
     refresh: () => { void reloadAll().catch(notifyError) },
     // M1 目标级验证：确认候选版本 / 记录例外；动作 id 走 §13.5 的 POST engine/goal/:id/action。
     confirmTarget: (target, environment, expected) => runWorkflow('workflow.confirm', { target, environment, ...expected }, 'ck.wf.confirmedToast', { target }),
+    confirmScope: payload => runWorkflow('workflow.confirm-scope', payload, 'ck.wf.scopeConfirmedToast'),
+    bindCandidate: payload => runWorkflow('workflow.bind-candidate', payload, 'ck.wf.boundToast', { target: payload?.candidate ?? '' }),
+    importValidation: payload => runWorkflow('workflow.validation.import', payload, 'ck.wf.importedToast', { count: payload?.records?.length ?? 0 }),
     verifyIntegration: async payload => {
       try {
         const data = await act('workflow.integration.verify', payload)
