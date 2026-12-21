@@ -25,6 +25,9 @@
 
 ## 2026-12-21 D-12–D-17：G-000094 完整执行链与自动协同
 
+- **G-000094 退出确认与预留核对**。已补存量重启反例。未确认退出时拒绝释放及计入消耗，未知预留核对前拒绝节点重试、改派及工单重跑。隔离副本按顺序确认、释放后自动再派发，完成至模拟发布入口。真实 Desktop 未恢复，P0-3 仍待真实交付验收。
+
+
 - **D-12 岗位实例绑定**：自动 Bot 节点派发前解析显式实例（先按 id 查实例详情，不因默认角色不同误拒显式指派）；无绑定且未显式配置仓库 Bot 时按目标+节点+岗位 id@版本幂等创建/激活实例并写回节点与工单；无权限/岗位缺失停在 waiting-external，不伪造实例、不放宽守卫。显式仓库 Bot 行为保留。
 - **D-13 派发失败收口**：执行器 try 提前覆盖 Run 初始化、执行桥持久化、现场归属与 Worker/闸门；真实执行器已持久化 Run 后现场归属/执行桥失败统一收口 Run failed、Ticket failed/`dispatch_failed`、清理 `autoRetry`/`stopRequested`，保留现场 finally 的 release/markUnknown 与预算/意图结算，工作流释放预留并落节点 `retry:false` 与 `workflow.node-dispatch-failed` 双语原因，禁止静默重试或错误重派。未知退出保护：存在 Worker Session、执行证据或退出未确认（`exitConfirmed=false`/`unknown`/`lost`/不可恢复中断）时，即使 `dryRun=true`、`ticket.runId` 为空且 queued 停止也保留 `unknown` 占用；重试/自动派发扫描 Operations+state 全部历史 Run，须 `ticket.links.runChecks[runId]` 确认原退出后才允许新 Run；`acknowledgeInterruptedRun` 支持按 `run.ticketId` 核对；明确 `exitConfirmed=true` 的历史已结算 Run 不误判。**完整 Run 台账优先**：`state.runs`/`doc.runs` 是 `summarizeRun` 精简索引（丢掉 `interruption`、steps、trace、worker 细节），不能用来判断退出或续写；`Operations` 完整台账经 `mergeRunLedgers` 覆盖同 id 索引行并保留 legacy index-only 行。现场归属观察、自动重试/额度恢复、工作流节点结算、`publishHeld`/`publishTicket`/`resumeInterruptedTicket`、集成绑定与执行器历史扫描均以完整台账为准；精简索引缺 `canResume=false` 或 `ticket.runId` 为空时仍拒绝接管，直到 `runChecks` 确认退出。
 - **D-14/D-15 候选绑定**：自动绑定带确定性 requestId 与 expectedRevision/expectedTarget；请求键同内容幂等、异内容冲突、过期期望零写入；绑定冻结候选不递增 contractRevision、不重开已完成节点，实施闸门记录同一运行证据后推进交付。

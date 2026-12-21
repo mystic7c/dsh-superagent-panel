@@ -15,7 +15,12 @@
 
 **验证口径（本地隔离）**：仓库门禁 `npm run gates` 全 15 项通过（278.6 秒）；其中 Host 全量回归 2608/2608 通过（0 失败），`lib/live/workflow-e2e.test.js` 3/3 通过（新目标、存量恢复、真实执行器 Run 后归属失败重启不重派），使用真实 Engine、岗位归属管理器/RoleStore、执行桥、WorkflowStore、真实临时 Git 仓库与 bare 远端；仅以 fakeWorker 代替模型报告、fakeGitLab 代替平台 API，未启动真实 DSH Worker 进程、未连真实 GitLab/外部模型/群，未安装或重启 Desktop、未操作 G-000094 真实现场。新增真实执行器 Run 持久化后 site claim 失败收口（不提前模拟抛错）、dryRun 占位含 Worker Session/证据/退出未确认拒绝重试、真实 Worker 未确认退出+Legacy 空 runId/queued stop 拒绝重试与核对后放行、重启恢复反例（`executor.test.js`、`operations.test.js`、`workflow-store.test.js`、`write-serialization.test.js`、`workflow-e2e.test.js`）；E2E 断言 Ticket/Run/Operations/assignment/现场/预算/节点一致收口、精简索引丢 `interruption` 时完整台账仍保留占用且重启前后不重派。门禁包含 Host 语法、客户端产物、locale keys、types、checkJs、host tests、release tests 12/12、render（1 项 UAT 归属夹具跳过）、parity 155 blocks/0 missing、states/routes/docs、method checks（architecture 未配置跳过）。最终数字见 `ac-orch-progress.md`。
 
-**G-000094 恢复方法**：升级并重载后，在隔离副本或独立状态目录只读核对目标/节点/工单/Run 与旧 reservation（2026-12-21 本轮只读核查时仅一张 queued 工单且无 Run）；对遗留 queued/running 单先 `requestStop` 或正常中断收口。若原占位 Run 虽有 `dryRun=true`、`ticket.runId` 为空和 queued 停止但留有 Worker Session/执行证据/退出未确认，节点应保持 `run-interrupted`/waiting-external 且预留为 `unknown`，禁止新 Run 接手；退出证据以 `Operations` 完整台账为准（索引精简行缺 `interruption` 时不能当作未启动），先由操作者确认原运行退出（`acknowledgeInterruptedRun` 写 `ticket.links.runChecks[runId]`），再通过 `workflow.reconcile-run` 带 `expectedRevision`/`expectedTarget`/`expectedSnapshot` 释放/消费槽位，之后以 `workflow.retry`（nodeId/requestId/expectedRevision/expectedTarget）由新逻辑幂等绑定/创建岗位实例。存量目标需显式触发协同（`ensureGoalCollaboration` + 协调者 plan 采纳；Desktop 实际配置默认关闭协同，需在隔离配置显式开启或人工推进），确认范围后依次完成需求 AC、设计、实现、冻结候选绑定、独立复核/验证与交付 PR。现场状态已变化（新 Run/退出未核实）先按执行桥核对；勿重建目标、改派或用旧冲突快照确认。隔离 E2E 已覆盖这条存量恢复路径（含重启前后精简索引缺 `interruption`、完整台账仍保留占用并禁止重复派发/重启接管）。
+**G-000094 恢复方法（本轮仅在隔离副本演练）**
+
+1. 升级并重载后重新核对现场。旧工单 `tkt_cbf63aabdea1447c` 的 `runId` 为空，但 Operations 有 `run_a26c98a3f09d4c8d`。先核对工单、完整台账及 Worker 会话，若有新活动，暂停套用本流程。
+2. 对仍在排队的旧工单请求停止。等节点进入外部等待，预留为 `unknown`。确认旧 Worker 已退出或确未启动后，在工单记录该 Run 的退出核对依据。无法确认时保持等待。
+3. 在目标核对同一预留。确认未启动才选 `released`，已发生选 `consumed`。释放后本例节点自动回到 pending，等调度器派发，无需再点重试或重跑旧工单。
+4. 核对岗位实例与任务绑定，按需启用并采纳协调计划（Desktop 默认关闭协同）。人工确认范围后跟踪设计、实现、候选、独立复核、验证与 PR。隔离模拟不替代 P0-3 真实验收。
 
 **Desktop 配置核查**：Desktop 已安装 1.8.8-2；`~/.dsh/superagent/live.json` 的 `dsh-superagent-panel` 仓库 `workflow.enabled=true`、`coordination` 缺省（`normalizeRepos` 默认 `enabled=false`、auto 策略全关）、`nodeBots` 仅 `review-code=dsh-plugin-ui`；`ml-ebs` 显式 `coordination.enabled=false`；E2E 夹具显式开启 `coordination.enabled=true`、`autoStart/autoRun/autoDispatch/autoWake=true`、`autoAdopt=['initial','ordinary']` 并使用两个 Bot。本轮未修改 Desktop 配置或真实现场，不将夹具协同结果当作桌面真实验收。
 
