@@ -1,6 +1,6 @@
 # AC-ORCH 开发与验收进度
 
-2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致），含 `fix/bridge-token-and-ac-audit` 工作树变更。[剩余开发计划](#剩余开发计划) 列出优先级。
+2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 修复基于 develop `441d9f5`（1.8.8）的 `fix/goal-no-spec-workflow` 分支；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
 
 ## 当前汇总
 
@@ -17,11 +17,19 @@
 - 每行列最需要关注的证据状态。首交通过仅指 [C1 历史样本](#e-c1) 的对应子路径。自动化已验仅覆盖链接中的断言。待真实验收表示已有部分自动化，仍优先需要真实场景。待验表示核心流程待建。旧样本中的权限、候选、停止记录不能替代新版协同验收。没有把 59 条折算成整体通过率。
 - 依据仓库测试、实现和现有证据复核。本轮未操作 Desktop、真实消息群、模型账号或 UAT。原 G-000002 仅作历史回查。新试点须另记目标、契约与计划修订、实例、工单、Run、候选、决定人及回执。
 
+## 2026-12-21 D-08/D-09：无规格范围交付型目标
+
+- **D-08 根因/修复**：`goals.acsOf` 对空 `specs.acIds` 回退 `scopeAcs(probe, scope)`，空 scope 得到全仓库 214 条 AC，进而让 `project()` 的人工待确认、UC 条件、进度与 `specs.acCount/scopeAcCount` 全部失真。现在 goal-local 只读目标自身 `specs.acs`；存量无范围交付目标 `acsOf` 返回 `[]`，投影 `specs.acCount/scopeAcCount=0`、无人工 AC 提醒、完成条件保持合并+部署；显式范围与 loop 空范围的既有语义保留。
+- **D-09 根因/修复**：`goals.open` 与 `engine.goalDraft` 将 `deliveryNoScope` 排除在 `workflowEnabled` 外，且没有目标专属 AC 的生成/校验/确认路径。现在仓库启用工作流且 AC 表可用时，无范围交付目标创建 goal-local 工作流目标（模板选择含 `draft-requirements` 的模板，显式范围仍按仓库模板）；`draft-requirements` 生成并校验 `acceptanceCriteria`（1–20 条、唯一 ID、场景/动作/预期/证据类型、`acIds`/`verification` 覆盖），通过后原子写入 `goal.specs`、`doneWhen` 与工作流契约并冻结工件，随后进入确认、设计、开发、复核、验证、交付。目标专属契约确认/自主确认不依赖仓库 probe，`workflowSpecDrift` 跳过仓库表；无可用 AC 表或规格损坏保留 bootstrap 自举路径。
+- **存量兼容**：G-000092 等旧目标无 `goalLocal`/`workflowRef`，不自动迁移、不补全表 AC、不自动进入工作流，只修正展示和统计；新目标才享有 goal-local 流程。
+- **界面**：新建目标卡片与 SpecBar 对 goal-local 显示目标专属 AC 待生成/实际条数，旧交付目标无全表泄漏；客户端已重建。
+- **回归覆盖**：`lib/live/goals.test.js`（存量无范围、仓库后来启 workflow、显式范围反例、loop 空范围反例、goal-local 生成/确认）、`lib/live/engine-goals.test.js`（新建卡片/投影/开启文案）、`lib/live/workflow-run.test.js`（目标专属提示词、AC JSON 非法/缺失/覆盖反例、草稿解析）；界面由 `scripts/render-check.mjs` 覆盖。
+
 ## 本轮验证
 
 本机 macOS arm64，Node 24.22.2。以 `node scripts/load-replay.mjs --load` 默认夹具测得状态读取 p95 为 1.76 ms（30 次）、详情读取 0.17 ms（30 次）、停止受理 10.62 ms（10 次）。`--suite` 的重放、故障、访问和后端差异四组均通过。模拟退出耗时不能推断真实进程退出性能。
 
-Host 全量回归 2578/2578 通过（并发 6），发布工具 12/12，渲染 933 项通过。另有 1 项 UAT 结果归属检查因夹具未启用 UAT 而跳过。执行桥与交接包专项 35/35 属于 Host 测试子集。首轮预览测试清理临时目录时出现 ENOTEMPTY，夹具改为等待引擎停止后重跑通过。类型、构建、词条、原型、状态、路由、文档和方法检查通过，架构规则未配置。
+Host 全量回归 2581/2581 通过（并发 6），发布工具 12/12，渲染 933 项通过。另有 1 项 UAT 结果归属检查因夹具未启用 UAT 而跳过。执行桥与交接包专项 35/35 属于 Host 测试子集。首轮预览测试清理临时目录时出现 ENOTEMPTY，夹具改为等待引擎停止后重跑通过。类型、构建、词条、原型、状态、路由、文档和方法检查通过，架构规则未配置。D-08/D-09 相关静态检查同样通过（`node --check index.js`、`build-client --check`、`check-keys`、`types`、`check:js`、`check-method`）。
 
 ## 59 条状态
 

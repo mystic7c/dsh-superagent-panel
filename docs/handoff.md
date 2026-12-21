@@ -2,7 +2,18 @@
 
 新接手的 Agent 从这里确认项目目标、已验证的结果和下一步，再用工单、当前工作树与 PR 核对。项目级交接记录跨会话仍然成立的进展。单项任务的交接随该工单或 PR 保存。
 
-## 当前修订 · 2026-12-21
+## 当前修订 · 2026-12-21 · fix/goal-no-spec-workflow
+
+分支 `fix/goal-no-spec-workflow` 从 develop `441d9f5` 创建，基线 1.8.8。修复 G-000092 暴露的两个 P0：
+
+- **D-08 / D-09 已修复（根因此处，不是界面补丁）**：无规格范围的交付型目标不再加载全仓 AC 表，也不再绕过工作流。仓库启用工作流且 AC 表可用时，新建此类目标为 goal-local 工作流目标：选择含 `draft-requirements` 的模板（显式指定范围的目标仍沿用仓库模板），由协调 Agent 分析需求并生成 1–20 条目标专属验收条件（编号唯一，场景/动作/预期/证据类型齐全，method@1 校验 `acceptanceCriteria` 与 `acIds`/`verification` 一致）；草稿通过后原子写入 `goal.specs.acs/acIds/acCount/digest`、`doneWhen` 与工作流契约并冻结验收条件工件，再进入确认、设计、开发、复核、验证和交付节点。无可用 AC 表或规格损坏时保留原有 bootstrap 自举路径。
+- **范围与判定一致**：`acsOf` / `workflowContractOf` / `workflowSpecDrift` 对 goal-local 只读目标自身 AC，不再回退仓库全表，也不把仓库规格变化误判为该目标漂移；确认/自主确认不要求仓库 probe 或全表 AC。旧的无范围交付目标（如 G-000092）不自动迁移进工作流、不回填全表 AC，`acsOf` 返回空，投影 0/0 且无无关人工 AC 提醒，`doneWhen` 保持合并+部署判定；显式非空 scope 与 loop 空 scope 的原有语义不变。
+- **界面**：新建目标卡片在 goal-local 场景显示「协调 Agent 生成目标专属验收条件」，不再展示仓库 AC 表；SpecBar 在生成前显示待生成提示，生成后显示实际条数；旧交付目标保持无 AC 表展示。已重建 `client/index.js` / `.map`。
+- **文档/回归**：更新 `../pending-defects-2026-12-21.md` 的 D-08/D-09 记录；新增 `changelog.d/fix-goal-local-no-scope-workflow.md`；补充 `lib/live/goals.test.js`、`lib/live/engine-goals.test.js`、`lib/live/workflow-run.test.js` 反例/回归断言。
+- **验证**：Host 全量回归 2581/2581 通过（并发 6）；发布工具 12/12；渲染 933 项通过（另 1 项 UAT 归属夹具跳过）；`node --check index.js`、`node scripts/build-client.mjs --check`、`node scripts/check-keys.mjs`、`npm run types`、`npm run check:js`、`node scripts/check-method.mjs` 均通过（架构规则未配置）。
+- **未做/限制**：未安装或重启 Desktop、未操作真实 Desktop profile、未跑真实外部模型/群/UAT 验证；存量目标仅保证不泄漏、不自动迁移，如需旧目标获得工作流能力应由用户新建目标或显式操作。
+
+## 历史修订 · fix/bridge-token-and-ac-audit
 
 分支 `fix/bridge-token-and-ac-audit` 从 develop `6f8b9d1` 创建，基线 1.8.7。以下记录覆盖旧版进度和优先级，旧工单细节保留作历史证据。
 

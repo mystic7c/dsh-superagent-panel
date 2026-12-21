@@ -395,6 +395,7 @@ Object.assign(PAGE_TEXT, {
   'ck.spec.kind': ['规格', 'Spec'],
   'ck.spec.gaps': ['{count} 条告警', '{count} warnings'],
   'ck.spec.acs': ['{count} 条 AC', '{count} AC'],
+  'ck.spec.goalLocalPending': ['待协调 Agent 生成目标专属 AC', 'Goal-specific ACs pending from the coordinating Agent'],
   'ck.spec.version': ['v{version}', 'v{version}'],
   'ck.spec.frozen': ['范围锁定 {count} 条', 'range locked to {count}'],
   'ck.collab.title': ['协作链', 'Collaboration'],
@@ -695,6 +696,8 @@ Object.assign(PAGE_TEXT, {
   'ck.new.scopeMatchDelivery': ['没有匹配到现有规格，按交付型处理：现有 UC/AC 不计入本目标，按合并与部署验收。', 'No existing spec matched; treated as Delivery: existing UCs/ACs do not count against this goal, and it is accepted by merge and deploy.'],
   'ck.new.scopeHintDelivery': ['交付型可以留空范围：现有 UC/AC 不计入本目标，按合并与部署验收；只有需要按已有 UC/AC 验收时才填范围。', 'Delivery may leave scope empty: existing UCs/ACs are not part of this goal; it is accepted by merge and deploy. Name a scope only when existing UCs/ACs are what you want verified.'],
   'ck.new.deliveryBasis': ['交付型：不逐条核对 AC，按合并与部署验收', 'Delivery: ACs are not verified one by one; accepted by merge and deploy'],
+  'ck.new.goalLocalBasis': ['交付型：协调 Agent 分析需求并生成目标专属验收条件，再进入组队、开发、复核、验证与交付', 'Delivery: the coordinating Agent drafts goal-specific acceptance criteria before teaming, implementation, review, verification and delivery'],
+  'ck.new.goalLocalScope': ['未限定现有 UC/AC（协调 Agent 生成目标专属验收条件）', 'No existing UCs/ACs restricted (the coordinating Agent drafts goal-specific acceptance criteria)'],
   'ck.new.scopeDelivery': ['未限定（交付型，按合并与部署验收）', 'Unrestricted (delivery: accepted by merge and deploy)'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
@@ -3775,7 +3778,8 @@ function SpecBar({ goal }) {
       <span className="scope-item">
       <span className="sa-ck-spec-kind">{pt(t, 'ck.spec.kind')}</span>
       <span className="sa-mono">{spec.path}</span>
-      {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span> : null}
+      {spec.acCount ? <span className="sa-hint">{pt(t, 'ck.spec.acs', { count: spec.acCount })}</span>
+        : spec.goalLocal ? <span className="sa-hint">{pt(t, 'ck.spec.goalLocalPending')}</span> : null}
       {/* §13.2: the projection carries the table's digest, so the bar can say which revision this goal is judged by. */}
       {spec.digest ? <span className="chip muted sa-mono" title={spec.digest}>
         {pt(t, 'ck.spec.version', { version: String(spec.digest).slice(0, 7) })}</span> : null}
@@ -4442,8 +4446,10 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
   const riskBlocked = Boolean(draft?.autonomy && preflightBlockers.includes('method-risk'))
   const methodShadowWarn = (preflight?.checks ?? []).some(check => check.id === 'method-spec' && check.state === 'warn')
   const preflightBlocked = Boolean((draft?.autonomy && preflightBlockers.length) || methodEnforceBlocked)
+  const goalLocal = draft?.goalLocal === true
   const deliveryNoScope = draft?.mode === 'delivery' && !(Array.isArray(draft?.scope) && draft.scope.length)
     && Boolean(draft?.spec) && draft.spec.level !== 'none' && !draft.spec.error
+  const hideRepoTable = deliveryNoScope || goalLocal
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.new.title')}
     description={pt(t, 'ck.new.kicker')}
     footer={draft ? <>
@@ -4467,10 +4473,12 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <div><span>{pt(t, 'ck.new.notify')}</span><b>{draft.chatId ? chatLabel(draft.chatId) : pt(t, 'ck.new.notifyNone')}</b>
           <small>{draft.chatId ? pt(t, 'ck.new.notifyHint') : pt(t, 'ck.notify.unbound')}</small></div>
         <div><span>{pt(t, 'ck.new.mode')}</span><b>{pt(t, draft.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</b>
-          <small>{deliveryNoScope ? pt(t, 'ck.new.deliveryBasis') : pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
+          <small>{goalLocal ? pt(t, 'ck.new.goalLocalBasis') : deliveryNoScope ? pt(t, 'ck.new.deliveryBasis') : pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
         {/* §13.6 必含「UC 名称与 AC 摘要」: an id alone does not tell the group what it is agreeing to. */}
         <div className="wide"><span>{pt(t, 'ck.new.scope')}</span>
-          {deliveryNoScope
+          {goalLocal
+            ? <><b>{pt(t, 'ck.new.goalLocalScope')}</b><small>{pt(t, 'ck.new.goalLocalBasis')}</small></>
+            : deliveryNoScope
             ? <><b>{pt(t, 'ck.new.scopeDelivery')}</b><small>{pt(t, 'ck.new.deliveryBasis')}</small></>
             : Array.isArray(draft.scope) && draft.scope.length
             ? <ul className="sa-ck-list">{draft.scope.map((entry, index) => {
@@ -4485,8 +4493,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             : pt(t, 'ck.new.scopeMatchDelivery')}</small> : null}
         </div>
         <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
-          {deliveryNoScope
-            ? <small>{pt(t, 'ck.new.deliveryBasis')}</small>
+          {hideRepoTable
+            ? <small>{pt(t, goalLocal ? 'ck.new.goalLocalBasis' : 'ck.new.deliveryBasis')}</small>
             : draft.spec?.specsPath
               ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
               : <small>{pt(t, 'ck.new.specNone')}</small>}
@@ -4542,15 +4550,16 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           ? <div className="wide"><span>{pt(t, 'ck.new.conditions')}</span>
             <ul className="sa-ck-list">{draft.doneWhen.filter(item => item?.state !== 'unknown').map(item => <li key={item?.id ?? item?.label}>
               {item?.label ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}
-              {draft.mode === 'delivery' ? <li>{pt(t, 'ck.new.deliveryBasis')}</li> : null}</ul>
+              {goalLocal ? <li>{pt(t, 'ck.new.goalLocalBasis')}</li>
+                : draft.mode === 'delivery' ? <li>{pt(t, 'ck.new.deliveryBasis')}</li> : null}</ul>
           </div> : null}
-        {draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
+        {!goalLocal && draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
           <small>{draft.spec.error.file}:{draft.spec.error.line} {draft.spec.error.message}</small></div> : null}
         {Array.isArray(draft.conflicts) && draft.conflicts.length
           ? <div className="wide"><span>{pt(t, 'ck.new.conflicts')}</span>
             <ul className="sa-ck-list">{draft.conflicts.map((item, index) => <li key={index}>{typeof item === 'string' ? item : item?.objective ?? item?.message ?? JSON.stringify(item)}</li>)}</ul>
           </div> : null}
-        {draft.spec?.error || (draft.spec && draft.spec.level !== 'complete')
+        {!goalLocal && (draft.spec?.error || (draft.spec && draft.spec.level !== 'complete'))
           ? <div className="wide"><div className="sa-hint sa-ck-bootstrap">{pt(t, 'ck.new.bootstrap')}</div></div>
           : null}
         {Array.isArray(draft.spec?.gaps) && draft.spec.gaps.length
@@ -4562,7 +4571,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           </div> : null}
       </div>
       {draft.from ? <p className="sa-hint sa-ck-reuse">{pt(t, 'ck.new.from', { id: String(draft.from) })}</p> : null}
-      {!deliveryNoScope && Array.isArray(draft.acs) && draft.acs.length
+      {!hideRepoTable && Array.isArray(draft.acs) && draft.acs.length
         ? <div className="sa-ck-draft-acs">
           {/* The prototype heads its spec table with an `ac-summary` (source chip + counts) over a `sac-table`. */}
           <div className="ac-summary">
@@ -4591,11 +4600,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             })}
           </div></div>
         : null}
-      {!deliveryNoScope && draft.acs && draft.spec?.acCount > draft.acs.length
+      {!hideRepoTable && draft.acs && draft.spec?.acCount > draft.acs.length
         ? <div className="sa-hint">{pt(t, 'ck.new.acsMore', { count: draft.spec.acCount })}</div> : null}
       {/* §5.3: a person judges whether the drafted table is enough. Give them the material (coverage, type mix, how much
           a human must confirm) instead of asking them to count rows; no verdict is invented here. */}
-      {!deliveryNoScope && draft.report
+      {!hideRepoTable && draft.report
         ? <div className="draft-report confirm-report">
           <span className="report-line"><b>{pt(t, 'ck.new.reportTitle')}</b></span>
           <span className="report-line">{pt(t, 'ck.new.reportUcs', { count: draft.report.ucs?.length ?? 0 })}</span>
