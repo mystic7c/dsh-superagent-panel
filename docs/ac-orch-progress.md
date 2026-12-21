@@ -1,6 +1,6 @@
 # AC-ORCH 开发与验收进度
 
-2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 修复基于 develop `441d9f5`（1.8.8）的 `fix/goal-no-spec-workflow` 分支；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
+2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 修复基于 develop `441d9f5`（1.8.8）的 `fix/goal-no-spec-workflow` 分支，本轮 D-12–D-17 与 P0-3 在该分支基于 develop `45c347c`（1.8.8-2 后）继续；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
 
 ## 当前汇总
 
@@ -23,6 +23,16 @@
 - D-11 已补 7 类 Agent 节点的守卫回归，并验证需求节点不会因采纳自身输出而重新派发。用 G-000094 状态副本、模拟 Worker 与模拟确认验证了从原工单到设计派单的恢复路径。Desktop 保留原现场，未确认、未执行、未改派。
 - **P0-3 待真实验收**。恢复后继续采集真实协作、证据改变计划、合法取消、父节点交接、冻结候选、独立复核和交付记录。本轮不变更 59 条 AC 的验收结论。
 
+## 2026-12-21 D-12–D-17：G-000094 完整执行链与自动协同
+
+- **D-12 岗位实例绑定**：自动 Bot 节点派发前解析显式实例（先按 id 查实例详情，不因默认角色不同误拒显式指派）；无绑定且未显式配置仓库 Bot 时按目标+节点+岗位 id@版本幂等创建/激活实例并写回节点与工单；无权限/岗位缺失停在 waiting-external，不伪造实例、不放宽守卫。显式仓库 Bot 行为保留。
+- **D-13 派发失败收口**：launch 异常统一调用 `failTicketDispatch`，工单终态 failed/stopReason=dispatch_failed/错误可读，释放 intention/attempt/预留，节点标记不可自动重试，避免残留 running/额度占用与无反馈。
+- **D-14/D-15 候选绑定**：自动绑定带确定性 requestId 与 expectedRevision/expectedTarget；请求键同内容幂等、异内容冲突、过期期望零写入；绑定冻结候选不递增 contractRevision、不重开已完成节点，实施闸门记录同一运行证据后推进交付。
+- **D-16 岗位守卫**：派发指令仅取节点当前 instructions/prompt/note/task.description，不带历史 summary；完整简报、追加指令、交付类型与岗位版本校验不变，只读/写权限边界不降级。
+- **D-17 面板入口**：驾驶舱新增契约范围确认、冻结候选绑定（显示被测版本、不等同验收通过）、验证证据导入与版本绑定提示；中英文文案补齐并重建客户端产物。仅隔离渲染/API 验证，未做真实 Desktop 点击验收。
+- **P0-3 自动协同**：修复带冻结候选的 workflow-held 工单被判未推进导致协同 park/退化为 Bot 串行；保留显式 nodeBots/stageBots 并优先协同管理器绑定；协调者提示词注入绑定任务/岗位实例/交付物；执行器在成员运行终态幂等回写协同证据。隔离 E2E 验证 4 个任务各有不同实例、4 次成员运行 progressed=true/staleRuns=0/parked=false，review 独立通过后绑定候选并交付 PR。
+- **验证范围/限制**：E2E 2/2 使用真实 Engine、岗位归属管理器/RoleStore、执行桥、WorkflowStore、真实临时 Git 仓库与 bare 远端；仅用 fakeWorker 生成模型报告、fakeGitLab 模拟平台 API，未启动真实 DSH Worker 进程、未连真实 GitLab/外部模型/群、未操作 Desktop/真实 G-000094 现场。P0-3 仍保持「待真实验收」，本轮不变更 59 条 AC 结论；G-000094 恢复方法与现场核对顺序见 `handoff.md` 与 `../pending-defects-2026-12-21.md`。
+
 ## 2026-12-21 D-08/D-09：无规格范围交付型目标
 
 - **D-08 根因/修复**：`goals.acsOf` 对空 `specs.acIds` 回退 `scopeAcs(probe, scope)`，空 scope 得到全仓库 214 条 AC，进而让 `project()` 的人工待确认、UC 条件、进度与 `specs.acCount/scopeAcCount` 全部失真。现在 goal-local 只读目标自身 `specs.acs`；存量无范围交付目标 `acsOf` 返回 `[]`，投影 `specs.acCount/scopeAcCount=0`、无人工 AC 提醒、完成条件保持合并+部署；显式范围与 loop 空范围的既有语义保留。
@@ -35,7 +45,7 @@
 
 本机 macOS arm64，Node 24.22.2。以 `node scripts/load-replay.mjs --load` 默认夹具测得状态读取 p95 为 1.76 ms（30 次）、详情读取 0.17 ms（30 次）、停止受理 10.62 ms（10 次）。`--suite` 的重放、故障、访问和后端差异四组均通过。模拟退出耗时不能推断真实进程退出性能。
 
-Host 全量回归 2581/2581 通过（并发 6），发布工具 12/12，渲染 933 项通过。另有 1 项 UAT 结果归属检查因夹具未启用 UAT 而跳过。执行桥与交接包专项 35/35 属于 Host 测试子集。首轮预览测试清理临时目录时出现 ENOTEMPTY，夹具改为等待引擎停止后重跑通过。类型、构建、词条、原型、状态、路由、文档和方法检查通过，架构规则未配置。D-08/D-09 相关静态检查同样通过（`node --check index.js`、`build-client --check`、`check-keys`、`types`、`check:js`、`check-method`）。
+Host 全量回归 2601/2601 通过（0 失败，约 161.6 秒），发布工具 12/12；`lib/live/workflow-e2e.test.js` 2/2 通过（真实 Engine/岗位归属/执行桥/工作流台账/临时 Git 仓库与 bare 远端，仅替换 Worker 模型报告与 GitLab 平台 API）。渲染 934 项通过、1 项 UAT 结果归属检查因夹具未启用 UAT 而跳过。`node --check index.js`、`build-client --check`（36 modules, 1783482 bytes）、`check-keys`（2502 literal keys / 1651 shared / 3507 page-local / 924 Host reason codes）、`types`、`check:js`、`check-method`（spec/trace/docs ok，architecture 未配置跳过）均通过。既有执行桥与交接包专项属于 Host 测试子集。
 
 ## 59 条状态
 
