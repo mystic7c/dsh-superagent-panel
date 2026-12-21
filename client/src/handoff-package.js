@@ -10,8 +10,8 @@ Object.assign(PAGE_TEXT, {
   'handoffPkg.legacy': ['此交接来自旧版交接卡，没有可核验的交接包', 'Legacy handoff card; no verifiable package'],
   'handoffPkg.gapsTitle': ['无法核对项', 'Could not verify'],
   'handoffPkg.gap': ['无法核对：{item}', 'Could not verify: {item}'],
-  'handoffPkg.budget': ['额度占用：{reserved} 预留，{unknown} 待核对，{consumed} 已用',
-    'Budget: {reserved} reserved, {unknown} held for review, {consumed} used'],
+  'handoffPkg.budget': ['运行记录：{reserved} 预留，{unknown} 待核对，{consumed} 已结算',
+    'Runs: {reserved} reserved, {unknown} held for review, {consumed} settled'],
   'handoffPkg.stale': ['交接包已过期：{field} 已变更，请重新生成', 'Handoff package is stale: {field} changed; generate a new one'],
   'handoffPkg.missing': ['交接包缺少字段：{field}', 'Handoff package is missing field: {field}'],
   'handoffPkg.digest': ['交接包摘要与内容不符（{field}），已拒绝加载', 'The handoff package digest does not match its content ({field}); load refused'],
@@ -35,7 +35,7 @@ Object.assign(PAGE_TEXT, {
   'handoffPkg.openItems': ['未决项', 'Open items'],
   'handoffPkg.tasks': ['任务上下文', 'Task context'],
   'handoffPkg.evidence': ['证据引用', 'Evidence references'],
-  'handoffPkg.reservations': ['额度预留引用', 'Budget reservations'],
+  'handoffPkg.reservations': ['运行预留引用', 'Run reservations'],
   'handoffPkg.none': ['无', 'None'],
   'handoffPkg.verifiable': ['可核对', 'Verifiable'],
   'handoffPkg.unverifiable': ['无法核对', 'Could not verify'],
@@ -107,15 +107,11 @@ export function HandoffPackageView({ packageRef, legacy = false }) {
   if (state.status === 'error') return <p className="sa-error" role="alert">{handoffErrorText(t, state.error)}</p>
   const pkg = state.data?.package ?? {}
   const reservations = listOf(pkg.budget?.reservations)
-  const sumTokens = states => reservations.filter(entry => states.includes(String(entry.state ?? '')))
-    .reduce((total, entry) => total + (Number(entry.tokens) || 0), 0)
-  const counts = pkg.budget?.counts ?? {}
-  const pick = (key, states) => Number.isFinite(Number(counts[key])) && counts[key] !== null && counts[key] !== undefined
-    ? Number(counts[key]) : sumTokens(states)
+  const countRuns = states => reservations.filter(entry => states.includes(entry.state)).length
   const budget = {
-    reserved: pick('reserved', ['reserved', 'pending', 'active']),
-    unknown: pick('unknown', ['unknown']),
-    consumed: pick('consumed', ['consumed', 'settled', 'released']),
+    reserved: countRuns(['reserved', 'pending', 'active']),
+    unknown: countRuns(['unknown']),
+    consumed: countRuns(['consumed', 'settled']),
   }
   const serverGaps = listOf(state.data?.gaps)
   const localGaps = listOf(pkg.evidenceRefs).filter(entry => entry?.verifiable === false)
@@ -171,7 +167,7 @@ export function HandoffPackageView({ packageRef, legacy = false }) {
         <dt>{label}</dt><dd>{value}</dd>
       </div>)}</dl>
       {reservations.length ? <ul className="sa-list">{reservations.map((entry, index) => <li key={entry.id ?? index}
-        className="sa-hint sa-mono" style={wrap}>{entry.id} · {entry.kind} · {entry.state} · {entry.tokens}
+        className="sa-hint sa-mono" style={wrap}>{entry.id} · {entry.kind} · {entry.state}
         {entry.ticketId ? ` · ${entry.ticketId}` : ''}{entry.runId ? ` · ${entry.runId}` : ''}</li>)}</ul> : null}
     </div>
     {section('findings', pt(t, 'handoffPkg.findings'), findings, item => <span className="sa-hint" style={wrap}>
@@ -185,7 +181,7 @@ export function HandoffPackageView({ packageRef, legacy = false }) {
     {section('evidence', pt(t, 'handoffPkg.evidence'), evidenceRefs, item => <span className="sa-hint" style={wrap}>
       <code className="sa-mono">{item.ref}</code> · {item.source ?? '—'} · {pt(t, item.verifiable === false ? 'handoffPkg.unverifiable' : 'handoffPkg.verifiable')}</span>)}
     {reservations.length ? section('reservations', pt(t, 'handoffPkg.reservations'), reservations, item =>
-      <span className="sa-hint sa-mono" style={wrap}>{item.id} · {item.kind} · {item.state} · {item.tokens}</span>) : null}
+      <span className="sa-hint sa-mono" style={wrap}>{item.id} · {item.kind} · {item.state}</span>) : null}
   </section>
 }
 HandoffPackageView.seq = 0

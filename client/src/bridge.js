@@ -17,8 +17,7 @@ Object.assign(PAGE_TEXT, {
   'bridge.package.permissions': ['权限：允许 {allow}；禁止 {deny}；写根 {roots}；网络 {network}',
     'Permissions: allow {allow}; deny {deny}; write roots {roots}; network {network}'],
   'bridge.package.tools': ['工具约束：{tools}（{enforcement}）', 'Tool constraints: {tools} ({enforcement})'],
-  'bridge.package.budget': ['预算：限额 {limit} · 已用 {used} · 预留 {reserved} · 预留号 {reservation}',
-    'Budget: limit {limit} · used {used} · reserved {reserved} · reservation {reservation}'],
+  'bridge.package.budget': ['运行预留号 {reservation}', 'Run reservation {reservation}'],
   'bridge.package.evidence': ['证据引用：{refs}', 'Evidence refs: {refs}'],
   'bridge.package.sender': ['发送身份：{instance} · {backend} · run {run} · 角色 {role} v{roleVersion}',
     'Sender: {instance} · {backend} · run {run} · role {role} v{roleVersion}'],
@@ -41,9 +40,9 @@ Object.assign(PAGE_TEXT, {
   'bridge.downgrade.open': ['确认降级…', 'Confirm downgrade…'],
   'bridge.downgrade.done': ['已生成计划修订 {revision}', 'Plan revision {revision} created'],
   'bridge.handoff.title': ['接手核对', 'Handoff verification'],
-  'bridge.handoff.accepted': ['接手通过：包 {packageId} · 权限子集与预算余额核对通过 · 计费键 {charge}',
-    'Handoff accepted: package {packageId} · permissions subset and budget verified · charge key {charge}'],
-  // Required stable rejection/refusal copy (zh/en pair), interpolating concrete field/tool/budget.
+  'bridge.handoff.accepted': ['接手通过：包 {packageId} · 权限子集与运行预留核对通过 · 接手键 {charge}',
+    'Handoff accepted: package {packageId} · permissions subset and run reservation verified · handoff key {charge}'],
+  // Required stable rejection/refusal copy (zh/en pair), interpolating concrete field/tool/reservation.
   'bridge.refused.cross-goal': ['拒绝跨目标/跨计划：字段 {field} 期望 {expected}，实际 {actual}',
     'Cross-goal/plan refused: field {field} expected {expected}, actual {actual}'],
   'bridge.refused.forged-origin': ['拒绝伪造来源：字段 {field} 期望 {expected}，实际 {actual}',
@@ -56,10 +55,8 @@ Object.assign(PAGE_TEXT, {
     'Backend {backend} cannot enforce tools {tools} ({detail}); explicit downgrade confirmation and a new plan revision are required'],
   'bridge.exit.unknown-holding': ['尝试 {attemptId} 处于未知退出：等待核对、不自动重放，继续占用资源池',
     'Attempt {attemptId} exited unknown: awaiting reconciliation, no automatic replay, resources stay held'],
-  'bridge.handoff.budget-insufficient': ['接手预算不足：限额 {limit} − 已用 {used} − 预留 {reserved} = 余额 {remaining}，需要 {requested}',
-    'Insufficient handoff budget: limit {limit} − used {used} − reserved {reserved} = remaining {remaining}, requested {requested}'],
-  'bridge.handoff.duplicate': ['交接包 {packageId} 到实例 {instanceId} 重复加载或计费键 {key} 冲突',
-    'Handoff {packageId} to instance {instanceId} is duplicated or billing key {key} conflicts'],
+  'bridge.handoff.duplicate': ['交接包 {packageId} 到实例 {instanceId} 重复加载或接手键 {key} 冲突',
+    'Handoff {packageId} to instance {instanceId} is duplicated or handoff key {key} conflicts'],
   'bridge.unknown': ['未知执行桥状态', 'Unknown bridge state'],
 })
 
@@ -196,7 +193,6 @@ export function BridgeView({ goalId = '', collabId = '', packageInfo = null, sho
       <p className="sa-hint" style={wrap}>{pt(t, 'bridge.package.tools', {
         tools: listOf(constraints.requiredTools).join(', ') || '—', enforcement: constraints.enforcement ?? '—' })}</p>
       <p className="sa-hint" style={wrap}>{pt(t, 'bridge.package.budget', {
-        limit: budget.limitTokens ?? '—', used: budget.usedTokens ?? '—', reserved: budget.reservedTokens ?? '—',
         reservation: budget.reservationId ?? '—' })}</p>
       <p className="sa-hint sa-mono" style={wrap}>{pt(t, 'bridge.package.evidence', { refs: listOf(pkg.evidenceRefs).map(ref => ref?.ref ?? ref).join(', ') || '—' })}</p>
       <p className="sa-hint sa-mono" style={wrap}>{pt(t, 'bridge.package.sender', {
