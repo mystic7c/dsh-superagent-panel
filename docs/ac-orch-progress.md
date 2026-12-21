@@ -1,6 +1,6 @@
 # AC-ORCH 开发与验收进度
 
-2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 修复基于 develop `441d9f5`（1.8.8）的 `fix/goal-no-spec-workflow` 分支，本轮 D-12–D-17 与 P0-3 在该分支基于 develop `45c347c`（1.8.8-2 后）继续；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
+2026-12-21 按 [系统需求 §10](system-requirements.md)、[产品设计](product-design.md)、[详细设计](orchestration-detailed-design.md) 和 [UI 规格](ui-redesign.md) 复核。D-08/D-09 已通过 `fix/goal-no-spec-workflow`（develop `441d9f5`，1.8.8）交付；本轮 D-12–D-17 与 P0-3 在交付分支 `fix/g000094-execution-chain`（PR #325）基于 develop `45c347c`（1.8.8-2 后）继续；此前基线为 develop `6f8b9d1`（1.8.7 回并，与 main `8c641fd` 文件一致）。[剩余开发计划](#剩余开发计划) 列出优先级。
 
 ## 当前汇总
 

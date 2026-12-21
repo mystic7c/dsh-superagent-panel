@@ -2,9 +2,9 @@
 
 新接手的 Agent 从这里确认项目目标、已验证的结果和下一步，再用工单、当前工作树与 PR 核对。项目级交接记录跨会话仍然成立的进展。单项任务的交接随该工单或 PR 保存。
 
-## 当前修订 · 2026-12-21 · fix/goal-no-spec-workflow（G-000094 完整执行链）
+## 当前修订 · 2026-12-21 · fix/g000094-execution-chain（G-000094 完整执行链）
 
-分支 `fix/goal-no-spec-workflow` 已包含前轮 D-08–D-11，并在 develop `45c347c`（1.8.8-2 后）上继续修复 G-000094 暴露的执行链与协同问题：
+交付分支 `fix/g000094-execution-chain`（PR #325）在 develop `45c347c`（1.8.8-2 后）上继续修复 G-000094 暴露的执行链与协同问题，同时保留前轮已合并的 D-08–D-11：
 
 - **D-12 岗位实例绑定**：自动 Bot 节点派发前先解析显式 `assignedInstanceId`（按 id 查询实例详情，显式指派/只读夹具不因默认角色不同被误拒）；无绑定且未显式配置仓库 Bot 时，按「目标 + 节点 + 岗位 id@版本」幂等创建并激活岗位实例，写回节点与工单绑定；权限不足/岗位缺失停在 waiting-external，不伪造实例、不放宽守卫。显式仓库 Bot 保留原行为。
 - **D-13 派发失败收口**：`launch` 抛错调用 `failTicketDispatch`，工单终态 failed、写入 `dispatch_failed` 与节点双语原因 `workflow.node-dispatch-failed`，释放 intention/attempt/预留并禁止静默重试，避免残留 running/额度占用且无反馈。
