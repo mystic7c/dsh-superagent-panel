@@ -378,6 +378,33 @@ Object.assign(PAGE_TEXT, {
   'ck.range.maxRounds': ['轮次上限', 'Round cap'],
   'ck.range.maxTickets': ['工单上限', 'Ticket cap'],
   'ck.range.submit': ['保存新范围', 'Save scope'],
+  'ck.rounds.title': ['工作流轮次', 'Workflow rounds'],
+  'ck.rounds.authorized': ['授权轮次', 'Authorized rounds'],
+  'ck.rounds.repoLimit': ['仓库限制', 'Repository cap'],
+  'ck.rounds.effective': ['有效轮次', 'Effective rounds'],
+  'ck.rounds.used': ['已用轮次', 'Used rounds'],
+  'ck.rounds.noRepoLimit': ['未单独配置（最多 20）', 'Not configured separately (maximum 20)'],
+  'ck.rounds.open': ['调整授权轮次', 'Adjust authorized rounds'],
+  'ck.rounds.hint': ['仅调整轮次；不改 AC、候选或已用计数，不自动恢复停止目标。保存后仍须显式继续返工。', 'Adjust rounds only; ACs, the candidate and used counters stay unchanged. Stopped goals do not resume automatically. Continue rework explicitly after saving.'],
+  'ck.rounds.unverified': ['旧授权未核对：读取不补造审计，新的调额需显式授权。', 'Previous authorization is unverified. Reading does not invent an audit; a new adjustment requires explicit authorization.'],
+  'ck.rounds.pending': ['轮次事务待核对：保留占用，先核对原请求回执。', 'Round adjustment needs reconciliation. Keep the hold and check the original receipt first.'],
+  'ck.rounds.reason': ['调额依据（必填）', 'Reason for adjustment (required)'],
+  'ck.rounds.invalid': ['请输入 1–{max} 的整数（且不超过 20）。', 'Enter an integer from 1 to {max} (maximum 20).'],
+  'ck.rounds.reasonInvalid': ['请填写 1–500 字的调额依据。', 'Provide a reason of 1–500 characters.'],
+  'ck.rounds.save': ['确认授权并保存', 'Authorize and save'],
+  'ck.rounds.saving': ['正在保存授权…', 'Saving authorization…'],
+  'ck.rounds.saved': ['已保存授权：{before} → {after} 轮', 'Authorization saved: {before} → {after} rounds'],
+  'ck.rounds.stale': ['轮次、契约或候选已更新；输入保留，重新核对后再授权。', 'Rounds, the contract or candidate changed. Your input is kept; review the latest snapshot before authorizing.'],
+  'ck.rounds.reviewLatest': ['核对最新额度与版本', 'Review latest budget and version'],
+  'ck.rounds.unknown': ['结果未知：输入和 requestId 已保留，先查回执，不换键盲重发。', 'Outcome unknown. Input and requestId are kept; check the receipt before resending.'],
+  'ck.rounds.check': ['核对原请求回执', 'Check original receipt'],
+  'ck.rounds.checking': ['正在核对回执…', 'Checking receipt…'],
+  'ck.rounds.absent': ['未发现已生效回执；可用原请求安全重放。', 'No applied receipt found. You may safely replay the original request.'],
+  'ck.rounds.recover': ['恢复原请求', 'Recover original request'],
+  'ck.rounds.refreshFailed': ['授权已保存；刷新失败，请刷新核对最新页面。', 'Authorization is saved, but refresh failed. Refresh to check the latest view.'],
+  'ck.rounds.receipt': ['回执 {id} · {actor} · {at}', 'Receipt {id} · {actor} · {at}'],
+  'ck.wf.node.verificationRetry': ['同候选验证可重试；不增加实施轮次，新 Bot 工单仍按原口径计费。', 'Retry verification on the same candidate without another implementation round. A new Bot ticket is still charged normally.'],
+  'ck.wf.node.retrySaved': ['重试已记录 · {id}', 'Retry recorded · {id}'],
   'ck.range.emptyScope': ['范围留空＝整仓：保存后这个目标会覆盖仓库里的全部 AC，不只是当前范围。',
     'An empty scope means the whole repository: saving widens this goal to every AC in the table, not just the current range.'],
   'ck.range.wholeRepoConfirm': ['我确认按整仓范围保存', 'Save with the whole repository in scope'],
@@ -2614,8 +2641,8 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
-  const { t } = usePanel()
+function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, adjustRounds, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
+  const { t, call, notify } = usePanel()
   const wf = goal?.workflow
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
@@ -2627,6 +2654,18 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
   const [showArchive, setShowArchive] = useState(false)
   const [staleConflict, setStaleConflict] = useState(undefined)
   const [replayNotice, setReplayNotice] = useState('')
+  const [retryRequests, setRetryRequests] = useState({})
+  const retriesInFlight = useRef(new Set())
+  const retryGeneration = useRef(0)
+  useEffect(() => {
+    retryGeneration.current++
+    const restored = {}
+    for (const node of wf?.nodes ?? []) {
+      const entry = readWorkflowDraft(`sa.nodeRetry.v2:${goal?.id}:${node.id}`)
+      if (entry) restored[node.id] = { ...entry, status: entry.status === 'sending' ? 'unknown' : entry.status }
+    }
+    setRetryRequests(restored)
+  }, [goal?.id])
   const staleAlertRef = useRef(null)
   useEffect(() => {
     if (staleConflict && typeof staleAlertRef.current?.focus === 'function') staleAlertRef.current.focus()
@@ -2663,6 +2702,53 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
   const translatedEndpoint = endpoint ? pt(t, endpointKey) : ''
   const endpointLabel = wf.signatureProblem ? pt(t, 'ck.wf.signature.unavailable')
     : translatedEndpoint === endpointKey ? endpoint : translatedEndpoint
+  const saveRetryEntry = (nodeId, entry) => {
+    setRetryRequests(current => ({ ...current, [nodeId]: entry }))
+    keepWorkflowDraft(`sa.nodeRetry.v2:${goal.id}:${nodeId}`, entry.status === 'saved' ? null : entry)
+  }
+  const checkRetryReceipt = async node => {
+    const entry = retryRequests[node.id]
+    const key = `${goal.id}:${node.id}`, token = retryGeneration.current
+    if (!entry?.body || retriesInFlight.current.has(key)) return
+    retriesInFlight.current.add(key)
+    saveRetryEntry(node.id, { ...entry, status: 'checking', error: '' })
+    try {
+      const data = await call('GET engine/goal/:id/validations', { id: goal.id, query: { requestId: entry.body.requestId } })
+      if (token !== retryGeneration.current) return
+      if (data?.receiptStatus === 'committed' && data.receipt?.requestId === entry.body.requestId) {
+        saveRetryEntry(node.id, { ...entry, status: 'saved', receipt: data.receipt, error: '' }); onRefresh?.()
+      } else saveRetryEntry(node.id, { ...entry,
+        status: data?.receiptStatus === 'absent' ? 'retry' : data?.receiptStatus === 'pending' ? 'pending' : 'unknown',
+        error: pt(t, data?.receiptStatus === 'absent' ? 'ck.rounds.absent' : data?.receiptStatus === 'pending' ? 'ck.rounds.pending' : 'ck.rounds.unknown') })
+    } catch (error) { if (token === retryGeneration.current) saveRetryEntry(node.id, { ...entry, status: 'unknown', error: errorTextOf(error) }) }
+    finally { retriesInFlight.current.delete(key) }
+  }
+  const submitRetry = async node => {
+    const key = `${goal.id}:${node.id}`, token = retryGeneration.current, prior = retryRequests[node.id]
+    const recovering = prior?.status === 'pending'
+    if (retriesInFlight.current.has(key) || busy || (!recovering && (disabled || node.retryEligibility?.allowed === false
+      || ['unknown', 'checking', 'sending'].includes(prior?.status)))) return
+    const request = { nodeId: node.id, expectedRevision: contract.revision, expectedTarget: String(contract.target ?? ''),
+      ...(node.retryEligibility?.snapshot ? { expectedRetrySnapshot: node.retryEligibility.snapshot } : {}) }
+    const sameBody = prior?.status !== 'saved' && prior?.body && JSON.stringify({ ...prior.body, requestId: undefined }) === JSON.stringify(request)
+    const body = recovering ? prior.body : { ...request, requestId: sameBody ? prior.body.requestId : workflowRequestId('retry') }
+    const next = { body, status: 'sending', error: '' }
+    retriesInFlight.current.add(key); saveRetryEntry(node.id, next)
+    try {
+      const data = await retryNode?.(node.id, body)
+      if (token !== retryGeneration.current) return
+      if (node.retryEligibility && (!data?.receipt?.id || data.receipt.requestId !== body.requestId)) {
+        saveRetryEntry(node.id, { ...next, status: 'unknown', error: pt(t, 'ck.rounds.unknown') })
+      } else {
+        saveRetryEntry(node.id, { ...next, status: 'saved', receipt: data?.receipt, error: '' })
+        notify(pt(t, 'ck.wf.node.retriedToast', { id: node.id }))
+      }
+    } catch (error) {
+      if (token !== retryGeneration.current) return
+      const status = Number(error?.status ?? error?.httpStatus ?? 0)
+      saveRetryEntry(node.id, { ...next, status: status >= 400 && status < 500 ? 'rejected' : 'unknown', error: errorTextOf(error) })
+    } finally { retriesInFlight.current.delete(key) }
+  }
   const open = (kind, acId, findingId) => {
     setStaleConflict(undefined)
     setReplayNotice('')
@@ -3027,6 +3113,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
     </div>
+    <RoundFacts rounds={wf.rounds} onAdjust={adjustRounds} disabled={busy || wf.status === 'completed' || stateOf(goal) === 'done'} />
     <IntegrationBlock wf={wf} busy={busy} disabled={disabled} verifyIntegration={verifyIntegration} createIntegration={createIntegration} />
     {(() => {
       const invalidations = Array.isArray(wf.invalidations) ? wf.invalidations : []
@@ -3290,8 +3377,24 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                 {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
                   {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
                 {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
-                  ? <Button size="sm" variant="ghost" disabled={busy || disabled} onClick={() => retryNode?.(node.id)}>{pt(t, 'ck.wf.node.retry')}</Button>
+                  ? <Button size="sm" variant="ghost" disabled={busy || disabled || node.retryEligibility?.allowed === false
+                    || ['sending', 'checking', 'unknown', 'pending'].includes(retryRequests[node.id]?.status)}
+                    aria-describedby={node.retryEligibility ? `sa-retry-reason-${goal.id}-${node.id}` : undefined}
+                    onClick={() => { void submitRetry(node) }}>{pt(t, 'ck.wf.node.retry')}</Button>
                   : null}
+                {node.retryEligibility ? <span id={`sa-retry-reason-${goal.id}-${node.id}`} className="sa-hint sa-ck-retry-note">
+                  {node.retryEligibility.allowed === false
+                    ? codedText(t, node.retryEligibility.reason, node.retryEligibility.reasonI18n)
+                    : node.retryEligibility.kind === 'verification' ? pt(t, 'ck.wf.node.verificationRetry') : null}
+                </span> : null}
+                {retryRequests[node.id]?.error ? <span className="sa-error sa-ck-retry-note" role="alert">{retryRequests[node.id].error}</span> : null}
+                {['unknown', 'checking', 'pending'].includes(retryRequests[node.id]?.status)
+                  ? <Button size="sm" variant="outline" disabled={retryRequests[node.id].status === 'checking'}
+                    onClick={() => { void checkRetryReceipt(node) }}>{pt(t, 'ck.rounds.check')}</Button> : null}
+                {retryRequests[node.id]?.status === 'pending' ? <Button size="sm" variant="outline" disabled={busy}
+                  onClick={() => { void submitRetry(node) }}>{pt(t, 'ck.rounds.recover')}</Button> : null}
+                {retryRequests[node.id]?.receipt ? <span className="sa-hint sa-ck-retry-note" role="status">
+                  {pt(t, 'ck.wf.node.retrySaved', { id: retryRequests[node.id].receipt.id })}</span> : null}
                 {!node.ticketId && !['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status) ? '—' : null}
               </div></td>
             </tr>
@@ -4365,7 +4468,153 @@ function StopModal({ goal, open, onClose, onStopped }) {
   </Modal>
 }
 
-function RangeModal({ goal, open, onClose, onSaved }) {
+function RoundFacts({ rounds, onAdjust = undefined, disabled = false }) {
+  const { t } = usePanel()
+  if (!rounds) return null
+  return <div className="sa-ck-rounds">
+    <div className="sa-ck-manual-head">
+      <span className="sa-ck-evidence-title">{pt(t, 'ck.rounds.title')}</span>
+      {onAdjust ? <Button size="sm" variant="outline" disabled={disabled || rounds.pending || !rounds.snapshot}
+        onClick={onAdjust}>{pt(t, 'ck.rounds.open')}</Button> : null}
+    </div>
+    <dl className="sa-ck-round-facts">
+      {['authorized', 'repoLimit', 'effective', 'used'].map(key => <div key={key}>
+        <dt>{pt(t, `ck.rounds.${key}`)}</dt>
+        <dd>{key === 'repoLimit' && rounds[key] === null ? pt(t, 'ck.rounds.noRepoLimit') : rounds[key] ?? '—'}</dd>
+      </div>)}
+    </dl>
+    {rounds.pending ? <p className="sa-hint sa-info-warn" role="status">{pt(t, 'ck.rounds.pending')}</p> : null}
+    {rounds.authorization === 'unverified' ? <p className="sa-hint">{pt(t, 'ck.rounds.unverified')}</p> : null}
+  </div>
+}
+
+const workflowRequestId = prefix => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+const keepWorkflowDraft = (key, value) => {
+  try { if (value) globalThis.sessionStorage?.setItem(key, JSON.stringify(value)); else globalThis.sessionStorage?.removeItem(key) } catch { /* private mode: keep the mounted draft */ }
+}
+const readWorkflowDraft = key => {
+  try { return JSON.parse(globalThis.sessionStorage?.getItem(key) || 'null') } catch { return null }
+}
+
+function WorkflowRoundsModal({ goal, open, onClose, onSaved }) {
+  const { t, call } = usePanel()
+  const rounds = goal?.workflow?.rounds
+  const contract = goal?.workflow?.contract ?? {}
+  const [draft, setDraft] = useState({})
+  const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false), generation = useRef(0)
+  const storageKey = `sa.roundAdjustment.v1:${goal?.id ?? ''}`
+  const frame = () => ({ expectedBudgetRevision: rounds?.revision, expectedBudgetSnapshot: rounds?.snapshot,
+    expectedRevision: contract.revision, expectedTarget: String(contract.target ?? '') })
+  useEffect(() => {
+    const token = ++generation.current
+    if (!open) return
+    const stored = readWorkflowDraft(storageKey)
+    setDraft(stored && stored.goalId === goal.id ? { ...stored, status: stored.status === 'sending' ? 'unknown' : stored.status }
+      : { goalId: goal.id, maxRounds: String(rounds?.authorized ?? ''), reason: '', requestId: workflowRequestId('round'),
+        ...frame(), status: 'idle', error: '' })
+    return () => { if (generation.current === token) generation.current++ }
+  }, [open, goal?.id])
+  const update = next => { setDraft(next); keepWorkflowDraft(storageKey, next.status === 'saved' ? null : next) }
+  // Functional update: consecutive edits must compose instead of the last one overwriting earlier fields.
+  const edit = patch => setDraft(current => {
+    const next = { ...current, ...patch, error: '' }
+    keepWorkflowDraft(storageKey, next.status === 'saved' ? null : next)
+    return next
+  })
+  const max = Math.min(20, rounds?.repoLimit ?? 20)
+  const number = Number(draft.maxRounds)
+  const invalid = !/^\d+$/.test(String(draft.maxRounds ?? '')) || !Number.isInteger(number) || number < 1 || number > max
+  const reasonInvalid = !String(draft.reason ?? '').trim() || String(draft.reason).trim().length > 500
+  const changed = draft.expectedBudgetSnapshot !== rounds?.snapshot
+  const locked = ['sending', 'checking', 'unknown', 'pending', 'saved'].includes(draft.status)
+  const inactive = goal?.state === 'done' || goal?.projection?.state === 'done' || goal?.workflow?.blocked || goal?.workflow?.readProblem
+  const close = () => { if (!inFlight.current) onClose() }
+  const saved = async (receipt, next) => {
+    update({ ...next, receipt, status: 'saved', error: '' })
+    try { await onSaved?.() } catch { setDraft(current => ({ ...current, error: pt(t, 'ck.rounds.refreshFailed') })) }
+  }
+  const submit = async () => {
+    const recovering = draft.status === 'pending'
+    if (inFlight.current || inactive || invalid || reasonInvalid || !rounds?.snapshot
+      || (!recovering && (locked || changed || rounds.pending))) return
+    const body = recovering ? draft.body : { maxRounds: number, reason: String(draft.reason).trim(),
+      expectedBudgetRevision: draft.expectedBudgetRevision, expectedBudgetSnapshot: draft.expectedBudgetSnapshot,
+      expectedRevision: draft.expectedRevision, expectedTarget: draft.expectedTarget, requestId: draft.requestId }
+    if (!body) return
+    const content = JSON.stringify({ ...body, requestId: '' })
+    if (!recovering && draft.content && draft.content !== content) body.requestId = workflowRequestId('round')
+    const next = { ...draft, requestId: body.requestId, body, content, status: 'sending', error: '' }
+    const token = generation.current
+    inFlight.current = true; setBusy(true); update(next)
+    try {
+      const data = await call('POST engine/goal/:id/action', { id: draft.goalId, body: { action: 'goal.range', payload: body } })
+      if (token !== generation.current) return
+      if (!data?.receipt?.id || data.receipt.requestId !== body.requestId || data.receipt.next?.authorized !== number) {
+        update({ ...next, status: 'unknown', error: pt(t, 'ck.rounds.unknown') })
+      } else await saved(data.receipt, next)
+    } catch (error) {
+      if (token !== generation.current) return
+      const status = Number(error?.status ?? error?.httpStatus ?? 0)
+      update({ ...next, status: status >= 400 && status < 500 ? 'rejected' : 'unknown', error: errorTextOf(error) })
+    } finally { inFlight.current = false; setBusy(false) }
+  }
+  const checkReceipt = async () => {
+    if (inFlight.current || !draft.body) return
+    const token = generation.current, next = { ...draft, status: 'checking', error: '' }
+    inFlight.current = true; setBusy(true); update(next)
+    try {
+      const data = await call('GET engine/goal/:id/validations', { id: draft.goalId, query: { requestId: draft.requestId } })
+      if (token !== generation.current) return
+      if (data?.receiptStatus === 'committed' && data.receipt?.requestId === draft.requestId
+        && data.receipt?.next?.authorized === Number(draft.body.maxRounds)) await saved(data.receipt, next)
+      else update({ ...next, status: data?.receiptStatus === 'absent' ? 'retry' : data?.receiptStatus === 'pending' ? 'pending' : 'unknown',
+        error: pt(t, data?.receiptStatus === 'absent' ? 'ck.rounds.absent' : data?.receiptStatus === 'pending' ? 'ck.rounds.pending' : 'ck.rounds.unknown') })
+    } catch (error) { if (token === generation.current) update({ ...next, status: 'unknown', error: errorTextOf(error) }) }
+    finally { inFlight.current = false; setBusy(false) }
+  }
+  const receipt = draft.receipt
+  return <Modal open={open} onClose={close} title={pt(t, 'ck.rounds.open')} closeLabel={t('cancel')}
+    description={pt(t, 'ck.rounds.hint')} footer={<>
+      <Button variant="ghost" onClick={close} disabled={busy}>{t('cancel')}</Button>
+      {draft.status === 'unknown' || draft.status === 'checking'
+        ? <Button variant="primary" disabled={busy} onClick={() => { void checkReceipt() }}>{pt(t, 'ck.rounds.check')}</Button>
+        : draft.status !== 'saved' ? <Button variant="primary" disabled={busy || inactive || invalid || reasonInvalid || !rounds?.snapshot
+          || (draft.status !== 'pending' && (changed || rounds.pending))} onClick={() => { void submit() }}>
+          {pt(t, draft.status === 'pending' ? 'ck.rounds.recover' : 'ck.rounds.save')}</Button> : null}
+    </>}>
+    <RoundFacts rounds={rounds} />
+    {changed && draft.status !== 'saved' ? <div className="sa-hint sa-info-warn" role="alert">
+      {pt(t, 'ck.rounds.stale')}
+      {!locked ? <Button size="sm" variant="outline" onClick={() => update({ ...draft, ...frame(), body: undefined, content: '',
+        requestId: workflowRequestId('round'), status: 'idle', error: '' })}>{pt(t, 'ck.rounds.reviewLatest')}</Button> : null}
+    </div> : null}
+    <div className="sa-field-grid">
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.rounds.authorized')}</span>
+        <Input type="number" min="1" max={max} step="1" value={draft.maxRounds ?? ''} disabled={locked}
+          aria-invalid={invalid} aria-describedby="sa-round-number-hint" onChange={event => edit({ maxRounds: event.target.value })} />
+        <span id="sa-round-number-hint" className="sa-hint">{pt(t, 'ck.rounds.invalid', { max })}</span></label>
+      <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.rounds.reason')}</span>
+        <textarea className="sa-textarea" rows={3} maxLength={500} value={draft.reason ?? ''} disabled={locked}
+          aria-invalid={reasonInvalid} aria-describedby="sa-round-reason-hint" onChange={event => edit({ reason: event.target.value })} />
+        <span id="sa-round-reason-hint" className="sa-hint">{pt(t, 'ck.rounds.reasonInvalid')}</span></label>
+    </div>
+    {draft.error ? <p className="sa-error" role={draft.status === 'saved' ? 'status' : 'alert'}>{draft.error}</p> : null}
+    {['sending', 'checking', 'unknown'].includes(draft.status) ? <p role="status" className="sa-hint">
+      {pt(t, draft.status === 'sending' ? 'ck.rounds.saving' : draft.status === 'checking' ? 'ck.rounds.checking' : 'ck.rounds.unknown')}</p> : null}
+    {receipt ? <div role="status" className="sa-ck-round-receipt">
+      <p>{pt(t, 'ck.rounds.saved', { before: receipt.previous?.authorized ?? '—', after: receipt.next?.authorized ?? '—' })}</p>
+      <p className="sa-hint">{pt(t, 'ck.rounds.receipt', { id: receipt.id, actor: receipt.actor?.id ?? '—', at: receipt.at ?? '—' })}</p>
+    </div> : <p className="sa-hint sa-mono sa-ck-wrap">requestId: {draft.requestId ?? '—'}</p>}
+  </Modal>
+}
+
+function RangeModal(props) {
+  return props.goal?.workflow && props.goal.workflow.legacy !== true
+    ? <WorkflowRoundsModal {...props} /> : <LegacyRangeModal {...props} />
+}
+
+function LegacyRangeModal({ goal, open, onClose, onSaved }) {
   const { t, call, notify } = usePanel()
   const [form, setForm] = useState({ scope: '', env: '', mode: 'loop', maxRounds: '', maxTickets: '', budget: '' })
   // §13.1: an empty scope is not "no scope", it is the repository's whole AC table. Reviewed users kept widening a
@@ -4381,7 +4630,7 @@ function RangeModal({ goal, open, onClose, onSaved }) {
       maxRounds: maxRoundsOf(goal) || '',
       maxTickets: maxTicketsOf(goal) || '',
     })
-  }, [open, goal])
+  }, [open, goal?.id])
   const save = useAction(async () => {
     const scope = scopeOfText(form.scope)
     await call('POST engine/goal/:id/action', { id: goal.id, body: { action: 'goal.range', payload: {
@@ -4391,7 +4640,7 @@ function RangeModal({ goal, open, onClose, onSaved }) {
     // §13.5 v0: this edits the goal in place (a stopped goal resumes); nothing reopens, so the toast says that. The
     // 「打开确认卡草稿」form of `goal.range` is not implemented in v0 and the doc says so.
     notify(pt(t, goal?.stopped ? 'ck.action.rangeResumed' : 'ck.action.rangeSaved'))
-    onSaved?.()
+    try { await onSaved?.() } catch (error) { notify(errorTextOf(error)) }
     onClose()
   })
   return <Modal open={open} onClose={onClose} title={pt(t, 'ck.range.title')}
@@ -5129,7 +5378,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     {state === 'bootstrap' ? null : <PhaseLanes goal={goal} queue={queue} onOpen={openTicket} />}
     {phase || state === 'bootstrap' ? null : <TicketsBlock goal={goal} queue={queue} onOpen={openTicket} />}
     <ComplianceCard goal={goal} />
-    <WorkflowBlock goal={goal} confirmTarget={actions.confirmTarget} verifyIntegration={actions.verifyIntegration} createIntegration={actions.createIntegration} acceptException={actions.acceptException}
+    <WorkflowBlock goal={goal} adjustRounds={actions.openRange} confirmTarget={actions.confirmTarget} verifyIntegration={actions.verifyIntegration} createIntegration={actions.createIntegration} acceptException={actions.acceptException}
       confirmScope={actions.confirmScope} bindCandidate={actions.bindCandidate} importValidation={actions.importValidation}
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
       reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
@@ -5420,20 +5669,10 @@ export function CockpitPage({ route }) {
       try { await reloadAll() } catch (error) { notifyError(error) }
       return data
     },
-    retryNode: nodeId => {
-      // AC-022：带上页面看到的契约修订/被测版本，旧页面不能把重试落到新版本上；requestId 让重复点击幂等。
-      const contract = selected?.workflow?.contract ?? {}
-      const storageKey = `sa.nodeRetry.v1:${selected?.id ?? ''}:${nodeId}:${contract.revision ?? ''}:${contract.target ?? ''}`
-      let requestId = ''
-      try { requestId = globalThis.localStorage?.getItem(storageKey) || '' } catch { /* private mode */ }
-      if (!requestId) {
-        requestId = `retry-${String(nodeId).slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-        try { globalThis.localStorage?.setItem(storageKey, requestId) } catch { /* storage unavailable */ }
-      }
-      void run.run('workflow.retry', { nodeId, expectedRevision: contract.revision,
-        expectedTarget: contract.target, requestId }, 'ck.wf.node.retriedToast', { id: nodeId }).then(ok => {
-        if (ok) { try { globalThis.localStorage?.removeItem(storageKey) } catch { /* storage unavailable */ } }
-      })
+    retryNode: async (nodeId, body) => {
+      const data = await act('workflow.retry', body)
+      await reloadAll().catch(notifyError)
+      return data
     },
     resolveFinding: (findingId, note, expected) => run.run('workflow.resolve-finding', { findingId, note, ...expected }, 'ck.wf.finding.resolvedToast', { id: findingId }),
     correction,
@@ -5589,6 +5828,6 @@ export function CockpitPage({ route }) {
       ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, surface.current)
       : null}
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
-    <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => { void reload() }} />
+    <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => reloadAll()} />
   </div>
 }

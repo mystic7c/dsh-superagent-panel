@@ -2166,6 +2166,47 @@ check('cockpit opens on the goal that needs you',
       && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
     JSON.stringify(lastGoalAction))
   const savedWorkflow = goalsState.items[0].workflow
+  // AC-GOAL-009: Host eligibility, not iterations >= cap, decides whether verification can be retried.
+  goalsState.items[0].workflow = { ...savedWorkflow,
+    rounds: { authorized: 2, repoLimit: 5, effective: 2, used: 2, revision: 0,
+      authorization: 'initial', snapshot: 'round-render-snapshot' },
+    nodes: (savedWorkflow.nodes ?? []).map(node => node.id === 'review' ? { ...node,
+      retryEligibility: { allowed: false, kind: 'rework', reason: '达到轮次上限，先授权调额',
+        reasonCode: 'workflow.iteration-limit', snapshot: 'retry-render-snapshot' } } : node) }
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(400)
+  const roundFacts = rootElement.querySelector('.sa-ck-rounds')
+  check('AC-GOAL-009 授权、仓库限制、有效额度与已用轮次分别可读',
+    /工作流轮次/.test(roundFacts?.textContent ?? '') && /授权.*2/.test(roundFacts?.textContent ?? '')
+      && /仓库.*5/.test(roundFacts?.textContent ?? '') && /有效.*2/.test(roundFacts?.textContent ?? '')
+      && /已用.*2/.test(roundFacts?.textContent ?? ''), roundFacts?.textContent)
+  const exhaustedRetry = [...rootElement.querySelectorAll('.sa-ck-wf button')].find(node => node.textContent === '重试节点')
+  check('AC-GOAL-009 无效返工被禁用且原因就地可读', exhaustedRetry?.disabled === true
+    && /先授权调额/.test(exhaustedRetry.parentElement?.textContent ?? ''), exhaustedRetry?.parentElement?.textContent)
+  const adjustRounds = [...(roundFacts?.querySelectorAll('button') ?? [])].find(node => /授权轮次/.test(node.textContent))
+  adjustRounds?.click()
+  await sleep(200)
+  const roundInput = rootElement.querySelector('.sa-modal input[type="number"]')
+  const roundReason = rootElement.querySelector('.sa-modal textarea')
+  const inputProps = roundInput && Object.keys(roundInput).find(name => name.startsWith('__reactProps'))
+  const reasonProps = roundReason && Object.keys(roundReason).find(name => name.startsWith('__reactProps'))
+  if (inputProps) roundInput[inputProps].onChange({ target: { value: '3' } })
+  if (reasonProps) roundReason[reasonProps].onChange({ target: { value: '保留本次调额依据' } })
+  await sleep(100)
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(400)
+  check('AC-GOAL-009 轮询不覆盖调额草稿，整数边界与说明关联可访问',
+    rootElement.querySelector('.sa-modal input[type="number"]')?.value === '3'
+      && rootElement.querySelector('.sa-modal textarea')?.value === '保留本次调额依据'
+      && roundInput?.getAttribute('max') === '5' && Boolean(roundInput?.getAttribute('aria-describedby')),
+    `modal=${Boolean(rootElement.querySelector('.sa-modal'))} value=${rootElement.querySelector('.sa-modal input[type="number"]')?.value ?? '∅'}`
+      + ` max=${roundInput?.getAttribute('max') ?? '∅'} desc=${roundInput?.getAttribute('aria-describedby') ?? '∅'}`
+      + ` html=${roundFacts?.innerHTML?.slice(0, 220) ?? '∅'}`)
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(150)
+  goalsState.items[0].workflow = savedWorkflow
+  rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
+  await sleep(400)
   goalsState.items[0].workflow = { ...savedWorkflow, status: 'active', outcome: 'passed',
     acceptanceDigest: 'acceptance-render-snapshot', nodes: [
       { id: 'verify-acs', kind: 'program', taskRole: 'verify-acs', status: 'succeeded' },
