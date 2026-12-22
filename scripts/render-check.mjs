@@ -514,7 +514,7 @@ const goalsState = {
       progress: { passed: 5, total: 9, byType: { 单测: [3, 3], UAT: [2, 6] }, conditions: [] },
       nextAction: '', needsHuman: true, needsHumanKind: 'stopped', needsHumanReason: '范围选错了',
       // The host's actionsOf() sends this set for a stopped goal (§13.5): resume, close, narrow, and add a correction.
-      actions: ['goal.resume', 'goal.close', 'goal.range', 'correction.create'],
+      actions: ['goal.resume', 'goal.close', 'goal.range', 'correction.create', 'goal.delete'],
     },
   }, {
     // §5.3/§13.3: a repository without an AC table never starts a convergence round — it self-bootstraps at round 0 and
@@ -2122,6 +2122,14 @@ check('cockpit opens on the goal that needs you',
   check('a successful finding resolution closes its dialog', !rootElement.querySelector('.sa-modal'), 'dialog still open')
   // 动作后重查一次台账节点：上一步可能触发目标重载，旧引用未必还在文档里。
   const exceptions = [...((main?.querySelector('.sa-ck-wf'))?.querySelectorAll('button') ?? [])]
+  const confirmPassButtons = [...rootElement.querySelectorAll('.sa-ck-ac-row button')]
+    .filter(node => (node.textContent ?? '').trim() === '确认通过')
+  check('D-02：待收口 AC 行提供逐条确认入口（对应 ac.confirm），已通过/已带例外的行不重复提供',
+    confirmPassButtons.length === 3
+      && rootElement.querySelector('.sa-ck-ac-row[data-ac-id="AC-4"]')?.querySelector('button')?.textContent?.trim() === '确认通过'
+      && !rootElement.querySelector('.sa-ck-ac-row[data-ac-id="AC-1"]')?.textContent?.includes('确认通过')
+      && !rootElement.querySelector('.sa-ck-ac-row[data-ac-id="AC-2"]')?.textContent?.includes('确认通过'),
+    `${confirmPassButtons.length} confirm buttons`)
   const exceptionButton = exceptions.find(node => (node.textContent ?? '').trim() === '接受例外')
   check('a current failure offers an exception, an excepted one does not repeat the offer',
     exceptions.length > 0 && exceptions.filter(node => (node.textContent ?? '').trim() === '接受例外').length === 1,
@@ -2704,6 +2712,31 @@ check('cockpit opens on the goal that needs you',
   const stoppedCard = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000002/.test(node.textContent ?? ''))
   check('a stopped goal still shows its partial progress', /5\/9 AC/.test(stoppedCard?.textContent ?? ''),
     stoppedCard?.textContent?.slice(0, 120) ?? 'no stopped card')
+  // D-07：已停止目标提供删除入口，确认框说明级联影响，提交 goal.delete 时带 confirm 与 requestId。
+  const stoppedAgain = [...rootElement.querySelectorAll('.sa-ck2-row')].find(node => /G-000002/.test(node.textContent ?? ''))
+  stoppedAgain?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const deleteButton = [...(rootElement.querySelector('.sa-ck-main')?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '删除目标')
+  deleteButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  const deleteDialog = document.querySelector('.sa-modal')
+  check('D-07：停止目标的删除确认框列出级联影响与不可恢复提示',
+    Boolean(deleteButton) && Boolean(deleteDialog)
+      && /删除这个目标/.test(deleteDialog?.textContent ?? '')
+      && /收口 \d+ 张非终态工单/.test(deleteDialog?.textContent ?? '')
+      && /归档工作流台账/.test(deleteDialog?.textContent ?? '')
+      && /不可恢复/.test(deleteDialog?.textContent ?? ''),
+    (deleteDialog?.textContent ?? 'no delete dialog').slice(0, 220))
+  const deleteConfirm = [...(deleteDialog?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === '确认删除')
+  deleteConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(500)
+  check('D-07：确认删除提交 goal.delete 且带 confirm 与 requestId',
+    lastGoalAction?.id === 'G-000002' && lastGoalAction?.action === 'goal.delete'
+      && lastGoalAction?.payload?.confirm === true
+      && typeof lastGoalAction?.payload?.requestId === 'string' && lastGoalAction.payload.requestId.length > 8,
+    JSON.stringify(lastGoalAction))
   // §13.3「新增范围走新目标并链接原目标证据」: the projection carries `from`, so the sheet has to show the origin and open it.
   const fromChip = rootElement.querySelector('.sa-ck-from')
   check('a goal cut from another one says so and links back to it (§13.3)',

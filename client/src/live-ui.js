@@ -515,7 +515,7 @@ export const TICKET_VIEW = {
   'deploy-failed': { state: 'error', tone: 'danger', group: 'failed', needsHuman: true, primary: 'redeliver' },
   // Run-level statuses the executor writes without a Ticket phase of their own: a stopped run, and a run that cleared
   // its gates but has not handed off yet. Without these the UI printed "状态未知（stopped）" / "交付时：状态未知".
-  stopped: { state: 'idle', tone: 'neutral', group: 'queued', needsHuman: false, primary: 'none' },
+  stopped: { state: 'idle', tone: 'neutral', group: 'done', needsHuman: false, primary: 'none' },
   'gates-passed': { state: 'idle', tone: 'success', group: 'working', needsHuman: false, primary: 'none' },
 }
 
@@ -525,6 +525,10 @@ export const TICKET_VIEW = {
  */
 export function ticketBaseView(ticket) {
   const key = ticket?.status ?? ticket?.stage
+  // D-06：旧现场里“已停止但停在 ready + stop.confirmedAt”的工单显示为已停止，而不是回到“就绪/排队”。
+  if (ticket?.status === 'ready' && ticket?.stop?.confirmedAt) {
+    return { key: 'stopped', ...TICKET_VIEW.stopped, labelKey: 'ticketState.stopped' }
+  }
   if (ticket?.repoAcceptance === 'merged' && ticket?.status === 'merged') {
     return { key: 'merged', state: 'idle', tone: 'success', group: 'waiting', needsHuman: true, primary: 'accept',
       labelKey: 'ticketState.merged' }
