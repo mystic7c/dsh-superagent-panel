@@ -2,7 +2,17 @@
 
 新接手的 Agent 从这里确认项目目标、已验证的结果和下一步，再用工单、当前工作树与 PR 核对。项目级交接记录跨会话仍然成立的进展。单项任务的交接随该工单或 PR 保存。
 
-## 当前修订 · 2026-12-21 · fix/g000094-execution-chain（G-000094 完整执行链）
+## 当前修订 · 2026-12-22 · fix/pending-defects-2026-12-22（D-01/D-02/D-05/D-06/D-07）
+
+交付分支 `fix/pending-defects-2026-12-22` 基于 develop `8cc9dbe`，处理 `../pending-defects-2026-12-21.md` 核对后仍未修复的 5 条缺陷（D-03/D-04 已由 PR #326 修复，D-08–D-17 与 P0-3 已在 develop）：
+
+- **D-01/D-02/D-05 等待节点投影**：工作流节点按 `lastError.reasonI18n` 统一生成可读标题/原因/详情与可用动作（轮次上限→调高授权轮次/叫停/收口，AC 未收口→去验证台账确认 AC/叫停/收口，报告无效→重试/叫停/收口，未知 code 回退通用文案），nextAction、needsHumanReason 与 attention 共用同一来源；验证类节点 waiting-human/waiting-external 投影 `pendingAcs`（含复核通过后的 `suggestedObserved`/`suggestedEvidenceRefs` 预填）、`acCounts` 与 `ledgerOutcome`；非阻塞节点不再投影历史 `lastError`，`reworkPatch` 重置待命节点清 `summary`/`summaryI18n`。驾驶舱 attention 展示节点级原因/详情，节点行按阻塞原因给主操作，逐 AC 台账为待收口 AC 提供「确认通过」弹窗（对应 `ac.confirm`）。
+- **D-06 已停止目标工单收口**：`stopOpenTickets` 按状态收口全部非终态工单（queued/ready/preparing 及 waiting 类→`stopped`，working/running 停止请求标记 terminal、执行器确认后落 `stopped`，workflow-held→`superseded`，等待回答的挂起 run 记 abandoned）；`goal.stop`/群「停」同步挂起工作流台账，`goal.resume`/改范围/开队列只恢复台账不复活旧工单；`goalsView().queue` 排除 `superseded/stopped` 与 stopped 目标的工单；加载时幂等收口存量 stopped 目标遗留工单；`stopped` 纳入 ticket-status done，旧 `ready + stop.confirmedAt` 显示为已停止。
+- **D-07 目标删除与级联**：新增 `goal.delete`（仅 stopped/queued/blocked，进行中或 done 拒绝；`confirm: true` + `requestId` 幂等，同键异内容冲突；working/running/preparing 工单先 409）；级联先清理本地 worktree/分支（失败中止并保留目标；保留远端分支与 PR），再原子置非终态工单 `dismissed`（reason=goal-deleted）、关闭验收记录、归档工作流台账到 `workflow-archive/`、强制关闭协同并停止未完成任务、停止/退出目标范围岗位实例、解析 inbox/attention pins、清理待发通知与现场占用，最后移除目标并写入 `goals.json` `deletions` 审计（同 requestId 重放返回原结果）；`goal.cancel` 复用同一级联；驾驶舱增加「删除目标」入口与级联影响确认框。`docs/reference/goal-contract.md` 与 `docs/pages.md` 已同步。
+
+验证：`npm run gates` 15/15 通过（283.1 秒）；Host 全量回归 2635/2635，release tests 12/12，render-check 通过（1 项既有 UAT 归属夹具跳过）并新增 D-02/D-07 断言；新增 D-01/D-02/D-05/D-06/D-07 回归测试（goals-attention 3、goals 1、workflow-run 1、engine-goals 3、executor 1、goal-delete 4 及既有 stop/lifecycle 测试更新）。未做真实浏览器/Desktop 点击验收，未操作 Desktop profile 或真实现场，未发布/未升版本。已观察到 D-03 口径差异（授权轮次可调到低于已用但不回退已用计数）保留待确认。
+
+## 历史修订 · 2026-12-21 · fix/g000094-execution-chain（G-000094 完整执行链）
 
 交付分支 `fix/g000094-execution-chain`（PR #325）在 develop `45c347c`（1.8.8-2 后）上继续修复 G-000094 暴露的执行链与协同问题，同时保留前轮已合并的 D-08–D-11：
 
