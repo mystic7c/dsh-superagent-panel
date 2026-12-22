@@ -261,7 +261,7 @@ export function apply(ctx, config = {}) {
         }
         // M12：验证台账记录（投影背后的原始记录，含被拒/过期/例外）。
         if (method === 'GET' && second === 'goal' && third && segments[3] === 'validations') {
-          send(res, 200, await engine.workflowValidations(third))
+          send(res, 200, await engine.workflowValidations(third, { requestId: url.searchParams.get('requestId') ?? undefined }))
           return
         }
         // Standing notes for one bot, injected into the next round (the store writes bot-notes/<botId>.md).
