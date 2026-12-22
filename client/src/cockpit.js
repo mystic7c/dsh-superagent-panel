@@ -5397,7 +5397,7 @@ export function CockpitPage({ route }) {
   const { t, navigate, call, notify, surface } = usePanel()
   const panel = usePanelData()
   // 自主推进按 15 秒调度推进；驾驶舱同频回读，运行时节点/候选变化不至于半分钟才出现。
-  const list = useLiveResource('engine/goals', { cached: 1 }, 15000)
+  const list = useLiveResource('engine/goals', {}, 15000, { pollQuery: { cached: 1 } })
   // 「需要你」工作台把目标级需要与工单级 blocking 待办放在同一处；只有 Host 暴露 inbox 时才请求（旧 Host 不 404 轮询）。
   const inbox = useLiveResource('engine/inbox', {}, 30000, { enabled: Boolean(panel.data?.inbox) })
   const [filter, setFilter] = useState(() => {
