@@ -219,11 +219,13 @@ export function useLiveResource(route, params, intervalMs = 30000, options = {})
   const { call } = usePanel()
   const enabled = options.enabled !== false
   const request = params ?? {}
-  const key = `${route}|${JSON.stringify(request)}`
-  const load = useCallback(() => {
+  const pollQuery = options.pollQuery ?? {}
+  const key = `${route}|${JSON.stringify(request)}|${JSON.stringify(pollQuery)}`
+  const load = useCallback((manual = false) => {
     if (!enabled) return Promise.resolve(undefined)
     const pathNames = [...route.matchAll(/:(\w+)/g)].map(match => match[1])
     const query = Object.fromEntries(Object.entries(request).filter(([name]) => !pathNames.includes(name)))
+    if (!manual) Object.assign(query, pollQuery)
     return call(`GET ${route}`, { ...request, query })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the stable identity of params
   }, [call, route, key, enabled])

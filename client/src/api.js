@@ -91,10 +91,10 @@ export function usePoll(load, deps, intervalMs = 5000) {
     // New deps mean "different page of data": the previous document must not stay on screen while the new one loads
     // (it also kept the old error alive, so a working id could open showing the last id's failure).
     setState(previous => (previous.data === undefined && previous.error === undefined ? previous : {}))
-    const once = async () => {
+    const once = async (manual = false) => {
       clearTimeout(timer)
       try {
-        const value = await loader.current()
+        const value = await loader.current(manual)
         if (active) setState(previous => same(previous.data, value) ? (previous.error ? { data: previous.data } : previous) : { data: value })
       } catch (failure) {
         if (active) setState(previous => ({ ...previous, error: failure instanceof Error ? failure : new Error(String(failure)) }))
@@ -102,10 +102,11 @@ export function usePoll(load, deps, intervalMs = 5000) {
         if (active) timer = setTimeout(run, document.hidden ? intervalMs * HIDDEN_FACTOR : intervalMs)
       }
     }
-    const run = () => (queue = queue.then(once))
+    const run = (manual = false) => (queue = queue.then(() => once(manual)))
     const shown = () => { if (!document.hidden) void run() }
-    refresh.current = run
-    const unregister = registerReload?.(run)
+    const reloadNow = () => run(true)
+    refresh.current = reloadNow
+    const unregister = registerReload?.(reloadNow)
     void run()
     document.addEventListener('visibilitychange', shown)
     return () => { active = false; clearTimeout(timer); document.removeEventListener('visibilitychange', shown); unregister?.() }
