@@ -2022,7 +2022,7 @@ export function BotsCard() {
  */
 function BotGoals({ botId }) {
   const { t, navigate } = usePanel()
-  const list = useLiveResource('engine/goals', {}, 30000)
+  const list = useLiveResource('engine/goals', { cached: 1 }, 30000)
   const goals = (Array.isArray(list.data?.goals) ? list.data.goals : [])
     .filter(entry => entry && entry.id && Array.isArray(entry.projection?.participants)
       && entry.projection.participants.some(item => item?.bot === botId))
@@ -2203,7 +2203,7 @@ export function LiveSettingsPage({ route }) {
   const { t, notify, navigate } = usePanel()
   const { data, error, reload, actions } = usePanelData()
   // UI-05 生效预览读取同一目标投影统计受影响目标数；Host 不支持时留空，预览退化为工单负载与通用说明。
-  const impactGoals = useLiveResource('engine/goals', {}, 30000)
+  const impactGoals = useLiveResource('engine/goals', { cached: 1 }, 30000)
   // The Worker group shows what the CLIs are actually configured with — the binary the executor will spawn and the
   // models their own config files name — so neither is typed in by hand.
   const [botCatalog, setBotCatalog] = useState({})

@@ -224,7 +224,7 @@ export function apply(ctx, config = {}) {
         }
         // §13 Goals: the cockpit read model (every open goal's projection + the convergence queue).
         if (method === 'GET' && second === 'goals' && third === undefined) {
-          send(res, 200, await engine.readGoalsView())
+          send(res, 200, await engine.readGoalsView({ cached: url.searchParams.get('cached') === '1' }))
           return
         }
         // Drafting allocates nothing: the card the client renders comes from here, and only POST engine/goals opens it.
