@@ -1,5 +1,13 @@
 # 超级智能体面板开发交接
 
+## 当前在手 · 2026-12-22 · ml-ebs 本地 Agent UAT
+
+在独立 `feature/ml-ebs-closed-loop-2026-12-22` 分支纳入原有的 `sourceTask/taskCoverage` 改动，新增 `change@5`（仅新建且范围含 UAT AC 的 ml-ebs 目标固定使用）。链路为独立复核 → 冻结候选 `scripts/dev.sh` 本地服务 → 独立 UAT 岗逐 AC 报告/导入 → `validate-acs` → 交付与 `pr-ready` → `await-deploy`。本地服务记录候选、进程组、端口、环境和停止收据；端口占用、候选漂移、未知退出阻止自动重放。逐目标权限通过目标草稿的 `uatPermissions` 显式提供；缺角色账号引用、专用数据或 CUX 写权限时启动节点等待，不执行真实测试。
+
+验证：全仓 `npm run gates` 15/15 通过（284.3 秒）；随后补逐项操作证据引用的可读性核对及 UAT 报告失败时的服务停止，`verification.test.js` 22/22、`workflow-run.test.js` 106/106 通过。针对性工作流/目标测试 265/265、隔离服务/模板/岗位测试 25/25、`check:js` 通过。隔离 DSH profile 的 bundle 组合、Host 激活和页面 200 已验证，Desktop 未操作。未执行真实 ml-ebs UAT：`AC-IMPORT-016` 的正式表行目前只在 ml-ebs 未提交的本地规格改动中，`dev` 候选不可见；业务/审计/管理员/无权测试账号及专用数据也尚未供本次目标使用。MR/CI/部署真实状态未验证。下一步需在候选分支纳入该 AC 后，以获准测试环境和账号跑一次真实目标，核对 Agent 报告、证据引用、部署状态与最终人工对账。现有 `sourceTask/taskCoverage` 仅提示，未当作任务来源版本门禁或自动回写。
+
+集成进展：`fix/pending-defects-2026-12-22` 经 PR #327 合入 `develop`；feature 合并该提交后，补齐目标停止/恢复/删除时的本地服务安全停止。合并后的全仓门禁 15/15 通过（285.9 秒，Host 2643/2643）；新增未知启动时拒绝删除测试单独通过。feature PR 的远端 CI 与合并状态以当前 PR 为准。
+
 新接手的 Agent 从这里确认项目目标、已验证的结果和下一步，再用工单、当前工作树与 PR 核对。项目级交接记录跨会话仍然成立的进展。单项任务的交接随该工单或 PR 保存。
 
 ## 当前修订 · 2026-12-22 · fix/pending-defects-2026-12-22（D-01/D-02/D-05/D-06/D-07）
