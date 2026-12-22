@@ -10,6 +10,15 @@
 
 新接手的 Agent 从这里确认项目目标、已验证的结果和下一步，再用工单、当前工作树与 PR 核对。项目级交接记录跨会话仍然成立的进展。单项任务的交接随该工单或 PR 保存。
 
+## 当前修订 · 2026-12-22 · fix/first-enable-timeout（首次启用超时与占位符）
+
+交付分支 `fix/first-enable-timeout` 基于 develop `81367c0`，处理安装最新版后首次启用插件报「请求超时（{seconds} 秒无响应）」与宿主断开：
+
+- **根因**：`createEngine()` 加载后 `Engine.start()` 又完整加载一次；加载与投影时每个目标调用 `OperationsStore.all()` 克隆整份约 16MB 运行台账，启动收口历史 stopped 目标又逐目标重写约 16MB `live-state.json` 并重复 claim 已停止的工作流台账。真实状态冷启动约 26 秒，超过客户端 20 秒读超时；同时 `PanelProvider` 的 caller 丢弃了 i18n 插值参数，超时文案原样显示 `{seconds}`。
+- **修改**：`lib/live/operations.js` 增加只读 `readAll()`，`workflowRoundContext` 与 `goalContext` 使用未克隆视图；`Engine` 记录加载态，`start()` 仅在未加载或 `stop()` 后重载；`stopOpenTickets` 无待收口工单时跳过整份状态写入；`syncGoalWorkflowStopped` 复用预加载的只读台账，已 stopped/completed 不再 claim/重写；`client/src/api.js` 转发 `(key, values)` 并重建 client 产物。
+- **验证**：全仓 `npm run gates` 15/15（282.8 秒；Host 2648/2648、release 12/12、render 940/940，1 个 UAT 环境跳过）；真实状态只读副本冷启动加载 13.1 秒→1.9 秒，`start()` 再次加载约 13 秒→36 毫秒，缓存目标视图 16 毫秒、权威视图 203 毫秒。
+- **未决/下一步**：本机 desktop profile 仍安装 1.8.8-5 旧包且未操作；合入并发布新版本后，用 tarball 安装到 desktop 复验首次启用（已停止目标的存量数据应直接走只读收口，不再超时）。
+
 ## 当前修订 · 2026-12-22 · fix/pending-defects-2026-12-22（D-01/D-02/D-05/D-06/D-07）
 
 交付分支 `fix/pending-defects-2026-12-22` 基于 develop `8cc9dbe`，处理 `../pending-defects-2026-12-21.md` 核对后仍未修复的 5 条缺陷（D-03/D-04 已由 PR #326 修复，D-08–D-17 与 P0-3 已在 develop）：

@@ -181,7 +181,7 @@ export function PanelProvider({ t, openSession = noSession, currentSessionId = n
   navigate = stay, back = stay, backLabel = '', route, children }) {
   const copy = useRef(t)
   copy.current = t
-  const call = useMemo(() => caller(key => copy.current(key)), [])
+  const call = useMemo(() => caller((key, values) => copy.current(key, values)), [])
   const [toast, setToast] = useState()
   const surface = useRef(null)
   const reloaders = useRef(/** @type {Set<() => Promise<void>>} */ (new Set()))

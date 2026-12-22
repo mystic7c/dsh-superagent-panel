@@ -8686,6 +8686,32 @@ console.log('STEP pure projections')
     typeof settled === 'string' ? settled : JSON.stringify({ status: settled?.status, details: settled?.details, message: settled?.message }))
 }
 {
+  // The provider's caller re-reads the current `t` on every render; it must forward interpolation values too, or the
+  // timeout message literally showed `{seconds}`.
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = ReactDOM.createRoot(host)
+  let settle
+  const answer = new Promise(resolve => { settle = resolve })
+  const CallerTimeout = () => {
+    const { call } = usePanel()
+    React.useEffect(() => {
+      call('GET hang', { timeoutMs: 500 }).then(() => settle('resolved'), failure => settle(failure))
+    }, [])
+    return null
+  }
+  try {
+    root.render(React.createElement(PanelProvider, { t }, React.createElement(CallerTimeout)))
+    // Raw timer, not the compressed `sleep`: this race must outlast the real 500ms transport timeout.
+    const failure = await Promise.race([answer, new Promise(resolve => setTimeout(() => resolve('still pending'), 2500))])
+    const message = typeof failure === 'string' ? failure : String(failure?.message ?? '')
+    check('the provider caller interpolates timeout seconds instead of printing the placeholder',
+      failure && typeof failure === 'object' && failure.details?.timeout === true
+        && !message.includes('{seconds}') && message.includes(String(Math.round(500 / 1000))),
+      message)
+  } finally { root.unmount(); host.remove() }
+}
+{
   // No thread selected means no request: the route used to encode `undefined` and poll `engine/thread/undefined`.
   const host = document.createElement('div')
   document.body.appendChild(host)
