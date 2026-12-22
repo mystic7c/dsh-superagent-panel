@@ -295,6 +295,15 @@ Object.assign(PAGE_TEXT, {
   'ck.action.stopped': ['已叫停目标 {id}。', 'Stopped goal {id}.'],
   'ck.action.cancelled': ['已取消目标 {id}。', 'Cancelled goal {id}.'],
   'ck.action.closed': ['已收口归档目标 {id}。', 'Closed goal {id}.'],
+  'ck.action.delete': ['删除目标', 'Delete goal'],
+  'ck.action.deleteTitle': ['删除这个目标', 'Delete this goal'],
+  'ck.action.deleteHint': ['删除会移除目标记录并级联收口其工单（清理本地 worktree/分支，保留远端分支与 PR）、归档工作流台账、关闭协同并清理收件箱与待发通知。不可恢复。',
+    'Deleting removes the goal record and cascade-closes its Tickets (local worktree/branch cleaned; remote branch and PR kept), archives the workflow ledger, closes collaboration and clears inbox items and pending notifications. This cannot be undone.'],
+  'ck.action.deleteConfirm': ['确认删除', 'Delete'],
+  'ck.action.deleteDone': ['已删除目标 {id}', 'Deleted goal {id}'],
+  'ck.action.deleteTickets': ['将收口 {count} 张非终态工单（清理本地 worktree/分支，保留远端 PR 与分支）', 'Will close {count} non-terminal Tickets (local worktree/branch cleaned; remote branch and PR kept)'],
+  'ck.action.deleteWorkflow': ['将归档工作流台账（{count} 份）', 'Will archive the workflow ledger ({count} ledger)'],
+  'ck.action.deleteKeep': ['目标记录移除后不可恢复；工单保留 goalId，队列不再显示该目标。', 'The removed goal record cannot be recovered; Tickets keep goalId and the queue stops showing the goal.'],
   'ck.action.rangeSaved': ['已按新范围生效。', 'Saved the new scope.'],
   // Stopped goals resume through a range change (the stop notice points here), and saying so is the whole point of it.
   'ck.action.rangeResumed': ['已按新范围生效，目标继续跑。', 'Saved the new scope; the goal is running again.'],
@@ -915,6 +924,12 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.node.source.other': ['（其他来源）', ' (other source)'],
   'ck.wf.node.retry': ['重试节点', 'Retry node'],
   'ck.wf.node.retriedToast': ['已把 {id} 放回待派', 'Node {id} is pending again'],
+  'ck.wf.node.adjustRounds': ['调高轮次上限', 'Raise authorized rounds'],
+  'ck.wf.node.openLedger': ['去验证台账确认 AC', 'Open the ledger to confirm ACs'],
+  'ck.wf.ac.confirmPass': ['确认通过', 'Confirm pass'],
+  'ck.wf.ac.confirmTitle': ['确认 AC 通过', 'Confirm AC as passed'],
+  'ck.wf.ac.confirmHint': ['只确认这一条待收口 AC 通过；依据会作为人工验证记录写入台账。', 'Confirms this pending AC as passed; the note becomes a human verification record in the ledger.'],
+  'ck.wf.ac.confirmedToast': ['已确认 AC {ac} 通过', 'AC {ac} confirmed as passed'],
   'ck.wf.range': ['契约范围', 'Contract scope'],
   'ck.wf.range.confirmed': ['已确认 · 修订 {revision} · {env} · {at}', 'Confirmed · r{revision} · {env} · {at}'],
   'ck.wf.range.never': ['契约范围尚未确认', 'Contract scope not confirmed'],
@@ -1451,8 +1466,14 @@ const attentionItemView = (t, goal, raw) => {
     const role = String(raw?.role ?? node?.taskRole ?? '')
     const summary = node ? codedText(t, node.summary, node.summaryI18n) : ''
     const stageText = phaseTextOf(t, stage)
-    const title = summary || role || stageText || String(raw?.nodeId ?? '')
-    const detail = [stageText, role && role !== title ? role : ''].filter(Boolean).join(' · ')
+    // D-01：Host 按节点 lastError.reasonI18n 投影可读原因；旧 Host 缺字段时仍回退到摘要/角色文案。
+    const blockTitle = codedText(t, raw?.title ?? '', raw?.titleI18n)
+    const blockReason = codedText(t, raw?.reason ?? '', raw?.reasonI18n)
+      || (node ? codedText(t, node.lastError?.reason ?? '', node.lastError?.reasonI18n) : '')
+    const blockDetail = codedText(t, raw?.detail ?? '', raw?.detailI18n)
+    const title = blockTitle || summary || role || stageText || String(raw?.nodeId ?? '')
+    const detail = [blockReason, blockDetail].filter(Boolean).join(' · ')
+      || [stageText, role && role !== title ? role : ''].filter(Boolean).join(' · ')
     return { ...base, nodeId: raw?.nodeId, title, label: pt(t, 'ck.needs.kind.workflowNode'),
       action: pt(t, 'ck.needs.action.openNode'), detail }
   }
@@ -2641,9 +2662,17 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, adjustRounds, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
+function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, adjustRounds, confirmAc, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t, call, notify } = usePanel()
   const wf = goal?.workflow
+  const ledgerRef = useRef(null)
+  const goLedger = () => {
+    const el = ledgerRef.current
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
+    const row = el?.querySelector?.('.sa-ck-ac-row:not([data-state="passed"]), .sa-ck-ac-row')
+    const button = row?.querySelector?.('button:not([disabled])')
+    if (button && typeof button.focus === 'function') button.focus({ preventScroll: true })
+  }
   const [dialog, setDialog] = useState(undefined)
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
@@ -2753,12 +2782,17 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
     setStaleConflict(undefined)
     setReplayNotice('')
     setTarget((kind === 'confirm' || kind === 'bind') && frozenCandidate ? frozenCandidate.commit : '')
+    // D-02：复核通过后可预填该 AC 的 observed/evidenceRefs 摘要，减少人工查找。
+    const suggested = kind === 'ac-confirm'
+      ? (wf.nodes ?? []).flatMap(node => Array.isArray(node.pendingAcs) ? node.pendingAcs : [])
+        .find(item => String(item?.acId ?? '') === String(acId ?? ''))
+      : null
     const importSeed = kind === 'import' ? JSON.stringify(acs.map(ac => ({
       acId: ac.id, result: 'passed', target: String(contract.target ?? ''),
       contractRevision: contract.revision, specDigest: String(contract.specDigest ?? ''),
       acDigest: String(ac.digest ?? ''), observed: '', evidenceRefs: [],
       verifier: { kind: 'program', id: 'gates' }, method: '',
-    })), null, 2) : ''
+    })), null, 2) : kind === 'ac-confirm' ? String(suggested?.suggestedObserved ?? '') : ''
     setReason(importSeed)
     setDialog({ kind, acId, findingId, error: '', expectedRevision: contract.revision, expectedTarget: contract.target,
       expectedFailureDigest: acs.find(ac => ac.id === acId)?.failureDigest,
@@ -3016,6 +3050,8 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
     else if (dialog.kind === 'scope') result = await confirmScope?.({ ...expected, requestId })
     else if (dialog.kind === 'bind') result = await bindCandidate?.({ candidate: target.trim(), ...expected, requestId })
     else if (dialog.kind === 'import') result = await importValidation?.({ records, ...expected, requestId })
+    else if (dialog.kind === 'ac-confirm') result = await confirmAc?.({ goalId: goal?.id, acId: dialog.acId,
+      result: 'passed', ...expected, requestId }, reason.trim())
     else if (dialog.kind === 'finding') result = await resolveFinding?.(dialog.findingId, reason.trim(), {
       ...expected,
       expectedFindingDigest: dialog.expectedFindingDigest, requestId })
@@ -3025,6 +3061,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
     const saved = result === true || outcome?.ok === true
     if (saved) {
       if (outcome?.data?.replayed === true) setReplayNotice(pt(t, 'ck.review.replayed'))
+      if (dialog.kind === 'ac-confirm') notify(pt(t, 'ck.wf.ac.confirmedToast', { ac: dialog.acId }))
       setStaleConflict(undefined); setDialog(undefined)
     }
     else if (outcome && outcome.ok === false) {
@@ -3319,11 +3356,14 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
               : node.status === 'failed' || node.status === 'blocked' || failedClose ? 'danger'
                 : node.status === 'waiting-human' || node.status === 'waiting-external' ? 'warning'
                 : node.status === 'running' || node.status === 'dispatching' ? 'info' : 'quiet'
+            const blockingNode = ['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
             const nodeText = node.summary
               ? codedText(t, node.summary, node.summaryI18n)
-              : typeof node.lastError === 'string'
+              : blockingNode && typeof node.lastError === 'string'
                 ? node.lastError
-                : codedText(t, node.lastError?.reason, node.lastError?.reasonI18n)
+                : blockingNode ? codedText(t, node.lastError?.reason, node.lastError?.reasonI18n) : ''
+            const nodeBlock = node.block && typeof node.block === 'object' ? node.block : null
+            const nodeActions = Array.isArray(nodeBlock?.actions) ? nodeBlock.actions.map(item => item?.id) : []
             const text = String(nodeText ?? '')
             const structured = parseStructuredReport(text)
             const displayText = structured ? structuredSummaryText(structured) : text
@@ -3363,6 +3403,9 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                     </button>
                   </span>
                   : <span className="sa-hint">{displayText}</span>) : '—'}
+                {nodeBlock?.detail || nodeBlock?.detailI18n
+                  ? <span className="sa-hint sa-ck-node-detail">{codedText(t, nodeBlock.detail ?? '', nodeBlock.detailI18n)}</span>
+                  : null}
               </td>
               <td><Tag tone={nodeTone}>{wfStateText(t, node.status)}</Tag></td>
               <td className="sa-ck-node-source">
@@ -3376,6 +3419,12 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
               <td><div className="sa-ck-row-actions">
                 {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
                   {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
+                {nodeActions.includes('adjust-rounds') && typeof adjustRounds === 'function'
+                  ? <Button size="sm" variant="outline" disabled={busy || disabled}
+                    onClick={() => adjustRounds()}>{pt(t, 'ck.wf.node.adjustRounds')}</Button> : null}
+                {nodeActions.includes('open-ledger')
+                  ? <Button size="sm" variant="outline" disabled={busy || disabled}
+                    onClick={goLedger}>{pt(t, 'ck.wf.node.openLedger')}</Button> : null}
                 {['failed', 'blocked', 'waiting-human', 'waiting-external'].includes(node.status)
                   ? <Button size="sm" variant="ghost" disabled={busy || disabled || node.retryEligibility?.allowed === false
                     || ['sending', 'checking', 'unknown', 'pending'].includes(retryRequests[node.id]?.status)}
@@ -3432,7 +3481,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
           : null}
       </div>)}
     </div> : null}
-    <div className="sa-ck-wf-rows sa-ck-ac-ledger">
+    <div className="sa-ck-wf-rows sa-ck-ac-ledger" ref={ledgerRef}>
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.acs')}</span>
         <span className="sa-hint">{acs.length}</span></div>
       <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.wf.acs')} tabIndex={0}>
@@ -3472,13 +3521,17 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                 {!ac.validity || ac.validity === 'current' ? (ac.reason || ac.evidenceRequest ? null : '—') : null}
               </td>
               <td><div className="sa-ck-row-actions">
+                {ac.state !== 'passed' && !ac.excepted && typeof confirmAc === 'function'
+                  ? <Button size="sm" variant="outline" disabled={busy || disabled || wf.status === 'completed'}
+                    onClick={() => open('ac-confirm', ac.id)}>{pt(t, 'ck.wf.ac.confirmPass')}</Button> : null}
                 {ac.reviewRun?.ticketId && ac.reviewRun?.runId
                   ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(ac.reviewRun.ticketId, ac.reviewRun.runId)}>
                     {pt(t, 'ck.wf.reviewRun')}</Button> : null}
                 {ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted
                   ? <Button size="sm" variant="ghost" disabled={busy || disabled || !ac.failureDigest} onClick={() => open('exception', ac.id)}>{pt(t, 'ck.wf.exception')}</Button>
                   : null}
-                {!ac.reviewRun?.ticketId && !(ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted) ? '—' : null}
+                {!ac.reviewRun?.ticketId && !(ac.state === 'failed' && (!ac.validity || ac.validity === 'current') && !ac.excepted)
+                  && !(ac.state !== 'passed' && !ac.excepted && typeof confirmAc === 'function') ? '—' : null}
               </div></td>
             </tr>
           })}</tbody>
@@ -3493,7 +3546,8 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
         : dialog?.kind === 'accept' ? 'ck.wf.accept' : dialog?.kind === 'finding' ? 'ck.wf.finding.title'
           : dialog?.kind === 'scope' ? 'ck.wf.confirmScopeTitle'
             : dialog?.kind === 'bind' ? 'ck.wf.bindTitle'
-              : dialog?.kind === 'import' ? 'ck.wf.importTitle' : 'ck.wf.confirmTitle')}
+              : dialog?.kind === 'import' ? 'ck.wf.importTitle'
+                : dialog?.kind === 'ac-confirm' ? 'ck.wf.ac.confirmTitle' : 'ck.wf.confirmTitle')}
       closeLabel={t('cancel')}
       footer={<>
         <Button variant="ghost" size="sm" onClick={() => { setDialog(undefined) }}>{pt(t, 'ck.wf.cancel')}</Button>
@@ -3537,6 +3591,15 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                   aria-label={pt(t, 'ck.wf.importInputLabel')}
                   onChange={event => setReason(event.target.value)} />
               </>
+              : dialog?.kind === 'ac-confirm'
+                ? <>
+                  <p className="sa-hint">{pt(t, 'ck.wf.ac.confirmHint')}</p>
+                  <p className="sa-hint sa-mono">{pt(t, 'ck.wf.target', {
+                    target: dialog.expectedTarget, revision: dialog.expectedRevision })}</p>
+                  <textarea className="sa-textarea" rows={4} value={reason}
+                    aria-label={pt(t, 'ck.wf.ac.confirmHint')}
+                    onChange={event => setReason(event.target.value)} />
+                </>
         : <>
           <p className="sa-hint">{pt(t, dialog?.kind === 'accept' ? 'ck.wf.acceptHint' : dialog?.kind === 'finding' ? 'ck.wf.finding.hint' : 'ck.wf.exceptionHint')}</p>
           {dialog?.kind === 'accept' ? <p className="sa-hint sa-mono">{pt(t, 'ck.wf.target', {
@@ -4468,6 +4531,46 @@ function StopModal({ goal, open, onClose, onStopped }) {
   </Modal>
 }
 
+function DeleteGoalModal({ goal, open, onClose, onDeleted }) {
+  const { t, call, notify } = usePanel()
+  const [requestId, setRequestId] = useState('')
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    if (!open) return
+    setRequestId(`goal-del-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`)
+    setProblem('')
+  }, [open, goal?.id])
+  const remove = useAction(async () => {
+    try {
+      const data = await call('POST engine/goal/:id/action', { id: goal.id,
+        body: { action: 'goal.delete', payload: { confirm: true, requestId } } })
+      notify(pt(t, 'ck.action.deleteDone', { id: goal?.id ?? '' }))
+      onDeleted?.(data)
+      onClose()
+      return true
+    } catch (error) { setProblem(errorTextOf(error)); return false }
+  })
+  const tickets = Array.isArray(goal?.tickets) ? goal.tickets : []
+  const terminal = new Set(['deployed', 'merged', 'closed', 'dismissed', 'superseded', 'stopped', 'failed',
+    'ci-failed', 'deploy-failed', 'accepted', 'done', 'dry-run'])
+  const openCount = tickets.filter(ticket => !terminal.has(String(ticket.state ?? ticket.status ?? ''))).length
+  const workflowCount = goal?.workflow && !goal.workflow.legacy && goal.workflow.template ? 1 : 0
+  return <Modal open={open} onClose={onClose} title={pt(t, 'ck.action.deleteTitle')}
+    description={pt(t, 'ck.action.deleteHint')}
+    footer={<>
+      <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="danger" disabled={remove.busy || !requestId}
+        onClick={() => { void remove.run() }}>{pt(t, 'ck.action.deleteConfirm')}</Button>
+    </>}>
+    <ul className="sa-hint sa-ck-delete-list">
+      <li>{pt(t, 'ck.action.deleteTickets', { count: openCount })}</li>
+      <li>{pt(t, 'ck.action.deleteWorkflow', { count: workflowCount })}</li>
+      <li>{pt(t, 'ck.action.deleteKeep')}</li>
+    </ul>
+    {problem ? <p className="sa-error" role="alert">{problem}</p> : null}
+  </Modal>
+}
+
 function RoundFacts({ rounds, onAdjust = undefined, disabled = false }) {
   const { t } = usePanel()
   if (!rounds) return null
@@ -5309,6 +5412,8 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
         <Button variant="outline" onClick={() => setPkgOpen(true)}>{pt(t, 'ck.package.open')}</Button>
         {show('range') ? <Button variant="outline" onClick={actions.openRange}>{pt(t, 'ck.action.range')}</Button> : null}
         {show('close') ? <Button variant="outline" disabled={actions.busy} onClick={actions.close}>{pt(t, 'ck.action.close')}</Button> : null}
+        {show('delete') ? <Button variant="ghost" className="btn-danger-ghost" disabled={actions.busy}
+          onClick={actions.deleteGoal}>{pt(t, 'ck.action.delete')}</Button> : null}
         {show('cancel') ? <Button variant="outline" disabled={actions.busy} onClick={actions.cancel}>{pt(t, 'ck.action.cancel')}</Button> : null}
         {/* §13.10「面板队列要能看见它、开它、取消它」: `goal.open` was advertised by the projection and had no button, so a
             queued goal whose blocker had already finished could only be started from the group. */}
@@ -5383,7 +5488,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
       acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
       reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
       busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
-      retryNode={actions.retryNode} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
+      retryNode={actions.retryNode} confirmAc={actions.confirmAc} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
       highlightAcId={focusAc?.id} onRefresh={actions.refresh} />
     <ActivityBlock goal={goal} />
     <GoalCommentModal goal={goal} open={noteOpen} initialKind={noteKind} stopped={state === 'stopped'}
@@ -5408,6 +5513,7 @@ export function CockpitPage({ route }) {
   const [newOpen, setNewOpen] = useState(false)
   const [reuseGoal, setReuseGoal] = useState(undefined)
   const [stopOpen, setStopOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   const [kind, setKind] = useState('augment')
@@ -5590,9 +5696,9 @@ export function CockpitPage({ route }) {
 
   const actions = {
     defaults: stateOf(selected ?? {}) === 'stopped'
-      ? ['resume', 'reuse', 'close', 'augment', 'notify']
+      ? ['resume', 'reuse', 'close', 'delete', 'augment', 'notify']
       : stateOf(selected ?? {}) === 'queued'
-        ? ['open', 'range', 'cancel', 'notify']
+        ? ['open', 'range', 'cancel', 'delete', 'notify']
         : stateOf(selected ?? {}) === 'done'
           ? ['reuse']
           : stateOf(selected ?? {}) === 'bootstrap'
@@ -5603,6 +5709,7 @@ export function CockpitPage({ route }) {
     busy: run.busy,
     openRange: () => setRangeOpen(true),
     openStop: () => setStopOpen(true),
+    deleteGoal: () => setDeleteOpen(true),
     openMembers: () => setMembersOpen(true),
     openReuse,
     open: () => { void run.run('goal.open', {}, 'ck.action.opened', { id: selected?.id }) },
@@ -5828,6 +5935,8 @@ export function CockpitPage({ route }) {
       ? createPortal(<MembersDrawer goal={selected} queue={queue} open onClose={() => setMembersOpen(false)} />, surface.current)
       : null}
     <StopModal goal={selected ?? {}} open={stopOpen} onClose={() => setStopOpen(false)} onStopped={() => { void reload() }} />
+    <DeleteGoalModal goal={selected ?? {}} open={deleteOpen} onClose={() => setDeleteOpen(false)}
+      onDeleted={() => { void reload() }} />
     <RangeModal goal={selected ?? {}} open={rangeOpen} onClose={() => setRangeOpen(false)} onSaved={() => reloadAll()} />
   </div>
 }
