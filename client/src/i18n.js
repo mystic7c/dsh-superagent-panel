@@ -916,6 +916,8 @@ export const TEXT = {
     "goals.cancel-not-queued": ["只有排队中的目标可以取消；进行中的目标请先停止", "Only a queued goal can be cancelled; stop an in-progress goal first"],
     "goals.stop-done": ["目标已收口，不能再叫停。", "The goal is closed and cannot be stopped."],
     "goals.ac-table-missing": ["仓库里还没有可解析的 AC 表：先把用例规格合进仓库，或保持交付型目标（规格自举）。", "The repository has no parseable AC table yet; merge the test specification into the repository first, or keep a delivery-type goal (spec bootstrap)."],
+    "goals.ticket-sync-invalid": ["需要运行中的工作流、操作者、请求编号和续额原因", "An active workflow, actor, request ID and reason are required."],
+    "goals.ticket-sync-stale": ["工作流快照已变化或工单续额超出授权范围", "Workflow snapshot changed or the requested ticket limit exceeds authorization."],
     "goals.scope-done": ["目标已收口：范围调整要开新目标（沿用范围建新目标），不能改这份台账。", "The goal is closed: scope changes require a new goal (create one reusing the scope); this ledger cannot be edited."],
     "goals.correction-kind-invalid": ["修正类型只能是 augment 或 negate", "Correction kind must be augment or negate"],
     "goals.correction-goal-done": ["目标已收口：纠偏只对进行中的轮次生效，要接着改请开新目标。", "The goal is closed: corrections apply only to an active round; create a new goal to keep changing it."],
