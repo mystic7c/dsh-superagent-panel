@@ -1334,15 +1334,15 @@ export function CollaborationsView({ route }) {
     const current = selected.currentPlan
     let initial
     if (current) {
-      const keyById = new Map((current.tasks ?? []).map((task, index) => [task.id, `t${index + 1}`]))
+      const keyById = new Map((current.tasks ?? []).map((task, index) => [task.id, task.key || `t${index + 1}`]))
       initial = {
         title: pt(t, 'members.collab.defaultPlan.reviseTitle', { title: current.title }), summary: current.summary ?? '', rationale: current.rationale ?? '',
         newRoles: [],
         tasks: (current.tasks ?? []).map((task, index) => ({
-          key: `t${index + 1}`, id: task.id, title: task.title, description: task.description ?? '',
+          key: task.key || `t${index + 1}`, id: task.id, title: task.title, description: task.description ?? '',
           roleId: task.roleId, proposedName: task.instanceName ?? '',
           dependsOn: (task.dependsOn ?? []).map(id => keyById.get(id)).filter(Boolean).join(', '),
-          requiredOutputs: (task.requiredOutputs ?? []).join(', '),
+          originalOutputs: task.requiredOutputs ?? [], requiredOutputs: (task.requiredOutputs ?? []).join(', '),
         })),
       }
     } else initial = defaultPlanForm(null)
@@ -1383,7 +1383,8 @@ export function CollaborationsView({ route }) {
         ...(String(row.roleId).startsWith('new:') ? { roleKey: String(row.roleId).slice(4) } : { roleId: row.roleId }),
         ...(!row.id && row.proposedName.trim() ? { proposedInstance: { name: row.proposedName.trim() } } : {}),
         dependsOn: depList(row.dependsOn),
-        requiredOutputs: listOf(row.requiredOutputs),
+        requiredOutputs: row.originalOutputs?.join(', ')===row.requiredOutputs ? row.originalOutputs :
+          [...new Set([...(row.originalOutputs??[]),...listOf(row.requiredOutputs)])],
       })),
     }
     const result = await action(selected, 'plan.propose', payload)

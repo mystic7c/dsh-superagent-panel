@@ -1288,6 +1288,10 @@ export function RunBot({ run, choices = [], onRerun }) {
   const [choice, setChoice] = useState('')
   const bot = run?.bot && typeof run.bot === 'object' ? run.bot : undefined
   const dispatch = run?.dispatch && typeof run.dispatch === 'object' ? run.dispatch : undefined
+  if(run?.agentIdentity?.instanceId) {
+    const {instanceId,roleId,roleVersion,backend,profile}=run.agentIdentity
+    return <div className="sa-hint">{[instanceId,roleId,roleVersion && 'v'+roleVersion,profile,backend].filter(Boolean).join(' · ')}</div>
+  }
   const id = String(bot?.id ?? dispatch?.picked ?? '')
   if (!id) return null
   const source = String(dispatch?.source ?? bot.source ?? 'default')

@@ -412,7 +412,7 @@ Object.assign(PAGE_TEXT, {
   'ck.rounds.recover': ['恢复原请求', 'Recover original request'],
   'ck.rounds.refreshFailed': ['授权已保存；刷新失败，请刷新核对最新页面。', 'Authorization is saved, but refresh failed. Refresh to check the latest view.'],
   'ck.rounds.receipt': ['回执 {id} · {actor} · {at}', 'Receipt {id} · {actor} · {at}'],
-  'ck.wf.node.verificationRetry': ['同候选验证可重试；不增加实施轮次，新 Bot 工单仍按原口径计费。', 'Retry verification on the same candidate without another implementation round. A new Bot ticket is still charged normally.'],
+  'ck.wf.node.verificationRetry': ['同候选验证可重试；不增加实施轮次，新执行工单仍按原口径计费。', 'Retry verification on the same candidate without another implementation round. A new execution ticket is still charged normally.'],
   'ck.wf.node.retrySaved': ['重试已记录 · {id}', 'Retry recorded · {id}'],
   'ck.range.emptyScope': ['范围留空＝整仓：保存后这个目标会覆盖仓库里的全部 AC，不只是当前范围。',
     'An empty scope means the whole repository: saving widens this goal to every AC in the table, not just the current range.'],
@@ -638,7 +638,7 @@ Object.assign(PAGE_TEXT, {
   'ck.boot.psItem': ['待起草工单写出标题', 'title comes with the draft'],
   'ck.boot.foot': ['标「人工」的 AC 由人在群里确认；其余按证据类型自动验。确认的是内容，不是文件。',
     'Human ACs are confirmed in the group; the rest verify by evidence type.'],
-  'ck.boot.worker': ['Bot', 'Bot'],
+  'ck.boot.worker': ['执行者', 'Executor'],
   'ck.boot.pathUnknown': ['规格路径待定', 'spec path pending'],
   'ck.boot.scopeUnknown': ['这个范围', 'this scope'],
   'ck.banner.specMissing': ['规格文件不存在：{path}', 'Spec file is missing: {path}'],
@@ -920,6 +920,7 @@ Object.assign(PAGE_TEXT, {
   // T04：节点台账与预算——驾驶舱要看到每个节点做到哪、为什么等、谁在做、还剩多少额度。
   'ck.wf.nodes': ['节点', 'Nodes'],
   'ck.wf.partialUsage': [' · 部分运行未上报用量', ' · Some runs did not report usage'],
+  'ck.wf.ticketBreakdown': ['主流程含专项 {workflow} · 局部协同 {localTeam}', 'Workflow including specialist {workflow} · Local team {localTeam}'],
   'ck.wf.budget': ['预算：派单 {tickets}{ticketsLimit} · 智能体运行 {runs}{runsLimit}', 'Budget: dispatches {tickets}{ticketsLimit} · agent runs {runs}{runsLimit}'],
   'ck.wf.noBudget': ['未设上限', 'No cap'],
   'ck.wf.node.bot': ['{bot}{source}', '{bot}{source}'],
@@ -1002,7 +1003,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.role.agent': ['智能体', 'Agent'],
   'ck.wf.role.triage': ['分诊', 'Triage'],
   'ck.wf.role.fix': ['修复', 'Fix'],
-  'ck.wf.role.bot': ['机器人执行', 'Bot'],
+  'ck.wf.role.bot': ['实例执行', 'Agent'],
   'ck.wf.role.draft-requirements': ['需求草案', 'Requirements draft'],
   'ck.wf.role.design-solution': ['方案设计', 'Solution design'],
   'ck.wf.role.confirm-contract': ['确认契约', 'Confirm contract'],
@@ -1022,7 +1023,7 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.role.other': ['执行节点（{role}）', 'Node ({role})'],
   'ck.wf.kind.human': ['人工', 'Human'],
   'ck.wf.kind.agent': ['智能体', 'Agent'],
-  'ck.wf.kind.bot': ['机器人', 'Bot'],
+  'ck.wf.kind.bot': ['执行实例', 'Agent'],
   'ck.wf.kind.other': ['类型：{kind}', 'Kind: {kind}'],
   'ck.wf.node.raw': ['查看原始报告', 'View raw report'],
   'ck.wf.overview.blocked': ['被阻塞：', 'Blocked: '],
@@ -3365,7 +3366,8 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
     </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
-        <span className="sa-hint">{budgetText(wf.budget)}</span></div>
+        <span className="sa-hint">{budgetText(wf.budget)}{wf.executionSummary?.ticketBreakdown ?
+          ' · '+pt(t,'ck.wf.ticketBreakdown',wf.executionSummary.ticketBreakdown) : ''}</span></div>
       <div className="sa-ck-table-wrap" role="region" aria-label={pt(t, 'ck.wf.nodes')} tabIndex={0}>
         <table className="sa-ck-table sa-ck-node-table">
           <caption className="sa-sr-only">{pt(t, 'ck.wf.nodes')}</caption>
@@ -3438,7 +3440,8 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
               </td>
               <td><Tag tone={nodeTone}>{wfStateText(t, node.status)}</Tag></td>
               <td className="sa-ck-node-source">
-                {node.botId
+                {node.instanceId ? <span className="sa-hint">{[node.instanceId,node.roleId,node.backend].filter(Boolean).join(' · ')}</span>
+                  : node.botId
                   ? <span className="sa-hint">{pt(t, 'ck.wf.node.bot', { bot: node.botId,
                     source: sourceText(t, node.selection?.source) })}</span>
                   : sourceText(t, node.selection?.source)

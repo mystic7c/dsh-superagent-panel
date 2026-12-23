@@ -6983,10 +6983,10 @@ await sleep(700)
 const memberTabs = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')]
 check('the members page opens Agent instances with role library and legacy tabs without a repeated page title',
   !rootElement.querySelector('.sa-pagebar')
-    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|协同|旧 Bot|会话'
+    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|协同|会话'
     && /Agent 实例/.test(rootElement.querySelector('.sa-main')?.textContent ?? ''),
   `${memberTabs.map(node => node.textContent).join('|')} · ${rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page'}`)
-memberTabs.find(node => (node.textContent ?? '').trim() === '旧 Bot')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+;[...rootElement.querySelectorAll('.sa-main .sa-filters button')].find(node => (node.textContent ?? '').trim() === '旧版兼容')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(700)
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
@@ -7477,6 +7477,9 @@ console.log('STEP pure projections')
   // U-10: the remote address is named after the host (a GitHub repository is not a "GitLab 地址"), and a repository
   // without a token says what still works instead of implying it is broken.
   // The rows moved to the Settings → Repositories card when the Source page stopped repeating configuration.
+  const managedRows=repoFactRows(t,{bots:['stale-worker'],workflow:{execution:{profiles:{default:{backend:'claude'}}}}})
+  check('profile repositories show their actual default backend and hide legacy assignments',
+    managedRows.some(row=>row[0]==='实例默认后端' && row[1]==='claude') && !managedRows.some(row=>row[1]==='stale-worker'))
   const githubRows = repoFactRows(t,
     { baseUrl: 'https://github.com/org/app', project: 'org/app', repo: '/src/app', tokenConfigured: false })
   const gitlabRows = repoFactRows(t,

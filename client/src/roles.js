@@ -12,7 +12,7 @@ import { React, h, useCallback, useEffect, useMemo, useState } from "./react.js"
 Object.assign(PAGE_TEXT, {
   'members.tab.instances': ['实例', 'Instances'],
   'members.tab.roles': ['岗位库', 'Role library'],
-  'members.tab.bots': ['旧 Bot', 'Legacy bots'],
+  'members.tab.bots': ['旧版兼容', 'Legacy settings'],
   'members.tab.sessions': ['会话', 'Sessions'],
   'members.roles.title': ['岗位库', 'Role library'],
   'members.roles.hint': ['岗位定义按稳定身份独立版本化；内置岗位只读，可「以此创建岗位」另存。停用拦截新实例/新任务，移除保留历史。', 'Role definitions are versioned per stable identity. Built-ins are read-only; use Copy as role to save an editable definition. Disabling blocks new instances/tasks; removing keeps history.'],

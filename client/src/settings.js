@@ -644,6 +644,8 @@ Object.assign(PAGE_TEXT, {
   'st.helpHint': ['L2 需开启协同试点。仅收到节点申请时组队。下方执行配置可编辑 assistance.roles 和 timeoutMinutes。', 'L2 requires the coordination pilot. Teams start on request. Edit assistance.roles and timeoutMinutes below.'],
   'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
   'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
+  'st.profileBackend': ['实例默认后端', 'Default instance backend'],
+  'st.legacyDispatch': ['旧版派单', 'Legacy dispatch'],
   'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
   'st.executionHint': ['null 保留旧派单。profiles 设置后端，bindings 按节点引用配置。资源只填引用名，禁止填写口令。', 'Use null for legacy dispatch. Define profiles and node bindings. Supply resource names only, never secrets.'],
   'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
@@ -705,7 +707,7 @@ export const REPO_CONFIG_SAMPLE = `{
 export const emptyRepoForm = () => ({
   id: '', name: '', kind: 'web', path: '', baseBranch: 'dev', featurePrefix: 'feature/', verifyMode: 'web-uat',
   acceptance: 'deployed', baseUrl: '', project: '', targetBranch: 'dev', uatUrl: '', healthUrl: '', makeDefault: false,
-  bots: [],
+  bots: [], profileBackend: 'dsh',
 })
 
 /** Group order of the left column; labels come from the shared settingsGroup dictionary in i18n.js, except the
@@ -1164,7 +1166,8 @@ export function repoFactRows(t, repo) {
     [pt(t, 'repo.baseUrl', { host }), repo.baseUrl ? <span className="sa-mono" translate="no">{String(repo.baseUrl)}</span> : t('empty')],
     [pt(t, 'repo.localPath'), repo.repo ? <span className="sa-mono" translate="no">{String(repo.repo)}</span> : t('empty')],
     [pt(t, 'repo.branches'), `${repo.baseBranch ?? t('empty')} → ${repo.targetBranch ?? t('empty')}`],
-    [pt(t, 'repo.bots'), bots.length ? bots.join(t('listSeparator')) : pt(t, 'repos.botsUnlimited')],
+    repo.workflow?.execution?.profiles?.default ? [pt(t,'st.profileBackend'),repo.workflow.execution.profiles.default.backend] :
+      [pt(t, 'repo.bots'), bots.length ? bots.join(t('listSeparator')) : pt(t, 'repos.botsUnlimited')],
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
@@ -2537,6 +2540,8 @@ export function LiveSettingsPage({ route }) {
       featurePrefix: form.featurePrefix.trim(),
       verifyMode: form.verifyMode,
       acceptance: form.acceptance,
+      ...(form.profileBackend ? {workflow:{execution:{profiles:{default:{backend:form.profileBackend}},
+        bindings:{},assistance:{mode:'off',roles:['role-builtin-investigator','role-builtin-reviewer']}}}} : {}),
       bots: Array.isArray(form.bots) ? form.bots : [],
       gitlab: {
         baseUrl: form.baseUrl.trim(),
@@ -4205,6 +4210,18 @@ export function LiveSettingsPage({ route }) {
             checked={repoEdit.coordinationEnabled === true} disabled={repoEditBusy}
             onChange={next => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, coordinationEnabled: next })) }} />
         </div>
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t,'st.profileBackend')}</span>
+          <Select label={pt(t,'st.profileBackend')} value={editExecution?.profiles?.default?.backend??'legacy'}
+            options={[...(!editExecution ? [{value:'legacy',label:pt(t,'st.legacyDispatch')}] : []),
+              ...['dsh','claude','codex'].map(value=>({value,label:value}))]}
+            onChange={backend=>{
+              if(backend==='legacy') return
+              const next=editExecution??{bindings:{},assistance:{mode:'off',roles:['role-builtin-investigator','role-builtin-reviewer']}}
+              setRepoEditConfirm(false)
+              setRepoEdit(prev=>({...prev,executionText:JSON.stringify({...next,profiles:{...next.profiles,default:{backend}}},null,2)}))
+            }} />
+        </label>
         {editExecution?.profiles?.default && <>
           <label className="sa-field">
             <span className="sa-field-head">{pt(t,'st.helpMode')}</span>
@@ -4246,7 +4263,7 @@ export function LiveSettingsPage({ route }) {
             onChange={event => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, stageRolesText: event.target.value })) }} />
           <small className="sa-hint">{pt(t, 'st.workflowRolesHint')}</small>
         </label>
-        {botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
+        {!editExecution && botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
         <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
           <span className="sa-field-head">{pt(t, 'repos.gates')}</span>
           {repoEdit.gates.length
@@ -4359,7 +4376,10 @@ export function LiveSettingsPage({ route }) {
             options={[{ value: 'deployed', label: pt(t, 'repos.acceptDeployed') }, { value: 'merged', label: pt(t, 'repos.acceptMerged') }]}
             onChange={next => setRepoForm(previous => ({ ...previous, acceptance: next }))} />
         </label>
-        {botPicker(repoForm.bots, next => setRepoForm(previous => ({ ...previous, bots: next })))}
+        <label className="sa-field"><span className="sa-field-head">{pt(t,'st.profileBackend')}</span>
+          <Select label={pt(t,'st.profileBackend')} value={repoForm.profileBackend}
+            options={['dsh','claude','codex'].map(value=>({value,label:value}))}
+            onChange={profileBackend=>setRepoForm(prev=>({...prev,profileBackend}))} /></label>
         {repoInputField('uatUrl', 'repos.field.uatUrl', { placeholder: 'https://uat.example.com' })}
         {repoInputField('healthUrl', 'repos.field.healthUrl', { placeholder: 'https://uat.example.com/health' })}
       </div>

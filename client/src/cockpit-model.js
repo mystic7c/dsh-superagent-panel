@@ -22,7 +22,7 @@ export function goalTickets(goal, queue = new Map()) {
       title: row.title ?? previous?.title ?? id, bot: row.bot !== undefined ? row.bot : previous?.bot,
       acIds: [...new Set([...(previous?.acIds ?? []), ...(row.acIds ?? [])])] })
   }
-  return [...tasks.values()]
+  return [...tasks.values()].map(ticket=>ticket.instanceId ? {...ticket,bot:ticket.instanceId} : ticket)
 }
 
 /** Match the immutable request, including its evidence. Never accept another AC's response as this decision. */
@@ -39,6 +39,7 @@ export function goalMembers(goal, tickets) {
   const members = new Map()
   for (const item of Array.isArray(goal?.participants) ? goal.participants : []) {
     const bot = typeof item === 'string' ? item : item?.bot ?? item?.id
+    if(tickets.some(t=>t.instanceId) && !tickets.some(t=>t.bot===bot)) continue
     if (bot) members.set(String(bot), { ...(typeof item === 'object' ? item : {}), bot: String(bot) })
   }
   for (const ticket of tickets) if (ticket.bot && !members.has(String(ticket.bot))) {

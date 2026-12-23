@@ -998,6 +998,7 @@ export const TEXT = {
     "goals.run-slot-reason-required": ["核对要写明依据", "A reconciliation requires a reason"],
     "goals.run-slot-reason-too-long": ["核对依据过长（最多 500 个字符）", "The reconciliation reason is too long (at most 500 characters)"],
     "goals.run-slot-request-id-invalid": ["requestId 须为 1 到 160 个字符", "requestId must be 1 to 160 characters"],
+    "goals.instance-assignment": ["实例工作流不接受旧 Bot 改派，请核对岗位和执行配置", "Instance workflows cannot be reassigned to legacy bots. Check role and execution settings."],
     "goals.node-run-slot-pending": ["请先核对节点 {nodeId} 的运行预留，再重试或改派", "Reconcile the run reservation for node {nodeId} before retrying or reassigning."],
     "goals.run-slot-exit-pending": ["请先在工单 {ticketId} 确认运行 {runId} 已退出，再核对运行预留", "Confirm that run {runId} exited on ticket {ticketId} before reconciling its reservation."],
     "goals.run-slot-unknown": ["目标 {goal} 没有运行预留 {id}", "Goal {goal} has no run reservation {id}"],

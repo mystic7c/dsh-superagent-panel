@@ -33,9 +33,10 @@ export function MembersPage({ route }) {
   }
   return <div className="sa-proto sa-members">
     <div className="sa-filters">
-      <SegmentedTabs items={SUBS.map(value => ({ value, label: pt(t, `members.tab.${value}`) }))} value={sub}
+      <SegmentedTabs items={SUBS.filter(value=>value!=='bots').map(value => ({ value, label: pt(t, `members.tab.${value}`) }))} value={sub}
         onChange={switchSub}
         label={pt(t, 'members.sections')} />
+      <button type="button" className="sa-link" onClick={()=>switchSub('bots')}>{pt(t,'members.tab.bots')}</button>
     </div>
     {sub === 'instances' ? <InstancesView route={{ ...route, id: instanceId || route.id }} />
       : sub === 'roles' ? <RolesLibrary onOpenInstance={openInstance} />
