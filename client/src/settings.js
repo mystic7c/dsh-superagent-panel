@@ -633,6 +633,16 @@ Object.assign(PAGE_TEXT, {
   'st.budgetHint': ['1–20 的整数，默认 2。控制同时运行的任务数；在跑任务保留启动时的配置快照。',
     'Whole number 1–20, default 2. Caps concurrently running tasks; running tickets keep the config snapshot they started with.'],
   'st.budgetInvalid': ['并发预算上限必须是 1–20 之间的整数。', 'The concurrency budget must be a whole number between 1 and 20.'],
+  'st.helpMode': ['协助等级', 'Assistance level'],
+  'st.helpApproval': ['L2 计划与结论审批', 'L2 plan and conclusion approval'],
+  'st.helpManual': ['逐次确认', 'Manual approval'],
+  'st.helpPolicy': ['遵循仓库与目标授权', 'Use repository and goal policy'],
+  'st.helpLegacy': ['沿用现有协同设置', 'Use existing coordination settings'],
+  'st.helpOff': ['L0 标准工作流', 'L0 Standard workflow'],
+  'st.helpOne': ['L1 允许专项协助', 'L1 Specialist assistance'],
+  'st.helpTeam': ['L2 允许按需协同', 'L2 On-demand teams'],
+  'st.helpHint': ['L2 需开启协同试点。仅收到节点申请时组队。下方执行配置可编辑 assistance.roles 和 timeoutMinutes。', 'L2 requires the coordination pilot. Teams start on request. Edit assistance.roles and timeoutMinutes below.'],
+  'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
   'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
   'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
   'st.executionHint': ['null 保留旧派单。profiles 设置后端，bindings 按节点引用配置。资源只填引用名，禁止填写口令。', 'Use null for legacy dispatch. Define profiles and node bindings. Supply resource names only, never secrets.'],
@@ -2573,6 +2583,7 @@ export function LiveSettingsPage({ route }) {
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
       coordinationEnabled: workflow.coordination?.enabled === true,
+      policyText:JSON.stringify(workflow.coordination?.policy ?? {},null,2),
       executionText: JSON.stringify(workflow.execution ?? null,null,2),
       nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
       stageRolesText: JSON.stringify(workflow.stageRoles ?? {}, null, 2),
@@ -2586,6 +2597,14 @@ export function LiveSettingsPage({ route }) {
       const gates = previous.gates.map((gate, position) => position === index ? { ...gate, [key]: value } : gate)
       return { ...previous, gates }
     })
+  }
+  const editExecution=(()=>{try{return JSON.parse(repoEdit?.executionText||'null')}catch{return null}})()
+  const editHelp=patch=>{
+    const execution={...editExecution}
+    if(patch.mode==='legacy') delete execution.assistance
+    else execution.assistance={roles:['role-builtin-investigator','role-builtin-reviewer'],approval:'manual',timeoutMinutes:60,...execution.assistance,...patch}
+    setRepoEditConfirm(false)
+    setRepoEdit(previous=>({...previous,executionText:JSON.stringify(execution,null,2)}))
   }
   const saveRepoEdit = async () => {
     if (repoEditBusy || !repoEdit) return
@@ -2615,8 +2634,8 @@ export function LiveSettingsPage({ route }) {
       }
       return parsed
     }
-    let execution
-    try { execution=JSON.parse(repoEdit.executionText || 'null') }
+    let execution,policy
+    try { execution=JSON.parse(repoEdit.executionText || 'null');policy=JSON.parse(repoEdit.policyText||'{}') }
     catch { setRepoEditError(pt(t,'st.executionInvalid')); return }
     const nodeRoles = parseRoles(repoEdit.nodeRolesText)
     const stageRoles = parseRoles(repoEdit.stageRolesText)
@@ -2653,7 +2672,7 @@ export function LiveSettingsPage({ route }) {
         bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab, method: methodPatch,
         workflow: {
           ...beforeWorkflow,
-          coordination: { ...(beforeWorkflow.coordination ?? {}), enabled: repoEdit.coordinationEnabled === true },
+          coordination: { ...(beforeWorkflow.coordination ?? {}), policy, enabled: repoEdit.coordinationEnabled === true },
           nodeRoles, stageRoles, execution,
         },
       })
@@ -4186,6 +4205,28 @@ export function LiveSettingsPage({ route }) {
             checked={repoEdit.coordinationEnabled === true} disabled={repoEditBusy}
             onChange={next => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, coordinationEnabled: next })) }} />
         </div>
+        {editExecution?.profiles?.default && <>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t,'st.helpMode')}</span>
+            <Select label={pt(t,'st.helpMode')} value={editExecution.assistance?.mode ?? 'legacy'}
+              options={['legacy','off','specialist','on-demand'].map((value,i)=>({value,label:pt(t,['st.helpLegacy','st.helpOff','st.helpOne','st.helpTeam'][i])}))}
+              onChange={mode=>editHelp({mode})} />
+            <small className="sa-hint">{pt(t,'st.helpHint')}</small>
+          </label>
+          {editExecution.assistance?.mode==='on-demand' && <>
+            <label className="sa-field">
+              <span className="sa-field-head">{pt(t,'st.helpApproval')}</span>
+              <Select label={pt(t,'st.helpApproval')} value={editExecution.assistance.approval??'manual'}
+                options={[{value:'manual',label:pt(t,'st.helpManual')},{value:'policy',label:pt(t,'st.helpPolicy')}]}
+                onChange={approval=>editHelp({approval})} />
+            </label>
+            <label className="sa-field">
+              <span className="sa-field-head">{pt(t,'st.helpPolicyJson')}</span>
+              <textarea className="sa-textarea sa-mono" rows={6} value={repoEdit.policyText}
+                onChange={event=>{setRepoEditConfirm(false);setRepoEdit(previous=>({...previous,policyText:event.target.value}))}} />
+            </label>
+          </>}
+        </>}
         <label className="sa-field">
           <span className="sa-field-head">{pt(t,'st.execution')}</span>
           <textarea className="sa-textarea sa-mono" rows={7} spellCheck={false} value={repoEdit.executionText ?? 'null'}

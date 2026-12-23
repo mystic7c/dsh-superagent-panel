@@ -1,5 +1,11 @@
 # 超级智能体面板开发交接
 
+## 00324 复盘与按需协助
+
+程序节点跳过 Bot 岗位检查。低风险 ac-table 单测由同一候选的测试命中记录和独立评审共同判定。仅停在 MR 的工单可按匹配的 pr-ready 收据回填 CI，加载时也检查已完成目标。保留既有 AC 决定和合并权限。
+
+协助入口和授权见 [工作流岗位派单](instance-dispatch.md)。回归入口为 workflow-receipts、workflow-run、executor、goal-collab-attach 测试及 scripts/render-check.mjs。00324 的日志回放与隔离引擎覆盖核心分支，尚未用真实目标验证多轮 CLI 协助。未迁移现有仓库配置。
+
 ## 当前在手 · 2026-12-22 · ml-ebs 本地 Agent UAT
 
 在独立 `feature/ml-ebs-closed-loop-2026-12-22` 分支纳入原有的 `sourceTask/taskCoverage` 改动，新增 `change@5`（仅新建且范围含 UAT AC 的 ml-ebs 目标固定使用）。链路为独立复核 → 冻结候选 `scripts/dev.sh` 本地服务 → 独立 UAT 岗逐 AC 报告/导入 → `validate-acs` → 交付与 `pr-ready` → `await-deploy`。本地服务记录候选、进程组、端口、环境和停止收据；端口占用、候选漂移、未知退出阻止自动重放。逐目标权限通过目标草稿的 `uatPermissions` 显式提供；缺角色账号引用、专用数据或 CUX 写权限时启动节点等待，不执行真实测试。

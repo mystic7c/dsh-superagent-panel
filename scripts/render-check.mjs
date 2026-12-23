@@ -7771,7 +7771,9 @@ console.log('STEP pure projections')
       repos: [{
         id: 'ebs', name: 'EBS', repo: '/tmp/ebs', baseBranch: 'develop', verifyMode: 'manual', acceptance: 'merged',
         gates: [], gitlab: { baseUrl: 'https://gitlab.example', project: 'g/ebs', targetBranch: 'develop' },
-        workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
+        workflow: { execution: { profiles: { default: { backend: 'claude' } }, bindings: {},
+          assistance: { mode: 'on-demand', approval: 'manual', timeoutMinutes: 60,
+            roles: ['role-builtin-investigator', 'role-builtin-reviewer'] } }, coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
       }],
     }
     const uiData = { ...fixtures.status, config: uiConfig, repos: uiConfig.repos,
@@ -7814,6 +7816,9 @@ console.log('STEP pure projections')
     clickUi(editRepo)
     await sleep(160)
     const modal = uiHost.querySelector('.sa-repo-modal')
+    check('repository editor shows on-demand assistance and manual approval in the execution profile',
+      ['协助等级', 'L2 允许按需协同', 'L2 计划与结论审批', '逐次确认'].every(x => modal?.textContent.includes(x)),
+      modal?.textContent?.slice(0, 600))
     const rolesInput = modal?.querySelector('textarea[aria-label="nodeRoles JSON"]')
     check('repository editor renders the nodeRoles field for role routing (AC-CONFIG-PREVIEW-01)',
       Boolean(modal) && Boolean(rolesInput), modal?.textContent?.slice(0, 120) ?? 'no modal')
