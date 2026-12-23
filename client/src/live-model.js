@@ -97,7 +97,7 @@ export function useEngineActions(call) {
     instanceDetail: id => call('GET engine/instance/:id', { id }),
     createInstance: payload => call('POST engine/instances', { body: payload }),
     instanceAction: (id, action, payload) => call('POST engine/instance/:id/action', { id, body: { action, payload: payload ?? {} } }),
-    roleGuardDecision: payload => call('POST role-guard/decision', { body: payload }),
+    roleGuardDecision: payload => call('POST engine/role-guard/decision', { body: payload }),
     // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）。
     collaborations: query => call('GET engine/collaborations', { query: query ?? {} }),
     createCollaboration: payload => call('POST engine/collaborations', { body: payload }),
