@@ -7628,6 +7628,11 @@ console.log('STEP pure projections')
     JSON.stringify(['ready', 'failed', 'pushed', 'ci-failed', 'deploy-failed', 'closed', 'queued', 'ci-pending',
       undefined].map(status => [status ?? 'none', publishableStatusOf({ status })])))
 
+  const historicalFailure = ticketStatus({ status: 'failed', historyOnly: true })
+  check('closed goal failures remain historical without a retry prompt',
+    historicalFailure.group === 'done' && !historicalFailure.needsHuman && historicalFailure.primary === 'none'
+      && ticketStatus({ status: 'failed' }).group === 'failed', JSON.stringify(historicalFailure))
+
   // A failed delivery's row offers re-delivery: publish (gates, commit, push, fresh MR) is the whole recovery, so the
   // row must not send the operator to a diagnosis page with no way out.
   check('a failed delivery re-delivers from the row (redeliver -> publish)',

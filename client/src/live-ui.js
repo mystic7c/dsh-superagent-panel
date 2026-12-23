@@ -563,7 +563,7 @@ export function ticketAcceptanceOf(ticket) {
 export function ticketStatus(ticket) {
   const view = ticketBaseView(ticket)
   const acceptance = ticketAcceptanceOf(ticket)
-  if (acceptance.state === 'accepted') {
+  if (ticket?.historyOnly === true || acceptance.state === 'accepted') {
     return { ...view, group: 'done', needsHuman: false, primary: 'none', acceptance }
   }
   // AC-03: a stop that has been requested but not yet confirmed is its own visible state. Leaving the chip on
