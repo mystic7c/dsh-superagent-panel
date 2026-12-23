@@ -633,6 +633,9 @@ Object.assign(PAGE_TEXT, {
   'st.budgetHint': ['1–20 的整数，默认 2。控制同时运行的任务数；在跑任务保留启动时的配置快照。',
     'Whole number 1–20, default 2. Caps concurrently running tasks; running tickets keep the config snapshot they started with.'],
   'st.budgetInvalid': ['并发预算上限必须是 1–20 之间的整数。', 'The concurrency budget must be a whole number between 1 and 20.'],
+  'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
+  'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
+  'st.executionHint': ['null 保留旧派单。profiles 设置后端，bindings 按节点引用配置。资源只填引用名，禁止填写口令。', 'Use null for legacy dispatch. Define profiles and node bindings. Supply resource names only, never secrets.'],
   'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
   'st.workflowPilotHint': ['开启后新运行使用协同工作流；在跑任务与历史 Run 保留原快照。',
     'When on, new runs use the coordinated workflow; running tickets and historical Runs keep their snapshots.'],
@@ -2570,6 +2573,7 @@ export function LiveSettingsPage({ route }) {
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
       coordinationEnabled: workflow.coordination?.enabled === true,
+      executionText: JSON.stringify(workflow.execution ?? null,null,2),
       nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
       stageRolesText: JSON.stringify(workflow.stageRoles ?? {}, null, 2),
     })
@@ -2607,10 +2611,13 @@ export function LiveSettingsPage({ route }) {
       try { parsed = JSON.parse(String(text ?? '').trim() || '{}') } catch { return null }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
       for (const role of Object.values(parsed)) {
-        if (typeof role !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(role)) return null
+        if (typeof role !== 'string' || !/^(?:R-\d+|[a-z0-9][a-z0-9-]{1,63})$/.test(role)) return null
       }
       return parsed
     }
+    let execution
+    try { execution=JSON.parse(repoEdit.executionText || 'null') }
+    catch { setRepoEditError(pt(t,'st.executionInvalid')); return }
     const nodeRoles = parseRoles(repoEdit.nodeRolesText)
     const stageRoles = parseRoles(repoEdit.stageRolesText)
     if (!nodeRoles || !stageRoles) { setRepoEditError(pt(t, 'st.workflowRolesInvalid')); return }
@@ -2647,7 +2654,7 @@ export function LiveSettingsPage({ route }) {
         workflow: {
           ...beforeWorkflow,
           coordination: { ...(beforeWorkflow.coordination ?? {}), enabled: repoEdit.coordinationEnabled === true },
-          nodeRoles, stageRoles,
+          nodeRoles, stageRoles, execution,
         },
       })
       await reload()
@@ -4179,6 +4186,12 @@ export function LiveSettingsPage({ route }) {
             checked={repoEdit.coordinationEnabled === true} disabled={repoEditBusy}
             onChange={next => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, coordinationEnabled: next })) }} />
         </div>
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t,'st.execution')}</span>
+          <textarea className="sa-textarea sa-mono" rows={7} spellCheck={false} value={repoEdit.executionText ?? 'null'}
+            onChange={event=>{setRepoEditConfirm(false);setRepoEdit(previous=>({...previous,executionText:event.target.value}))}} />
+          <small className="sa-hint">{pt(t,'st.executionHint')}</small>
+        </label>
         <label className="sa-field">
           <span className="sa-field-head">{pt(t, 'st.workflowRoles')} · nodeRoles</span>
           <textarea className="sa-textarea sa-mono" rows={3} spellCheck={false} value={repoEdit.nodeRolesText ?? '{}'}

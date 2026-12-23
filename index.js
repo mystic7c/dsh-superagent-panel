@@ -444,6 +444,9 @@ export function apply(ctx, config = {}) {
           send(res, 200, engine.metricsView?.({ window }) ?? { window, generatedAt: new Date().toISOString() })
           return
         }
+        if (method === 'GET' && second === 'repo' && third && segments[3] === 'execution-preview') {
+          send(res,200,await engine.inspectExecution(third,undefined,third==='ml-ebs'));return
+        }
         if (method === 'GET' && second === 'config') { send(res, 200, engine.configView()); return }
         // Worker bots ("Bot") live in the state dir, never in a repository (§4.1). The view carries every backend's
         // verification state too, so the panel can warn about an unverified backend without a second request.

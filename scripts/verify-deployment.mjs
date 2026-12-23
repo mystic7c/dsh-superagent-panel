@@ -1,3 +1,4 @@
+import { credential } from '../lib/live/project-resource.js'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -44,8 +45,7 @@ try { result=await verify(run) } finally { assert(await stopLocalUat(store),'ser
 writeFileSync(file,JSON.stringify({identity,check:'receipts',checkedAt:new Date().toISOString(),...result}),{mode:0o600,flag:'wx'})
 console.log(result)
 async function verify(run) {
-const roles=JSON.parse(execFileSync(process.execPath,[bridge,'GET','engine/roles'],{encoding:'utf8',maxBuffer:8000000}).slice(4)).roles
-const username='0001911',password=roles.find(r=>r.id===profile.accountRole).current.content.prompt.match(/账号\s*0001911，密码\s*([^，。；\s]+)[，。；\s]/)?.[1]?.replace(/^[\x60"']|[\x60"']$/g,'')
+const username='0001911', password=credential(username)
 assert(password&&!password.includes("需要"))
 let token
 async function api(path,body){
