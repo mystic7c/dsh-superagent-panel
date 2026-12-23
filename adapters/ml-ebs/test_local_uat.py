@@ -1,0 +1,165 @@
+"""Run via python3 -B -m unittest discover -s tests -p test_local_uat.py."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).parent))
+import import_uat as uat
+import local_uat
+
+ENV = """SPRING_PROFILES_ACTIVE=dev
+EBS_APP_DB_USERNAME=CUX
+EBS_APP_DB_PASSWORD=synthetic
+EBS_APP_DB_SERVICE=fixture
+EBS_APP_DB_HOST=127.0.0.1
+EBS_APP_DB_PORT=1521
+EBS_READ_DB_HOST=127.0.0.1
+EBS_READ_DB_PORT=1521
+EBS_READ_DB_SERVICE=fixture
+EBS_READ_DB_USERNAME=APPS
+EBS_READ_DB_PASSWORD=fixture#read # fixture
+EBS_WRITE_DB_USERNAME=APPS
+EBS_WRITE_DB_PASSWORD=forbidden
+EBS_CAS_SERVER_URL=https://cas.invalid
+EBS_CAS_APP_ID=fixture
+EBS_CAS_APP_SECRET=synthetic
+EBS_JWT_SECRET=synthetic
+"""
+
+
+class Boot(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.env = self.root / '.env'
+        self.env.write_text(ENV)
+        self.context = dict(os.environ, EBS_ENV_FILE=str(self.env), EBS_UAT_RUN_ID='run-1',
+                            EBS_IMPORT_STORAGE_ROOT=str(self.root / 'imports'),
+                            EBS_UAT_READ_DB_USERNAME='uat_read', EBS_UAT_READ_DB_PASSWORD='safe',
+                            EBS_WRITE_DB_PASSWORD='forbidden', SERVER_PORT='39183', FRONTEND_PORT='39184')
+
+    def test_guard(self):
+        guarded = local_uat.prepare(dict(self.context, PANEL_ACCESS='import'))
+        self.assertEqual('run-1', guarded['EBS_TASK_NAMESPACE'])
+        self.assertEqual('false', guarded['EBS_IMPORT_EXECUTION_ENABLED'])
+        self.assertEqual('false', guarded['EBS_IMPORT_SUBMISSION_ENABLED'])
+        self.assertEqual('true', guarded['FLYWAY_ENABLED'])
+        self.assertEqual('safe', guarded['EBS_WRITE_DB_PASSWORD'])
+        self.assertNotIn('forbidden', guarded.values())
+        for override in [dict(EBS_UAT_READ_DB_USERNAME='apps'), dict(EBS_UAT_READ_DB_PASSWORD=''),
+                         dict(EBS_UAT_RUN_ID='../x'), dict(FRONTEND_PORT='39183'),
+                         dict(EBS_IMPORT_STORAGE_ROOT='relative')]:
+            with self.assertRaises(SystemExit):
+                local_uat.prepare(dict(self.context, PANEL_ACCESS='import', **override))
+
+    def test_preflight_no_files_or_secret(self):
+        for key in ('EBS_UAT_READ_DB_USERNAME', 'EBS_UAT_READ_DB_PASSWORD'):
+            self.context.pop(key)
+        with self.assertRaises(SystemExit):
+            local_uat.prepare(dict(self.context, PANEL_ACCESS='import'))
+        self.assertEqual([self.env], list(self.root.iterdir()))
+        env = local_uat.prepare(self.context)
+        self.assertEqual('true', env['EBS_UAT_READ_ONLY'])
+        self.assertEqual('fixture#read', env['EBS_READ_DB_PASSWORD'])
+        self.assertNotIn('forbidden', env.values())
+        self.assertEqual('false', env['EBS_IMPORT_SCHEDULING_ENABLED'])
+        self.env.write_text(ENV.replace('EBS_READ_DB_USERNAME=APPS', 'EBS_READ_DB_USERNAME=SYS'))
+        with self.assertRaises(SystemExit):
+            local_uat.prepare(self.context)
+
+
+class Fixtures(unittest.TestCase):
+    def test_restores_on_failure(self):
+        state = {'activeGrantId': '1', 'options': [{'grantId': '1'}, {'grantId': '2'}]}
+
+        def api(path, body=None, method='GET'):
+            if path == uat.GRANTS:
+                return state
+            if path == '/auth/me':
+                return {'username': 'admin', 'permissions': [uat.READ, uat.ALL]}
+            self.assertEqual('/system/user-auth/switch-role', path)
+            state['activeGrantId'] = body['grantId']
+
+        with self.assertRaisesRegex(RuntimeError, 'failure'):
+            with uat.role(api, 'audit', '2'):
+                self.assertEqual('2', state['activeGrantId'])
+                raise RuntimeError('failure')
+        self.assertEqual('1', state['activeGrantId'])
+        with self.assertRaisesRegex(RuntimeError, 'ACCOUNT'):
+            with uat.role(api, 'business', '2'):
+                self.fail()
+
+    def test_wildcard_is_not_auditor(self):
+        for scenario in ('audit', 'business', 'denied'):
+            with self.assertRaisesRegex(RuntimeError, 'PERMISSION'):
+                uat.permissions({'permissions': ['*']}, scenario)
+
+    def test_draft_guard(self):
+        base = dict(version=1, name='base', source='CODE', published=True, deployed=True, columns=[],
+                    maxRows=1, maxDocuments=1, partialAllowed=False)
+        item = dict(version=2, configVersion=3, source='UI', deployed=False, enabled=False, published=False)
+        original = dict(versions=[base], publishedVersion=1)
+        state = dict(original)
+        calls = []
+
+        def api(path, body=None, method='GET'):
+            if path == '/auth/me':
+                return {'username': 'admin', 'permissions': ['*']}
+            if method == 'POST':
+                state.update(versions=[base, dict(item, name=body['name'])])
+            elif method == 'DELETE':
+                calls.append(path)
+                state.update(original)
+            return dict(state)
+
+        uat.draft(api, 'test')
+        self.assertEqual([uat.CONFIG + '/template-versions/2?expectedConfigVersion=3'], calls)
+        item.update(deployed=True)
+        with self.assertRaisesRegex(RuntimeError, 'DRAFT_OWNER'):
+            uat.draft(api, 'test')
+        self.assertEqual(1, len(calls))
+
+    def test_audit_teardown_rejects_unowned_role(self):
+        role = dict(roleCode='UAT_G95_AUDIT', roleName='audit', sortOrder=5,
+                    statusCode='ENABLED', description='G95 only')
+
+        def api(path, body=None, method='GET'):
+            if path == '/auth/me':
+                return {'username': 'admin'}
+            if path == uat.GRANTS:
+                return {'options': []}
+            if path.endswith('responsibilities'):
+                return []
+            if path.startswith('/system/menu/role/'):
+                return [1, 200, 201, 8207, 8211]
+            if method == 'PUT':
+                role.update(body)
+            return role
+
+        with self.assertRaisesRegex(RuntimeError, 'ROLE_OWNER'):
+            uat.disable_audit(api, 'other', '8')
+        self.assertEqual('ENABLED', role['statusCode'])
+        uat.disable_audit(api, 'G95', '8')
+        self.assertEqual('DISABLED', role['statusCode'])
+
+    def test_samples(self):
+        import openpyxl
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = openpyxl.Workbook()
+            book.active.title = '数据'
+            book.active.append('documentKey externalDocumentId batchName journalName lineKey enteredDr enteredCr controlTotal'.split())
+            for i in range(3):
+                book.active.append(['fixture'])
+            book.save(root / 'source.xlsx')
+            uat.samples(root / 'source.xlsx', root / 'files', 'test')
+            before, after = [openpyxl.load_workbook(root / 'files' / name).active
+                             for name in ('invalid.xlsx', 'revision.xlsx')]
+            self.assertEqual(before['A3'].value, after['A4'].value)
+            self.assertEqual((9, 10), (before['G4'].value, after['G4'].value))
