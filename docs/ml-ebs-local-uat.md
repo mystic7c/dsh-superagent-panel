@@ -2,21 +2,43 @@
 
 新建且范围含 UAT AC 的 ml-ebs `change` 目标固定到 `change@5`。旧目标保留原模板版本。目标描述中保留 mlwork 任务号；首个范围为 `UC-IMPORT-005 / AC-IMPORT-016`，不包含 `TASK-261125-00323`。
 
-开目标时可在草稿中明确 `uatPermissions`；若启动节点因缺权限等待，也可通过目标动作 `workflow.uat-permissions` 补充，payload 为 `permissions` 加当前 `expectedRevision`、`expectedTarget`。只存账号引用，不存账号密码或令牌：
+在驾驶舱选择 ml-ebs 仓库、UAT 环境和收敛型目标。确认目标范围后勾选本地 Agent UAT，逐项填写获准的 AC 编号和专用测试数据引用。需要写入 CUX 时单独勾选。确认卡会展示本次范围和测试权限，启动时按原草稿再检查一次。新建 ml-ebs 目标的表单默认填 20 张工单，实际额度仍受仓库上限约束。
+
+通过 API 开目标时在草稿中明确 `uatPermissions`；若启动节点因缺权限等待，也可通过目标动作 `workflow.uat-permissions` 补充，payload 为 `permissions` 加当前 `expectedRevision`、`expectedTarget`。只存账号引用，不存账号密码或令牌：
 
 ```json
 {
   "enabled": true,
   "environment": "uat",
   "acIds": ["AC-IMPORT-016"],
-  "accountRefs": ["business:ref", "audit:ref", "admin:ref", "unauthorized:ref"],
+  "accountRefs": ["business:0001911", "audit:admin", "admin:admin", "unauthorized:0001911"],
   "testDataRef": "专用测试数据引用",
-  "allowedActions": ["cux-test-write"]
+  "allowedActions": ["read-only-verification", "cux-test-write"]
 }
 ```
 
-缺上述权限或测试数据时，启动节点等待人工补齐，不启动服务。Agent 只能用获准的测试账号和专用 CUX 数据；审批、对账和最终签收仍由人决定。不要在本字段中写入密钥。
+新目标缺少上述权限或测试数据时，预检会阻止下单。存量目标可在启动前补齐。测试数据引用只填标识或相对路径。Agent 只能用获准的测试账号和专用 CUX 数据；审批、对账和最终签收仍由人决定。不要在本字段中写入密钥。
 
 启动节点只接受冻结提交及干净工作树，固定使用 `scripts/dev.sh`，后端 8080、前端 5173。端口已有监听时拒绝；Flyway 在脚本的后端启动链中执行。进程退出、端口不归本次进程组或结果未知时，保留启动身份并等待核对，禁止自动重放。UAT 岗逐 AC 输出脱敏操作、实际观察、证据引用和 passed/failed/not-run/blocked。任何缺项不自动通过。报告导入后安全停止本次进程并保存停止收据；旧服务不会被当作本次实例。
 
 `validate-acs` 继续使用现有台账；MR/CI 到 `pr-ready` 后，`await-deploy` 按仓库 `acceptance` 核对部署提交与环境，随后才完成目标。真实试点仍须在能访问获准测试账号、CUX/EBS/CAS 测试数据的环境里执行；隔离测试或 CI 不能替代它。
+
+## 冻结候选与本地配置
+
+先将支持 `bash scripts/dev.sh --preflight` 的 ml-ebs 版本纳入候选。Host 在仓库注册一个独立的 detached 工作树，核对冻结提交、Git 树和工作区。预检只检查工具、配置、存储、端口，收到 `[dev] PREFLIGHT_OK` 后才启动。旧脚本、预检失败或提交漂移均不能放行。Flyway 仍由后端启动脚本执行。工作树有改动时保留现场，不强制删除。
+
+Host 传入本次实例的 `EBS_UAT_RUN_ID`、私有 `EBS_IMPORT_STORAGE_ROOT` 和两个端口。环境文件默认使用仓库根目录的 `.env`，可通过 Host 环境中的 `EBS_ENV_FILE` 指定绝对路径。用获准的只读数据库凭据配置 `EBS_UAT_READ_DB_USERNAME` 与 `EBS_UAT_READ_DB_PASSWORD`，两者必须成对提供。不得将凭据写入目标、证据或版本库。预检通过不能证明实际数据库权限，运行前仍需核实只读范围。
+
+应用账号仅用 `0001911` 和 `admin`。业务、无权场景使用前者，专用只读审计、管理员场景使用后者并分别切换有效授权。缺少专用审计授权时记录阻塞。串行执行，恢复并回查原活动授权，禁止创建账号或推送 EBS。
+
+## 证据归档
+
+Agent 在节点指定的本次实例目录写入脱敏文件。主报告和各检查项的 `evidenceRefs` 均填写单层文件名，只用字母、数字、下划线、点和短横线。支持 json、txt、md、log、png、jpg、jpeg 和 csv。最多 128 个非空文件，每个最多 8 MiB，合计最多 64 MiB。Host 拒绝路径跳转、链接和疑似凭据，按实例与 SHA-256 归档并在读取时复核。图片内容需在提交前自行脱敏。归档失败时先核对服务、写入及角色恢复情况，再决定是否重试。已停止的实例只用于核验已有记录。
+
+## 返工、交付和恢复
+
+复核岗位核对实现、测试和授权边界。本地 Agent UAT 在复核通过后执行，复核岗位不能代签。复核失败的阻塞项会按原工单逐项带入实施和下一次复核。自动选出的 Bot 随新一轮重新选择，显式改派继续有效。启用协同试点时沿用已有岗位和实例规则。
+
+工单额度包含重测。返工增加实施轮次，达到轮次上限时需要明确授权后重试。工作流恢复后仅清除已解决的轮次阻塞原因。服务未能安全结束时，先核对进程身份和副作用，禁止自动重放。
+
+GitLab MR 检查通过后需授权合并。Host 继续观察 MR 与部署作业，保留原有候选、环境和部署核验条件。目标工作区的验证台账可展开执行总结，查看工单、轮次、节点时间、验证记录、失效历史和交付标识。换版失效记录只作审计，关闭目标后从收件箱移除。需要授权的当前节点仍单独提示。

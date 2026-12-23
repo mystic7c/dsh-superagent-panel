@@ -732,6 +732,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
+      ...(lastGoalDraftRequest.uatPermissions ? { repo: lastGoalDraftRequest.repo, uatPermissions: lastGoalDraftRequest.uatPermissions } : {}),
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
       // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
@@ -2058,6 +2059,8 @@ check('cockpit opens on the goal that needs you',
   check('UC-STALE-DECISION 工作区展示失效摘要与只读迟到归档（已失效/未生效，不显示为通过或删除）',
     /版本变化：旧输入已失效/.test(wf?.textContent ?? '')
       && /已失效（仅可审计）/.test(wf?.textContent ?? '')
+      && /无需逐项处理/.test(wf?.textContent ?? '')
+      && !/请在待办中重新确认/.test(wf?.textContent ?? '')
       && /迟到归档（已归档，未生效）/.test(wf?.textContent ?? '')
       && /已归档（未生效）/.test(wf?.textContent ?? '')
       && Boolean(wf?.querySelector('[data-stale-archived="true"]'))
@@ -3245,6 +3248,44 @@ check('cockpit opens on the goal that needs you',
       && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
 }
+{
+  const click = async (scope, title) => {
+    const button = [...scope.querySelectorAll('button')].find(node => node.textContent.trim() === title)
+    button?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(600)
+  }
+  await click(rootElement.querySelector('.sa-ck2-bar'), '新建目标')
+  const modal = () => rootElement.querySelector('.sa-modal')
+  const change = async (selector, value) => {
+    const field = modal()?.querySelector(selector)
+    const key = field && Object.keys(field).find(name => name.startsWith('__reactProps'))
+    if (key) field[key].onChange({ target: typeof value === 'boolean' ? { checked: value } : { value } })
+    await sleep(100)
+  }
+  check('UAT grant controls are hidden for ordinary repos', !modal()?.querySelector('[data-field=uat-enable]'), '')
+  await change('select', 'ml-ebs')
+  const enabled = modal()?.querySelector('[data-field=uat-enable]')
+  check('ml-ebs local UAT requires explicit consent', Boolean(enabled) && !enabled.checked && !modal()?.querySelector('[data-field=uat-ids]'), '')
+  await change('textarea', '验证测试数据')
+  await change('[data-field=uat-enable]', true)
+  await change('[data-field=uat-ids]', 'AC-IMPORT-016')
+  await change('[data-field=uat-data]', '../unsafe')
+  await click(modal(), '查看确认卡')
+  check('unsafe data references never reach the draft', !lastGoalDraftRequest?.uatPermissions && Boolean(modal()?.querySelector('.sa-error')), '')
+  await change('[data-field=uat-data]', 'fixtures/uat')
+  await change('[data-field=uat-write]', true)
+  await click(modal(), '查看确认卡')
+  const permissions = lastGoalDraftRequest?.uatPermissions
+  check('UAT grant is explicit and shown on the draft card',
+    permissions?.enabled && permissions.environment === 'uat' && permissions.testDataRef === 'fixtures/uat'
+      && permissions.accountRefs.join(',') === 'business:0001911,audit:admin,admin:admin,unauthorized:0001911'
+      && permissions.allowedActions.includes('cux-test-write') && lastGoalDraftRequest.maxTickets === 20
+      && /AC-IMPORT-016/.test(modal()?.querySelector('[data-field=uat-confirm]')?.textContent ?? ''), '')
+  await click(modal(), '确认启动')
+  check('opening a goal reuses the reviewed grant verbatim', Boolean(permissions)
+    && JSON.stringify(lastGoalStartRequest?.draft?.uatPermissions) === JSON.stringify(permissions), '')
+}
+
 {
   const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
     .find(node => (node.textContent ?? '').trim() === '新建目标')
@@ -6196,6 +6237,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     ...item.workflow,
     contract: { ...(item.workflow.contract ?? {}), revision: 2, target: 'abc1234' },
     budget: { ...item.workflow.budget, waivableReservations: [], reservations: [programSlot, runReservation] },
+    executionSummary: { tickets: { used: 19, limit: 20 }, rounds: { used: 4, limit: 4 }, blockers: [],
+      delivery: { mr: 126, pipelineId: 538571 }, uat: { status: 'succeeded' }, evidence: { verificationRecords: 1 },
+      recoveries: { invalidations: 36, repeatedNodes: ['review'] }, timeline: [{ nodeId: 'local-uat', status: 'succeeded' }] },
     unknownRunSlots: [{
       id: 'run-action-1', nodeId: 'implement', nodeLabel: 'implement', ticketId: 'tkt-run-9', runId: 'run-9',
       reason: '原工单 tkt-run-9 的运行 run-9 已终止（interrupted），等待核对后重试',
@@ -6279,6 +6323,10 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   }
   await renderUi('en')
   const enSection = section()?.textContent ?? ''
+  const execution = host.querySelector('.sa-ck-wf-summary')?.textContent ?? ''
+  check('workflow summary exposes the ticket budget, delivery and verification totals',
+    /Tickets 19\/20/.test(execution) && /Pipeline 538571/.test(execution)
+      && /Invalidations 36/.test(execution) && /local-uat/.test(execution), execution)
   check('AC-RUN-RECONCILE-03 未知运行预留区块与按钮跟随英文界面',
     /Unknown run reservations awaiting reconciliation/.test(enSection) && /run-action-1/.test(enSection)
       && /tkt-run-9/.test(enSection) && /run-9/.test(enSection) && /Reconcile run slot/.test(enSection)

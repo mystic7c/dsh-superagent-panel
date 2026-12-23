@@ -161,7 +161,7 @@ Object.assign(PAGE_TEXT, {
   'ck.needs.kind.publish': ['等待确认发布', 'Awaiting publish'],
   'ck.needs.kind.merge': ['合并被阻塞', 'Merge blocked'],
   'ck.needs.kind.staleDecision': ['换版旧输入失效', 'Stale after version change'],
-  'ck.stale.inbox.title': ['旧版本 {old} 的输入已失效，不能授权 {new}，请重新确认', 'Old version {old} input is stale and cannot authorize {new}; reconfirm'],
+  'ck.stale.inbox.title': ['旧版本 {old} 的输入已归档，不能授权 {new}', 'Archived {old} input cannot authorize {new}'],
   'ck.stale.inbox.detail': ['旧{kind}输入 · 原因：{reason} · 已归档，未生效', 'Old {kind} input · reason: {reason} · archived, not applied'],
   'ck.needs.kind.ticket': ['工单等待', 'Ticket waiting'],
   'ck.needs.action.reviewAc': ['审阅 AC', 'Review AC'],
@@ -699,6 +699,13 @@ Object.assign(PAGE_TEXT, {
   'ck.new.conditions': ['完成条件', 'Done when'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
+  'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
+  'ck.new.uatRoles': ['0001911 执行业务和无权验证。admin 串行切换专用审计只读与管理授权。结束时恢复原授权。', '0001911 covers business and denied access checks. admin switches between dedicated read-only audit and administration. Restore the original grants afterwards.'],
+  'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
+  'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
+  'ck.new.uatWrite': ['允许写入专用 CUX 测试数据，禁止向 EBS 推送', 'Allow dedicated CUX test writes. Never push to EBS.'],
+  'ck.new.uatInvalid': ['请核对 AC 编号和测试数据引用。仅允许标识或相对路径，不能包含密钥、空格或上级目录。', 'Check the AC IDs and data reference. Use identifiers or relative paths without secrets, spaces or parent directories.'],
+  'ck.new.uatBlocked': ['本地 UAT 预检未通过，请根据提示返回修改。', 'Local UAT preflight failed. Go back to correct the listed issues.'],
   'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
   // §13.6「会自动触发的合并/部署有哪项列哪项」: state the automation the group is agreeing to, not just the caps.
   'ck.new.auto': ['合入：{merge} · 验收：{acceptance}', 'Merge: {merge} · Acceptance: {acceptance}'],
@@ -776,6 +783,9 @@ Object.assign(PAGE_TEXT, {
   'ck.autonomy.paused': ['已暂停自主推进，现场保留。', 'Autonomous run paused; work is preserved.'],
   'ck.autonomy.resumed': ['已开启自主推进。', 'Autonomous run enabled.'],
   // M1 目标级验证台账（T02）：逐 AC 状态、候选版本确认与例外。旧目标只显示历史口径，不补造记录。
+  'ck.wf.execution.delivery': ['MR {mr} · 流水线 {pipeline} · 部署作业 {job} · 提交 {commit}', 'MR {mr} · Pipeline {pipeline} · Deploy job {job} · Commit {commit}'],
+  'ck.wf.execution.uat': ['UAT {status} · 验证记录 {records} · 失效记录 {invalidations} · 重试节点 {nodes}', 'UAT {status} · Verification records {records} · Invalidations {invalidations} · Retried nodes {nodes}'],
+  'ck.wf.execution': ['执行总结 · 工单 {used}/{limit} · 轮次 {rounds}/{cap} · 阻塞 {blocked}', 'Execution summary · Tickets {used}/{limit} · Rounds {rounds}/{cap} · Blockers {blocked}'],
   'ck.wf.title': ['验证台账', 'Verification ledger'],
   // UC-CANDIDATE-INTEGRATION：整合候选（多子候选）在验证台账内独立展示，绑定摘要、状态、拒绝/失败原因与最小复验动作。
   'ck.integration.title': ['整合候选', 'Integration candidate'],
@@ -818,8 +828,8 @@ Object.assign(PAGE_TEXT, {
   'ck.integration.failure.hide': ['收起失败详情', 'Hide failure details'],
   'ck.integration.verifiedToast': ['整合候选独立复验完成', 'Integration candidate independently verified'],
   'ck.stale.summary.title': ['版本变化：旧输入已失效', 'Version changed: old input invalidated'],
-  'ck.stale.summary.fromTo': ['失效 {from} → 当前 {to}', 'Stale {from} → current {to}'],
-  'ck.stale.summary.affected': ['{count} 项任务/实例受影响，请在待办中重新确认', '{count} task(s)/instance(s) affected; reconfirm from your inbox'],
+  'ck.stale.summary.fromTo': ['失效 {from} → 换版时 {to}', 'Stale {from} → replacement {to}'],
+  'ck.stale.summary.affected': ['涉及 {count} 项任务或实例，仅供审计，无需逐项处理', 'History for {count} tasks or instances. No action needed on these records.'],
   'ck.stale.summary.reason': ['旧版批准、回应、验证与任务引用不参与当前判定，也不能授权新版本。', 'Old approvals, responses, verification and task references neither count for the current version nor authorize a new one.'],
   'ck.stale.summary.item': ['{kind} · {id} · 原因 {reason}', '{kind} · {id} · reason {reason}'],
   'ck.stale.summary.status': ['已失效（仅可审计）', 'Invalidated (audit only)'],
@@ -3081,6 +3091,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
     && ['passed', 'accepted-with-exceptions'].includes(wf.outcome) && !contract.specDrift && wf.acceptanceDigest
   const overviewNodes = Array.isArray(wf.nodes) ? wf.nodes : []
   const doneNodes = overviewNodes.filter(node => node.status === 'succeeded').length
+  const execution = wf.executionSummary
   const currentNode = overviewNodes.find(node => ['dispatching', 'running', 'evaluating'].includes(node.status))
     ?? overviewNodes.find(node => ['waiting-human', 'waiting-external', 'blocked', 'failed'].includes(node.status))
     ?? overviewNodes.find(node => ['pending', 'ready'].includes(node.status))
@@ -3150,6 +3161,24 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
         <span className="sa-hint sa-ck-wf-confirm-hint">{pt(t, 'ck.wf.confirmScopeHint')}</span>
       </div>
     </div>
+    {execution && <details className="sa-ck-wf-summary">
+      <summary>{pt(t, 'ck.wf.execution', {
+        used: execution.tickets.used ?? '—', limit: execution.tickets.limit ?? '—',
+        rounds: execution.rounds.used ?? '—', cap: execution.rounds.limit ?? '—', blocked: execution.blockers.length,
+      })}</summary>
+      <p>{pt(t, 'ck.wf.execution.delivery', {
+        mr: execution.delivery.mr ?? '—', pipeline: execution.delivery.pipelineId ?? '—',
+        job: execution.delivery.deployJobId ?? '—', commit: execution.delivery.commit ?? '—',
+      })}</p>
+      <p>{pt(t, 'ck.wf.execution.uat', {
+        status: execution.uat.status ? wfStateText(t, execution.uat.status) : '—',
+        records: execution.evidence.verificationRecords, invalidations: execution.recoveries.invalidations,
+        nodes: execution.recoveries.repeatedNodes.join(', ') || '—',
+      })}</p>
+      <ol>{execution.timeline.map(item => <li key={item.nodeId}>
+        {item.nodeId} · {wfStateText(t, item.status)} · {item.ticketId || '—'} · {item.updatedAt || '—'}
+      </li>)}</ol>
+    </details>}
     <RoundFacts rounds={wf.rounds} onAdjust={adjustRounds} disabled={busy || wf.status === 'completed' || stateOf(goal) === 'done'} />
     <IntegrationBlock wf={wf} busy={busy} disabled={disabled} verifyIntegration={verifyIntegration} createIntegration={createIntegration} />
     {(() => {
@@ -3174,7 +3203,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
       return <>
         {invalidations.length ? <div className="sa-ck-wf-stale" role="status" aria-live="polite">
           <div className="sa-ck-manual-head">
-            <Tag tone="warning">{pt(t, 'ck.stale.summary.title')}</Tag>
+            <Tag tone="quiet">{pt(t, 'ck.stale.summary.title')}</Tag>
             {first ? <span className="sa-hint sa-ck-wf-stale-versions">
               {pt(t, 'ck.stale.summary.fromTo', { from: versionText(first.from), to: versionText(first.to) })}
             </span> : null}
@@ -3183,7 +3212,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
           <span className="sa-hint">{pt(t, 'ck.stale.summary.reason')}</span>
           <ul className="sa-ck-wf-stale-list">
             {invalidations.map(fact => <li key={fact.key} className="sa-ck-wf-stale-item">
-              <Tag tone="danger">{pt(t, 'ck.stale.summary.status')}</Tag>
+              <Tag tone="quiet">{pt(t, 'ck.stale.summary.status')}</Tag>
               <span className="sa-mono sa-ck-wrap">
                 {pt(t, 'ck.stale.summary.item', { kind: String(fact.inputKind ?? ''), id: String(fact.taskId ?? fact.inputId ?? ''), reason: String(fact.reasonCode ?? '') })}
               </span>
@@ -4804,7 +4833,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     scope: goal ? scopeTextOf(goal) : '',
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
-    maxTickets: maxTicketsOf(goal) || 8,
+    maxTickets: maxTicketsOf(goal) || ((goal?.repo ?? defaultRepo) === 'ml-ebs' ? 20 : 8),
+    uat: false, uatWrite: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
   const [form, setForm] = useState(blank)
@@ -4819,10 +4849,19 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       draftKeyRef.current = `draft_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
     }
   }, [open, blank])
+  const localUat = form.repo === 'ml-ebs' && form.env.trim().toLowerCase() === 'uat' && form.mode === 'loop'
+  const uatPermissions = localUat && form.uat ? {
+    enabled: true, environment: 'uat',
+    acIds: [...new Set(form.uatIds.trim().toUpperCase().split(/[,，\s]+/).filter(Boolean))],
+    accountRefs: ['business:0001911', 'audit:admin', 'admin:admin', 'unauthorized:0001911'],
+    testDataRef: form.uatData.trim(),
+    allowedActions: form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
+  } : null
   const payload = () => ({
     objective: form.title.trim(),
     repo: form.repo,
-    env: form.env.trim(),
+    env: localUat ? 'uat' : form.env.trim(),
+    ...(uatPermissions ? { uatPermissions } : {}),
     scope: scopeOfText(form.scope),
     mode: form.mode,
     maxRounds: Number(form.maxRounds) || undefined,
@@ -4835,6 +4874,15 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
   })
   const makeDraft = useAction(async () => {
     const body = payload()
+    if (uatPermissions) {
+      const { acIds, testDataRef } = uatPermissions
+      if (!acIds.length || acIds.length > 30 || acIds.some(id => !/^AC-[A-Z0-9_-]+$/.test(id))
+        || !/^[\p{L}\p{N}_-][\p{L}\p{N}_./-]{0,199}$/u.test(testDataRef) || testDataRef.includes('..')
+        || /eyJ[\w-]{10,}\.|cookie|bearer|authorization|password|secret|token|private[-_]?key|api[-_]?key|密码|密钥/i.test(testDataRef)) {
+        setFailure(new Error(pt(t, 'ck.new.uatInvalid')))
+        return false
+      }
+    }
     if (body.objective.length < 2 || !body.repo) { setFailure(new Error(pt(t, 'ck.new.required'))); return false }
     try {
       const result = await call('POST engine/goals/draft', { body })
@@ -4860,7 +4908,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     && preflightBlockers.includes('method-spec'))
   const riskBlocked = Boolean(draft?.autonomy && preflightBlockers.includes('method-risk'))
   const methodShadowWarn = (preflight?.checks ?? []).some(check => check.id === 'method-spec' && check.state === 'warn')
-  const preflightBlocked = Boolean((draft?.autonomy && preflightBlockers.length) || methodEnforceBlocked)
+  const uatBlocked = preflightBlockers.some(id => id === 'uat' || id.startsWith('uat-'))
+  const preflightBlocked = Boolean(uatBlocked || (draft?.autonomy && preflightBlockers.length) || methodEnforceBlocked)
   const goalLocal = draft?.goalLocal === true
   const deliveryNoScope = draft?.mode === 'delivery' && !(Array.isArray(draft?.scope) && draft.scope.length)
     && Boolean(draft?.spec) && draft.spec.level !== 'none' && !draft.spec.error
@@ -5032,7 +5081,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Tag tone={draft.autonomy ? 'info' : 'quiet'}>{pt(t, draft.autonomy ? 'ck.autonomy.on' : 'ck.autonomy.off')}</Tag>
         <span className="sa-hint">{pt(t, draft.autonomy ? 'ck.autonomy.hintOn' : 'ck.autonomy.hintOff')}</span>
       </div>
-      {preflight && (draft.autonomy || methodInfo) ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
+      {draft.uatPermissions?.enabled && <div className="sa-field-wide" data-field="uat-confirm">
+        <b>{pt(t, 'ck.new.uat')}</b>
+        <p>{pt(t, 'ck.new.uatRoles')}</p>
+        <p>{draft.uatPermissions.acIds.join(', ')} · {draft.uatPermissions.testDataRef}</p>
+        {draft.uatPermissions.allowedActions.includes('cux-test-write') && <p>{pt(t, 'ck.new.uatWrite')}</p>}
+      </div>}
+      {preflight && (draft.autonomy || methodInfo || draft.repo === 'ml-ebs') ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
         <span className="sa-ck-evidence-title">{pt(t, 'ck.new.preflight')}</span>
         {(preflight.checks ?? []).map(check => <div key={check.id} className={`sa-preflight-row is-${check.state}`} data-state={check.state}>
           <Icon name={check.state === 'ok' ? 'check' : 'alert'} size={14} /><span>{check.text}</span>
@@ -5046,7 +5101,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         ? <div className="warn-box" role="status" data-shadow="true"><div className="warn-item">
           <Icon name="alert" size={14} /><span>{pt(t, 'ck.new.methodShadow')}</span></div></div> : null}
       {preflightBlocked && !methodEnforceBlocked && !riskBlocked
-        ? <p className="sa-error sa-field-wide" role="alert">{pt(t, 'ck.new.preflightBlocked')}</p> : null}
+        ? <p className="sa-error sa-field-wide" role="alert">{pt(t, uatBlocked ? 'ck.new.uatBlocked' : 'ck.new.preflightBlocked')}</p> : null}
       {failure ? <p className="sa-error sa-field-wide" role="alert">{errorTextOf(failure)}</p> : null}
       <div className="confirm-foot">{pt(t, 'ck.new.caps', {
         rounds: Math.min(draft.maxRounds ?? 5, draft.auto?.plan?.maxRounds ?? Infinity),
@@ -5063,6 +5118,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
+          maxTickets: value === 'ml-ebs' ? 20 : form.maxTickets,
+          uat: false, uatWrite: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
         <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.notify')}</span>
@@ -5072,18 +5129,38 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <small>{chatOptionsFor(form.repo).length
             ? pt(t, 'ck.new.notifyHint') : pt(t, 'ck.new.notifyNoChat')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.env')}</span>
-        <Select value={form.env} onChange={value => setForm({ ...form, env: value })}
+        <Select value={form.env} onChange={value => setForm({ ...form, env: value, uat: false, uatWrite: false })}
           options={envs.map(env => ({ value: env, label: env }))} /></label>
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
         <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
         <small>{pt(t, form.mode === 'delivery' ? 'ck.new.scopeHintDelivery' : 'ck.new.scopeHint')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
-        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value })}
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, uat: false, uatWrite: false })}
           options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxRounds')}</span>
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      {localUat && <>
+        <label className="sa-check sa-field-wide">
+          <input data-field="uat-enable" type="checkbox" checked={form.uat}
+            onChange={event => setForm({ ...form, uat: event.target.checked, uatWrite: false })} />
+          <span><b>{pt(t, 'ck.new.uat')}</b> <small>{pt(t, 'ck.new.uatRoles')}</small></span>
+        </label>
+        {form.uat && <>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatIds')}</span>
+            <input className="sa-input" data-field="uat-ids" autoComplete="off" value={form.uatIds}
+              onChange={event => setForm({ ...form, uatIds: event.target.value })} /></label>
+          <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatData')}</span>
+            <input className="sa-input" data-field="uat-data" autoComplete="off" maxLength={200} value={form.uatData}
+              onChange={event => setForm({ ...form, uatData: event.target.value })} /></label>
+          <label className="sa-check sa-field-wide">
+            <input type="checkbox" data-field="uat-write" checked={form.uatWrite}
+              onChange={event => setForm({ ...form, uatWrite: event.target.checked })} />
+            <span>{pt(t, 'ck.new.uatWrite')}</span>
+          </label>
+        </>}
+      </>}
       <label className="sa-check sa-field-wide">
         <input type="checkbox" checked={form.autonomy === true}
           onChange={event => setForm({ ...form, autonomy: event.target.checked })} />

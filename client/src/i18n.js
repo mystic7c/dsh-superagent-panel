@@ -962,7 +962,7 @@ export const TEXT = {
     "goals.local-uat-not-enabled": ["该目标没有本地 UAT 节点", "This goal has no local UAT node"],
     "goals.local-uat-grant-locked": ["本地 UAT 已启动或结束，不能改写本次测试授权", "Local UAT has started or ended; this test grant cannot be changed"],
     "goals.local-uat-grant-stale": ["测试授权所依据的契约版本或候选已变化", "The contract revision or candidate for this test grant has changed"],
-    "goals.local-uat-grant-invalid": ["测试授权缺少环境或范围内 UAT AC", "The test grant lacks the environment or in-scope UAT ACs"],
+    "goals.local-uat-grant-invalid": ["请核对 UAT 环境、AC 范围、角色账号、允许操作和脱敏测试数据引用", "Check the UAT environment, AC scope, role accounts, allowed actions and sanitized test data reference"],
     "goals.local-uat-goal-closed": ["目标已停止或收口", "The goal has stopped or closed"],
     "goals.program-slot-id-required": ["slotId 不能为空", "slotId cannot be empty"],
     "goals.program-slot-id-too-long": ["slotId 过长（最多 200 个字符）", "slotId is too long (at most 200 characters)"],
