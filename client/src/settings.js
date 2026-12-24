@@ -549,8 +549,8 @@ Object.assign(PAGE_TEXT, {
   'st.impactGeneric': ['保存后立即生效；已确认的目标契约、历史 Run 与证据记录不会被改写。', 'Takes effect after saving; confirmed goal contracts, historical Runs and evidence records are not rewritten.'],
   'st.impactBudget': ['并发预算上限：{from} → {to}（{target}），当前在跑 {running} 个执行器。仅新运行按新上限生效；在跑任务与历史 Run 保留原快照。',
     'Concurrency budget: {from} → {to} ({target}), {running} running executors now. Only new runs use the new cap; running tickets and historical Runs keep their snapshots.'],
-  'st.impactPilot': ['协同试点：仓库 {target} 由 {from} 变为 {to}，当前在跑 {running} 个执行器。仅新运行生效；在跑任务与历史 Run 保留原快照。',
-    'Coordinated pilot: repository {target} changes from {from} to {to}, {running} running executors now. New runs only; running tickets and historical Runs keep their snapshots.'],
+  'st.impactAssistance': ['协助模式：仓库 {target} 由 {from} 变为 {to}，当前在跑 {running} 个执行器。仅新运行生效；在跑任务与历史 Run 保留原快照。',
+    'Coordinated assistance: repository {target} changes from {from} to {to}, {running} running executors now. New runs only; running tickets and historical Runs keep their snapshots.'],
   'st.impactRoles': ['岗位/路由配置：仓库 {target} · {scope} 受影响岗位 {roles}（{from} → {to}），当前在跑 {running} 个执行器。新运行按新岗位配置分派，历史 Run 保留原快照。',
     'Role/routing config: repository {target} · {scope} affects roles {roles} ({from} → {to}), {running} running executors now. New runs dispatch with the new roles; historical Runs keep their snapshots.'],
   'st.impactRouting': ['后端路由：{from} → {to}（{target}），当前在跑 {running} 个执行器。后续 Run 使用新路由，在跑任务与历史 Run 保留原快照。',
@@ -573,8 +573,6 @@ Object.assign(PAGE_TEXT, {
   'st.riskMergeOff': ['不再自动合并 MR：合并回到人工', 'Merges off: merging goes back to a person'],
   'st.riskWatchChats': ['监听群变更为 {count} 个群', 'Watched groups change to {count}'],
   'st.riskBudget': ['并发预算上限：{from} → {to}', 'Concurrency budget: {from} → {to}'],
-  'st.riskPilotOn': ['开启协同试点：仓库 {target}', 'Pilot on: repository {target}'],
-  'st.riskPilotOff': ['关闭协同试点：仓库 {target}', 'Pilot off: repository {target}'],
   'st.riskRoles': ['调整岗位/路由配置：仓库 {target} · {scope}', 'Role/routing change: repository {target} · {scope}'],
   'st.riskRouting': ['调整后端路由：{from} → {to}', 'Backend routing: {from} → {to}'],
   'st.riskWorkers': ['调整后端工作器：{from} → {to}', 'Backend workers: {from} → {to}'],
@@ -634,22 +632,18 @@ Object.assign(PAGE_TEXT, {
     'Whole number 1–20, default 2. Caps concurrently running tasks; running tickets keep the config snapshot they started with.'],
   'st.budgetInvalid': ['并发预算上限必须是 1–20 之间的整数。', 'The concurrency budget must be a whole number between 1 and 20.'],
   'st.helpMode': ['协助等级', 'Assistance level'],
-  'st.helpApproval': ['L2 计划与结论审批', 'L2 plan and conclusion approval'],
+  'st.helpApproval': ['验收协助与 L2 计划审批', 'Inspection assistance and L2 approval'],
   'st.helpManual': ['逐次确认', 'Manual approval'],
   'st.helpPolicy': ['遵循仓库与目标授权', 'Use repository and goal policy'],
-  'st.helpLegacy': ['沿用现有协同设置', 'Use existing coordination settings'],
   'st.helpOff': ['L0 标准工作流', 'L0 Standard workflow'],
   'st.helpOne': ['L1 允许专项协助', 'L1 Specialist assistance'],
   'st.helpTeam': ['L2 允许按需协同', 'L2 On-demand teams'],
-  'st.helpHint': ['L2 需开启协同试点。仅收到节点申请时组队。下方执行配置可编辑 assistance.roles 和 timeoutMinutes。', 'L2 requires the coordination pilot. Teams start on request. Edit assistance.roles and timeoutMinutes below.'],
+  'st.helpHint': ['仅收到节点申请时组队。隔离验收自动协助需选择遵循授权。下方可编辑 assistance.roles 和 timeoutMinutes。', 'Teams start on request. Automated inspection assistance requires policy approval. Edit assistance.roles and timeoutMinutes below.'],
   'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
   'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
   'st.profileBackend': ['实例默认后端', 'Default instance backend'],
   'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
   'st.executionHint': ['profiles 选择后端，bindings 绑定岗位。service 示例 {"start":["npm","start"],"port":3000,"health":"/health"}。禁止填写凭据。','Set profiles and bindings. Use service.start, port and health. No secrets.'],
-  'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
-  'st.workflowPilotHint': ['开启后新运行使用协同工作流；在跑任务与历史 Run 保留原快照。',
-    'When on, new runs use the coordinated workflow; running tickets and historical Runs keep their snapshots.'],
   'st.workflowRoles': ['岗位配置 (JSON)', 'Role configuration (JSON)'],
   'st.workflowRolesHint': ['键为节点/阶段名，值为岗位 id（小写字母、数字、短横线）。仅影响新运行，历史快照保留。',
     'Keys are node/stage names, values are role ids (lowercase letters, digits, hyphens). New runs only; historical snapshots stay.'],
@@ -661,7 +655,7 @@ Object.assign(PAGE_TEXT, {
   'st.historyRestorePreviewLoading': ['正在计算恢复影响…', 'Calculating restore impact…'],
   'st.historyRestoreImpactTitle': ['恢复前影响预览', 'Pre-restore impact preview'],
   'st.historyRestoreNoImpact': ['恢复这个版本不影响预算、试点、岗位/路由或运行相关设置。',
-    'Restoring this version changes no budget, pilot, role/routing, or run-related settings.'],
+    'Restoring this version changes no budget, assistance, role/routing, or run-related settings.'],
 
   // ---- prompt group ----
   'st.briefNote': ['下面这段是最近一张工单实际发给 worker 的 brief（data.prompts.workerBrief），只读。',
@@ -841,18 +835,13 @@ export function riskChangesOf(patch, config) {
       values: { from: before['executor.maxConcurrent'], to: after['executor.maxConcurrent'] } })
   }
   const workflowKeys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter(key => /^repos\..+\.workflow\.(coordination\.enabled|nodeRoles|stageRoles)$/.test(key))
+    .filter(key => /^repos\..+\.workflow\.(execution\.assistance\.mode|nodeRoles|stageRoles)$/.test(key))
     .sort()
   for (const key of workflowKeys) {
     if (!changed(key)) continue
-    const match = /^repos\.(.+)\.workflow\.(coordination\.enabled|nodeRoles|stageRoles)$/.exec(key)
+    const match = /^repos\.(.+)\.workflow\.(execution\.assistance\.mode|nodeRoles|stageRoles)$/.exec(key)
     const [, repoId, field] = match
-    if (field === 'coordination.enabled') {
-      changes.push({ key, labelKey: after[key] === true ? 'st.riskPilotOn' : 'st.riskPilotOff',
-        values: { target: repoId } })
-    } else {
-      changes.push({ key, labelKey: 'st.riskRoles', values: { target: repoId, scope: field } })
-    }
+    changes.push({ key, labelKey: 'st.riskRoles', values: { target: repoId, scope: field } })
   }
   for (const key of ['executor.routing', 'executor.workers']) {
     if (!changed(key)) continue
@@ -2586,7 +2575,6 @@ export function LiveSettingsPage({ route }) {
       targetBranch: repo.targetBranch ?? repo.gitlab?.targetBranch ?? '',
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
-      coordinationEnabled: workflow.coordination?.enabled === true,
       policyText:JSON.stringify(workflow.coordination?.policy ?? {},null,2),
       executionText: JSON.stringify(workflow.execution ?? {},null,2),
       nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
@@ -2605,8 +2593,7 @@ export function LiveSettingsPage({ route }) {
   const editExecution=(()=>{try{return JSON.parse(repoEdit?.executionText||'null')}catch{return null}})()
   const editHelp=patch=>{
     const execution={...editExecution}
-    if(patch.mode==='legacy') delete execution.assistance
-    else execution.assistance={roles:['role-builtin-investigator','role-builtin-reviewer'],approval:'manual',timeoutMinutes:60,...execution.assistance,...patch}
+    execution.assistance={roles:['role-builtin-investigator','role-builtin-reviewer'],approval:'manual',timeoutMinutes:60,...execution.assistance,...patch}
     setRepoEditConfirm(false)
     setRepoEdit(previous=>({...previous,executionText:JSON.stringify(execution,null,2)}))
   }
@@ -2648,9 +2635,7 @@ export function LiveSettingsPage({ route }) {
     const repoConfigNow = (Array.isArray(config?.repos) ? config.repos.find(item => item?.id === repoEdit.id) : undefined) ?? {}
     const beforeWorkflow = repoConfigNow.workflow ?? repoNow.workflow ?? {}
     const previewPatch = {}
-    if ((beforeWorkflow.coordination?.enabled === true) !== (repoEdit.coordinationEnabled === true)) {
-      previewPatch[`repos.${repoEdit.id}.workflow.coordination.enabled`] = repoEdit.coordinationEnabled === true
-    }
+    previewPatch[`repos.${repoEdit.id}.workflow.execution.assistance.mode`]=execution?.assistance?.mode??'off'
     if (JSON.stringify(beforeWorkflow.nodeRoles ?? {}) !== JSON.stringify(nodeRoles)) {
       previewPatch[`repos.${repoEdit.id}.workflow.nodeRoles`] = nodeRoles
     }
@@ -2676,7 +2661,7 @@ export function LiveSettingsPage({ route }) {
         bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab, method: methodPatch,
         workflow: {
           ...beforeWorkflow,
-          coordination: { ...(beforeWorkflow.coordination ?? {}), policy, enabled: repoEdit.coordinationEnabled === true },
+          coordination: { ...(beforeWorkflow.coordination ?? {}), policy },
           nodeRoles, stageRoles, execution,
         },
       })
@@ -4033,9 +4018,7 @@ export function LiveSettingsPage({ route }) {
     const nodeRoles = parse(repoEdit.nodeRolesText, beforeWorkflow.nodeRoles ?? {})
     const stageRoles = parse(repoEdit.stageRolesText, beforeWorkflow.stageRoles ?? {})
     const patch = {}
-    if ((beforeWorkflow.coordination?.enabled === true) !== (repoEdit.coordinationEnabled === true)) {
-      patch[`repos.${repoEdit.id}.workflow.coordination.enabled`] = repoEdit.coordinationEnabled === true
-    }
+    patch[`repos.${repoEdit.id}.workflow.execution.assistance.mode`]=editExecution?.assistance?.mode??"off"
     if (JSON.stringify(beforeWorkflow.nodeRoles ?? {}) !== JSON.stringify(nodeRoles)) {
       patch[`repos.${repoEdit.id}.workflow.nodeRoles`] = nodeRoles
     }
@@ -4204,11 +4187,6 @@ export function LiveSettingsPage({ route }) {
             onChange={event => setRepoEdit(previous => ({ ...previous, methodText: event.target.value }))} />
           <small className="sa-hint">{pt(t, 'repos.field.methodHint')}</small>
         </label>
-        <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
-          <SettingsSwitchRow label={pt(t, 'st.workflowPilot')} hint={pt(t, 'st.workflowPilotHint')}
-            checked={repoEdit.coordinationEnabled === true} disabled={repoEditBusy}
-            onChange={next => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, coordinationEnabled: next })) }} />
-        </div>
         <label className="sa-field">
           <span className="sa-field-head">{pt(t,'st.profileBackend')}</span>
           <Select label={pt(t,'st.profileBackend')} value={editExecution?.profiles?.default?.backend??'dsh'}
@@ -4222,12 +4200,12 @@ export function LiveSettingsPage({ route }) {
         {editExecution?.profiles?.default && <>
           <label className="sa-field">
             <span className="sa-field-head">{pt(t,'st.helpMode')}</span>
-            <Select label={pt(t,'st.helpMode')} value={editExecution.assistance?.mode ?? 'legacy'}
-              options={['legacy','off','specialist','on-demand'].map((value,i)=>({value,label:pt(t,['st.helpLegacy','st.helpOff','st.helpOne','st.helpTeam'][i])}))}
+            <Select label={pt(t,'st.helpMode')} value={editExecution.assistance?.mode ?? 'off'}
+              options={['off','specialist','on-demand'].map((value,i)=>({value,label:pt(t,['st.helpOff','st.helpOne','st.helpTeam'][i])}))}
               onChange={mode=>editHelp({mode})} />
             <small className="sa-hint">{pt(t,'st.helpHint')}</small>
           </label>
-          {editExecution.assistance?.mode==='on-demand' && <>
+          {['specialist','on-demand'].includes(editExecution.assistance?.mode) && <>
             <label className="sa-field">
               <span className="sa-field-head">{pt(t,'st.helpApproval')}</span>
               <Select label={pt(t,'st.helpApproval')} value={editExecution.assistance.approval??'manual'}

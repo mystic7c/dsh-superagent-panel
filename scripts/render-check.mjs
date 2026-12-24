@@ -2315,6 +2315,7 @@ check('cockpit opens on the goal that needs you',
       manifest:['c'.repeat(64)],observations:[{node:'review',status:200,passed:true}],changes:[{phase:'prepare',path:'/shared-setting',state:'conflict'}]}
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(400)
+    check('恢复冲突提供复核动作',main?.textContent.includes('重新核对恢复冲突'))
     const historyRow=main?.querySelector('[data-testid="change-ledger"]')?.textContent??''
     check('跨阶段变更恢复冲突可渲染',/恢复未确认/.test(historyRow)&&/shared-setting/.test(historyRow)&&/conflict/.test(historyRow),historyRow)
     const proofText=main?.querySelector('[data-testid="inspection-proof"]')?.textContent??''
@@ -4738,11 +4739,11 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
     notifyImpact.notify?.values?.pending === 5, JSON.stringify(notifyImpact))
   check('settings impact preview stays empty for an unchanged draft (UI-05)',
     settingsImpactOf('run', {}, { data: impactData, goals: impactGoals }).length === 0)
-  // AC-CONFIG-PREVIEW-01: budget, pilot and role config changes preview impacts from the shared pure function;
+  // AC-CONFIG-PREVIEW-01: budget, assistance and role config changes preview impacts from the shared pure function;
   // legacy configs missing the new fields fall back to defaults instead of throwing.
   const configData = { ...impactData, config: {
     executor: { maxConcurrent: 2, routing: { defaultBackend: 'dsh' }, workers: { dsh: { enabled: true } } },
-    repos: [{ id: 'ebs', workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} } }],
+    repos: [{ id: 'ebs', workflow: { execution: {assistance:{mode:'off',roles:[]}}, nodeRoles: {}, stageRoles: {} } }],
   } }
   const budgetImpact = byKey(settingsImpactOf('run', { 'executor.maxConcurrent': 4 }, { data: configData, goals: [] }))
   check('budget cap patch previews affected target, from/to and running work (AC-CONFIG-PREVIEW-01)',
@@ -4751,28 +4752,28 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
       && budgetImpact['config-budget']?.values?.running === 2,
     JSON.stringify(budgetImpact['config-budget']))
   const legacyData = { ...impactData, config: { executor: {}, repos: [{ id: 'ebs' }] } }
-  const pilotRows = impactPreviewOf(legacyData.config,
-    applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.coordination.enabled': true }),
+  const assistanceRows = impactPreviewOf(legacyData.config,
+    applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.execution.assistance.mode': 'on-demand' }),
     { running: 2 })
   const roleRows = impactPreviewOf(legacyData.config,
     applySettingsPatch(legacyData.config, { 'repos.ebs.workflow.nodeRoles': { implement: 'backend-dev' } }),
     { running: 2 })
-  check('pilot and role changes preview rows with scope/history hints; legacy config falls back (AC-CONFIG-PREVIEW-01)',
-    pilotRows.some(row => row.key === 'pilot:ebs' && row.values.running === 2
+  check('assistance and role changes preview rows with scope/history hints; legacy config falls back (AC-CONFIG-PREVIEW-01)',
+    assistanceRows.some(row => row.key === 'assistance:ebs' && row.values.running === 2
       && row.effectiveScope === 'new-runs' && row.historySnapshot === true)
       && roleRows.some(row => row.key === 'roles:ebs:nodeRoles' && row.values.roles.includes('implement')
         && row.values.running === 2),
-    JSON.stringify([pilotRows, roleRows]))
+    JSON.stringify([assistanceRows, roleRows]))
   check('unchanged config produces no preview rows (AC-CONFIG-PREVIEW-01)',
     impactPreviewOf(legacyData.config, applySettingsPatch(legacyData.config, {}), { running: 2 }).length === 0
       && settingsImpactOf('run', { 'executor.maxConcurrent': 2 }, { data: configData, goals: [] })
         .every(line => line.key !== 'config-budget'))
   const riskBudget = riskChangesOf({ 'executor.maxConcurrent': 8 }, configData.config)
-  const riskPilot = riskChangesOf({ 'repos.ebs.workflow.coordination.enabled': true }, configData.config)
-  check('high-risk changes sync for budget and pilot patches (AC-CONFIG-PREVIEW-01)',
+  const riskAssistance = riskChangesOf({ 'repos.ebs.workflow.execution.assistance.mode': 'on-demand' }, configData.config)
+  check('high-risk changes sync for budget and assistance patches (AC-CONFIG-PREVIEW-01)',
     riskBudget.some(change => change.key === 'executor.maxConcurrent')
-      && riskPilot.some(change => change.key.includes('coordination.enabled')),
-    JSON.stringify([riskBudget, riskPilot]))
+      && riskAssistance.some(change => change.key.includes('execution.assistance.mode')),
+    JSON.stringify([riskBudget, riskAssistance]))
   const riskRouting = riskChangesOf({ 'executor.routing': { defaultBackend: 'codex', fallback: ['dsh'] } }, configData.config)
   const riskRoutingText = riskChangeText(t, riskRouting.find(change => change.key === 'executor.routing'))
   const riskWorkers = riskChangesOf({ 'executor.workers': { dsh: { enabled: false }, codex: { enabled: true } } }, configData.config)
@@ -7804,7 +7805,7 @@ console.log('STEP pure projections')
         gates: [], gitlab: { baseUrl: 'https://gitlab.example', project: 'g/ebs', targetBranch: 'develop' },
         workflow: { execution: { profiles: { default: { backend: 'claude' } }, bindings: {},
           assistance: { mode: 'on-demand', approval: 'manual', timeoutMinutes: 60,
-            roles: ['role-builtin-investigator', 'role-builtin-reviewer'] } }, coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
+            roles: ['role-builtin-investigator', 'role-builtin-reviewer'] } }, nodeRoles: {}, stageRoles: {} },
       }],
     }
     const uiData = { ...fixtures.status, config: uiConfig, repos: uiConfig.repos,
@@ -7848,7 +7849,7 @@ console.log('STEP pure projections')
     await sleep(160)
     const modal = uiHost.querySelector('.sa-repo-modal')
     check('repository editor shows on-demand assistance and manual approval in the execution profile',
-      ['协助等级', 'L2 允许按需协同', 'L2 计划与结论审批', '逐次确认'].every(x => modal?.textContent.includes(x)),
+      ['协助等级', 'L2 允许按需协同', '验收协助与 L2 计划审批', '逐次确认'].every(x => modal?.textContent.includes(x)),
       modal?.textContent?.slice(0, 600))
     const rolesInput = modal?.querySelector('textarea[aria-label="nodeRoles JSON"]')
     check('repository editor renders the nodeRoles field for role routing (AC-CONFIG-PREVIEW-01)',

@@ -456,7 +456,7 @@ Object.assign(PAGE_TEXT, {
   'ck.collab.open': ['看看这个成员在干什么', 'See what this member is doing'],
   'ck.goalCollab.title': ['协同与协调者', 'Collaboration'],
   'ck.goalCollab.noneTitle': ['未接入协同', 'No collaboration attached'],
-  'ck.goalCollab.noneHint': ['这个目标还没有协同与协调者。仓库启用协同后，开启或推进目标会自动接入。', 'This goal has no collaboration or coordinator yet. Once the repo enables coordination, opening or advancing the goal attaches one automatically.'],
+  'ck.goalCollab.noneHint': ['当前没有协同。多个独立调查需要汇总时，执行节点可按 L2 策略申请组队。', 'No team is active. A node can request L2 when independent investigations need synthesis.'],
   'ck.goalCollab.open': ['查看协同', 'Open collaboration'],
   'ck.goalCollab.coordinator': ['协调者', 'Coordinator'],
   'ck.goalCollab.noCoordinator': ['未绑定协调者', 'No coordinator bound'],
@@ -716,6 +716,10 @@ Object.assign(PAGE_TEXT, {
   'ck.new.restored':['已恢复','Restored'],
   'ck.new.unresolved':['恢复未确认，请核对资源归属','Restoration unconfirmed. Check ownership.'],
   'ck.inspect.invalid':['原始证据缺失或校验失败，验收已阻塞','Missing or invalid evidence blocks acceptance'],
+  'ck.inspect.recheck':['复核原报告','Recheck report'],
+  'ck.inspect.missing':['核对缺失证据','Check missing evidence'],
+  'ck.inspect.recover':['重新核对恢复冲突','Recheck recovery conflict'],
+  'ck.inspect.checked':['复核已结束，请查看证据和恢复状态','Recheck finished. Review evidence and recovery.'],
   'ck.inspect.proof':['检查结果与证据','Checks and evidence'],
   'ck.inspect.pass':['通过','Passed'],
   'ck.inspect.fail':['未通过','Failed'],
@@ -5630,9 +5634,13 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
             </>}
         </div>
       </div>
+      {goal.inspection && goal.inspection.result!=='running' && (goal.inspection.proposal||!goal.inspection.restored||!goal.inspection.released) &&
+        <button type="button" onClick={actions.reconcile}>{pt(t,!goal.inspection.restored||!goal.inspection.released?'ck.inspect.recover':goal.inspection.error==='evidence-invalid'?'ck.inspect.missing':'ck.inspect.recheck')}</button>}
+      {goal.inspection?.help && <p>{goal.inspection.help.level} · {goal.inspection.help.members.length} · {goal.inspection.help.state}</p>}
       {goal.inspection?.proposal && <div data-testid="inspection-proof">
         <strong>{pt(t,'ck.inspect.proof')} · {goal.inspection.proposal.model}</strong>
-        {goal.inspection.error==='evidence-invalid' ? <p role="alert">{pt(t,'ck.inspect.invalid')}</p> :
+        {goal.inspection.error==='evidence-invalid' ? <div role="alert">{pt(t,'ck.inspect.invalid')}
+          <ol>{goal.inspection.manifest?.map((hash,i)=><li key={i}><code>{hash}</code></li>)}</ol></div> :
           <ol>{goal.inspection.observations?.map((row,i)=><li key={row.node}>
             {goal.inspection.proposal.answer.checks.find(c=>c.index===i)?.condition} · HTTP {row.status} · {pt(t,row.passed?'ck.inspect.pass':'ck.inspect.fail')}
             <code title={goal.inspection.manifest?.[i]}> {goal.inspection.manifest?.[i]?.slice(0,12)}</code>
@@ -5965,6 +5973,7 @@ export function CockpitPage({ route }) {
     autonomy: enabled => { void run.run('goal.autonomy', { enabled: enabled === true },
       enabled ? 'ck.autonomy.resumed' : 'ck.autonomy.paused') },
     cancel: () => { void run.run('goal.cancel', {}, 'ck.action.cancelled', { id: selected?.id }) },
+    reconcile: () => { void run.run('goal.reconcile', {}, 'ck.inspect.checked', { id: selected?.id }) },
     resume: () => { void run.run('goal.resume', {}, 'ck.action.resumed', { id: selected?.id }) },
     close: () => { void run.run('goal.close', {}, 'ck.action.closed', { id: selected?.id }) },
     notifyChat: chatId => {

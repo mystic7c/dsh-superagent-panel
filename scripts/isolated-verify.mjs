@@ -22,7 +22,7 @@
  * Exit: 0 all checks passed; 1 a check failed or the instance could not boot.
  */
 import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, rename, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import net from 'node:net'
@@ -224,33 +224,37 @@ async function main() {
     log('link this worktree into the profile')
     await runCli(['plugin', '--profile', profile, 'add', repoRoot], { home })
 
-    log('boot isolated DSH (random port, state dir isolated)')
-    child = spawn(cliCommand, cliArgs(['--profile', profile, '--no-open', '--port', '0']),
-      { cwd: repoRoot, env: childEnv(home, { DSH_SUPERAGENT_STATE_DIR: state }), stdio: ['ignore', 'pipe', 'pipe'] })
-    let output = ''
-    const booted = new Promise((resolve, reject) => {
-      const onData = chunk => {
-        output += chunk.toString()
-        const match = output.match(/http:\/\/127\.0\.0\.1:(\d+)\/\?token=([^\s]+)/)
-        if (match) resolve({ url: match[0], port: Number(match[1]), token: match[2] })
-      }
-      child.stdout.on('data', onData)
-      child.stderr.on('data', onData)
-      child.on('exit', code => reject(new Error(`dsh exited ${code} before printing a URL\n${output.slice(-2_000)}`)))
-      setTimeout(() => reject(new Error(`dsh printed no URL within 90s\n${output.slice(-2_000)}`)), 90_000).unref?.()
-    })
-    const boot = await booted
-    log(`port ${boot.port}`)
+    let boot,authCookie
+    const startHost=async()=>{
+      log('boot isolated DSH (random port, state dir isolated)')
+      child = spawn(cliCommand, cliArgs(['--profile', profile, '--no-open', '--port', '0']),
+        { cwd: repoRoot, env: childEnv(home, { DSH_SUPERAGENT_STATE_DIR: state }), stdio: ['ignore', 'pipe', 'pipe'] })
+      let output = ''
+      const booted = new Promise((resolve, reject) => {
+        const onData = chunk => {
+          output += chunk.toString()
+          const match = output.match(/http:\/\/127\.0\.0\.1:(\d+)\/\?token=([^\s]+)/)
+          if (match) resolve({ url: match[0], port: Number(match[1]), token: match[2] })
+        }
+        child.stdout.on('data', onData)
+        child.stderr.on('data', onData)
+        child.on('exit', code => reject(new Error(`dsh exited ${code} before printing a URL\n${output.slice(-2_000)}`)))
+        setTimeout(() => reject(new Error(`dsh printed no URL within 90s\n${output.slice(-2_000)}`)), 90_000).unref?.()
+      })
+      boot = await booted
+      log(`port ${boot.port}`)
 
-    // The Host protects its API with a browser auth cookie: exchanging the boot token sets it (303 + Set-Cookie).
-    let authCookie
-    try {
-      const login = await fetch(boot.url, { redirect: 'manual' })
-      const setCookie = login.headers.get('set-cookie')
-      if (setCookie) authCookie = setCookie.split(';')[0]
-    } catch {}
-    log(`auth cookie via boot token: ${authCookie ? 'yes' : 'no'}`)
+      // The Host protects its API with a browser auth cookie: exchanging the boot token sets it (303 + Set-Cookie).
+      authCookie=undefined
+      try {
+        const login = await fetch(boot.url, { redirect: 'manual' })
+        const setCookie = login.headers.get('set-cookie')
+        if (setCookie) authCookie = setCookie.split(';')[0]
+      } catch {}
+      log(`auth cookie via boot token: ${authCookie ? 'yes' : 'no'}`)
 
+    }
+    await startHost()
     log('check the Host API answers and its state dir is isolated')
     const config = await fetchJson(`${boot.url.split('/?')[0]}/superagent/api/engine/config`,
       { headers: { 'x-superagent-request': '1', ...(authCookie ? { Cookie: authCookie } : {}) } })
@@ -298,6 +302,7 @@ async function main() {
       const agent=argv.includes('--agent')
       if(agent) {
         repo.workflow.execution.agentReview=true
+        repo.workflow.execution.assistance={mode:'on-demand',approval:'policy',roles:['role-builtin-reviewer','role-builtin-investigator'],timeoutMinutes:3}
         repo.workflow.execution.planning={sources:[{git:'requirements.md'}],observations:[
           {path:'/shipment/1',field:'shipment.state',description:'shipment state'},
           {path:'/summary',field:'',description:'activation summary'}
@@ -308,15 +313,16 @@ async function main() {
       }
       for(const backend of agent?['claude']:['claude','codex']){
         repo.workflow.execution.profiles.default.backend=backend
-        await writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:'fixture',repos:[repo],octo:{watchChatIds:[]},executor:{enabled:false}}))
+        const configure=()=>writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:'fixture',repos:[repo],octo:{watchChatIds:[]},executor:{enabled:false}}))
+        await configure()
         const request=async(route,body)=>{
           const response=await fetch(boot.url.split('/?')[0]+'/superagent/api/engine/'+route,{
-            method:'POST',headers:{'x-superagent-request':'1',Cookie:authCookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+            method:body?'POST':'GET',headers:{'x-superagent-request':'1',Cookie:authCookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
           const data=await response.json()
           if(!response.ok)throw Error(route+' '+response.status+' '+data.error)
           return data
         }
-        const {draft}=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state settled and the activation summary using both required changes.',env:'uat',authorizeChanges:agent,...(agent?{planWithAgent:true}:{expectedBody:'hello'})})
+        const {draft}=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state settled and the activation summary using both required changes. Require two independent verifications (one per check) and coordinator synthesis.',env:'uat',authorizeChanges:agent,...(agent?{planWithAgent:true}:{expectedBody:'hello'})})
         if(agent){
           if(!draft.plan.proposal?.model||draft.plan.checks[0].expected!=='settled'||draft.plan.checks[1].expected!=='once'||draft.plan.changes?.length!==2)fail('planner output incorrect')
           log('PASS autonomous planning '+draft.plan.proposal.model)
@@ -331,15 +337,59 @@ async function main() {
         const replay=await request('goals',{draft}).then(()=>true,()=>false)
         if(replay) fail('duplicate consumed twice')
         if(agent){
-          const negative=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state pending and the activation summary using both required changes.',env:'uat',authorizeChanges:true,planWithAgent:true})
+          const team=goal.inspection.help
+          if(team?.level!=='L2'||team.members.length!==2||!team.answer?.passed||team.state!=='returned'||team.coordinator?.state!=='returned'||team.members.some(m=>m.state!=='returned'))fail('L2 incomplete')
+          const again=await request('goal/'+goal.id+'/action',{action:'goal.reconcile'})
+          if(!again.ok||again.goal?.projection?.state!=='done')fail('report recheck '+JSON.stringify(again).slice(0,300))
+          log('PASS L2 synthesis, parent return and report recheck')
+          repo.workflow.execution.assistance.mode='specialist'
+          await configure()
+          const negative=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state pending and the activation summary using both required changes. Require only one independent specialist check of shipment state. No synthesis.',env:'uat',authorizeChanges:true,planWithAgent:true})
           const {goal:denied}=await request('goals',{draft:negative.draft})
           const proof=denied.inspection
           log('negative proof '+JSON.stringify(proof))
+          if(proof.help?.level!=='L1'||proof.help.state!=='returned'||proof.help.answer?.passed!==false||proof.help.coordinator)fail('L1 incomplete')
+          log('PASS L1 independent negative finding and return')
           if(!denied.stopped || denied.state==='done'||proof.result!=='failed'||proof.agent?.result!=='failed'||
             proof.sha256!==goal.inspection.sha256||proof.plan===goal.inspection.plan||!proof.released||!proof.restored||proof.changes.some(c=>c.state!=='restored')||
             (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim())
             fail('negative inspection did not reject and release')
           log('PASS negative inspection and resource reuse')
+          repo.workflow.execution.assistance.mode='off'
+          await configure()
+          const standard=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state settled and the activation summary using both required changes. Standard check.',env:'uat',authorizeChanges:true,planWithAgent:true})
+          const {goal:ordinary}=await request('goals',{draft:standard.draft})
+          if(ordinary.inspection.help||ordinary.state!=='done'||!ordinary.inspection.restored||!ordinary.inspection.released||
+             !ordinary.inspection.observations.every(row=>row.agent.turns===2&&row.passed))fail('standard verification failed')
+          log('PASS real agent standard verification with assistance disabled')
+          const verifyClosed=async()=>{
+            const view=await request('goals')
+            const inbox=await request('inbox')
+            if(view.queue.length||inbox.items.length||inbox.mergedReminders.length||(await readdir(path.join(state,'leases'))).length)fail('residual resources')
+            const {instances}=await request('instances')
+            const {collaborations}=await request('collaborations')
+            if(instances.some(i=>i.status!=='exited')||collaborations.some(c=>c.status!=='closed'))fail('residual instance or collaboration')
+            const plain=view.goals.find(row=>row.id===ordinary.id)?.projection
+            if(plain?.state!=='done'||plain.inspection.help)fail('standard projection changed')
+            for(const id of [goal.id,denied.id]){
+              const projection=view.goals.find(row=>row.id===id)?.projection
+              if(projection?.inspection?.help?.state!=='returned'||!projection.inspection.released||!projection.inspection.restored||
+                (id===goal.id?projection.state!=='done':projection.inspection.result!=='failed'))fail('projection mismatch '+id)
+            }
+          }
+          await verifyClosed()
+          const file=path.join(state,'inspections',goal.id,'proof',goal.inspection.manifest[0]+'.json')
+          await rename(file,file+'.held')
+          const recheck=async()=> (await request('goal/'+goal.id+'/action',{action:'goal.reconcile'})).goal.projection
+          if((await recheck()).inspection.error!=='evidence-invalid')fail('missing evidence accepted')
+          await rename(file+'.held',file)
+          if((await recheck()).state!=='done')fail('original proof not recovered')
+          const exited=new Promise(resolve=>child.once('exit',resolve))
+          child.kill('SIGTERM')
+          await exited
+          await startHost()
+          await verifyClosed()
+          log('PASS missing evidence, original report, clean queue/inbox/reminders/leases after restart')
         }
         log('PASS '+backend+' isolated branch inspection '+goal.inspection.status+' released='+goal.inspection.released)
       }

@@ -115,3 +115,24 @@ Host 将每个目标的变更记录写入插件状态目录 inspections/目标�
 跨版本补验沿用已有验收台账的逐项核验入口。只在 Git 树一致、环境与方法一致、操作状态明确、原证据可复核时继承未受影响的条件。自主规划目标不会自动借用其他目标的通过结果。不同 Git 树需重新验证。部署判断要求匹配的构建树、父提交、分支、环境及成功的流水线和部署作业。
 
 隔离验证使用 node scripts/isolated-verify.mjs --inspection --agent。临时发运服务验证正反例、写后回执丢失和资源释放。外部 HTTPS 来源使用自动化测试替身。
+
+## 第七批 · 按需协助和报告复核
+
+仓库执行配置保存在面板中。项目继续使用已有的服务、接口和材料。下列字段属于面板的 workflow.execution。
+
+```json
+{
+  "assistance": {
+    "mode": "on-demand",
+    "roles": ["role-builtin-investigator", "role-builtin-reviewer"],
+    "approval": "policy",
+    "timeoutMinutes": 5
+  }
+}
+```
+
+- off 关闭协助。缺省按 off 执行。specialist 只允许 L1。on-demand 同时允许 L1 和 L2。废弃的协同开关不能保存。coordination.policy 约束组队后的动作。
+- 普通工作流按执行节点请求派单。已加入协同的节点不再发起嵌套协助。只读节点明确退出且失败原因为超时或无进展时，Host 可发起一次 L1 诊断。退出未知、权限不足或写入结果未核实时先处理原问题。
+- 隔离验收要求配置 agentReview 和自主计划。自动协助须有 policy 授权。父 Agent 提议索引范围，单项独立核查使用 L1，多项独立核查且需要汇总时使用 L2。Host 将各项状态和摘要分发到独立无工具推理上下文。L2 另启一次协调推理，父 Agent 收回结论，再由 Host 对照原件裁定。每个检查、独立核查和协调者都占用一个计划预算名额。按需推理记录绑定在 inspection.help，生命周期随验收管理，不创建普通工单。
+- 在驾驶舱选择“复核原报告”可从证据原件重算。证据缺失时按摘要找回原件，再点“核对缺失证据”。缺失、串用或损坏时维持阻塞。选择“重新核对恢复冲突”会核对原服务、租约和变更所有权，只允许符合条件的恢复操作，禁止重新备样。
+- 使用 node scripts/isolated-verify.mjs --inspection --agent 在临时 DSH 验证。该命令使用已配置的推理服务，分别验证 L2 汇总、L1 反例、关闭协助、证据丢失与找回、重启和残留资源。普通工单执行器的测试单独运行 node --test lib/live/workflow-e2e.test.js lib/live/goal-collab-attach.test.js lib/live/workflow-run.test.js。
