@@ -712,7 +712,11 @@ Object.assign(PAGE_TEXT, {
   'ck.new.conditions': ['完成条件', 'Done when'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
-  'ck.new.responseOnly': ['仅检查已声明服务的 GET 响应（可选，填写后只执行此检查）','Check only the declared GET response (optional, exact match)'],
+  'ck.new.ledger':['变更台账','Change ledger'],
+  'ck.new.restored':['已恢复','Restored'],
+  'ck.new.unresolved':['恢复未确认，请核对资源归属','Restoration unconfirmed. Check ownership.'],
+  'ck.new.changes':['授权执行本次预览所列变更、保留项和恢复操作','Authorize changes, retention and restoration in this preview'],
+  'ck.new.responseOnly': ['服务响应预期值（默认只读）','Expected response (read-only by default)'],
   'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
   'ck.new.uatRoles': ['仅限声明的只读环境','Declared read-only environments only'],
   'ck.new.acceptOnly': ['仅验收 配置的候选分支，逐条实测，不开发、不推送、不等部署', 'Test the selected branch only, without implementation, push or deployment'],
@@ -726,9 +730,6 @@ Object.assign(PAGE_TEXT, {
   'ck.task.review': ['验收清单 · 仍需核对 mlwork 原任务版本', 'Acceptance checklist · verify the source task revision in mlwork'],
   'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
   'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
-  'ck.uat.preflight': ['只读预检','Read-only preflight'],
-  'ck.uat.prepare': ['专用样本准备','Sample preparation'],
-  'ck.uat.verify': ['逐项验收','AC verification'],
   'ck.new.samples': ['允许按本次范围通过正式接口准备专用样本（独立工单）', 'Allow a separate ticket to prepare scoped samples via official APIs'],
   'ck.new.remaining': ['按来源清单自动选择剩余 AC', 'Select remaining ACs from source checklist'],
   'ck.new.reused': ['复用已通过的 AC', 'Reused passing ACs'],
@@ -3464,10 +3465,6 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
               <td className="sa-ck-manual-title">{wfRoleText(t, node.taskRole) === '—' ? wfKindText(t, node.kind) || '—'
                 : <>{wfRoleText(t, node.taskRole)}{node.kind ? <span className="sa-hint"> · {wfKindText(t, node.kind)}</span> : null}</>}</td>
               <td className="sa-ck-node-summary">
-                {node.businessPhase && <div><strong>{(node.businessPhase==='preflight'?pt(t,'ck.uat.preflight'):node.businessPhase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))}</strong>
-                  {(node.businessHistory ?? []).map(historyEntry => <div key={historyEntry.ticketId} className="sa-hint">
-                    {(historyEntry.phase==='preflight'?pt(t,'ck.uat.preflight'):historyEntry.phase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))} · {historyEntry.ticketId} {historyEntry.plan?.map(p=>p.action).join(', ')} {historyEntry.samples?.map(p=>p.ref).join(', ')}
-                  </div>)}</div>}
                 {text ? (structured
                   ? <span>
                     {!expanded ? <span id={summaryId} className="sa-ck-node-summary-text">{longSummary
@@ -4893,7 +4890,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || 8,
-    acceptanceOnly: false, taskMap: '', expectedBody: '', uat: false, remaining: false, uatIds: '', uatData: '',
+    acceptanceOnly: false, taskMap: '', expectedBody: '', authorizeChanges:false, uat: false, remaining: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
   const [form, setForm] = useState(blank)
@@ -4916,7 +4913,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     allowedActions: ['read-only-verification'],
   } : null
   const payload = () => ({
-    ...(localUat && form.expectedBody?{expectedBody:form.expectedBody}:{}),
+    ...(localUat && form.expectedBody?{expectedBody:form.expectedBody,authorizeChanges:form.authorizeChanges===true}:{}),
     objective: form.title.trim(),
     repo: form.repo,
     env: localUat ? 'uat' : form.env.trim(),
@@ -5079,7 +5076,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         {Array.isArray(draft.doneWhen) && draft.doneWhen.length
           ? <div className="wide"><span>{pt(t, 'ck.new.conditions')}</span>
             <ul className="sa-ck-list">{draft.doneWhen.filter(item => item?.state !== 'unknown').map(item => <li key={item?.id ?? item?.label}>
-              {item?.label ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}
+              {item?.label ?? item?.title ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}
               {goalLocal ? <li>{pt(t, 'ck.new.goalLocalBasis')}</li>
                 : draft.mode === 'delivery' ? <li>{pt(t, 'ck.new.deliveryBasis')}</li> : null}</ul>
           </div> : null}
@@ -5187,7 +5184,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
-          acceptanceOnly: false, taskMap: '', expectedBody: '', uat: false, remaining: false, uatIds: '', uatData: '',
+          acceptanceOnly: false, taskMap: '', expectedBody: '', authorizeChanges:false, uat: false, remaining: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
         <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.notify')}</span>
@@ -5209,6 +5206,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      {localUat && form.expectedBody && <label className="sa-check sa-field-wide"><input type="checkbox" checked={!!form.authorizeChanges} onChange={e=>setForm({...form,authorizeChanges:e.target.checked})}/>{pt(t,'ck.new.changes')}</label>}
       {localUat && <label className="sa-field sa-field-wide">{pt(t,'ck.new.responseOnly')}
         <input className="sa-input" data-field="expected-body" value={form.expectedBody||''} maxLength={128}
           onChange={e=>setForm({...form,expectedBody:e.target.value})}/></label>}
@@ -5507,7 +5505,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
     : undefined
   // A finished goal is closed for good, but the scope is reusable: the only recovery from a premature「收口」is the
   // same「沿用范围建新目标」 the stopped goals offer (§12: a range change starts a new goal, it never reopens one).
-  const show = key => key === 'reuse' ? state === 'stopped' || state === 'done' : allowed ? allowed.has(key) : actions.defaults.includes(key)
+  const show = key => goal?.inspection ? key==='stop' && goal.inspection.result==='running' && !goal.stopped : key === 'reuse' ? state === 'stopped' || state === 'done' : allowed ? allowed.has(key) : actions.defaults.includes(key)
   const openTicket = (id, run) => navigate({ page: 'cockpit', id, goal: goal.id, ...(run ? { run } : {}) })
   const spec = goal?.specs ?? {}
   const specMissing = spec.state === 'missing'
@@ -5621,6 +5619,12 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
             </>}
         </div>
       </div>
+      {goal.inspection?.changes?.length>0 && <div data-testid="change-ledger">
+        <strong>{pt(t,'ck.new.ledger')} · {pt(t,goal.inspection.restored?'ck.new.restored':'ck.new.unresolved')}</strong>
+        <ul>{goal.inspection.changes.map(row=><li key={row.path}>
+          {row.phase} · {row.path} · {row.state}{row.retainReason?' · '+row.retainReason:''}
+        </li>)}</ul>
+      </div>}
       <div className="sa-ck-meta meta-row">
         {scopeIdsOf(goal).length
           ? scopeIdsOf(goal).map(id => <span key={id} className="meta-scope"><Tag tone="outline">{id}</Tag></span>)

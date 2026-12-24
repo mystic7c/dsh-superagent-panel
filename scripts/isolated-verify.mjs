@@ -264,7 +264,29 @@ async function main() {
       await mkdir(fixture)
       const git=(...args)=>tail('git',args,{cwd:fixture})
       await git('init','-qb','release/next')
-      await writeFile(path.join(fixture,'server.cjs'),"require('http').createServer((q,r)=>r.end(q.url==='/orders/1'?JSON.stringify({order:{state:'settled'}}):'hello')).listen(+process.env.SERVER_PORT,'127.0.0.1')")
+      await writeFile(path.join(fixture,'server.cjs'),`
+        const data={'/config':['off',1],'/selection':['none',1]}
+        require('http').createServer(async(q,r)=>{
+          const row=data[q.url]
+          if(!row){
+            if(q.url==='/summary')return r.end(data['/config'][1]===2 && data['/selection'][1]===2?'once':'unexpected')
+            const ready=data['/config'][0]==='on' && data['/selection'][0]==='first'
+            return r.end(q.url==='/orders/1'?JSON.stringify({order:{state:ready?'settled':'hidden'}}):'hello')
+          }
+          const tag=()=>JSON.stringify(String(row[1]))
+          if(q.method==='PUT'){
+            if(q.headers['if-match']!==tag()||!q.headers['idempotency-key']){r.writeHead(412);return r.end()}
+            let body=''
+            for await(const c of q)body+=c
+            row[0]=body
+            row[1]++
+            row[2]=q.headers['idempotency-key']
+            if(q.url==='/selection' && row[1]===2)return r.destroy()
+          }
+          r.setHeader('ETag',tag())
+          if(row[2])r.setHeader('Idempotency-Key',row[2])
+          r.end(row[0])
+        }).listen(+process.env.SERVER_PORT,'127.0.0.1')`)
       await git('add','.')
       await git('-c','user.name=test','-c','user.email=test@example.org','commit','-qm','fixture')
       await git('remote','add','origin',fixture)
@@ -275,6 +297,8 @@ async function main() {
       const agent=argv.includes('--agent')
       if(agent) {
         repo.workflow.execution.agentReview=true
+        repo.workflow.execution.checks=[{path:'/summary',expected:'once'}]
+        repo.workflow.execution.changes=[{phase:'prepare',path:'/config',value:'on'},{phase:'execute',path:'/selection',value:'first'}]
         repo.workflow.execution.resources={credentials:['fixture-reader']}
         Object.assign(repo.workflow.execution.service,{checkPath:'/orders/1',field:'order.state'})
       }
@@ -288,20 +312,25 @@ async function main() {
           if(!response.ok)throw Error(route+' '+response.status+' '+data.error)
           return data
         }
-        const {draft}=await request('goals/draft',{repo:'fixture',objective:'核对服务响应',env:'uat',expectedBody:agent?'settled':'hello'})
+        const {draft}=await request('goals/draft',{repo:'fixture',objective:'核对服务响应',env:'uat',authorizeChanges:agent,expectedBody:agent?'settled':'hello'})
+        if(agent){
+          if(draft.plan.nodes.map(n=>n.id).join(',')!=='start,preflight,prepare,execute,review,review-2,restore,release')fail('invalid plan')
+          if(await request('goals',{draft:{...draft,authorizeChanges:false}}).then(()=>true,()=>false))fail('missing approval accepted')
+        }
         const {goal}=await request('goals',{draft})
+        if(agent && (goal.inspection.observations?.length!==2||!goal.inspection.observations.every(r=>r.agent?.turns===2&&r.passed)||!goal.inspection.changes?.some(r=>r.uncertain)||!goal.inspection.restored||goal.inspection.changes?.length!==2||goal.inspection.changes.some(c=>c.state!=='restored')))fail('restoration unproven '+JSON.stringify(goal.inspection))
         if(agent) log('agent proof '+JSON.stringify(goal.inspection))
         if((agent && goal.inspection.agent?.turns!==2)||goal.state!=='done'||!goal.inspection.released||goal.inspection.plan!==draft.plan.digest||
           (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim()) fail('probe not clean')
         const replay=await request('goals',{draft}).then(()=>true,()=>false)
         if(replay) fail('duplicate consumed twice')
         if(agent){
-          const negative=await request('goals/draft',{repo:'fixture',objective:'拒绝错误的预期状态',env:'uat',expectedBody:'pending'})
+          const negative=await request('goals/draft',{repo:'fixture',objective:'拒绝错误的预期状态',env:'uat',authorizeChanges:true,expectedBody:'pending'})
           const {goal:denied}=await request('goals',{draft:negative.draft})
           const proof=denied.inspection
           log('negative proof '+JSON.stringify(proof))
           if(!denied.stopped || denied.state==='done'||proof.result!=='failed'||proof.agent?.result!=='failed'||
-            proof.sha256!==goal.inspection.sha256||proof.plan===goal.inspection.plan||!proof.released||
+            proof.sha256!==goal.inspection.sha256||proof.plan===goal.inspection.plan||!proof.released||!proof.restored||proof.changes.some(c=>c.state!=='restored')||
             (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim())
             fail('negative inspection did not reject and release')
           log('PASS negative inspection and resource reuse')
