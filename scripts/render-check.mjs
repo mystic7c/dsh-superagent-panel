@@ -2310,6 +2310,7 @@ check('cockpit opens on the goal that needs you',
           { id: 'long-node', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-code', status: 'running',
         summary: longSummary, botId: 'reviewer', selection: { source: 'unexpected-source' } },
     ] }
+    goalsState.items[0].projection.recap={complete:false,conditions:[{},{}],verified:1,restored:false,released:true}
     goalsState.items[0].projection.inspection={result:'passed',restored:false,
       proposal:{model:'sample',answer:{checks:[{index:0,condition:'check-unique'}]}},
       manifest:['c'.repeat(64)],observations:[{node:'review',status:200,passed:true}],changes:[{phase:'prepare',path:'/shared-setting',state:'conflict'}]}
@@ -2320,6 +2321,9 @@ check('cockpit opens on the goal that needs you',
     check('跨阶段变更恢复冲突可渲染',/恢复未确认/.test(historyRow)&&/shared-setting/.test(historyRow)&&/conflict/.test(historyRow),historyRow)
     const proofText=main?.querySelector('[data-testid="inspection-proof"]')?.textContent??''
     check('自主检查逐项显示条件、状态和证据摘要',proofText.includes('check-unique') && proofText.includes('HTTP 200') && proofText.includes('cccccccccccc'),proofText)
+    const recapText=main?.querySelector('[data-testid="inspection-recap"]')?.textContent??''
+    check('部分验收复盘显示实际通过范围和恢复状态',recapText.includes('1/2')&&recapText.includes('未全部通过')&&recapText.includes('恢复未确认'),recapText)
+    delete goalsState.items[0].projection.recap
     delete goalsState.items[0].projection.inspection
     const pickRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:review"]')
     const oddRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:long-node"]')

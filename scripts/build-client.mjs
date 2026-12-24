@@ -92,7 +92,7 @@ const result = esbuild.buildSync({
 const jsFile = result.outputFiles.find(file => file.path.endsWith('.js'))
 const mapFileOutput = result.outputFiles.find(file => file.path.endsWith('.map'))
 if (!jsFile || !mapFileOutput) throw new Error('esbuild returned no js/map output')
-const output = `${jsFile.text}//# sourceMappingURL=index.js.map\n`
+const output = jsFile.text.trimEnd()+'\n'
 const map = `${mapFileOutput.text.trimEnd()}\n`
 
 if (process.argv.includes('--check')) {

@@ -136,3 +136,11 @@ Host 将每个目标的变更记录写入插件状态目录 inspections/目标�
 - 隔离验收要求配置 agentReview 和自主计划。自动协助须有 policy 授权。父 Agent 提议索引范围，单项独立核查使用 L1，多项独立核查且需要汇总时使用 L2。Host 将各项状态和摘要分发到独立无工具推理上下文。L2 另启一次协调推理，父 Agent 收回结论，再由 Host 对照原件裁定。每个检查、独立核查和协调者都占用一个计划预算名额。按需推理记录绑定在 inspection.help，生命周期随验收管理，不创建普通工单。
 - 在驾驶舱选择“复核原报告”可从证据原件重算。证据缺失时按摘要找回原件，再点“核对缺失证据”。缺失、串用或损坏时维持阻塞。选择“重新核对恢复冲突”会核对原服务、租约和变更所有权，只允许符合条件的恢复操作，禁止重新备样。
 - 使用 node scripts/isolated-verify.mjs --inspection --agent 在临时 DSH 验证。该命令使用已配置的推理服务，分别验证 L2 汇总、L1 反例、关闭协助、证据丢失与找回、重启和残留资源。普通工单执行器的测试单独运行 node --test lib/live/workflow-e2e.test.js lib/live/goal-collab-attach.test.js lib/live/workflow-run.test.js。
+
+## 发布包复验与外部记录
+
+隔离验证使用解包后的同一目录。设置 SA_VERIFY_BUNDLE 为解包目录，SA_VERIFY_PROJECTS 为本机测试声明文件，运行 `node scripts/isolated-verify.mjs --inspection --agent`。验证脚本只在开发仓库提供，发布包不需要脚本。声明为数组，每项提供 repo、objective 和 execution。repo 是干净本地仓库的绝对路径，execution 沿用面板声明，服务启动参数中的独立占位符 `{port}` 由验证脚本替换。只允许本地只读场景，使用独立克隆和工作树。验证完成后丢弃测试目录。
+
+复盘由 Host 从当前观察结果、证据、恢复与释放状态生成。只统计本次通过条件。缺失的原件不能以摘要或历史结论代替。外部事项从显式来源绑定识别，目标描述中的编号不参与匹配。
+
+Host 导出 appendAcceptanceRecord(engine, goalId, tools)，仅供持有可信工具能力的调用方显式调用。tools.read 读取当前事项和范围，tools.authorize 核对本次记录追加授权，tools.appendIfCurrent 必须原子校验版本、执行幂等追加并返回回执。缺少任一能力时不得授权。记录只含已核实条件的编号、证据摘要和目标引用，不传凭据、原始响应或自由文本。不会自动改变外部事项状态。隔离验证不连接外部写入工具。

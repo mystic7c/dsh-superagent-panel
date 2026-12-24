@@ -21,15 +21,16 @@
  * Usage: node scripts/isolated-verify.mjs [--inspection [--agent]] [--keep] [--timeout <ms>]
  * Exit: 0 all checks passed; 1 a check failed or the instance could not boot.
  */
+import {randomUUID} from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, rm, writeFile, rename, readdir } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, readFile, rename, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const repoRoot = process.env.SA_VERIFY_BUNDLE || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
 const keep = argv.includes('--keep')
 const timeoutArg = argv.indexOf('--timeout')
@@ -261,6 +262,82 @@ async function main() {
     if (config.exists !== false) fail(`isolated state dir is not empty (exists=${config.exists}, file=${config.file})`)
     if (config.enabled !== false) fail(`live engine unexpectedly enabled in the isolated state (enabled=${config.enabled})`)
     log(`config file=${config.file} exists=${config.exists} enabled=${config.enabled}`)
+
+    if(process.env.SA_VERIFY_PROJECTS){
+      if(path.dirname(config.file)!==state||!argv.includes('--agent'))fail('isolated agent required')
+      const projects=JSON.parse(await readFile(process.env.SA_VERIFY_PROJECTS,'utf8'))
+      if(projects.length<2||new Set(projects.map(p=>p.repo)).size!==projects.length)fail('distinct repositories required')
+      const request=async(route,body)=>{
+        const res=await fetch(boot.url.split('/?')[0]+'/superagent/api/engine/'+route,{
+          method:body?'POST':'GET',headers:{'x-superagent-request':'1',Cookie:authCookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+        const data=await res.json()
+        if(!res.ok)fail(route+' '+res.status+' '+data.error)
+        return data
+      }
+      const goals=[]
+      for(const {repo,objective,execution} of projects){
+        const id='project-'+randomUUID().slice(0,8)
+        const local=path.join(root,id)
+        const snapshot=async cwd=>Promise.all([['rev-parse','HEAD'],['status','--porcelain','-uall'],['worktree','list','--porcelain']].map(args=>tail('git',args,{cwd})))
+        const directories=async cwd=>{
+          const all=[]
+          const scan=async dir=>{
+            for(const entry of await readdir(dir,{withFileTypes:true})){
+              if(!entry.isDirectory()||entry.name==='.git')continue
+              const name=path.join(dir,entry.name)
+              all.push(path.relative(cwd,name))
+              if(!['node_modules','target','.pnpm-store'].includes(entry.name))await scan(name)
+            }
+          }
+          await scan(cwd)
+          return JSON.stringify(all.sort())
+        }
+        const originalDirs=await directories(repo)
+        const before=await snapshot(repo)
+        if(before[1])fail('dirty source '+id)
+        await tail('git',['clone','--local','--no-hardlinks','--single-branch','--',repo,local],{cwd:root})
+        const baseline=await snapshot(local)
+        if(baseline[0]!==before[0]||baseline[1])fail('candidate drift')
+        const port=await freePort()
+        const service={...execution.service,port,start:execution.service.start.map(arg=>arg==='{port}'?String(port):arg)}
+        const item={id,name:id,repo:local,baseBranch:'HEAD',workflow:{enabled:true,template:'change',execution:{...execution,service}}}
+        if(execution.changes||service.origin)fail('only local read-only declarations')
+        await writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:id,repos:[item],octo:{watchChatIds:[]},executor:{enabled:false}}))
+        const {draft}=await request('goals/draft',{repo:id,objective,env:'uat',planWithAgent:true})
+        const {goal}=await request('goals',{draft})
+        const proof=goal.inspection
+        if(goal.state!=='done'||!proof?.released||!proof.restored||proof.commit!==baseline[0].trim()||
+          !proof.observations.every(row=>row.passed&&row.agent?.turns===2))fail('inspection '+JSON.stringify([goal.state,proof.stage,proof.error,proof.result]))
+        if(JSON.stringify(before)!==JSON.stringify(await snapshot(repo))||JSON.stringify(baseline)!==JSON.stringify(await snapshot(local)))fail('repository drift')
+        if(originalDirs!==await directories(repo))fail('source directory drift')
+        goals.push(goal.id)
+        log('PASS project '+JSON.stringify({id,goal:goal.id,commit:proof.commit,model:proof.proposal.model,manifest:proof.manifest}))
+      }
+      const verify=async()=>{
+        const view=await request('goals')
+        for(const id of goals){
+          const result=view.goals.find(g=>g.id===id)?.projection
+          if(!result?.recap?.complete||result.recap.verified!==result.recap.conditions.length)fail('recap incomplete '+id)
+        }
+        const inbox=await request('inbox')
+        if(view.queue.length||inbox.items.length||inbox.mergedReminders.length||(await readdir(path.join(state,'leases'))).length)fail('residual resources')
+      }
+      await verify()
+      const patch=path.join(home,'profiles',profile,'cordis.patch.yml')
+      for(const stateDir of [path.join(root,'reload-probe'),state]){
+        await writeFile(patch,JSON.stringify([{id:'superagent-panel',config:{stateDir}}]))
+        let changed=false
+        for(let i=0;i<30&&!changed;i++){
+          await sleep(500)
+          const current=await request('config').catch(()=>null)
+          changed=current?.file===path.join(stateDir,'live.json')
+        }
+        if(!changed||child.exitCode!==null)fail('hot reload not confirmed')
+      }
+      await verify()
+      log('PASS hot reload, original reports, clean queue/inbox/reminders/leases')
+      return
+    }
 
     if(argv.includes('--inspection')) {
       if(path.dirname(config.file)!==state) fail('state outside isolated directory')

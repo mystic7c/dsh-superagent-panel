@@ -21,6 +21,7 @@ import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
 
 // The `DSH.*` types used in the JSDoc below are the hand-written globals in types/dsh.d.ts: this file never imports
 // the host's own type packages, so reading and checking it does not tie the plugin to one DSH release.
+export {appendAcceptanceRecord} from './lib/live/task-intake.js'
 export const inject = ['webServer']
 const PREFIX = '/superagent/api'
 const MAX_BODY = 128 * 1024

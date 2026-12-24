@@ -715,6 +715,11 @@ Object.assign(PAGE_TEXT, {
   'ck.new.ledger':['变更台账','Change ledger'],
   'ck.new.restored':['已恢复','Restored'],
   'ck.new.unresolved':['恢复未确认，请核对资源归属','Restoration unconfirmed. Check ownership.'],
+  'ck.recap.title':['本次验收复盘','Inspection recap'],
+  'ck.recap.scope':['仅列本次条件，不代表外部事项已完成','Limited to these checks. External completion is not implied.'],
+  'ck.recap.partial':['未全部通过','Incomplete'],
+  'ck.recap.release':['资源已释放','Resources released'],
+  'ck.recap.held':['资源释放未确认','Release unconfirmed'],
   'ck.inspect.invalid':['原始证据缺失或校验失败，验收已阻塞','Missing or invalid evidence blocks acceptance'],
   'ck.inspect.recheck':['复核原报告','Recheck report'],
   'ck.inspect.missing':['核对缺失证据','Check missing evidence'],
@@ -729,14 +734,14 @@ Object.assign(PAGE_TEXT, {
   'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
   'ck.new.uatRoles': ['仅限声明的只读环境','Declared read-only environments only'],
   'ck.new.acceptOnly': ['仅验收 配置的候选分支，逐条实测，不开发、不推送、不等部署', 'Test the selected branch only, without implementation, push or deployment'],
-  'ck.new.taskMap': ['mlwork 验收清单（可选 JSON，含任务版本和 UC/AC）', 'Optional mlwork checklist JSON with revision and UC/AC'],
+  'ck.new.taskMap': ['来源事项验收清单（可选 JSON，含任务版本和 UC/AC）', 'Optional source checklist JSON with revision and UC/AC'],
   'ck.task.passed': ['实测通过', 'Verified'],
   'ck.task.reference': ['历史证据，需复验', 'Historical evidence, retest required'],
   'ck.task.missing': ['缺少证据', 'Missing evidence'],
   'ck.task.blocked': ['阻塞或待核对', 'Blocked or pending review'],
   'ck.task.defect': ['发现缺陷，待修复复验', 'Defect, fix and retest'],
   'ck.task.excluded': ['已排除', 'Excluded'],
-  'ck.task.review': ['验收清单 · 仍需核对 mlwork 原任务版本', 'Acceptance checklist · verify the source task revision in mlwork'],
+  'ck.task.review': ['验收清单 · 仍需核对来源事项版本', 'Acceptance checklist · verify the source task revision at the source'],
   'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
   'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
   'ck.new.samples': ['允许按本次范围通过正式接口准备专用样本（独立工单）', 'Allow a separate ticket to prepare scoped samples via official APIs'],
@@ -5237,7 +5242,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         </>}
         <label className="sa-field sa-field-wide">{pt(t, 'ck.new.taskMap')}
           <textarea className="sa-input" data-field="source-task" value={form.taskMap}
-            placeholder='{"taskId":"TASK-001","revision":"1","digest":"sha256","slices":[{"id":"A","uc":"UC-...","acIds":["AC-..."]}]}'
+            placeholder='{"taskId":"issue/42","revision":"1","digest":"sha256","slices":[{"id":"A","uc":"UC-...","acIds":["AC-..."]}]}'
             onChange={event => setForm({ ...form, taskMap: event.target.value })} /></label>
         {form.uat && <>
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
@@ -5634,6 +5639,12 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
             </>}
         </div>
       </div>
+      {goal.recap && <section data-testid="inspection-recap">
+        <strong>{pt(t,'ck.recap.title')} · {goal.recap.verified}/{goal.recap.conditions.length} · {pt(t,goal.recap.complete?'ck.inspect.pass':'ck.recap.partial')}</strong>
+        <p>{pt(t,'ck.recap.scope')}</p>
+        <p>{pt(t,goal.recap.restored?'ck.new.restored':'ck.new.unresolved')} · {pt(t,goal.recap.released?'ck.recap.release':'ck.recap.held')}</p>
+        <code>{goal.recap.commit} {goal.recap.error}</code>
+      </section>}
       {goal.inspection && goal.inspection.result!=='running' && (goal.inspection.proposal||!goal.inspection.restored||!goal.inspection.released) &&
         <button type="button" onClick={actions.reconcile}>{pt(t,!goal.inspection.restored||!goal.inspection.released?'ck.inspect.recover':goal.inspection.error==='evidence-invalid'?'ck.inspect.missing':'ck.inspect.recheck')}</button>}
       {goal.inspection?.help && <p>{goal.inspection.help.level} · {goal.inspection.help.members.length} · {goal.inspection.help.state}</p>}

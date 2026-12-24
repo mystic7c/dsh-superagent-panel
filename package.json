@@ -23,16 +23,11 @@
     "index.js",
     "lib/**/*.js",
     "client/index.js",
-    "client/index.js.map",
-    "client/src/**/*.js",
-    "scripts/**/*.mjs",
+    "!lib/**/*.test.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md",
-    "docs/**/*.md",
-    "CHANGELOG.md",
-    "test/fixtures/**/*.json",
+    "docs/instance-dispatch.md",
     "types/**/*.d.ts"
   ],
   "dsh": {
