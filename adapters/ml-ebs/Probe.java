@@ -29,6 +29,8 @@ class Probe {
         try {
             check("READ","SELECT 1 AS ok FROM dual","EBS");
             check("APP","SELECT 1 AS ok FROM dual","APP");
+            if ("business".equals(System.getenv("PANEL_ACCESS")))
+                check("WRITE","SELECT 1 AS ok FROM dual","WRITE");
             if (args.length==1 && args[0].equals("receipts")) {
                 check("APP","SELECT count(*) AS total,count(distinct org_id) AS ous,"+
                   "count(distinct trunc(receipt_date)) AS dates,count(distinct workflow_status_code) AS statuses,"+

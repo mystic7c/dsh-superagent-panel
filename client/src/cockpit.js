@@ -726,6 +726,9 @@ Object.assign(PAGE_TEXT, {
   'ck.task.review': ['验收清单 · 仍需核对 mlwork 原任务版本', 'Acceptance checklist · verify the source task revision in mlwork'],
   'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
   'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
+  'ck.new.business': ['业务 UAT（允许正式接口备样、审批、推送测试 EBS）', 'Business UAT: prepare data, approve and post to test EBS'],
+  'ck.new.remaining': ['按来源清单自动选择剩余 AC', 'Select remaining ACs from source checklist'],
+  'ck.new.reused': ['复用已通过的 AC', 'Reused passing ACs'],
   'ck.new.uatWrite': ['允许写入专用 CUX 测试数据，禁止向 EBS 推送', 'Allow dedicated CUX test writes. Never push to EBS.'],
   'ck.new.uatInvalid': ['请核对 AC 编号和测试数据引用。仅允许标识或相对路径，不能包含密钥、空格或上级目录。', 'Check the AC IDs and data reference. Use identifiers or relative paths without secrets, spaces or parent directories.'],
   'ck.new.uatBlocked': ['本地 UAT 预检未通过，请根据提示返回修改。', 'Local UAT preflight failed. Go back to correct the listed issues.'],
@@ -4884,7 +4887,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || ((goal?.repo ?? defaultRepo) === 'ml-ebs' ? 20 : 8),
-    acceptanceOnly: false, taskMap: '', testIds: '', uat: false, uatWrite: false, uatIds: '', uatData: '',
+    acceptanceOnly: false, taskMap: '', testIds: '', uat: false, business: false, remaining: false, uatWrite: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
   const [form, setForm] = useState(blank)
@@ -4904,9 +4907,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     enabled: true, environment: 'uat',
     acIds: [...new Set(form.uatIds.trim().toUpperCase().split(/[,，\s]+/).filter(Boolean))],
     accountRefs: ['business:0001911', 'audit:admin', 'admin:admin', 'unauthorized:0001911'],
-    testDataRef: form.uatData.trim(),
+    testDataRef: form.uatData.trim() || (form.business ? 'agent-generated' : ''),
     ...(form.uatWrite ? { testIds: form.testIds.split(/[,，\s]+/).filter(Boolean) } : {}),
-    allowedActions: form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
+    allowedActions: form.business && form.acceptanceOnly ? ['read-only-verification','business-uat'] : form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
   } : null
   const payload = () => ({
     objective: form.title.trim(),
@@ -4929,12 +4932,12 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       try {
         const sourceTask = JSON.parse(form.taskMap)
         if (!sourceTask?.taskId || !Array.isArray(sourceTask.slices)) throw Error('taskId / slices')
-        Object.assign(body, { sourceTask })
+        Object.assign(body, { sourceTask, remainingOnly: form.acceptanceOnly && form.remaining })
       } catch (error) { setFailure(error); return false }
     }
     if (uatPermissions) {
       const { acIds, testDataRef } = uatPermissions
-      if (!acIds.length || acIds.length > 30 || acIds.some(id => !/^AC-[A-Z0-9_-]+$/.test(id))
+      if ((form.remaining && !form.taskMap.trim()) || (!acIds.length && !(form.acceptanceOnly && form.taskMap.trim() && form.remaining)) || acIds.some(id => !/^AC-[A-Z0-9_-]+$/.test(id))
         || !/^[\p{L}\p{N}_-][\p{L}\p{N}_./-]{0,199}$/u.test(testDataRef) || testDataRef.includes('..')
         || /eyJ[\w-]{10,}\.|cookie|bearer|authorization|password|secret|token|private[-_]?key|api[-_]?key|密码|密钥/i.test(testDataRef)) {
         setFailure(new Error(pt(t, 'ck.new.uatInvalid')))
@@ -5140,6 +5143,8 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <span className="sa-hint">{pt(t, draft.autonomy ? 'ck.autonomy.hintOn' : 'ck.autonomy.hintOff')}</span>
       </div>
       {draft.acceptanceOnly && <strong>{pt(t, 'ck.new.acceptOnly')}</strong>}
+      {draft.reused?.length > 0 && <p>{pt(t,'ck.new.reused')} · {draft.reused.join(', ')}</p>}
+      {draft.uatPermissions?.allowedActions?.includes('business-uat') && <p>{pt(t,'ck.new.business')}</p>}
       {draft.sourceTask && <pre>{JSON.stringify(draft.sourceTask, null, 2)}</pre>}
       {draft.uatPermissions?.testIds?.length > 0 && <p>CUX ID · {draft.uatPermissions.testIds.join(', ')}</p>}
       {draft.uatPermissions?.enabled && <div className="sa-field-wide" data-field="uat-confirm">
@@ -5180,7 +5185,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
           maxTickets: value === 'ml-ebs' ? 20 : form.maxTickets,
-          acceptanceOnly: false, taskMap: '', testIds: '', uat: false, uatWrite: false, uatIds: '', uatData: '',
+          acceptanceOnly: false, taskMap: '', testIds: '', uat: false, business: false, remaining: false, uatWrite: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
         <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.notify')}</span>
@@ -5190,13 +5195,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <small>{chatOptionsFor(form.repo).length
             ? pt(t, 'ck.new.notifyHint') : pt(t, 'ck.new.notifyNoChat')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.env')}</span>
-        <Select value={form.env} onChange={value => setForm({ ...form, env: value, uat: false, uatWrite: false })}
+        <Select value={form.env} onChange={value => setForm({ ...form, env: value, uat: false, business: false, remaining: false, uatWrite: false })}
           options={envs.map(env => ({ value: env, label: env }))} /></label>
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
         <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
         <small>{pt(t, form.mode === 'delivery' ? 'ck.new.scopeHintDelivery' : 'ck.new.scopeHint')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
-        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, uat: false, uatWrite: false })}
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, uat: false, business: false, remaining: false, uatWrite: false })}
           options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxRounds')}</span>
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
@@ -5205,16 +5210,22 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       {localUat && <>
         <label className="sa-check sa-field-wide">
           <input data-field="uat-enable" type="checkbox" checked={form.uat}
-            onChange={event => setForm({ ...form, uat: event.target.checked, uatWrite: false })} />
+            onChange={event => setForm({ ...form, uat: event.target.checked, business: false, remaining: false, uatWrite: false })} />
           <span><b>{pt(t, 'ck.new.uat')}</b> <small>{pt(t, 'ck.new.uatRoles')}</small></span>
         </label>
+        {form.uat && form.acceptanceOnly && <>
+          <label className="sa-check sa-field-wide"><input type="checkbox" data-field="business-uat" checked={form.business}
+            onChange={e => setForm({...form, business:e.target.checked, uatWrite:false})} />{pt(t,'ck.new.business')}</label>
+          <label className="sa-check sa-field-wide"><input type="checkbox" data-field="remaining-only" checked={form.remaining}
+            onChange={e => setForm({...form, remaining:e.target.checked})} />{pt(t,'ck.new.remaining')}</label>
+        </>}
         <label className="sa-field sa-field-wide">{pt(t, 'ck.new.taskMap')}
           <textarea className="sa-input" data-field="source-task" value={form.taskMap}
             placeholder='{"taskId":"TASK-261125-00321","revision":"1","digest":"sha256","slices":[{"id":"A","uc":"UC-...","acIds":["AC-..."]}]}'
             onChange={event => setForm({ ...form, taskMap: event.target.value })} /></label>
         {form.uat && <>
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
-            onChange={event => setForm({ ...form, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
+            onChange={event => setForm({ ...form, business:false, remaining:false, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
           {form.uatWrite && <label className="sa-field sa-field-wide">{pt(t, 'ck.new.testIds')}
             <input className="sa-input" value={form.testIds} onChange={event => setForm({ ...form, testIds: event.target.value })} /></label>}
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatIds')}</span>
@@ -5225,7 +5236,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
               onChange={event => setForm({ ...form, uatData: event.target.value })} /></label>
           <label className="sa-check sa-field-wide">
             <input type="checkbox" data-field="uat-write" checked={form.uatWrite}
-              onChange={event => setForm({ ...form, uatWrite: event.target.checked })} />
+              onChange={event => setForm({ ...form, business:false, uatWrite: event.target.checked })} />
             <span>{pt(t, 'ck.new.uatWrite')}</span>
           </label>
         </>}

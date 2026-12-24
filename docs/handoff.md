@@ -1,5 +1,15 @@
 # 超级智能体面板开发交接
 
+## ml-ebs 业务 UAT 与剩余验收
+
+新建目标选择 ml-ebs、uat、收敛型、本地 UAT、纯验收，再选择业务 UAT。对应 allowedActions 中的 business-uat。历史只读、CUX 权限不升级。业务模式只使用冻结的 origin/dev，通过项目接口执行测试操作，Agent 数据库查询只读。应用取得正常写池，服务端不再按 URL 和记录 ID 拦截，依靠项目权限和测试环境隔离。后台调度保持关闭。禁止直接写库或对生产操作。
+
+面板侧 ~/.dsh/superagent/ml-ebs-uat.sha256 由操作者核实环境后用 local_uat.endpoint_digest(settings(env_path)) 生成，属主本人、权限 0600。摘要覆盖相同的三个数据库端点、CUX schema 和 CAS 地址，密码不入摘要。未配置或地址改变拒绝业务模式。不要自动信任任意新地址。启动前在三个池分别执行只读探测。仅通过 0001911、admin 既有资源串行登录，先核验权限、审批人和样本，按本次标识备样；无授权或无法准备真实核销样本则明确阻塞。结果未知先对账。
+
+粘贴同版本来源清单并选择自动计算剩余范围（remainingOnly），可留空 AC 输入。仅复用同仓库、来源版本和摘要、清单、目标提交、UAT 环境且有当前有效证据的已完成项。预览后 dev 变化须重新计算。重测指定项则明确填写范围并关闭自动计算。来源版本仍须独立核实，不自动关闭 mlwork。
+
+单测与契约逐条提交 test:类名#方法名 定位、命令、观察和测试文件。UAT 按服务实例归档。业务 UAT 按工单中列出的 action 记录 checks 和证据。样本来源、审批、回链、失败恢复与核销核对缺证据不得通过。validate-acs 在同一轮导入后重新读取台账。
+
 ## 协同结论与热加载
 
 同步视图只允许同步投影。异步核验由 refreshLedgers 等待，Engine.stop 作废旧台账与在途结果。回归用例位于 coordination.test.js，使用 --unhandled-rejections=strict 运行。

@@ -3271,6 +3271,11 @@ check('cockpit opens on the goal that needs you',
   await change('[data-field=acceptance-only]', true)
   await change('[data-field=source-task]', JSON.stringify({ taskId: 'TASK-261125-00325', revision: '1', digest: 'a'.repeat(64),
     slices: [{ id: 'config', uc: 'UC-IMPORT-005', acIds: ['AC-IMPORT-016'] }] }))
+  await change('[data-field=business-uat]', true)
+  await change('[data-field=remaining-only]', true)
+  check('business UAT and remaining checklist can be selected for pure acceptance',
+    modal()?.querySelector('[data-field=business-uat]')?.checked && modal()?.querySelector('[data-field=remaining-only]')?.checked, '')
+  await change('[data-field=remaining-only]', false)
   await change('[data-field=uat-ids]', 'AC-IMPORT-016')
   await change('[data-field=uat-data]', '../unsafe')
   await click(modal(), '查看确认卡')

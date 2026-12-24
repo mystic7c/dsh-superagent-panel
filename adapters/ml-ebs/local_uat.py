@@ -1,4 +1,5 @@
 """Local Agent UAT boot guard. Parse settings without shell evaluation. Run bounded, fixed JDBC checks."""
+import hashlib
 import fcntl
 import os
 from pathlib import Path
@@ -37,6 +38,8 @@ def probe(env, check):
         fail('DATABASE')
     stats = dict(line.split('=', 1) for line in result.stdout.splitlines()
                  if re.fullmatch(r'[A-Z_]+=[0-9]+', line))
+    if env.get('PANEL_ACCESS') == 'business' and stats.get('WRITE_OK') != '1':
+        fail('WRITE_DATABASE')
     if stats.get('APP_OK') != '1' or stats.get('EBS_OK') != '1':
         fail('DATABASE')
     if check == 'receipts' and (int(stats.get('RECEIPTS_TOTAL',0)) <= 10 or
@@ -73,7 +76,7 @@ def fail(code):
     sys.exit('EBS_PREFLIGHT_' + code)
 
 
-def settings(path):
+def settings(path, business=False):
     if not path.is_absolute() or not path.is_file():
         fail('ENV_FILE')
     values = {}
@@ -82,7 +85,7 @@ def settings(path):
         if not match:
             continue
         key, raw = match.groups()
-        if key == 'EBS_WRITE_DB_PASSWORD':
+        if key == 'EBS_WRITE_DB_PASSWORD' and not business:
             continue
         # A hash inside a value is literal. Only a separate token starts a comment.
         parts = shlex.split(raw, comments=False)
@@ -94,11 +97,33 @@ def settings(path):
     return values
 
 
+def endpoint_digest(values):
+    # Only the previously verified UAT destination, never a goal-provided endpoint.
+    endpoints = []
+    for pool in ('APP', 'READ', 'WRITE'):
+        parts = [values.get('EBS_' + pool + '_DB_' + k, '') for k in ('HOST', 'PORT', 'SERVICE')]
+        if not all(parts) or not parts[1].isdigit():
+            fail('UAT_DESTINATION')
+        endpoints.append(parts)
+    if endpoints.count(endpoints[0]) != 3:
+        fail('UAT_DESTINATION')
+    return hashlib.sha256(json.dumps([endpoints, values.get('EBS_CAS_SERVER_URL'),
+        values.get('EBS_APP_DB_SCHEMA', 'CUX')], separators=(',', ':')).encode()).hexdigest()
+
+
 def prepare(source):
     run = source.get('EBS_UAT_RUN_ID', '')
     if not RUN_ID.fullmatch(run):
         fail('RUN_ID')
-    values = settings(Path(source.get('EBS_ENV_FILE', ROOT / '.env')))
+    business = source.get('PANEL_ACCESS') == 'business'
+    values = settings(Path(source.get('EBS_ENV_FILE', ROOT / '.env')), business)
+    if business:
+        pin = Path.home() / '.dsh/superagent/ml-ebs-uat.sha256'
+        if (not pin.is_file() or pin.is_symlink() or pin.stat().st_uid != os.getuid()
+                or pin.stat().st_mode & 0o077 or pin.read_text().strip() != endpoint_digest(values)):
+            fail('UAT_DESTINATION')
+        if any(not values.get('EBS_WRITE_DB_' + k) for k in DB_FIELDS):
+            fail('WRITE_CONFIG')
     if values.get('SPRING_PROFILES_ACTIVE', 'dev') != 'dev':
         fail('PROFILE')
     if values.get('EBS_CAS_ENABLED', 'true') != 'true':
@@ -127,7 +152,7 @@ def prepare(source):
     env.update(PANEL_ACCESS=access, PANEL_TEST_IDS=ids, EBS_UAT_READ_ONLY='true')
     shared_import = (access == 'import' and prefix == 'EBS_READ_DB_' and
                      source.get('PANEL_SHARED_READER') == 'strict')
-    if access in ('read', 'receipts', 'invoices') or shared_import:
+    if access in ('business', 'read', 'receipts', 'invoices') or shared_import:
         read = values
         prefix = 'EBS_READ_DB_'
     elif source.get('PANEL_ACCESS') != 'import' or prefix != 'EBS_UAT_READ_DB_':
@@ -180,6 +205,14 @@ def prepare(source):
     for flag in ('IMPORT_SUBMISSION', 'IMPORT_EXECUTION', 'IMPORT_RETENTION', 'AP_PUSH_AUTO',
                  'REVAL_POLL', 'GL_JOURNAL_POLL', 'DASHBOARD_POLL'):
         env['EBS_' + flag + '_ENABLED'] = 'false'
+    if business:
+        # The application owns business writes. The agent's database probe stays read-only.
+        for field in DB_FIELDS:
+            key = 'EBS_WRITE_DB_' + field
+            env[key] = values[key]
+        env.pop('EBS_UAT_READ_ONLY', None)
+        for flag in ('IMPORT', 'IMPORT_SUBMISSION', 'IMPORT_EXECUTION', 'IMPORT_PARSEWORKER', 'IMPORT_PARSE_WORKER'):
+            env['EBS_' + flag + '_ENABLED'] = 'true'
     return env
 
 

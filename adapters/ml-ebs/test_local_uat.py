@@ -44,6 +44,30 @@ class Boot(unittest.TestCase):
                             EBS_UAT_READ_DB_USERNAME='uat_read', EBS_UAT_READ_DB_PASSWORD='safe',
                             EBS_WRITE_DB_PASSWORD='forbidden', SERVER_PORT='39183', FRONTEND_PORT='39184')
 
+    def test_business_environment(self):
+        from unittest.mock import patch
+        self.env.write_text(ENV + "EBS_WRITE_DB_HOST=127.0.0.1\nEBS_WRITE_DB_PORT=1521\nEBS_WRITE_DB_SERVICE=fixture\n")
+        source = dict(self.context, PANEL_ACCESS='business')
+        with patch.object(Path, 'home', return_value=self.root):
+            pin = self.root / '.dsh/superagent/ml-ebs-uat.sha256'
+            pin.parent.mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, 'UAT_DESTINATION'):
+                local_uat.prepare(source)
+            pin.write_text(local_uat.endpoint_digest(local_uat.settings(self.env)))
+            pin.chmod(0o600)
+            env = local_uat.prepare(source)
+            self.assertNotIn('EBS_UAT_READ_ONLY', env)
+            self.assertEqual(env['EBS_WRITE_DB_PASSWORD'], 'forbidden')
+            self.assertNotEqual(env['EBS_WRITE_DB_PASSWORD'], env['EBS_READ_DB_PASSWORD'])
+            self.assertEqual(env['EBS_IMPORT_SCHEDULING_ENABLED'], 'false')
+            original = self.env.read_text()
+            for changed in (original.replace('127.0.0.1', 'other'),
+                            original.replace('WRITE_DB_SERVICE=fixture','WRITE_DB_SERVICE=prod'),
+                            original.replace('cas.invalid', 'other.invalid')):
+                self.env.write_text(changed)
+                with self.assertRaisesRegex(SystemExit, 'UAT_DESTINATION'):
+                    local_uat.prepare(source)
+
     @unittest.skipUnless(shutil.which('javac') and (Path.home()/'.m2/repository/org/springframework/spring-jdbc').exists(),
                          'requires local ml-ebs Maven dependencies')
     def test_read_query_policy(self):
