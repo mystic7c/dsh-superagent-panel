@@ -96,7 +96,7 @@ Object.assign(PAGE_TEXT, {
   'st.capCodexApproval': ['approval_policy=never', 'approval_policy=never'],
   'st.capCodexResume': ['--ephemeral', '--ephemeral'],
   'st.capClaudeStream': ['stream-json', 'stream-json'],
-  'st.capClaudeApproval': ['permission-mode bypassPermissions（工具不设限）', 'permission-mode bypassPermissions (no tool restrictions)'],
+  'st.capClaudeApproval': ['编辑任务限文件工具，报告任务只读', 'File tools for edits, read-only tools for reports'],
   'st.capClaudeResume': ['--resume 续接同一会话', '--resume continues the same session'],
   'st.capChangedPaths': ['git changedPaths', 'git changedPaths'],
   'repos.add': ['添加仓库', 'Add repository'],
@@ -645,7 +645,6 @@ Object.assign(PAGE_TEXT, {
   'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
   'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
   'st.profileBackend': ['实例默认后端', 'Default instance backend'],
-  'st.legacyDispatch': ['旧版派单', 'Legacy dispatch'],
   'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
   'st.executionHint': ['profiles 选择后端，bindings 绑定岗位。service 示例 {"start":["npm","start"],"port":3000,"health":"/health"}。禁止填写凭据。','Set profiles and bindings. Use service.start, port and health. No secrets.'],
   'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
@@ -2589,7 +2588,7 @@ export function LiveSettingsPage({ route }) {
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
       coordinationEnabled: workflow.coordination?.enabled === true,
       policyText:JSON.stringify(workflow.coordination?.policy ?? {},null,2),
-      executionText: JSON.stringify(workflow.execution ?? null,null,2),
+      executionText: JSON.stringify(workflow.execution ?? {},null,2),
       nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
       stageRolesText: JSON.stringify(workflow.stageRoles ?? {}, null, 2),
     })
@@ -4212,11 +4211,9 @@ export function LiveSettingsPage({ route }) {
         </div>
         <label className="sa-field">
           <span className="sa-field-head">{pt(t,'st.profileBackend')}</span>
-          <Select label={pt(t,'st.profileBackend')} value={editExecution?.profiles?.default?.backend??'legacy'}
-            options={[...(!editExecution ? [{value:'legacy',label:pt(t,'st.legacyDispatch')}] : []),
-              ...['dsh','claude','codex'].map(value=>({value,label:value}))]}
+          <Select label={pt(t,'st.profileBackend')} value={editExecution?.profiles?.default?.backend??'dsh'}
+            options={['dsh','claude','codex'].map(value=>({value,label:value}))}
             onChange={backend=>{
-              if(backend==='legacy') return
               const next=editExecution??{bindings:{},assistance:{mode:'off',roles:['role-builtin-investigator','role-builtin-reviewer']}}
               setRepoEditConfirm(false)
               setRepoEdit(prev=>({...prev,executionText:JSON.stringify({...next,profiles:{...next.profiles,default:{backend}}},null,2)}))

@@ -17,7 +17,8 @@
  * Everything is cleaned up at the end (processes, temp dirs). `--keep` keeps the temp dirs for debugging but still
  * stops the processes. Runs from a git worktree, needs no node_modules, and never reads the developer's state.
  *
- * Usage: node scripts/isolated-verify.mjs [--keep] [--timeout <ms>]
+ * Pass --inspection to exercise a real Host goal without launching a browser.
+ * Usage: node scripts/isolated-verify.mjs [--inspection] [--keep] [--timeout <ms>]
  * Exit: 0 all checks passed; 1 a check failed or the instance could not boot.
  */
 import { spawn } from 'node:child_process'
@@ -239,7 +240,7 @@ async function main() {
       setTimeout(() => reject(new Error(`dsh printed no URL within 90s\n${output.slice(-2_000)}`)), 90_000).unref?.()
     })
     const boot = await booted
-    log(`url ${boot.url}`)
+    log(`port ${boot.port}`)
 
     // The Host protects its API with a browser auth cookie: exchanging the boot token sets it (303 + Set-Cookie).
     let authCookie
@@ -256,6 +257,42 @@ async function main() {
     if (config.exists !== false) fail(`isolated state dir is not empty (exists=${config.exists}, file=${config.file})`)
     if (config.enabled !== false) fail(`live engine unexpectedly enabled in the isolated state (enabled=${config.enabled})`)
     log(`config file=${config.file} exists=${config.exists} enabled=${config.enabled}`)
+
+    if(argv.includes('--inspection')) {
+      if(path.dirname(config.file)!==state) fail('state outside isolated directory')
+      const fixture=path.join(root,'fixture')
+      await mkdir(fixture)
+      const git=(...args)=>tail('git',args,{cwd:fixture})
+      await git('init','-qb','release/next')
+      await writeFile(path.join(fixture,'server.cjs'),"require('http').createServer((q,r)=>r.end('hello')).listen(+process.env.SERVER_PORT,'127.0.0.1')")
+      await git('add','.')
+      await git('-c','user.name=test','-c','user.email=test@example.org','commit','-qm','fixture')
+      await git('remote','add','origin',fixture)
+      const port=await freePort()
+      const repo={id:'fixture',name:'fixture',repo:fixture,baseBranch:'release/next',
+        gitlab:{baseUrl:'https://example.invalid',project:'local/fixture',targetBranch:'release/next'},
+        workflow:{enabled:true,template:'change',execution:{profiles:{default:{backend:'dsh'}},service:{port,start:['node','server.cjs']}}}}
+      for(const backend of ['claude','codex']){
+        repo.workflow.execution.profiles.default.backend=backend
+        await writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:'fixture',repos:[repo],octo:{watchChatIds:[]},executor:{enabled:false}}))
+        const request=async(route,body)=>{
+          const response=await fetch(boot.url.split('/?')[0]+'/superagent/api/engine/'+route,{
+            method:'POST',headers:{'x-superagent-request':'1',Cookie:authCookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+          const data=await response.json()
+          if(!response.ok)throw Error(route+' '+response.status+' '+data.error)
+          return data
+        }
+        const {draft}=await request('goals/draft',{repo:'fixture',objective:'核对服务响应',env:'uat',expectedBody:'hello'})
+        const {goal}=await request('goals',{draft})
+        if(goal.state!=='done'||!goal.inspection.released||goal.inspection.plan!==draft.plan.digest||
+          (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim()) fail('probe not clean')
+        const replay=await request('goals',{draft}).then(()=>true,()=>false)
+        if(replay) fail('duplicate consumed twice')
+        log('PASS '+backend+' isolated branch inspection '+goal.inspection.status+' released='+goal.inspection.released)
+      }
+      log('PASS Host inspections')
+      return
+    }
 
     log('start headless Chrome and drive the real UI over CDP')
     const chromePort = await freePort()

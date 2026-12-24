@@ -21,3 +21,9 @@
 ## 岗位与实例
 
 在仓库设置中为各 taskRole 绑定执行配置。实例工作流的权限取决于交付类型与结构化岗位能力。通过 GET engine/repo/仓库编号/execution-preview 查看后端解析结果。知识引用指向插件状态目录下的 project-knowledge/仓库编号/引用名.md。只读检查不使用账号，不进行备样或业务写入。
+
+## 复用已有服务
+
+使用 `{"origin":"https://uat.example.org","versionPath":"/version","health":"/ready"}` 作为 service。版本地址应为已有的纯文本提交号接口。Host 在读取响应前后各校验一次，不向服务附加凭据，不跟随重定向，不接管或停止外部进程。没有合适的版本接口时使用本地启动声明。
+
+运行 `node scripts/isolated-verify.mjs --inspection` 可在临时 DSH 中验证两个后端配置下的同一条程序路径。它不会调用模型，也不能证明 CLI 自身的隔离性。

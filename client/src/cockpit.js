@@ -712,6 +712,7 @@ Object.assign(PAGE_TEXT, {
   'ck.new.conditions': ['完成条件', 'Done when'],
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
+  'ck.new.responseOnly': ['仅检查已声明服务的 GET 响应（可选，填写后只执行此检查）','Check only the declared GET response (optional, exact match)'],
   'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
   'ck.new.uatRoles': ['仅限声明的只读环境','Declared read-only environments only'],
   'ck.new.acceptOnly': ['仅验收 配置的候选分支，逐条实测，不开发、不推送、不等部署', 'Test the selected branch only, without implementation, push or deployment'],
@@ -4892,7 +4893,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || 8,
-    acceptanceOnly: false, taskMap: '', testIds: '', uat: false, business: false, remaining: false, uatWrite: false, uatIds: '', uatData: '',
+    acceptanceOnly: false, taskMap: '', expectedBody: '', uat: false, remaining: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
   const [form, setForm] = useState(blank)
@@ -4915,7 +4916,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     allowedActions: ['read-only-verification'],
   } : null
   const payload = () => ({
-    ...(form.expectedBody?{expectedBody:form.expectedBody}:{}),
+    ...(localUat && form.expectedBody?{expectedBody:form.expectedBody}:{}),
     objective: form.title.trim(),
     repo: form.repo,
     env: localUat ? 'uat' : form.env.trim(),
@@ -5186,7 +5187,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
-          acceptanceOnly: false, taskMap: '', testIds: '', uat: false, business: false, remaining: false, uatWrite: false, uatIds: '', uatData: '',
+          acceptanceOnly: false, taskMap: '', expectedBody: '', uat: false, remaining: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
         <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.notify')}</span>
@@ -5196,25 +5197,25 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <small>{chatOptionsFor(form.repo).length
             ? pt(t, 'ck.new.notifyHint') : pt(t, 'ck.new.notifyNoChat')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.env')}</span>
-        <Select value={form.env} onChange={value => setForm({ ...form, env: value, uat: false, business: false, remaining: false, uatWrite: false })}
+        <Select value={form.env} onChange={value => setForm({ ...form, env: value, uat: false, remaining: false })}
           options={envs.map(env => ({ value: env, label: env }))} /></label>
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
         <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
         <small>{pt(t, form.mode === 'delivery' ? 'ck.new.scopeHintDelivery' : 'ck.new.scopeHint')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
-        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, uat: false, business: false, remaining: false, uatWrite: false })}
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, uat: false, remaining: false })}
           options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxRounds')}</span>
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
-      {localUat && <label className="sa-field sa-field-wide">仅检查已声明服务的 GET 响应（可选，填写后只执行此检查）
+      {localUat && <label className="sa-field sa-field-wide">{pt(t,'ck.new.responseOnly')}
         <input className="sa-input" data-field="expected-body" value={form.expectedBody||''} maxLength={128}
           onChange={e=>setForm({...form,expectedBody:e.target.value})}/></label>}
       {localUat && <>
         <label className="sa-check sa-field-wide">
           <input data-field="uat-enable" type="checkbox" checked={form.uat}
-            onChange={event => setForm({ ...form, uat: event.target.checked, business: false, remaining: false, uatWrite: false })} />
+            onChange={event => setForm({ ...form, uat: event.target.checked, remaining: false })} />
           <span><b>{pt(t, 'ck.new.uat')}</b> <small>{pt(t, 'ck.new.uatRoles')}</small></span>
         </label>
         {form.uat && form.acceptanceOnly && <>
@@ -5227,7 +5228,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             onChange={event => setForm({ ...form, taskMap: event.target.value })} /></label>
         {form.uat && <>
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
-            onChange={event => setForm({ ...form, business:false, remaining:false, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
+            onChange={event => setForm({ ...form, remaining:false, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatIds')}</span>
             <input className="sa-input" data-field="uat-ids" autoComplete="off" value={form.uatIds}
               onChange={event => setForm({ ...form, uatIds: event.target.value })} /></label>
