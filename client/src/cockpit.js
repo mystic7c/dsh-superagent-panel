@@ -715,6 +715,11 @@ Object.assign(PAGE_TEXT, {
   'ck.new.ledger':['变更台账','Change ledger'],
   'ck.new.restored':['已恢复','Restored'],
   'ck.new.unresolved':['恢复未确认，请核对资源归属','Restoration unconfirmed. Check ownership.'],
+  'ck.inspect.invalid':['原始证据缺失或校验失败，验收已阻塞','Missing or invalid evidence blocks acceptance'],
+  'ck.inspect.proof':['检查结果与证据','Checks and evidence'],
+  'ck.inspect.pass':['通过','Passed'],
+  'ck.inspect.fail':['未通过','Failed'],
+  'ck.new.planner':['由 Agent 根据目标与已声明的非敏感材料规划验收（发送至配置的模型）','Plan acceptance using the objective and declared non-sensitive sources sent to the configured model'],
   'ck.new.changes':['授权执行本次预览所列变更、保留项和恢复操作','Authorize changes, retention and restoration in this preview'],
   'ck.new.responseOnly': ['服务响应预期值（默认只读）','Expected response (read-only by default)'],
   'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
@@ -4890,7 +4895,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || 8,
-    acceptanceOnly: false, taskMap: '', expectedBody: '', authorizeChanges:false, uat: false, remaining: false, uatIds: '', uatData: '',
+    acceptanceOnly: false, taskMap: '', expectedBody: '', planWithAgent:false, authorizeChanges:false, uat: false, remaining: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
   const [form, setForm] = useState(blank)
@@ -4913,7 +4918,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     allowedActions: ['read-only-verification'],
   } : null
   const payload = () => ({
-    ...(localUat && form.expectedBody?{expectedBody:form.expectedBody,authorizeChanges:form.authorizeChanges===true}:{}),
+    ...(localUat && form.planWithAgent?{planWithAgent:true,authorizeChanges:form.authorizeChanges===true}:localUat && form.expectedBody?{expectedBody:form.expectedBody,authorizeChanges:form.authorizeChanges===true}:{}),
     objective: form.title.trim(),
     repo: form.repo,
     env: localUat ? 'uat' : form.env.trim(),
@@ -5147,6 +5152,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       {draft.acceptanceOnly && <strong>{pt(t, 'ck.new.acceptOnly')}</strong>}
       {draft.reused?.length > 0 && <p>{pt(t,'ck.new.reused')} · {draft.reused.join(', ')}</p>}
       {draft.sourceTask && <pre>{JSON.stringify(draft.sourceTask, null, 2)}</pre>}
+      {draft.plan?.proposal && <div className="sa-field-wide">
+        <strong>{draft.plan.proposal.model}</strong>
+        <ul>{draft.plan.proposal.sources.map(s=><li key={s.id}>#{s.id} · {s.ref} · {s.digest.slice(0,12)}</li>)}</ul>
+        <ol>{draft.plan.checks.map(c=><li key={c.index}>{c.condition} · {c.method} {c.path} · {c.evidence.join(' + ')} · {c.sources.map(i=>'#'+i).join(', ')}</li>)}</ol>
+      </div>}
       {draft.plan && <div className="sa-field-wide">{draft.plan.nodes.map(n=>n.id).join(' → ')} · {draft.plan.budget} Agent · {draft.candidate||draft.plan.digest}</div>}
       {draft.uatPermissions?.enabled && <div className="sa-field-wide" data-field="uat-confirm">
         <b>{pt(t, 'ck.new.uat')}</b>
@@ -5184,7 +5194,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
-          acceptanceOnly: false, taskMap: '', expectedBody: '', authorizeChanges:false, uat: false, remaining: false, uatIds: '', uatData: '',
+          acceptanceOnly: false, taskMap: '', expectedBody: '', planWithAgent:false, authorizeChanges:false, uat: false, remaining: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
         <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.notify')}</span>
@@ -5206,8 +5216,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
-      {localUat && form.expectedBody && <label className="sa-check sa-field-wide"><input type="checkbox" checked={!!form.authorizeChanges} onChange={e=>setForm({...form,authorizeChanges:e.target.checked})}/>{pt(t,'ck.new.changes')}</label>}
-      {localUat && <label className="sa-field sa-field-wide">{pt(t,'ck.new.responseOnly')}
+      {localUat && <label className="sa-check sa-field-wide"><input type="checkbox" checked={!!form.planWithAgent} onChange={e=>setForm({...form,planWithAgent:e.target.checked,authorizeChanges:false})}/>{pt(t,'ck.new.planner')}</label>}
+      {localUat && (form.planWithAgent||form.expectedBody) && <label className="sa-check sa-field-wide"><input type="checkbox" checked={!!form.authorizeChanges} onChange={e=>setForm({...form,authorizeChanges:e.target.checked})}/>{pt(t,'ck.new.changes')}</label>}
+      {localUat && !form.planWithAgent && <label className="sa-field sa-field-wide">{pt(t,'ck.new.responseOnly')}
         <input className="sa-input" data-field="expected-body" value={form.expectedBody||''} maxLength={128}
           onChange={e=>setForm({...form,expectedBody:e.target.value})}/></label>}
       {localUat && <>
@@ -5619,6 +5630,14 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
             </>}
         </div>
       </div>
+      {goal.inspection?.proposal && <div data-testid="inspection-proof">
+        <strong>{pt(t,'ck.inspect.proof')} · {goal.inspection.proposal.model}</strong>
+        {goal.inspection.error==='evidence-invalid' ? <p role="alert">{pt(t,'ck.inspect.invalid')}</p> :
+          <ol>{goal.inspection.observations?.map((row,i)=><li key={row.node}>
+            {goal.inspection.proposal.answer.checks.find(c=>c.index===i)?.condition} · HTTP {row.status} · {pt(t,row.passed?'ck.inspect.pass':'ck.inspect.fail')}
+            <code title={goal.inspection.manifest?.[i]}> {goal.inspection.manifest?.[i]?.slice(0,12)}</code>
+          </li>)}</ol>}
+      </div>}
       {goal.inspection?.changes?.length>0 && <div data-testid="change-ledger">
         <strong>{pt(t,'ck.new.ledger')} · {pt(t,goal.inspection.restored?'ck.new.restored':'ck.new.unresolved')}</strong>
         <ul>{goal.inspection.changes.map(row=><li key={row.path}>

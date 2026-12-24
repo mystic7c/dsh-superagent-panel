@@ -271,7 +271,7 @@ async function main() {
           if(!row){
             if(q.url==='/summary')return r.end(data['/config'][1]===2 && data['/selection'][1]===2?'once':'unexpected')
             const ready=data['/config'][0]==='on' && data['/selection'][0]==='first'
-            return r.end(q.url==='/orders/1'?JSON.stringify({order:{state:ready?'settled':'hidden'}}):'hello')
+            return r.end(q.url==='/shipment/1'?JSON.stringify({shipment:{state:ready?'settled':'hidden'}}):'hello')
           }
           const tag=()=>JSON.stringify(String(row[1]))
           if(q.method==='PUT'){
@@ -287,6 +287,7 @@ async function main() {
           if(row[2])r.setHeader('Idempotency-Key',row[2])
           r.end(row[0])
         }).listen(+process.env.SERVER_PORT,'127.0.0.1')`)
+      await writeFile(path.join(fixture,'requirements.md'),'Shipment readiness requires enabling /config and selecting first via /selection exactly once. The objective specifies the required shipment state. The summary must equal once.')
       await git('add','.')
       await git('-c','user.name=test','-c','user.email=test@example.org','commit','-qm','fixture')
       await git('remote','add','origin',fixture)
@@ -297,10 +298,13 @@ async function main() {
       const agent=argv.includes('--agent')
       if(agent) {
         repo.workflow.execution.agentReview=true
-        repo.workflow.execution.checks=[{path:'/summary',expected:'once'}]
+        repo.workflow.execution.planning={sources:[{git:'requirements.md'}],observations:[
+          {path:'/shipment/1',field:'shipment.state',description:'shipment state'},
+          {path:'/summary',field:'',description:'activation summary'}
+        ]}
         repo.workflow.execution.changes=[{phase:'prepare',path:'/config',value:'on'},{phase:'execute',path:'/selection',value:'first'}]
         repo.workflow.execution.resources={credentials:['fixture-reader']}
-        Object.assign(repo.workflow.execution.service,{checkPath:'/orders/1',field:'order.state'})
+
       }
       for(const backend of agent?['claude']:['claude','codex']){
         repo.workflow.execution.profiles.default.backend=backend
@@ -312,8 +316,10 @@ async function main() {
           if(!response.ok)throw Error(route+' '+response.status+' '+data.error)
           return data
         }
-        const {draft}=await request('goals/draft',{repo:'fixture',objective:'核对服务响应',env:'uat',authorizeChanges:agent,expectedBody:agent?'settled':'hello'})
+        const {draft}=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state settled and the activation summary using both required changes.',env:'uat',authorizeChanges:agent,...(agent?{planWithAgent:true}:{expectedBody:'hello'})})
         if(agent){
+          if(!draft.plan.proposal?.model||draft.plan.checks[0].expected!=='settled'||draft.plan.checks[1].expected!=='once'||draft.plan.changes?.length!==2)fail('planner output incorrect')
+          log('PASS autonomous planning '+draft.plan.proposal.model)
           if(draft.plan.nodes.map(n=>n.id).join(',')!=='start,preflight,prepare,execute,review,review-2,restore,release')fail('invalid plan')
           if(await request('goals',{draft:{...draft,authorizeChanges:false}}).then(()=>true,()=>false))fail('missing approval accepted')
         }
@@ -325,7 +331,7 @@ async function main() {
         const replay=await request('goals',{draft}).then(()=>true,()=>false)
         if(replay) fail('duplicate consumed twice')
         if(agent){
-          const negative=await request('goals/draft',{repo:'fixture',objective:'拒绝错误的预期状态',env:'uat',authorizeChanges:true,expectedBody:'pending'})
+          const negative=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state pending and the activation summary using both required changes.',env:'uat',authorizeChanges:true,planWithAgent:true})
           const {goal:denied}=await request('goals',{draft:negative.draft})
           const proof=denied.inspection
           log('negative proof '+JSON.stringify(proof))

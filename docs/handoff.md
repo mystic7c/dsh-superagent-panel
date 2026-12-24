@@ -499,3 +499,7 @@ Git 分支、HEAD、远端 PR/CI、在手工单与当前运行在接手时核对
 ## 第五批独立分支
 
 在 refactor/universal-runtime 上实现了声明式条件写入、回读对账及逆序恢复。使用面板设置和目标级授权，详见[执行声明与服务验收](instance-dispatch.md)。当前模型负责验收判断，自动生成计划留在第六批。只允许在独立状态目录内测试。请勿将隔离验收结果当作真实项目业务签收。
+
+## 第六批独立分支
+
+自主规划、计划冻结、原始证据复核和报告重建已接入独立验收目标。详见[执行声明与服务验收](instance-dispatch.md)。模型根据声明能力和非敏感材料选择操作，实际写入和恢复由 Host 执行。交付依据使用 Git 和流水线事实。测试入口为 inspection-planner.test.js、acceptance-recovery.test.js、merge-deployment.test.js 和隔离验证脚本。不向日常 profile 安装。

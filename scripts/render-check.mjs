@@ -2310,11 +2310,15 @@ check('cockpit opens on the goal that needs you',
           { id: 'long-node', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-code', status: 'running',
         summary: longSummary, botId: 'reviewer', selection: { source: 'unexpected-source' } },
     ] }
-    goalsState.items[0].projection.inspection={result:'passed',restored:false,changes:[{phase:'prepare',path:'/shared-setting',state:'conflict'}]}
+    goalsState.items[0].projection.inspection={result:'passed',restored:false,
+      proposal:{model:'sample',answer:{checks:[{index:0,condition:'check-unique'}]}},
+      manifest:['c'.repeat(64)],observations:[{node:'review',status:200,passed:true}],changes:[{phase:'prepare',path:'/shared-setting',state:'conflict'}]}
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(400)
     const historyRow=main?.querySelector('[data-testid="change-ledger"]')?.textContent??''
     check('跨阶段变更恢复冲突可渲染',/恢复未确认/.test(historyRow)&&/shared-setting/.test(historyRow)&&/conflict/.test(historyRow),historyRow)
+    const proofText=main?.querySelector('[data-testid="inspection-proof"]')?.textContent??''
+    check('自主检查逐项显示条件、状态和证据摘要',proofText.includes('check-unique') && proofText.includes('HTTP 200') && proofText.includes('cccccccccccc'),proofText)
     delete goalsState.items[0].projection.inspection
     const pickRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:review"]')
     const oddRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:long-node"]')
