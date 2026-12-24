@@ -2307,11 +2307,15 @@ check('cockpit opens on the goal that needs you',
     goalsState.items[0].workflow = { ...originalWorkflow, nodes: [
       ...(originalWorkflow.nodes ?? []).map(node => node.id === 'review'
         ? { ...node, botId: 'generalist', selection: { source: 'pick' } } : node),
+      { id: 'local-uat', kind: 'bot', lifecycleStage: 'test', taskRole: 'local-uat', status: 'waiting-human',
+        businessPhase: 'preflight', businessHistory: [{ phase:'preflight',ticketId:'tkt_history102',plan:[{action:'check-import'}] }] },
       { id: 'long-node', kind: 'bot', lifecycleStage: 'review', taskRole: 'review-code', status: 'running',
         summary: longSummary, botId: 'reviewer', selection: { source: 'unexpected-source' } },
     ] }
     rootElement.querySelector('.sa-head-tools button[aria-label="刷新状态"]')?.click()
     await sleep(400)
+    const historyRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:local-uat"]')?.textContent ?? ''
+    check('业务 UAT 预检历史可渲染', /只读预检/.test(historyRow) && /tkt_history102/.test(historyRow) && /check-import/.test(historyRow), historyRow)
     const pickRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:review"]')
     const oddRow = main?.querySelector('.sa-ck-node-table tr[data-attention-id="node:long-node"]')
     check('AC-FIX-LEDGER-01 来源 pick 有翻译、未知来源回落 other 不出现原始 key',

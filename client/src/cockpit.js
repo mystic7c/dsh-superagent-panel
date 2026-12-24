@@ -3467,8 +3467,8 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                 : <>{wfRoleText(t, node.taskRole)}{node.kind ? <span className="sa-hint"> · {wfKindText(t, node.kind)}</span> : null}</>}</td>
               <td className="sa-ck-node-summary">
                 {node.businessPhase && <div><strong>{(node.businessPhase==='preflight'?pt(t,'ck.uat.preflight'):node.businessPhase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))}</strong>
-                  {(node.businessHistory ?? []).map(h => <div key={h.ticketId} className="sa-hint">
-                    {(h.phase==='preflight'?pt(t,'ck.uat.preflight'):h.phase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))} · {h.ticketId} {h.plan?.map(p=>p.action).join(', ')} {h.samples?.map(p=>p.ref).join(', ')}
+                  {(node.businessHistory ?? []).map(historyEntry => <div key={historyEntry.ticketId} className="sa-hint">
+                    {(historyEntry.phase==='preflight'?pt(t,'ck.uat.preflight'):historyEntry.phase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))} · {historyEntry.ticketId} {historyEntry.plan?.map(p=>p.action).join(', ')} {historyEntry.samples?.map(p=>p.ref).join(', ')}
                   </div>)}</div>}
                 {text ? (structured
                   ? <span>
