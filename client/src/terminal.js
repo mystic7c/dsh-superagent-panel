@@ -103,7 +103,7 @@ export function RunTerminalPane({ sessionId, terminalId, title, onClose, inline 
       minimumContrastRatio: 4.5,
       cursorBlink: true,
       fontSize: 12,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      fontFamily: 'Menlo, monospace',
       scrollback: view.state.getSnapshot()?.environment?.scrollback ?? 1000,
     })
     const fit = new kit.FitAddon()

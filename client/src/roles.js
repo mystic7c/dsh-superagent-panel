@@ -14,6 +14,7 @@ Object.assign(PAGE_TEXT, {
   'members.tab.roles': ['岗位库', 'Role library'],
   'members.tab.bots': ['旧版兼容', 'Legacy settings'],
   'members.tab.sessions': ['会话', 'Sessions'],
+  'members.instances.exitDefaultReason': ['人工退出', 'Manually exited'],
   'members.roles.title': ['岗位库', 'Role library'],
   'members.roles.hint': ['岗位定义按稳定身份独立版本化；内置岗位只读，可「以此创建岗位」另存。停用拦截新实例/新任务，移除保留历史。', 'Role definitions are versioned per stable identity. Built-ins are read-only; use Copy as role to save an editable definition. Disabling blocks new instances/tasks; removing keeps history.'],
   'members.roles.count': ['正式启用 {active}/{max} · 草案 {draft} · 停用 {disabled} · 已移除 {removed}', 'Active {active}/{max} · drafts {draft} · disabled {disabled} · removed {removed}'],
@@ -867,7 +868,7 @@ export function InstancesView({ route }) {
   const activate = () => selected && act(() => call('POST engine/instance/:id/action', { id: selected.id,
     body: { action: 'activate', payload: {} } }))
   const exitInstance = () => selected && act(() => call('POST engine/instance/:id/action', { id: selected.id,
-    body: { action: 'exit', payload: { reason: '人工退出' } } }))
+    body: { action: 'exit', payload: { reason: pt(t, 'members.instances.exitDefaultReason') } } }))
   if (instancesResource.error && !data) return <ErrorState error={instancesResource.error} onRetry={() => { void reload() }} />
   if (!data) return <Skeleton rows={5} />
   const counts = data.counts ?? {}

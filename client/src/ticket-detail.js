@@ -33,6 +33,7 @@ Object.assign(PAGE_TEXT, {
   'report.other': ['其他字段', 'Other fields'],
   // §13.1: a run says which bot ran it, who chose it and what the choice was based on.
   'detail.botLabel': ['Bot', 'Bot'],
+  'detail.dismissDefaultReason': ['手动忽略', 'Manually dismissed'],
   'detail.botAdhoc': ['现拉（{id}）', 'Synthesised ({id})'],
   'detail.botSource.explicit-ticket': ['1 显式 · 工单手动指定', '1 explicit · picked on the Ticket'],
   'detail.botSource.explicit-text': ['1 显式 · 工单正文点名', '1 explicit · named in the Ticket text'],
@@ -2196,7 +2197,7 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     notify(pt(t, 'ticket.rejectRecorded'))
   }, { reload: refreshAll })
   const dismiss = useAction(async () => {
-    const result = await act.dismissTicket(id, '手动忽略')
+    const result = await act.dismissTicket(id, pt(t, 'detail.dismissDefaultReason'))
     const cleanup = result?.cleanup ?? result?.ticket?.links?.cleanup
     // Audit P2: a failed cleanup still leaves the branch/worktree behind, so do not claim they were deleted.
     notify(pt(t, cleanup ? (cleanup.failed ? 'detail.dismissCleanupFailed' : 'detail.dismissRecorded') : 'detail.dismissRecordedBare',

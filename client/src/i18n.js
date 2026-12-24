@@ -89,6 +89,12 @@ export const TEXT = {
   },
   statusTitle: ['系统状态', 'System status'],
   term: {
+    goal: ['目标', 'Goal'],
+    ac: ['验收条件（AC）', 'Acceptance Criterion (AC)'],
+    candidate: ['验收版本', 'Frozen Candidate'],
+    workflowNode: ['工作流节点', 'Workflow Node'],
+    humanConfirm: ['人工确认', 'Human Confirmation'],
+    collaboration: ['协作与实例', 'Collaboration & Instance'],
     agent: ['智能体', 'Agent'],
     mainSession: ['主 Session', 'Main Session'],
     executorSession: ['执行器 Session', 'Executor Session'],
@@ -124,6 +130,12 @@ export const TEXT = {
     publish: ['发布', 'Publish'],
   },
   meaning: {
+    goal: ['要推进到交付或验收终点的业务事项，由一轮轮工单协作完成；面板中所有进度和待办都围绕目标组织。', 'A business outcome driven to delivery or acceptance across rounds of Tickets; progress and pending actions organize around goals.'],
+    ac: ['验收条件（Acceptance Criteria）：衡量目标是否达成的可核对条款，分为自动单测、契约、UAT 与人工确认四类。', 'Acceptance Criteria: verifiable checks that define when a goal is done across unit, contract, UAT, and manual review.'],
+    candidate: ['被冻结的代码提交或部署版本，所有复核、测试与人工确认都严格绑定到该版本，版本变化后需重新核对。', 'A frozen commit or deployment revision that reviews, tests, and human verdicts bind to; changes require re-verification.'],
+    workflowNode: ['目标交付流水线中的一个步骤（如需求、实现、独立复核、验收核对、发布），遇到需要人工拍板或异常时会暂停等待你处理。', 'A step in a goal pipeline (requirements, implementation, independent review, AC verification, delivery) that pauses when human input is needed.'],
+    humanConfirm: ['需要操作者核对证据并写明依据后拍板的决定（如人工 AC 通过/未达成、放行闸门、确认范围）；每次决定都会保留服务端回执。', 'An explicit operator decision recorded with rationale and a server receipt (manual AC verdict, gate release, scope confirmation).'],
+    collaboration: ['多个岗位实例围绕同一目标分工合作的执行单元：协调者负责计划和分工，成员负责调查、实现或独立复核。', 'A team of role instances collaborating on one goal: a coordinator plans work while member instances investigate, implement, or review.'],
     agent: ['在这个仓库上主动工作的编码智能体：监听来源、判断请求、开立工单并执行。', 'The coding agent that works proactively on this repository: it watches Sources, judges requests, opens Tickets and executes them.'],
     mainSession: ['负责路由与评估的 DSH Session，把触发变成决定。', 'The DSH Session that routes and evaluates, turning Triggers into Decisions.'],
     executorSession: ['执行一个工单的 DSH Session，拥有独立的目录与分支。', 'The DSH Session that executes one Ticket, with its own directory and branch.'],
@@ -157,7 +169,7 @@ export const TEXT = {
     accept: ['同意一条触发进入执行：它变成工单并占用一个执行槽位。', 'Accepting a Trigger into execution: it becomes a Ticket and takes an executor slot.'],
     publish: ['把一个已结束的交付补发出去：重跑闸门、提交、推送并开 MR。', 'Re-sending a finished delivery: rerun the gates, commit, push and open an MR.'],
   },
-  glossaryGroup: { roles: ['角色', 'Roles'], source: ['来源', 'Source'], trigger: ['触发与线程', 'Triggers and Threads'], eval: ['评估与策略', 'Eval and Policy'], execution: ['执行', 'Execution'] },
+  glossaryGroup: { core: ['核心概念（当前面板）', 'Core concepts'], roles: ['角色与运行', 'Roles & Runtime'], source: ['来源', 'Source'], trigger: ['触发与线程', 'Triggers and Threads'], eval: ['评估与策略', 'Eval and Policy'], execution: ['执行与交付', 'Execution & Delivery'] },
   decision: { accept: ['接单', 'Accept'], reopen: ['续做', 'Reopen'], stop: ['停止', 'Stop'], ignore: ['忽略', 'Ignore'], unavailable: ['未完成', 'Unavailable'], wouldAccept: ['本会接单', 'Would accept'] },
   // A bare 明确 / 推断 on the row read as a stray word (ui review A-10); the tag now names what it classifies.
   strength: { explicit: ['明确请求', 'Explicit request'], inferred: ['推断候选', 'Inferred candidate'] },
@@ -1662,11 +1674,14 @@ export const TEXT = {
 }
 
 /** Bilingual lookup helpers used by the views to render enum values and glossary rows. */
-export const GLOSSARY = { roles: ['agent', 'mainSession', 'executorSession'], source: ['source', 'channel'],
-  trigger: ['trigger', 'thread', 'correlation', 'subscription', 'fanout', 'disposition'],
-  eval: ['policy', 'policyVersion', 'eval', 'gate', 'assessment', 'decision', 'mandate', 'scope', 'strength'],
-  execution: ['executor', 'environment', 'ticket', 'assignment', 'input', 'report', 'attention',
-    'acceptance', 'inFlight', 'dryRun', 'accept', 'publish'] }
+export const GLOSSARY = {
+  core: ['goal', 'ac', 'candidate', 'workflowNode', 'humanConfirm', 'collaboration'],
+  roles: ['agent', 'mainSession', 'executorSession'],
+  source: ['source', 'channel'],
+  trigger: ['trigger', 'thread', 'correlation', 'subscription'],
+  eval: ['policy', 'eval', 'gate', 'decision', 'scope'],
+  execution: ['executor', 'ticket', 'report', 'attention', 'acceptance', 'dryRun', 'accept', 'publish'],
+}
 export const GLOSSARY_VALUES = {
   decision: ['decision.accept', 'decision.reopen', 'decision.stop', 'decision.ignore', 'decision.unavailable', 'decision.wouldAccept'],
   strength: ['strength.explicit', 'strength.inferred'],
