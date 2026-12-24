@@ -14,7 +14,16 @@ async function main() {
   const goal=JSON.parse(snapshot.slice(4)).goals.find(g=>g.id===goalId)
   const w=goal.workflow
   if(goal.projection.state!=='active'||goal.projection.repo!=='ml-ebs'||w.contract.environment!=='uat'
-    || !w.nodes.some(n=>n.taskRole==='local-uat' && n.status==='running')) throw Error()
+    || !w.contract.target || !w.contract.specDigest) throw Error()
+  const node=w.nodes.find(n=>n.taskRole==='local-uat' && ['running','dispatching'].includes(n.status))
+  if(!/^tkt_[a-z0-9]+$/i.test(node?.ticketId ?? '')) throw Error()
+  const raw=execFileSync(process.execPath,[join(home,'ops-tools','desk-api.mjs'),'GET','engine/ticket/'+node.ticketId],
+    {encoding:'utf8',maxBuffer:64000000,timeout:10000,stdio:['ignore','pipe','ignore']})
+  if(!raw.startsWith('200 ')) throw Error()
+  const {ticket,runs}=JSON.parse(raw.slice(4))
+  if(ticket.id!==node.ticketId || ticket.goalId!==goalId || ticket.repoId!=='ml-ebs' || ticket.status!=='working'
+    || !runs.some(r=>r.id===ticket.runId && r.ticketId===node.ticketId && r.status==='running'
+      && r.repo?.id==='ml-ebs' && r.roleId==='role-builtin-local-uat')) throw Error()
   const run=await readLocalUat({dir:join(home,'superagent','workflow',goalId)},w.contract.specDigest)
   if(!run || run.stoppedAt || run.candidateCommit!==w.contract.target || !localUatCurrent(run)
     || !run.accounts?.includes(account)) throw Error()
