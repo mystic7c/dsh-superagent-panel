@@ -224,3 +224,16 @@ class Fixtures(unittest.TestCase):
                              for name in ('invalid.xlsx', 'revision.xlsx')]
             self.assertEqual(before['A3'].value, after['A4'].value)
             self.assertEqual((9, 10), (before['G4'].value, after['G4'].value))
+
+
+class DependencyProbeTests(unittest.TestCase):
+    def test_invalid_package_missing_grant_and_synonym_fail_closed(self):
+        from unittest.mock import patch
+        healthy = 'APP_OK=1\nEBS_OK=1\nDEPENDENCY_VALID_COUNT=6\nDEPENDENCY_GRANTS=1\nDEPENDENCY_SYNONYMS=1\n'
+        with patch.object(local_uat, 'dependency', return_value='fixture'), patch.object(local_uat.subprocess, 'run') as run:
+            run.return_value.stdout = healthy
+            local_uat.probe({}, 'ar-apply')
+            for key in ('VALID_COUNT', 'GRANTS', 'SYNONYMS'):
+                run.return_value.stdout = healthy.replace('DEPENDENCY_' + key, 'ABSENT')
+                with self.assertRaises(SystemExit):
+                    local_uat.probe({}, 'ar-apply')

@@ -726,7 +726,11 @@ Object.assign(PAGE_TEXT, {
   'ck.task.review': ['验收清单 · 仍需核对 mlwork 原任务版本', 'Acceptance checklist · verify the source task revision in mlwork'],
   'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
   'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
-  'ck.new.business': ['业务 UAT（允许正式接口备样、审批、推送测试 EBS）', 'Business UAT: prepare data, approve and post to test EBS'],
+  'ck.new.business': ['业务 UAT（预检后允许验收范围内审批和推送测试 EBS）', 'Business UAT: approve and post to test EBS after preflight'],
+  'ck.uat.preflight': ['只读预检','Read-only preflight'],
+  'ck.uat.prepare': ['专用样本准备','Sample preparation'],
+  'ck.uat.verify': ['逐项验收','AC verification'],
+  'ck.new.samples': ['允许按本次范围通过正式接口准备专用样本（独立工单）', 'Allow a separate ticket to prepare scoped samples via official APIs'],
   'ck.new.remaining': ['按来源清单自动选择剩余 AC', 'Select remaining ACs from source checklist'],
   'ck.new.reused': ['复用已通过的 AC', 'Reused passing ACs'],
   'ck.new.uatWrite': ['允许写入专用 CUX 测试数据，禁止向 EBS 推送', 'Allow dedicated CUX test writes. Never push to EBS.'],
@@ -3462,6 +3466,10 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
               <td className="sa-ck-manual-title">{wfRoleText(t, node.taskRole) === '—' ? wfKindText(t, node.kind) || '—'
                 : <>{wfRoleText(t, node.taskRole)}{node.kind ? <span className="sa-hint"> · {wfKindText(t, node.kind)}</span> : null}</>}</td>
               <td className="sa-ck-node-summary">
+                {node.businessPhase && <div><strong>{(node.businessPhase==='preflight'?pt(t,'ck.uat.preflight'):node.businessPhase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))}</strong>
+                  {(node.businessHistory ?? []).map(h => <div key={h.ticketId} className="sa-hint">
+                    {(h.phase==='preflight'?pt(t,'ck.uat.preflight'):h.phase==='prepare'?pt(t,'ck.uat.prepare'):pt(t,'ck.uat.verify'))} · {h.ticketId} {h.plan?.map(p=>p.action).join(', ')} {h.samples?.map(p=>p.ref).join(', ')}
+                  </div>)}</div>}
                 {text ? (structured
                   ? <span>
                     {!expanded ? <span id={summaryId} className="sa-ck-node-summary-text">{longSummary
@@ -4909,7 +4917,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     accountRefs: ['business:0001911', 'audit:admin', 'admin:admin', 'unauthorized:0001911'],
     testDataRef: form.uatData.trim() || (form.business ? 'agent-generated' : ''),
     ...(form.uatWrite ? { testIds: form.testIds.split(/[,，\s]+/).filter(Boolean) } : {}),
-    allowedActions: form.business && form.acceptanceOnly ? ['read-only-verification','business-uat'] : form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
+    allowedActions: form.business && form.acceptanceOnly ? ['read-only-verification','business-uat',...(form.prepareSamples ? ['prepare-samples'] : [])] : form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
   } : null
   const payload = () => ({
     objective: form.title.trim(),
@@ -5145,6 +5153,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       {draft.acceptanceOnly && <strong>{pt(t, 'ck.new.acceptOnly')}</strong>}
       {draft.reused?.length > 0 && <p>{pt(t,'ck.new.reused')} · {draft.reused.join(', ')}</p>}
       {draft.uatPermissions?.allowedActions?.includes('business-uat') && <p>{pt(t,'ck.new.business')}</p>}
+      {draft.uatPermissions?.allowedActions?.includes('prepare-samples') && <p>{pt(t,'ck.new.samples')}</p>}
       {draft.sourceTask && <pre>{JSON.stringify(draft.sourceTask, null, 2)}</pre>}
       {draft.uatPermissions?.testIds?.length > 0 && <p>CUX ID · {draft.uatPermissions.testIds.join(', ')}</p>}
       {draft.uatPermissions?.enabled && <div className="sa-field-wide" data-field="uat-confirm">
@@ -5215,7 +5224,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         </label>
         {form.uat && form.acceptanceOnly && <>
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="business-uat" checked={form.business}
-            onChange={e => setForm({...form, business:e.target.checked, uatWrite:false})} />{pt(t,'ck.new.business')}</label>
+            onChange={e => setForm({...form, business:e.target.checked, prepareSamples:false, uatWrite:false})} />{pt(t,'ck.new.business')}</label>
+          {form.business && <label className="sa-check sa-field-wide"><input type="checkbox" data-field="prepare-samples"
+            checked={!!form.prepareSamples} onChange={e=>setForm({...form,prepareSamples:e.target.checked})}/>{pt(t,'ck.new.samples')}</label>}
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="remaining-only" checked={form.remaining}
             onChange={e => setForm({...form, remaining:e.target.checked})} />{pt(t,'ck.new.remaining')}</label>
         </>}

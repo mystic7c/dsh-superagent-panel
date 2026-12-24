@@ -483,3 +483,11 @@ Git 分支、HEAD、远端 PR/CI、在手工单与当前运行在接手时核对
 原目标等待人工且原实例确认退出后，通过 workflow.confirm 提交 requestId、expectedRevision、expectedTarget、target（origin/dev）、environment（uat）和 recovery。recovery 包含 reason、retest（需复验的 AC 编号数组）及 operations（脱敏 ref 和 confirmed、failed、unknown 或 not-run 状态）。未知结果只能只读对账。此入口仅支持规格及 Java 测试变更。业务代码变动、方法或范围变更需重新评估。新工单只拿只读权限。旧记录保留原版绑定，读取时重新检查源记录和工件，不能据此重放写入。
 
 验证入口为 lib/live/acceptance-recovery.test.js 和工作流回归。安装后核对原目标契约版本、继承来源、补验工单权限、证据和完成状态。未完成的验证不做签收。
+
+### ml-ebs 业务纯验收
+
+新业务纯验收目标的 local-uat 节点先派只读预检工单，按 AC 检查环境、账号范围、审批职责、依赖、期间和样本。环境或报告异常最多自动重试一次。启用按需协助时，预检可请求 L1 或 L2。依赖问题等待外部恢复，权限不足等待授权。
+
+缺样时需要单独勾选备样授权（prepare-samples）。仅按缺样 AC 的计划通过正式 UAT 接口备样，回读并记录账号、业务编号、EBS 编号及保留策略。结果不明时先对账。服务按阶段停止并重启，每张工单按原规则计费。预检及备样记录保存在 businessHistory，均不计作验收。
+
+验收按子条件核对证据。输出格式错误时可从本次实例的 verification.json 恢复报告。禁止自动重放业务写入，补验前核对已发生操作。

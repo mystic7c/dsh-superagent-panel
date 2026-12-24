@@ -28,7 +28,7 @@ def dependency(group, name):
 
 
 def probe(env, check):
-    if check not in ('health', 'receipts'):
+    if check not in ('health', 'receipts', 'ar-apply', 'ar-push'):
         fail('UNKNOWN_QUERY')
     try:
         result = subprocess.run(['java', '-cp', dependency('com/oracle/database/jdbc', 'ojdbc11'),
@@ -42,6 +42,12 @@ def probe(env, check):
         fail('WRITE_DATABASE')
     if stats.get('APP_OK') != '1' or stats.get('EBS_OK') != '1':
         fail('DATABASE')
+    if check in ('ar-push', 'ar-apply'):
+        if stats.get('DEPENDENCY_VALID_COUNT') != ('6' if check == 'ar-apply' else '2'):
+            fail('PACKAGE_INVALID_OR_MISSING')
+        if check == 'ar-apply' and any(not int(stats.get(k, 0)) for k in
+                                       ('DEPENDENCY_GRANTS', 'DEPENDENCY_SYNONYMS')):
+            fail('APPLY_GRANT_OR_SYNONYM')
     if check == 'receipts' and (int(stats.get('RECEIPTS_TOTAL',0)) <= 10 or
         any(int(stats.get('RECEIPTS_'+k,0))<2 for k in ('DATES','STATUSES'))):
         fail('SAMPLES')
