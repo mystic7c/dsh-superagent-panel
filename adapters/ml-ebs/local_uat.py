@@ -50,6 +50,8 @@ def install_guard(env, storage):
     classes.mkdir(mode=0o700, exist_ok=False)
     jars = [dependency('org/springframework', 'spring-'+n) for n in
             ('core','beans','context','jdbc','web','jcl')]
+    jars.extend(dependency('com/fasterxml/jackson/core', 'jackson-' + name)
+                for name in ('core', 'databind', 'annotations'))
     jars.extend([dependency('com/baomidou','dynamic-datasource-spring'),
                  dependency('org/apache/tomcat/embed','tomcat-embed-core')])
     subprocess.run(['javac','-proc:none','-d',str(classes),'-cp',os.pathsep.join(jars),
@@ -118,7 +120,14 @@ def prepare(source):
     pair = ('EBS_UAT_READ_DB_USERNAME', 'EBS_UAT_READ_DB_PASSWORD')
     read = source if any(k in source for k in pair) else values
     prefix = 'EBS_UAT_READ_DB_' if any(k in read for k in pair) else 'EBS_READ_DB_'
-    if source.get('PANEL_ACCESS', 'read') == 'read':
+    access = source.get('PANEL_ACCESS', 'read')
+    ids = source.get('PANEL_TEST_IDS', '')
+    if ids and not re.fullmatch(r'[1-9][0-9]{0,18}(?:,[1-9][0-9]{0,18}){0,29}', ids):
+        fail('TEST_IDS')
+    env.update(PANEL_ACCESS=access, PANEL_TEST_IDS=ids, EBS_UAT_READ_ONLY='true')
+    shared_import = (access == 'import' and prefix == 'EBS_READ_DB_' and
+                     source.get('PANEL_SHARED_READER') == 'strict')
+    if access in ('read', 'receipts', 'invoices') or shared_import:
         read = values
         prefix = 'EBS_READ_DB_'
     elif source.get('PANEL_ACCESS') != 'import' or prefix != 'EBS_UAT_READ_DB_':
@@ -130,6 +139,11 @@ def prepare(source):
                    EBS_IMPORT_ENABLED='false',
                    EBS_APPROVAL_HEALTHCHECK_CRON='-', EBS_APPROVAL_HEALTH_CHECK_CRON='-',
                    EBS_FND_REQUEST_POLL_ENABLED='false', EBS_GL_REVALUATION_POLL_ENABLED='false')
+    if shared_import:
+        for key in ('EBS_IMPORT_PARSEWORKER_ENABLED', 'EBS_IMPORT_PARSE_WORKER_ENABLED', 'EBS_IMPORT_ENABLED'):
+            env.pop(key, None)
+    if access == 'import' and not shared_import:
+        env['PANEL_RESTRICTED_READER'] = 'true'
     user = read.get(prefix + 'USERNAME', '')
     if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_$#]*', user) or user.upper() in forbidden or not read.get(prefix + 'PASSWORD'):
         fail('READ_ONLY_REQUIRED')

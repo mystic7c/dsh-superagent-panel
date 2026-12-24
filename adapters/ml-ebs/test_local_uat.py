@@ -44,6 +44,19 @@ class Boot(unittest.TestCase):
                             EBS_UAT_READ_DB_USERNAME='uat_read', EBS_UAT_READ_DB_PASSWORD='safe',
                             EBS_WRITE_DB_PASSWORD='forbidden', SERVER_PORT='39183', FRONTEND_PORT='39184')
 
+    def test_cux_scope(self):
+        for key in ('EBS_UAT_READ_DB_USERNAME', 'EBS_UAT_READ_DB_PASSWORD'):
+            self.context.pop(key)
+        for domain in ('receipts', 'invoices', 'import'):
+            ctx = dict(self.context, PANEL_SHARED_READER='strict', PANEL_ACCESS=domain, PANEL_TEST_IDS='12,34')
+            env = local_uat.prepare(ctx)
+            self.assertEqual('true', env['EBS_UAT_READ_ONLY'])
+            self.assertNotIn('PANEL_RESTRICTED_READER', env)
+            self.assertNotIn('forbidden', env.values())
+            self.assertEqual('false', env['EBS_IMPORT_EXECUTION_ENABLED'])
+            with self.assertRaises(SystemExit):
+                local_uat.prepare(dict(ctx, PANEL_TEST_IDS='*'))
+
     def test_guard(self):
         guarded = local_uat.prepare(dict(self.context, PANEL_ACCESS='import'))
         self.assertEqual('run-1', guarded['EBS_TASK_NAMESPACE'])

@@ -3267,6 +3267,10 @@ check('cockpit opens on the goal that needs you',
   check('ml-ebs local UAT requires explicit consent', Boolean(enabled) && !enabled.checked && !modal()?.querySelector('[data-field=uat-ids]'), '')
   await change('textarea', '验证测试数据')
   await change('[data-field=uat-enable]', true)
+  check('dev acceptance is opt-in', modal()?.querySelector('[data-field=acceptance-only]')?.checked === false, '')
+  await change('[data-field=acceptance-only]', true)
+  await change('[data-field=source-task]', JSON.stringify({ taskId: 'TASK-261125-00325', revision: '1', digest: 'a'.repeat(64),
+    slices: [{ id: 'config', uc: 'UC-IMPORT-005', acIds: ['AC-IMPORT-016'] }] }))
   await change('[data-field=uat-ids]', 'AC-IMPORT-016')
   await change('[data-field=uat-data]', '../unsafe')
   await click(modal(), '查看确认卡')
@@ -3274,6 +3278,8 @@ check('cockpit opens on the goal that needs you',
   await change('[data-field=uat-data]', 'fixtures/uat')
   await change('[data-field=uat-write]', true)
   await click(modal(), '查看确认卡')
+  check('dev acceptance sends the task checklist', lastGoalDraftRequest?.acceptanceOnly === true
+    && lastGoalDraftRequest.sourceTask?.slices[0].uc === 'UC-IMPORT-005', '')
   const permissions = lastGoalDraftRequest?.uatPermissions
   check('UAT grant is explicit and shown on the draft card',
     permissions?.enabled && permissions.environment === 'uat' && permissions.testDataRef === 'fixtures/uat'

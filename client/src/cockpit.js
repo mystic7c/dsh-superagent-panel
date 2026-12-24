@@ -714,6 +714,16 @@ Object.assign(PAGE_TEXT, {
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
   'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
   'ck.new.uatRoles': ['0001911 执行业务和无权验证。admin 串行切换专用审计只读与管理授权。结束时恢复原授权。', '0001911 covers business and denied access checks. admin switches between dedicated read-only audit and administration. Restore the original grants afterwards.'],
+  'ck.new.acceptOnly': ['仅验收 origin/dev，逐条实测，不开发、不推送、不等部署', 'Test origin/dev only, without implementation, push or deployment'],
+  'ck.new.taskMap': ['mlwork 验收清单（可选 JSON，含任务版本和 UC/AC）', 'Optional mlwork checklist JSON with revision and UC/AC'],
+  'ck.new.testIds': ['允许修改的专用 CUX 测试记录 ID（逗号分隔，留空限本次新建记录）', 'Dedicated CUX IDs to modify (comma separated, blank for records created this run)'],
+  'ck.task.passed': ['实测通过', 'Verified'],
+  'ck.task.reference': ['历史证据，需复验', 'Historical evidence, retest required'],
+  'ck.task.missing': ['缺少证据', 'Missing evidence'],
+  'ck.task.blocked': ['阻塞或待核对', 'Blocked or pending review'],
+  'ck.task.defect': ['发现缺陷，待修复复验', 'Defect, fix and retest'],
+  'ck.task.excluded': ['已排除', 'Excluded'],
+  'ck.task.review': ['验收清单 · 仍需核对 mlwork 原任务版本', 'Acceptance checklist · verify the source task revision in mlwork'],
   'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
   'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
   'ck.new.uatWrite': ['允许写入专用 CUX 测试数据，禁止向 EBS 推送', 'Allow dedicated CUX test writes. Never push to EBS.'],
@@ -1301,8 +1311,10 @@ const stateOf = goal => {
   return 'active'
 }
 /** The read model is `{id, projection}`; flattening keeps every helper reading one shape. */
+const taskStateKeys = { passed: 'ck.task.passed', reference: 'ck.task.reference', missing: 'ck.task.missing',
+  blocked: 'ck.task.blocked', defect: 'ck.task.defect', excluded: 'ck.task.excluded' }
 const viewOf = item => item?.projection
-  ? { id: item.id, ...item.projection, ...(item.workflow ? { workflow: item.workflow } : {}) }
+  ? { id: item.id, ...item.projection, ...(item.checklist ? { checklist: item.checklist } : {}), ...(item.workflow ? { workflow: item.workflow } : {}) }
   : item
 /**
  * UI-03「实时与演示」: what counts as real progress — the goal's own state, its phase, its last effective activity and
@@ -4872,7 +4884,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
     maxTickets: maxTicketsOf(goal) || ((goal?.repo ?? defaultRepo) === 'ml-ebs' ? 20 : 8),
-    uat: false, uatWrite: false, uatIds: '', uatData: '',
+    acceptanceOnly: false, taskMap: '', testIds: '', uat: false, uatWrite: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
   const [form, setForm] = useState(blank)
@@ -4893,13 +4905,14 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     acIds: [...new Set(form.uatIds.trim().toUpperCase().split(/[,，\s]+/).filter(Boolean))],
     accountRefs: ['business:0001911', 'audit:admin', 'admin:admin', 'unauthorized:0001911'],
     testDataRef: form.uatData.trim(),
+    ...(form.uatWrite ? { testIds: form.testIds.split(/[,，\s]+/).filter(Boolean) } : {}),
     allowedActions: form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
   } : null
   const payload = () => ({
     objective: form.title.trim(),
     repo: form.repo,
     env: localUat ? 'uat' : form.env.trim(),
-    ...(uatPermissions ? { uatPermissions } : {}),
+    ...(uatPermissions ? { uatPermissions, acceptanceOnly: form.acceptanceOnly } : {}),
     scope: scopeOfText(form.scope),
     mode: form.mode,
     maxRounds: Number(form.maxRounds) || undefined,
@@ -4912,6 +4925,13 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
   })
   const makeDraft = useAction(async () => {
     const body = payload()
+    if (localUat && form.taskMap.trim()) {
+      try {
+        const sourceTask = JSON.parse(form.taskMap)
+        if (!sourceTask?.taskId || !Array.isArray(sourceTask.slices)) throw Error('taskId / slices')
+        Object.assign(body, { sourceTask })
+      } catch (error) { setFailure(error); return false }
+    }
     if (uatPermissions) {
       const { acIds, testDataRef } = uatPermissions
       if (!acIds.length || acIds.length > 30 || acIds.some(id => !/^AC-[A-Z0-9_-]+$/.test(id))
@@ -5119,6 +5139,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Tag tone={draft.autonomy ? 'info' : 'quiet'}>{pt(t, draft.autonomy ? 'ck.autonomy.on' : 'ck.autonomy.off')}</Tag>
         <span className="sa-hint">{pt(t, draft.autonomy ? 'ck.autonomy.hintOn' : 'ck.autonomy.hintOff')}</span>
       </div>
+      {draft.acceptanceOnly && <strong>{pt(t, 'ck.new.acceptOnly')}</strong>}
+      {draft.sourceTask && <pre>{JSON.stringify(draft.sourceTask, null, 2)}</pre>}
+      {draft.uatPermissions?.testIds?.length > 0 && <p>CUX ID · {draft.uatPermissions.testIds.join(', ')}</p>}
       {draft.uatPermissions?.enabled && <div className="sa-field-wide" data-field="uat-confirm">
         <b>{pt(t, 'ck.new.uat')}</b>
         <p>{pt(t, 'ck.new.uatRoles')}</p>
@@ -5157,7 +5180,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
           maxTickets: value === 'ml-ebs' ? 20 : form.maxTickets,
-          uat: false, uatWrite: false, uatIds: '', uatData: '',
+          acceptanceOnly: false, taskMap: '', testIds: '', uat: false, uatWrite: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
         <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.notify')}</span>
@@ -5185,7 +5208,15 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
             onChange={event => setForm({ ...form, uat: event.target.checked, uatWrite: false })} />
           <span><b>{pt(t, 'ck.new.uat')}</b> <small>{pt(t, 'ck.new.uatRoles')}</small></span>
         </label>
+        <label className="sa-field sa-field-wide">{pt(t, 'ck.new.taskMap')}
+          <textarea className="sa-input" data-field="source-task" value={form.taskMap}
+            placeholder='{"taskId":"TASK-261125-00321","revision":"1","digest":"sha256","slices":[{"id":"A","uc":"UC-...","acIds":["AC-..."]}]}'
+            onChange={event => setForm({ ...form, taskMap: event.target.value })} /></label>
         {form.uat && <>
+          <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
+            onChange={event => setForm({ ...form, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
+          {form.uatWrite && <label className="sa-field sa-field-wide">{pt(t, 'ck.new.testIds')}
+            <input className="sa-input" value={form.testIds} onChange={event => setForm({ ...form, testIds: event.target.value })} /></label>}
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatIds')}</span>
             <input className="sa-input" data-field="uat-ids" autoComplete="off" value={form.uatIds}
               onChange={event => setForm({ ...form, uatIds: event.target.value })} /></label>
@@ -5641,6 +5672,12 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
       hint={spec?.error?.message ?? undefined}
       action={<Button size="sm" variant="outline" disabled={actions.busy} onClick={() => { void actions.reload() }}>{pt(t, 'ck.banner.retryDetect')}</Button>} /> : null}
     {state === 'bootstrap' || spec.state !== 'ok' ? <RepoProbe goal={goal} onDone={actions.reload} /> : null}
+    {goal.checklist && <details data-field="task-checklist">
+      <summary>{goal.checklist.taskId} · {pt(t, 'ck.task.review')} · {goal.checklist.rows.filter(row => row.state === 'passed').length}/{goal.checklist.rows.length}</summary>
+      <p>{goal.checklist.revision} · {goal.checklist.digest} · {goal.checklist.target} · {goal.checklist.blockers.join(', ')}</p>
+      {goal.checklist.rows.map((row, i) => <div key={i}><strong>{row.slice} · {row.uc} · {row.id} · {pt(t, taskStateKeys[row.state] ?? 'ck.task.blocked')}</strong> {row.exclusion}
+        {row.history.map(item => <p key={item.goalId}>{item.goalId} · {item.title} · {item.target} · {item.state} · {JSON.stringify(item.refs)}</p>)}</div>)}
+    </details>}
     {goal.workflow?.legacy === false ? <AutonomyStrip goal={goal} actions={actions} /> : null}
 
     {/* Layer 2: Core progress — conditions, issues, evidence, collaboration summary, ordered task lanes. */}

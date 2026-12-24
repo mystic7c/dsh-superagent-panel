@@ -35,6 +35,14 @@ final class LocalUatReadOnly extends AbstractDataSource implements AutoCloseable
     }
 
     // 只折叠绑定参数列表，保留常量、标识符和谓词。无任意 SQL 入口。
+    private static boolean permitted(String sql) {
+        if (QUERIES.contains(shape(sql))) return true;
+        // Only the separate restricted reader can service the import lookup catalog.
+        return "true".equals(System.getenv("PANEL_RESTRICTED_READER"))
+                && shape(sql).matches("(?i)SELECT [^;]+")
+                && !shape(sql).matches("(?i).*(--|/[*]|FOR UPDATE|NEXTVAL|@).*");
+    }
+
     private static String shape(String sql) {
         return sql.strip().replaceAll("\\s+", " ").replaceAll("\\( *\\?(?: *, *\\?)*+ *\\)", "(?)");
     }
@@ -103,7 +111,7 @@ final class LocalUatReadOnly extends AbstractDataSource implements AutoCloseable
                 }
                 return null;
             }
-            if (name.equals("prepareStatement") && args.length == 1 && QUERIES.contains(shape((String) args[0]))) {
+            if (name.equals("prepareStatement") && args.length == 1 && permitted((String) args[0])) {
                 return guard(PreparedStatement.class, connection.prepareStatement((String) args[0]));
             }
             if (!Set.of("isClosed", "isReadOnly", "getAutoCommit", "getTransactionIsolation", "getWarnings",
