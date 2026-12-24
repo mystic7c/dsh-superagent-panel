@@ -10246,7 +10246,7 @@ console.log('STEP pure projections')
   const notes = []
   let done = 0
   const guardBase = {
-    status: 'pending_human', reasonCode: 'role_guard_prompt_conflict', confirmable: true, reviewRequired: false,
+    status: 'rejected', reasonCode: 'role_guard_readonly_write', confirmable: false, reviewRequired: false,
     snapshot: { snapshotDigest: 'abcdef1234567890', roleId: 'role-ro', roleVersion: 3, roleName: '调查员' },
     conflictPoints: [{ field: 'task.prompt', excerpt: '顺便改一下代码', rule: 'write-instruction' }],
     basis: { task: { structuredWrite: false } },
@@ -10255,7 +10255,7 @@ console.log('STEP pure projections')
     instances: async () => ({ instances: [
       { id: 'inst-ro', name: '只读实例', roleId: 'role-ro', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'investigation', readOnly: true } },
       { id: 'inst-neutral', name: '中性实例', roleId: 'role-neutral', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'neutral', responsibilities: '协助整理资料' } },
-      { id: 'inst-ro-norm', name: '只读约束实例', roleId: 'role-ro-norm', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', norms: '只读，不得修改代码' } },
+      { id: 'inst-ro-norm', name: '只读约束实例', roleId: 'role-ro-norm', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', readOnly:true, norms: '只读，不得修改代码' } },
       { id: 'inst-rw', name: '实现实例', roleId: 'role-rw', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', responsibilities: '实现需求并修改代码' } },
     ] }),
     roleGuardDecision: async payload => { calls.push(payload); return { ok: true } },
@@ -10270,44 +10270,9 @@ console.log('STEP pure projections')
   const pending = host.querySelector('[data-testid="role-guard-panel"]')
   const pendingText = pending?.textContent ?? ''
   const buttons = () => [...(host.querySelectorAll('.sa-role-guard-actions button') ?? [])]
-  check('role guard pending panel renders status, conflict points, snapshot and enabled confirm/reassign (AC-READONLY-ROLE-GUARD-02)',
-    pending?.getAttribute('role') === 'status' && /临时说明与岗位约束冲突/.test(pendingText)
-      && /task\.prompt/.test(pendingText) && /顺便改一下代码/.test(pendingText) && /abcdef123456/.test(pendingText)
-      && buttons().length === 2 && buttons().every(button => !button.disabled)
-      && Boolean(host.querySelector('.sa-role-guard-points li')), pendingText.slice(0, 200))
-  buttons()[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(80)
-  const confirmModal = host.querySelector('.sa-modal')
-  const confirmDialogText = confirmModal?.textContent ?? ''
-  check('role guard confirm dialog explains scope, locks scroll, focuses dialog and returns focus on Esc (AC-READONLY-ROLE-GUARD-02)',
-    confirmModal?.getAttribute('role') === 'dialog' && /确认范围/.test(confirmDialogText)
-      && /仅当前输入与岗位快照/.test(confirmDialogText) && document.activeElement === confirmModal
-      && host.querySelector('.sa-modal-footer button') && !host.querySelector('.sa-modal-root [role="alert"]'),
-    confirmDialogText.slice(0, 220))
-  const modalButtons = () => [...(host.querySelectorAll('.sa-modal button') ?? [])]
-  const submitConfirm = modalButtons().find(button => button.textContent === '确认按只读继续')
-  submitConfirm?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(60)
-  check('role guard confirm requires a reason before calling the host',
-    host.querySelector('.sa-modal [role="alert"]')?.textContent?.includes('理由') && calls.length === 0,
-    host.querySelector('.sa-modal [role="alert"]')?.textContent ?? 'missing')
-  const reasonInput = host.querySelector('.sa-modal input')
-  if (reasonInput) {
-    const key = Object.keys(reasonInput).find(name => name.startsWith('__reactProps'))
-    reasonInput[key].onChange({ target: { value: '按只读范围输出报告' } })
-  }
-  await sleep(60)
-  modalButtons().find(button => button.textContent === '确认按只读继续')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  await sleep(160)
-  const confirmCall = calls[0]
-  check('role guard confirm posts snapshot-bound idempotent decision and refreshes',
-    confirmCall?.action === 'confirm_readonly' && confirmCall?.targetType === 'ticket' && confirmCall?.targetId === 't1'
-      && confirmCall?.reason === '按只读范围输出报告' && confirmCall?.expectedSnapshot === 'abcdef1234567890'
-      && confirmCall?.expectedRevision === 4 && /^ui-/.test(confirmCall?.requestId ?? '')
-      && done === 1 && notes.length === 1 && !host.querySelector('.sa-modal'),
-    JSON.stringify(confirmCall ?? null))
+  check('capability mismatch permits only reassignment', buttons().length===1 && /改派/.test(buttons()[0].textContent) && /abcdef123456/.test(pendingText),pendingText)
   // Esc closes the dialog and returns focus to the trigger.
-  const trigger = buttons()[1]
+  const trigger = buttons()[0]
   trigger?.focus()
   trigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(80)
@@ -10324,33 +10289,26 @@ console.log('STEP pure projections')
   // Structured write rejections and needs_review cannot be confirmed.
   mountGuard({ ...guardBase, status: 'rejected', reasonCode: 'role_guard_readonly_write', confirmable: false, basis: { task: { structuredWrite: true } } }, { targetType: 'workflow-node', targetId: 'n1' })
   await sleep(80)
-  const rejectedConfirm = buttons()[0]
-  const rejectedReason = host.querySelector('#sa-role-guard-confirm-reason')?.textContent ?? ''
-  check('role guard rejected/write panel disables confirmation with a visible reason and keeps reassign available (AC-READONLY-ROLE-GUARD-01/02)',
-    rejectedConfirm?.disabled === true && rejectedConfirm?.getAttribute('aria-describedby') === 'sa-role-guard-confirm-reason'
-      && /只能改派/.test(rejectedReason) && buttons()[1]?.disabled === false
-      && /只读岗位不能承接写任务/.test(host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''),
-    `reason=${rejectedReason}`)
   mountGuard({ ...guardBase, status: 'needs_review', reasonCode: 'role_guard_review_required', confirmable: false, reviewRequired: true })
   await sleep(80)
   const reviewText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
   check('role guard needs_review waits for a human and disables automatic confirm',
-    /需人工审阅/.test(reviewText) && buttons()[0]?.disabled === true && /不满足按只读继续的确认条件/.test(host.querySelector('#sa-role-guard-confirm-reason')?.textContent ?? ''),
+    /需人工审阅/.test(reviewText) && buttons().length===1 && /改派/.test(buttons()[0].textContent),
     reviewText.slice(0, 200))
   mountGuard({ ...guardBase, status: 'allowed', reasonCode: null,
-    decision: { id: 'rgd_receipt', action: 'confirm_readonly', actor: 'u1', at: '2026-12-19T00:00:00Z', reason: '按只读范围输出报告' },
-    ignoredConflictPoints: guardBase.conflictPoints })
+    decision: { id: 'rgd_receipt', action: 'reassign', actor: 'u1', at: '2026-12-19T00:00:00Z', reason: '按只读范围输出报告' },
+    })
   await sleep(80)
   const receiptText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
-  check('role guard allowed receipt renders ignored conflict points recorded on the guard',
-    /task\.prompt/.test(receiptText) && /顺便改一下代码/.test(receiptText) && /已记录决定/.test(receiptText),
+  check('reassignment receipt records decision',
+    /已记录决定/.test(receiptText) && /改派/.test(receiptText),
     receiptText.slice(0, 220))
   t.lang = 'en'
-  mountGuard({ ...guardBase, status: 'pending_human' })
+  mountGuard({ ...guardBase, status: 'rejected' })
   await sleep(80)
   const enText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
   check('role guard panel renders English copy without leaking Chinese',
-    /Temporary instructions conflict with the role constraint/.test(enText) && !/临时说明与岗位约束冲突|确认按只读继续/.test(enText),
+    /Read-only role cannot take a write task/.test(enText) && !/临时说明与岗位约束冲突|确认按只读继续/.test(enText),
     enText.slice(0, 220))
   t.lang = 'zh'
   rRoot.unmount(); host.remove()

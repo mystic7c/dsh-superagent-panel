@@ -92,7 +92,6 @@ export function useEngineActions(call) {
     disableRole: (id, payload) => call('POST engine/role/:id/disable', { id, body: payload }),
     enableRole: id => call('POST engine/role/:id/enable', { id, body: {} }),
     removeRole: (id, payload) => call('POST engine/role/:id/remove', { id, body: payload }),
-    importLegacyRoles: () => call('POST engine/roles/import-legacy', { body: {} }),
     instances: query => call('GET engine/instances', { query: query ?? {} }),
     instanceDetail: id => call('GET engine/instance/:id', { id }),
     createInstance: payload => call('POST engine/instances', { body: payload }),

@@ -1673,7 +1673,6 @@ export const TEXT = {
   'roleGuard.reassignScope': ['改派将按目标实例的冻结说明重新判定守卫；目标必须启用、可写，并与当前目标/协同范围及仓库兼容。', 'Reassignment is re-evaluated against the target instance frozen brief; the target must be enabled, writable, and compatible with the current goal/collaboration scope and repository.'],
   'roleGuard.decided': ['已记录决定', 'Decision recorded'],
   'roleGuard.decisionReceipt': ['决定 {id} · {action} · 操作者 {actor} · {time} · 理由：{reason}', 'Decision {id} · {action} · actor {actor} · {time} · reason: {reason}'],
-  'roleGuard.decision.confirm_readonly': ['确认按只读继续', 'Confirm read-only'],
   'roleGuard.decision.reassign': ['改派', 'Reassign'],
   'roleGuard.activity': ['岗位守卫留痕', 'Role guard trail'],
   'roleGuard.done': ['岗位守卫决定已记录', 'Role-guard decision recorded'],

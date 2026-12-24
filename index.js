@@ -18,8 +18,6 @@ import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, 
   restoreTicketCandidate, PUBLISHABLE_STATUSES, runOf, unverifiedStartBlock } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
-import { kernelStatePresent } from './lib/orchestration/store.js'
-import { proxyLegacyHttp } from './lib/orchestration/legacy-http.js'
 
 // The `DSH.*` types used in the JSDoc below are the hand-written globals in types/dsh.d.ts: this file never imports
 // the host's own type packages, so reading and checking it does not tie the plugin to one DSH release.
@@ -196,13 +194,6 @@ export function apply(ctx, config = {}) {
       const [first, second, third] = segments
       // Live-engine control and observation surface (separate from the demo management API).
       if (first === 'engine') {
-        if (!engine && kernelStatePresent(stateDir)) {
-          // Independent kernel directory: old HTTP calls are proxied to the compatibility entry (reads + allowlisted writes).
-          const proxied = await proxyLegacyHttp({ root: stateDir, method, segments, body,
-            actor: peer?.id ? { kind: 'operator', id: String(peer.id) } : undefined })
-          send(res, proxied.status, proxied.body)
-          return
-        }
         if (!engine) throw new ActionError(503, engineStartError
           ? `live engine is not ready: ${engineStartError}` : 'live engine is not ready')
         if (method === 'GET' && second === 'access' && third === undefined) {
@@ -470,9 +461,6 @@ export function apply(ctx, config = {}) {
         if (method === 'GET' && second === 'roles' && third === undefined) { send(res, 200, engine.rolesView()); return }
         if (method === 'POST' && second === 'roles' && third === undefined) {
           send(res, 200, await engine.createRole(body ?? {})); return
-        }
-        if (method === 'POST' && second === 'roles' && third === 'import-legacy') {
-          send(res, 200, await engine.importLegacyRoles()); return
         }
         if (method === 'GET' && second === 'role' && third && segments[3] === undefined) {
           send(res, 200, engine.roleDetail(third)); return

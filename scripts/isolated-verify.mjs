@@ -18,7 +18,7 @@
  * stops the processes. Runs from a git worktree, needs no node_modules, and never reads the developer's state.
  *
  * Pass --inspection to exercise a real Host goal without launching a browser.
- * Usage: node scripts/isolated-verify.mjs [--inspection] [--keep] [--timeout <ms>]
+ * Usage: node scripts/isolated-verify.mjs [--inspection [--agent]] [--keep] [--timeout <ms>]
  * Exit: 0 all checks passed; 1 a check failed or the instance could not boot.
  */
 import { spawn } from 'node:child_process'
@@ -264,7 +264,7 @@ async function main() {
       await mkdir(fixture)
       const git=(...args)=>tail('git',args,{cwd:fixture})
       await git('init','-qb','release/next')
-      await writeFile(path.join(fixture,'server.cjs'),"require('http').createServer((q,r)=>r.end('hello')).listen(+process.env.SERVER_PORT,'127.0.0.1')")
+      await writeFile(path.join(fixture,'server.cjs'),"require('http').createServer((q,r)=>r.end(q.url==='/orders/1'?JSON.stringify({order:{state:'settled'}}):'hello')).listen(+process.env.SERVER_PORT,'127.0.0.1')")
       await git('add','.')
       await git('-c','user.name=test','-c','user.email=test@example.org','commit','-qm','fixture')
       await git('remote','add','origin',fixture)
@@ -272,7 +272,13 @@ async function main() {
       const repo={id:'fixture',name:'fixture',repo:fixture,baseBranch:'release/next',
         gitlab:{baseUrl:'https://example.invalid',project:'local/fixture',targetBranch:'release/next'},
         workflow:{enabled:true,template:'change',execution:{profiles:{default:{backend:'dsh'}},service:{port,start:['node','server.cjs']}}}}
-      for(const backend of ['claude','codex']){
+      const agent=argv.includes('--agent')
+      if(agent) {
+        repo.workflow.execution.agentReview=true
+        repo.workflow.execution.resources={credentials:['fixture-reader']}
+        Object.assign(repo.workflow.execution.service,{checkPath:'/orders/1',field:'order.state'})
+      }
+      for(const backend of agent?['claude']:['claude','codex']){
         repo.workflow.execution.profiles.default.backend=backend
         await writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:'fixture',repos:[repo],octo:{watchChatIds:[]},executor:{enabled:false}}))
         const request=async(route,body)=>{
@@ -282,12 +288,24 @@ async function main() {
           if(!response.ok)throw Error(route+' '+response.status+' '+data.error)
           return data
         }
-        const {draft}=await request('goals/draft',{repo:'fixture',objective:'核对服务响应',env:'uat',expectedBody:'hello'})
+        const {draft}=await request('goals/draft',{repo:'fixture',objective:'核对服务响应',env:'uat',expectedBody:agent?'settled':'hello'})
         const {goal}=await request('goals',{draft})
-        if(goal.state!=='done'||!goal.inspection.released||goal.inspection.plan!==draft.plan.digest||
+        if(agent) log('agent proof '+JSON.stringify(goal.inspection))
+        if((agent && goal.inspection.agent?.turns!==2)||goal.state!=='done'||!goal.inspection.released||goal.inspection.plan!==draft.plan.digest||
           (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim()) fail('probe not clean')
         const replay=await request('goals',{draft}).then(()=>true,()=>false)
         if(replay) fail('duplicate consumed twice')
+        if(agent){
+          const negative=await request('goals/draft',{repo:'fixture',objective:'拒绝错误的预期状态',env:'uat',expectedBody:'pending'})
+          const {goal:denied}=await request('goals',{draft:negative.draft})
+          const proof=denied.inspection
+          log('negative proof '+JSON.stringify(proof))
+          if(!denied.stopped || denied.state==='done'||proof.result!=='failed'||proof.agent?.result!=='failed'||
+            proof.sha256!==goal.inspection.sha256||proof.plan===goal.inspection.plan||!proof.released||
+            (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim())
+            fail('negative inspection did not reject and release')
+          log('PASS negative inspection and resource reuse')
+        }
         log('PASS '+backend+' isolated branch inspection '+goal.inspection.status+' released='+goal.inspection.released)
       }
       log('PASS Host inspections')

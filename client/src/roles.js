@@ -530,17 +530,6 @@ export function RolesLibrary({ onOpenInstance }) {
     catch (error) { setFormError(errText(error)); notify(errText(error)) }
     finally { setBusy(false) }
   }
-  const importLegacy = async () => {
-    setBusy(true)
-    try {
-      const result = await call('POST engine/roles/import-legacy', { body: {} })
-      await reload()
-      notify(result?.imported || result?.drafts
-        ? pt(t, 'members.roles.imported', { imported: result.imported ?? 0, drafts: result.drafts ?? 0, skipped: result.skipped ?? 0 })
-        : pt(t, 'members.roles.importNone'))
-    } catch (error) { notify(errText(error)) }
-    finally { setBusy(false) }
-  }
   if (resource.error && !data) return <ErrorState error={resource.error} onRetry={() => { void reload() }} />
   if (!data) return <Skeleton rows={5} />
   const versions = selected?.versions ?? []
@@ -562,8 +551,6 @@ export function RolesLibrary({ onOpenInstance }) {
           draft: data.limits?.customDraft ?? 0, disabled: data.limits?.customDisabled ?? 0, removed: data.limits?.customRemoved ?? 0 })}</span>
         <div className="sa-actions">
           <Button size="sm" variant="primary" onClick={openCreate}>{pt(t, 'members.roles.new')}</Button>
-          {(Array.isArray(data.legacyBots) && data.legacyBots.length) || data.limits?.customEnabled > 0
-            ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void importLegacy() }}>{pt(t, 'members.roles.importLegacy')}</Button> : null}
         </div>
       </div>
       {data.readProblem ? <p className="sa-error" role="alert">{data.readProblem}</p> : null}
@@ -597,7 +584,6 @@ export function RolesLibrary({ onOpenInstance }) {
                   <Tag tone={STATUS_TONE[selected.status] ?? 'quiet'}>{pt(t, ROLE_STATUS_KEY[selected.status] ?? selected.status)}</Tag>
                   <span className="sa-hint">{pt(t, 'members.roles.version', { version: selected.currentVersion || 0 })} · {pt(t, WORK_TYPE_KEY[selected.workType] ?? 'members.roles.work.other')}</span>
                   {selected.copiedFrom ? <span className="sa-hint">from {selected.copiedFrom}</span> : null}
-                  {selected.legacyBotId ? <span className="sa-hint">legacy:{selected.legacyBotId}</span> : null}
                 </div>
               </div>
               <div className="member-actions sa-actions">

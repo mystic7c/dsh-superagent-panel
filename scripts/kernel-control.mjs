@@ -3,16 +3,11 @@ import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { openKernelStore } from '../lib/orchestration/store.js'
 import { KernelControl } from '../lib/orchestration/service.js'
 import { parseCommandJSON } from '../lib/orchestration/request.js'
-import { previewLegacyState, assertSeparateRoots, assertLegacyHandoff } from '../lib/orchestration/legacy.js'
 
 const argv = process.argv.slice(2)
 const [root, action, requestId, task] = argv
 const arity = new Map([
   ['init', 2], ['status', 2], ['show', 3], ['run', 4], ['resume', 3], ['configure', 3], ['artifact', 3],
-  ['preview-legacy', 3], ['migrate-legacy', 3], ['verify-migration', 2], ['rollback-migration', 3],
-  ['legacy-state', 2], ['map-legacy-roles', 2], ['merge-legacy-roles', 2], ['legacy-roles', 2], ['legacy-actions', 2],
-  ['legacy-ticket', 4], ['reconcile-legacy', 2], ['reconcile-handoff', 3], ['advance-legacy', 2], ['legacy-settle', 4],
-  ['access-show', 2], ['access-set', 3],
 ])
 const controller = new AbortController()
 const stop = () => controller.abort()
@@ -60,41 +55,12 @@ function readJsonInput(path, failureCode) {
 
 let store
 try {
-  const migrateInflight = action === 'migrate-legacy' && argv.length === 5 && argv[3] === '--allow-inflight'
-  if (action === 'migrate-legacy' && argv.length > 3 && !migrateInflight) {
-    throw Object.assign(new Error('migrate-legacy 仅支持可选参数 --allow-inflight /absolute/handoff.json'), { code: 'KERNEL_OPTIONS_INVALID' })
+  if (!root || !isAbsolute(root) || (arity.get(action) !== argv.length)) {
+    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID')
   }
-  if (!root || !isAbsolute(root) || (arity.get(action) !== argv.length && !migrateInflight)) {
-    throw new Error('kernel-control.mjs /absolute/state-dir init|status|show ID|resume ID|run ID check-panel|codex-version|codex-probe|configure /absolute/policy.json|artifact ID|preview-legacy /absolute/source|migrate-legacy /absolute/source [--allow-inflight /absolute/handoff.json]|verify-migration|rollback-migration REASON|legacy-state|map-legacy-roles|merge-legacy-roles|legacy-roles|legacy-actions|legacy-ticket ACTION_ID /absolute/input.json|reconcile-legacy|reconcile-handoff /absolute/input.json|advance-legacy|legacy-settle TICKET_ID /absolute/outcome.json|access-show|access-set /absolute/policy.json')
-  }
-  const accessInput = action === 'access-set' ? readJsonInput(requestId, 'KERNEL_ACCESS_INPUT_INVALID') : undefined
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
-  if (action === 'preview-legacy') {
-    const preview = await previewLegacyState(requestId)
-    console.log(JSON.stringify(preview))
-    if (!preview.ok) process.exitCode = 2
-  } else if (action === 'migrate-legacy') {
-    // A blocked preview must not create the target kernel directory: check the read-only source before initializing.
-    const options = migrateInflight
-      ? { allowInflight: true, handoff: readJsonInput(argv[4], 'KERNEL_MIGRATION_HANDOFF_MISMATCH') }
-      : undefined
-    const preview = await previewLegacyState(requestId)
-    let proceed = preview.ok
-    if (options) {
-      assertLegacyHandoff(preview, options.handoff)
-      proceed = true
-    }
-    if (!proceed) {
-      console.log(JSON.stringify(preview))
-      process.exitCode = 2
-    } else {
-      assertSeparateRoots(root, preview.source)
-      store = await openKernelStore({ root, mode: 'independent', initialize: true })
-      const control = new KernelControl(store)
-      console.log(JSON.stringify(await control.migrateLegacy(requestId, options)))
-    }
-  } else {
+  {
     store = await openKernelStore({ root, mode: 'independent', initialize: action === 'init' })
     const control = new KernelControl(store)
     const options = { signal: controller.signal, onStarted: () => console.error('MODEL_STARTED') }
@@ -103,20 +69,6 @@ try {
       : action === 'show' ? control.show(requestId)
       : action === 'configure' ? control.configure(readJsonInput(requestId))
       : action === 'artifact' ? await control.artifact(requestId)
-      : action === 'verify-migration' ? await control.verifyMigration()
-      : action === 'rollback-migration' ? control.rollbackMigration(requestId)
-      : action === 'legacy-state' ? await control.legacyState()
-      : action === 'map-legacy-roles' ? await control.mapLegacyRoles()
-      : action === 'merge-legacy-roles' ? await control.mergeLegacyRoles()
-      : action === 'legacy-roles' ? control.legacyRoles()
-      : action === 'legacy-actions' ? control.legacyActions()
-      : action === 'legacy-ticket' ? await control.legacyTicket(requestId, readJsonInput(task))
-      : action === 'reconcile-legacy' ? await control.reconcileLegacy()
-      : action === 'reconcile-handoff' ? await control.reconcileHandoff(readJsonInput(requestId))
-      : action === 'advance-legacy' ? await control.advanceLegacy()
-      : action === 'legacy-settle' ? await control.settleLegacyTicket(requestId, readJsonInput(task))
-      : action === 'access-show' ? await control.accessShow()
-      : action === 'access-set' ? await control.accessSet(accessInput)
       : control.status()
     console.log(JSON.stringify(result))
     if (typeof result?.ok === 'boolean') {

@@ -1874,12 +1874,7 @@ function isWritableBrief(brief) {
   if (/^(?:readonly|read-only|read_only)$/i.test(String(brief.mode ?? ''))) return false
   const workType = String(brief.workType ?? '').toLowerCase()
   if (['investigation', 'review', 'analysis', 'research'].includes(workType)) return false
-  const text = ['responsibilities', 'norms', 'delivery', 'dataScope', 'prompt', 'summary']
-    .map(key => (typeof brief[key] === 'string' ? brief[key] : '')).join('；')
-  if (/(?:只读|仅调查|仅审阅|只调查|只分析|只审阅|不得修改|不得改动|禁止修改|禁止改动|不要修改|不修改(?:代码|文件|工作树)|read[- ]?only|do not (?:modify|edit|change)|never (?:modify|edit|change))/i.test(text)) return false
-  const writeType = ['development', 'dev', 'implementation', 'change'].includes(workType)
-  const writeText = /(?:修改|改动|修复|实现|新增|添加|编写|编码|开发|重构|提交|推送|合并|部署|建表|改表|删除|写入代码|modify|implement|fix|edit|refactor|commit|push|merge|deploy)/i.test(text)
-  return writeType || writeText
+  return ['development','dev','implementation','change'].includes(workType)
 }
 
 /** Render a role-guard verdict with conflict points, basis snapshot and human decision controls. */
@@ -1906,37 +1901,25 @@ export function RoleGuardPanel({ guard, target, onDone }) {
       setInstances(list.filter(item => item && item.roleStatus === 'active'
         && !['exited', 'needs-reassignment'].includes(item.status)
         && (typeof item.writable === 'boolean' ? item.writable : isWritableBrief(item.effectiveBrief))))
-    }).catch(() => { /* non-fatal: confirmation still available */ })
+    }).catch(() => { /* non-fatal: no target loaded */ })
     return () => { alive = false }
   }, [status])
   if (!guard || !status) return null
   if (status === 'allowed') {
-    const ignoredPoints = Array.isArray(guard.ignoredConflictPoints) ? guard.ignoredConflictPoints
-      : Array.isArray(decision?.ignoredConflictPoints) ? decision.ignoredConflictPoints : []
     return decision ? <div className="sa-role-guard" role="status" data-testid="role-guard-panel">
       <strong>{pt(t, 'roleGuard.title')} · {pt(t, 'roleGuard.allowed')}</strong>
       <p className="sa-hint">{pt(t, 'roleGuard.decided')} · {pt(t, 'roleGuard.decisionReceipt', {
         id: decision.id, action: pt(t, `roleGuard.decision.${decision.action}`), actor: decision.actor ?? '—',
         time: fullTime(decision.at, t.lang === 'en' ? 'en' : 'zh'), reason: decision.reason ?? '',
       })}</p>
-      {ignoredPoints.length ? <div className="sa-hint">{pt(t, 'roleGuard.ignoredConflictPoints')}：{ignoredPoints.map(item => `${item.field}: ${item.excerpt}`).join('；')}</div> : null}
     </div> : null
   }
   const reasonKey = status === 'rejected' ? 'roleGuard.rejectReason'
-    : status === 'pending_human' ? 'roleGuard.conflictReason' : 'roleGuard.reviewReason'
+    : 'roleGuard.reviewReason'
   const summary = pt(t, reasonKey, {
     role: snap.roleName || snap.roleId || '—', version: snap.roleVersion ?? '',
     points: conflicts.map(item => `${item.field}: ${item.excerpt ?? ''}`).join('；'),
   })
-  const structuredWrite = Boolean(guard?.basis?.task?.structuredWrite)
-  const canConfirm = status === 'pending_human'
-    && guard?.confirmable === true
-    && guard?.reviewRequired !== true
-    && guard?.legacyUnbound !== true
-    && !structuredWrite
-  const confirmReason = status === 'rejected' || structuredWrite
-    ? pt(t, 'roleGuard.structuredWriteOnlyReassign')
-    : pt(t, 'roleGuard.confirmUnavailable')
   const closeDialog = () => {
     if (busy) return
     setOpen(null)
@@ -1975,25 +1958,21 @@ export function RoleGuardPanel({ guard, target, onDone }) {
     <p className="sa-hint sa-mono sa-role-guard-snapshot">{pt(t, 'roleGuard.snapshot', {
       digest: String(snap.snapshotDigest ?? '').slice(0, 12), role: snap.roleId || '—', version: snap.roleVersion ?? '—' })}</p>
     <div className="sa-plan-task-head sa-role-guard-actions">
-      <Button size="sm" variant="outline" disabled={!canConfirm} title={canConfirm ? undefined : confirmReason}
-        aria-describedby={canConfirm ? undefined : 'sa-role-guard-confirm-reason'}
-        onClick={() => { setError(''); setOpen('confirm') }}>{pt(t, 'roleGuard.confirm')}</Button>
       <Button size="sm" variant="outline" onClick={() => { setError(''); setOpen('reassign') }}>{pt(t, 'roleGuard.reassign')}</Button>
     </div>
-    {!canConfirm ? <p id="sa-role-guard-confirm-reason" className="sa-hint sa-role-guard-disabled-reason">{confirmReason}</p> : null}
     {open ? <Modal open onClose={closeDialog}
-      title={`${pt(t, 'roleGuard.title')} · ${open === 'confirm' ? pt(t, 'roleGuard.confirm') : pt(t, 'roleGuard.reassign')}`}
+      title={`${pt(t, 'roleGuard.title')} · ${pt(t, 'roleGuard.reassign')}`}
       closeLabel={t('close')}
-      description={open === 'confirm' ? pt(t, 'roleGuard.confirmScope') : pt(t, 'roleGuard.reassignScope')}
+      description={pt(t, 'roleGuard.reassignScope')}
       footer={<>
         <Button size="sm" disabled={busy || (open === 'reassign' && !instances.length)}
           title={open === 'reassign' && !instances.length ? pt(t, 'roleGuard.noTargets') : undefined}
-          onClick={() => { void submit(open === 'confirm' ? 'confirm_readonly' : 'reassign') }}>
-          {open === 'confirm' ? pt(t, 'roleGuard.confirm') : pt(t, 'roleGuard.reassign')}</Button>
+          onClick={() => { void submit('reassign') }}>
+          {pt(t, 'roleGuard.reassign')}</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={closeDialog}>{t('cancel')}</Button>
       </>}>
       <div className="sa-role-guard-form">
-        <p className="sa-hint">{open === 'confirm' ? pt(t, 'roleGuard.confirmScope') : pt(t, 'roleGuard.reassignScope')}</p>
+        <p className="sa-hint">{pt(t, 'roleGuard.reassignScope')}</p>
         {open === 'reassign' ? <label className="sa-field"><span className="sa-field-head">{pt(t, 'roleGuard.target')}</span>
           <Select label={pt(t, 'roleGuard.target')} value={targetInstanceId}
             options={instances.map(item => ({ value: item.id, label: `${item.name ?? item.id} · ${item.roleId}` }))}

@@ -27,3 +27,25 @@
 使用 `{"origin":"https://uat.example.org","versionPath":"/version","health":"/ready"}` 作为 service。版本地址应为已有的纯文本提交号接口。Host 在读取响应前后各校验一次，不向服务附加凭据，不跟随重定向，不接管或停止外部进程。没有合适的版本接口时使用本地启动声明。
 
 运行 `node scripts/isolated-verify.mjs --inspection` 可在临时 DSH 中验证两个后端配置下的同一条程序路径。它不会调用模型，也不能证明 CLI 自身的隔离性。
+
+## 隔离只读验收
+
+在面板的仓库执行声明中开启 Agent 复核。以下示例以已有服务的订单状态为检查项。预期文本填写 settled，运行环境选 uat。项目仓库无需增加配置、脚本或插件。
+
+```json
+{
+  "profiles": {"default": {"backend": "claude"}},
+  "agentReview": true,
+  "resources": {"credentials": ["fixture-reader"]},
+  "service": {
+    "start": ["node", "server.cjs"], "port": 43127,
+    "health": "/", "checkPath": "/orders/1", "field": "order.state"
+  }
+}
+```
+
+health 用于就绪检查。checkPath 为固定 GET 路径，省略时使用 health。field 支持对象键和数组下标，用点分隔，终值必须为字符串。省略时校验全文。管理员应只配置可信启动命令及无副作用的读取接口。
+
+复核使用 bindings.review 或 default。claude 通过 Anthropic Messages 协议，codex 通过 OpenAI Chat Completions 协议。Host 从对应的 ANTHROPIC 或 OPENAI 环境变量前缀读取 _MODEL、_API_KEY 及可选的 _BASE_URL，Anthropic 也支持 _AUTH_TOKEN。实际模型由 Host 配置决定。未配置、使用本地工具预设或指定其他后端时拒绝预检。模型没有 CLI、文件或网络工具。第一轮只能申请读取已声明的结果，第二轮仅获取状态码和两个 SHA256 摘要。Host 独立复算，两者均通过且释放成功才完成。
+
+租约按插件状态目录隔离，覆盖服务环境、工作区、端口及凭据引用。引用仅用于互斥，不会登录账号。无法确认服务退出时保留租约，需核实进程和工作树后处理。禁止通过工单直接启动验收 CLI。执行 `node scripts/isolated-verify.mjs --inspection --agent` 使用临时 profile 和本地样例服务调用真实模型。
