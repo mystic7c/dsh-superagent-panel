@@ -8,15 +8,15 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 仅限共享凭据本地验收。事务与 SQL 白名单并用，避免 DDL、存储过程及带副作用的 SELECT。 */
+/** 本地验收仅接收项目查询，Oracle 只读事务独立限制写入。 */
 final class LocalUatReadOnly extends AbstractDataSource implements AutoCloseable {
-    private static final Set<String> QUERIES = queries();
     private final DataSource pool;
     private final boolean readable;
 
@@ -34,31 +34,41 @@ final class LocalUatReadOnly extends AbstractDataSource implements AutoCloseable
         }
     }
 
-    // 只折叠绑定参数列表，保留常量、标识符和谓词。无任意 SQL 入口。
-    private static boolean permitted(String sql) {
-        if (QUERIES.contains(shape(sql))) return true;
-        // Only the separate restricted reader can service the import lookup catalog.
-        return "true".equals(System.getenv("PANEL_RESTRICTED_READER"))
-                && shape(sql).matches("(?i)SELECT [^;]+")
-                && !shape(sql).matches("(?i).*(--|/[*]|FOR UPDATE|NEXTVAL|@).*");
+    // No exact SQL catalog. Strip literals and comments before checking the statement class.
+    static boolean permitted(String sql) {
+        if (sql == null || sql.isBlank()) return false;
+        var tokens = new StringBuilder();
+        for (int i = 0; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            if (c == 39 || c == '"') {
+                if (i > 0 && c == 39 && "qQ".indexOf(sql.charAt(i - 1)) >= 0) return false;
+                while (true) {
+                    i = sql.indexOf(c, i + 1);
+                    if (i < 0) return false;
+                    if (i + 1 == sql.length() || sql.charAt(i + 1) != c) break;
+                    i++;
+                }
+                tokens.append(" value ");
+            } else if (sql.startsWith("/*", i)) {
+                int end = sql.indexOf("*/", i + 2);
+                if (end < 0) return false;
+                i = end + 1;
+                tokens.append(' ');
+            } else if (sql.startsWith("--", i)) {
+                while (i < sql.length() && sql.charAt(i) != 10 && sql.charAt(i) != 13) i++;
+                tokens.append(' ');
+            } else if (c == ';' || c == '@') {
+                return false;
+            } else tokens.append(c);
+        }
+        String text = tokens.toString().strip().toUpperCase(java.util.Locale.ROOT);
+        return text.matches("(?s)^(SELECT|WITH)\\b.*") && text.contains("SELECT")
+                && !UNSAFE.matcher(text).find();
     }
 
-    private static String shape(String sql) {
-        return sql.strip().replaceAll("\\s+", " ").replaceAll("\\( *\\?(?: *, *\\?)*+ *\\)", "(?)");
-    }
-
-    private static Set<String> queries() {
-        return Set.of(
-                "SELECT * FROM ( SELECT TO_CHAR(hr.organization_id) AS value, hr.name AS label, gsob.name AS description FROM hr_operating_units hr, gl_sets_of_books gsob, financials_system_params_all fsp WHERE hr.set_of_books_id = gsob.set_of_books_id AND hr.organization_id = fsp.org_id AND hr.set_of_books_id = ? AND UPPER(hr.name) LIKE ? ORDER BY UPPER(hr.name)) WHERE ROWNUM <= ?",
-                "SELECT * FROM ( SELECT TO_CHAR(hr.organization_id) AS value, hr.name AS label, gsob.name AS description FROM hr_operating_units hr, gl_sets_of_books gsob, financials_system_params_all fsp WHERE hr.set_of_books_id = gsob.set_of_books_id AND hr.organization_id = fsp.org_id AND hr.set_of_books_id = ? AND hr.organization_id IN (?) AND UPPER(hr.name) LIKE ? ORDER BY UPPER(hr.name)) WHERE ROWNUM <= ?",
-                "SELECT * FROM ( SELECT TO_CHAR(hr.organization_id) AS value, hr.name AS label, gsob.name AS description FROM hr_operating_units hr, gl_sets_of_books gsob, financials_system_params_all fsp WHERE hr.set_of_books_id = gsob.set_of_books_id AND hr.organization_id = fsp.org_id AND hr.set_of_books_id = ? AND hr.organization_id IN (?) ORDER BY UPPER(hr.name)) WHERE ROWNUM <= ?",
-                "SELECT * FROM ( SELECT TO_CHAR(hr.organization_id) AS value, hr.name AS label, gsob.name AS description FROM hr_operating_units hr, gl_sets_of_books gsob, financials_system_params_all fsp WHERE hr.set_of_books_id = gsob.set_of_books_id AND hr.organization_id = fsp.org_id AND hr.set_of_books_id = ? ORDER BY UPPER(hr.name)) WHERE ROWNUM <= ?",
-                "SELECT * FROM ( SELECT cr.cash_receipt_id AS cash_receipt_id, cr.receipt_number AS receipt_number, cr.status AS ebs_header_status, (SELECT h.status FROM ar_cash_receipt_history_all h WHERE h.cash_receipt_id = cr.cash_receipt_id AND h.current_record_flag = 'Y' AND ROWNUM = 1) AS ebs_receipt_status, CASE WHEN EXISTS (SELECT 1 FROM ar_cash_receipt_history_all h2 WHERE h2.cash_receipt_id = cr.cash_receipt_id AND h2.posting_control_id > 0) THEN 'Y' ELSE 'N' END AS posted_flag, TO_CHAR(cr.receipt_date, 'YYYY-MM-DD') AS receipt_date, cr.amount AS amount, cr.currency_code AS currency_code FROM ar_cash_receipts_all cr WHERE cr.cash_receipt_id IN (?) ) WHERE ROWNUM <= ?",
-                "SELECT * FROM ( SELECT cr.cash_receipt_id AS cash_receipt_id, cr.receipt_number AS receipt_number, cr.status AS ebs_header_status, (SELECT h.status FROM ar_cash_receipt_history_all h WHERE h.cash_receipt_id = cr.cash_receipt_id AND h.current_record_flag = 'Y' AND ROWNUM = 1) AS ebs_receipt_status, CASE WHEN EXISTS (SELECT 1 FROM ar_cash_receipt_history_all h2 WHERE h2.cash_receipt_id = cr.cash_receipt_id AND h2.posting_control_id > 0) THEN 'Y' ELSE 'N' END AS posted_flag, TO_CHAR(cr.receipt_date, 'YYYY-MM-DD') AS receipt_date, cr.amount AS amount, cr.currency_code AS currency_code FROM ar_cash_receipts_all cr WHERE cr.cash_receipt_id IN (?) AND cr.org_id IN (?) ) WHERE ROWNUM <= ?",
-                "SELECT 1 FROM DUAL",
-                "SELECT application_id FROM fnd_responsibility WHERE responsibility_id = ? AND ROWNUM = 1",
-                "SELECT user_id FROM fnd_user WHERE UPPER(user_name) = UPPER(?) AND ROWNUM = 1");
-    }
+    private static final java.util.regex.Pattern UNSAFE = java.util.regex.Pattern.compile(
+            "\\b(INSERT|UPDATE|DELETE|MERGE|ALTER|DROP|CREATE|TRUNCATE|EXECUTE|CALL|BEGIN|DECLARE|"
+            + "FUNCTION|PROCEDURE|INTO|NEXTVAL|COMMIT|ROLLBACK|LOCK|DBMS_\\w+|UTL_\\w+)\\b");
 
     private static SQLException denied() {
         return new SQLException("EBS_UAT_READ_ONLY", "25006");
@@ -111,6 +121,9 @@ final class LocalUatReadOnly extends AbstractDataSource implements AutoCloseable
                 }
                 return null;
             }
+            if (name.equals("createStatement") && args == null) {
+                return guard(Statement.class, connection.createStatement());
+            }
             if (name.equals("prepareStatement") && args.length == 1 && permitted((String) args[0])) {
                 return guard(PreparedStatement.class, connection.prepareStatement((String) args[0]));
             }
@@ -118,7 +131,11 @@ final class LocalUatReadOnly extends AbstractDataSource implements AutoCloseable
                     "clearWarnings").contains(name)) {
                 throw denied();
             }
-        } else if (target instanceof PreparedStatement) {
+        } else if (target instanceof Statement statement) {
+            if (!(statement instanceof PreparedStatement) && name.equals("executeQuery") && args.length == 1
+                    && permitted((String) args[0])) {
+                return guard(ResultSet.class, statement.executeQuery((String) args[0]));
+            }
             if (!(name.startsWith("set") || Set.of("clearParameters", "close", "isClosed", "getWarnings",
                     "clearWarnings", "getUpdateCount", "getMoreResults", "getResultSet", "getFetchSize",
                     "getQueryTimeout").contains(name) || (args == null && Set.of("execute", "executeQuery").contains(name)))) {

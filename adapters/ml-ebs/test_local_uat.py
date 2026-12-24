@@ -44,6 +44,30 @@ class Boot(unittest.TestCase):
                             EBS_UAT_READ_DB_USERNAME='uat_read', EBS_UAT_READ_DB_PASSWORD='safe',
                             EBS_WRITE_DB_PASSWORD='forbidden', SERVER_PORT='39183', FRONTEND_PORT='39184')
 
+    @unittest.skipUnless(shutil.which('javac') and (Path.home()/'.m2/repository/org/springframework/spring-jdbc').exists(),
+                         'requires local ml-ebs Maven dependencies')
+    def test_read_query_policy(self):
+        local_uat.install_guard({}, self.root)
+        classes = self.root / '.guard'
+        cp = os.pathsep.join([str(classes)] + [local_uat.dependency('org/springframework', 'spring-' + name)
+                                              for name in ('core', 'jdbc', 'jcl')])
+        src = self.root / 'QueryTest.java'
+        src.write_text("""package panel.uat;
+class QueryTest {
+    public static void main(String[] args) {
+        for (String sql : new String[]{"SELECT NVL(currency_code,'') FROM gl_ledgers WHERE ledger_id = ?",
+                "/* test */ with a as (select 1 n from dual) select n from a",
+                "select 'update;delete' from dual", "select /*+ FIRST_ROWS */ count(*) from ap_suppliers"})
+            assert LocalUatReadOnly.permitted(sql) : sql;
+        for (String sql : new String[]{"begin null; end;", "update t set a=1", "select 1 from dual; commit",
+                "select * from t for /* x */ update", "with a as (select 1 from dual) delete from t",
+                "select s.nextval from dual", "select 1 from dual@remote", "select 'unclosed", "call f()"})
+            assert !LocalUatReadOnly.permitted(sql) : sql;
+    }
+}""")
+        subprocess.run(['javac', '-cp', cp, '-d', str(classes), str(src)], check=True)
+        subprocess.run(['java', '-ea', '-cp', cp, 'panel.uat.QueryTest'], check=True)
+
     def test_cux_scope(self):
         for key in ('EBS_UAT_READ_DB_USERNAME', 'EBS_UAT_READ_DB_PASSWORD'):
             self.context.pop(key)

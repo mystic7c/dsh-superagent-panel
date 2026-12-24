@@ -142,8 +142,6 @@ def prepare(source):
     if shared_import:
         for key in ('EBS_IMPORT_PARSEWORKER_ENABLED', 'EBS_IMPORT_PARSE_WORKER_ENABLED', 'EBS_IMPORT_ENABLED'):
             env.pop(key, None)
-    if access == 'import' and not shared_import:
-        env['PANEL_RESTRICTED_READER'] = 'true'
     user = read.get(prefix + 'USERNAME', '')
     if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_$#]*', user) or user.upper() in forbidden or not read.get(prefix + 'PASSWORD'):
         fail('READ_ONLY_REQUIRED')
