@@ -141,13 +141,13 @@ export function GlobalStatus() {
   const sentence = <span role="status" aria-live="polite"
     style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--sa-sp-8)' }}>
     <span>{pt(t, health.labelKey)}</span>
-    <span aria-hidden="true">·</span>
-    {pending > 0
-      ? <button type="button" className="sa-status-pending sa-status-link" disabled={opening}
-          title={pt(t, 'shell.pendingOpenTitle')} onClick={() => { void openPending() }}>
-          {pt(t, 'shell.pending', { count: pending })}
-        </button>
-      : <span title={pt(t, 'shell.pendingTitle')}>{pt(t, 'shell.pending', { count: pending })}</span>}
+    {pending > 0 ? <>
+      <span aria-hidden="true">·</span>
+      <button type="button" className="sa-status-pending sa-status-link" disabled={opening}
+        title={pt(t, 'shell.pendingOpenTitle')} onClick={() => { void openPending() }}>
+        {pt(t, 'shell.pending', { count: pending })}
+      </button>
+    </> : null}
     {active > 0 ? <span aria-hidden="true">·</span> : null}
     {active > 0 ? <span>{pt(t, 'shell.active', { count: active })}</span> : null}
     {pollStale ? <span aria-hidden="true">·</span> : null}
@@ -377,22 +377,27 @@ export function Header({ onOpenSearch, queueOpen = false, onToggleQueue }) {
       </div>
       <div className="sa-head-tools" style={{ display: 'flex', alignItems: 'center', gap: 'var(--sa-sp-8)', flexWrap: 'wrap' }}>
         <GlobalStatus />
-        <span className="sa-head-count" title={pt(t, 'shell.deliveredToday', { count: deliveredCount })}>
-          {pt(t, 'shell.deliveredToday', { count: deliveredCount })}
-        </span>
+        {deliveredCount > 0
+          ? <span className="sa-head-count" title={pt(t, 'shell.deliveredToday', { count: deliveredCount })}>
+            {pt(t, 'shell.deliveredToday', { count: deliveredCount })}
+          </span>
+          : null}
+        <Button id="sa-search-trigger" variant="outline" size="sm" icon={<Icon name="search" size={14} />}
+          title={`${pt(t, 'actions.search')} · Ctrl+K`} onClick={onOpenSearch}>
+          {pt(t, 'actions.search')}
+        </Button>
         <Button variant={queueOpen ? 'primary' : 'outline'} size="sm" aria-pressed={queueOpen ? 'true' : 'false'}
           onClick={onToggleQueue} title={pt(t, 'shell.queueCount', { count: queueCount })}>
           <Icon name="queue" size={14} />{pt(t, 'shell.queueCount', { count: queueCount })}
         </Button>
-        <IconButton id="sa-search-trigger" icon={<Icon name="search" size={16} />} label={pt(t, 'actions.search')}
-          title={`${pt(t, 'actions.search')} · Ctrl+K`} variant="outline" onClick={onOpenSearch} />
         <IconButton icon={<Icon name="message" size={16} />} label={checkLabel}
           title={checkLabel} variant="outline" disabled={poll.busy} aria-busy={poll.busy ? 'true' : undefined}
           data-check-state={poll.busy ? 'checking' : checkDone ? 'done' : 'idle'} onClick={runCheck} />
         <IconButton icon={<Icon name="refresh" size={16} />} label={pt(t, 'actions.refreshStatus')}
           title={pt(t, 'actions.refreshStatus')} variant="outline" onClick={refresh} />
-        <IconButton icon={<Icon name="question" size={16} />} label={t('glossary')} title={t('glossary')}
-          variant="outline" onClick={() => setGlossaryOpen(true)} />
+        <Menu label={pt(t, 'actions.more')} iconName="more" items={[
+          { key: 'glossary', label: t('glossary'), onSelect: () => setGlossaryOpen(true) },
+        ]} />
       </div>
     </header>
     <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />

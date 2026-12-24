@@ -1,5 +1,23 @@
 # 超级智能体面板开发交接
 
+## G-000098 复盘后的五阶段改造
+
+已完成。先纳入 77bc80b 热修。实例派单以 Host 持有的岗位、版本、工作类型、计划和交付权限为准。保留历史派单的兼容检查。新建仓库默认选择 DSH 实例后端，已有仓库可在设置中选用执行配置。成员页的旧版兼容入口和历史记录保留。
+
+执行入口在 workflow-run.js、executor.js 和 agent-action.js。启用自主执行和协助策略后，执行者在主回合和闸门修复时选择动作。L1 缺少有效证据时允许补查一次。L2 策略同时受目标和仓库授权约束。保留原任务编号和必需产物，常规进度合并唤醒，独立复核必须核对原调查工单。按工单身份对账，返工以评审候选为基线。不得用协同结论直接签收目标 AC。
+
+验证与证据见 changelog.d/autonomous-assistance-g98.md、goal-collab-attach.test.js 和 candidate.test.js。只读回放 G-000098 的 green-test-web.log，010、011、012 各命中 4、5、5 条测试。未重写历史目标。下一次获准的真实目标需记录 Claude 自主选择、协助后父实例恢复、用量及最终待办，隔离测试采用模拟模型。
+
+## 00321 局部协同派单
+
+G-000098 的只读计划已采纳，执行器未收到必需产物导致二次校验失败。修复点在 engine.js 和 executor.js。隔离回归见 goal-collab-attach.test.js；真实目标恢复、复核与交付进度单独跟踪。禁止直接修改运行态工单或复用旧的守卫结论。
+
+## 00324 复盘与按需协助
+
+程序节点跳过 Bot 岗位检查。低风险 ac-table 单测由同一候选的测试命中记录和独立评审共同判定。仅停在 MR 的工单可按匹配的 pr-ready 收据回填 CI，加载时也检查已完成目标。保留既有 AC 决定和合并权限。
+
+协助入口和授权见 [工作流岗位派单](instance-dispatch.md)。回归入口为 workflow-receipts、workflow-run、executor、goal-collab-attach 测试及 scripts/render-check.mjs。00324 的日志回放与隔离引擎覆盖核心分支，尚未用真实目标验证多轮 CLI 协助。未迁移现有仓库配置。
+
 ## 当前在手 · 2026-12-22 · ml-ebs 本地 Agent UAT
 
 在独立 `feature/ml-ebs-closed-loop-2026-12-22` 分支纳入原有的 `sourceTask/taskCoverage` 改动，新增 `change@5`（仅新建且范围含 UAT AC 的 ml-ebs 目标固定使用）。链路为独立复核 → 冻结候选 `scripts/dev.sh` 本地服务 → 独立 UAT 岗逐 AC 报告/导入 → `validate-acs` → 交付与 `pr-ready` → `await-deploy`。本地服务记录候选、进程组、端口、环境和停止收据；端口占用、候选漂移、未知退出阻止自动重放。逐目标权限通过目标草稿的 `uatPermissions` 显式提供；缺角色账号引用、专用数据或 CUX 写权限时启动节点等待，不执行真实测试。

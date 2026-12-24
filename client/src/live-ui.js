@@ -73,13 +73,11 @@ Object.assign(PAGE_TEXT, {
     // `starting` is its own state: an engine that is still coming up (or whose start threw) is not running yet.
     starting: ['启动中', 'Starting'],
     error: ['异常', 'Error'], blocked: ['被阻塞', 'Blocked'], unknown: ['状态未知', 'Status unknown'],
-    loading: ['读取中…', 'Loading…'], pending: ['收件箱待签 {count} 件', 'Inbox: {count} waiting'],
-    // The rail's「需要你」 counts goals that need an action; this line counts Tickets in the inbox. Same words, two
-    // ledgers — the tooltip is what keeps a reader from reading 0 here and 3 there as a contradiction.
-    pendingTitle: ['收件箱里等你签收的工单数；目标栏的「需要你」是目标级提醒，两者不是同一个数。',
-      'Tickets in the inbox waiting for your sign-off; the rail’s “Needs you” counts goals, so the two numbers differ by design.'],
-    pendingOpenTitle: ['收件箱里等你签收的工单数；点击打开下一张待签工单。目标栏的「需要你」是目标级提醒，两者不是同一个数。',
-      'Tickets in the inbox waiting for your sign-off; click to open the next one. The rail’s “Needs you” counts goals, so the two numbers differ by design.'],
+    loading: ['读取中…', 'Loading…'], pending: ['需要你 {count} 件', '{count} need you'],
+    pendingTitle: ['当前等待你处理的工单数。',
+      'Tickets currently waiting for your action.'],
+    pendingOpenTitle: ['当前等待你处理的工单数；点击直达下一张待处理工单。',
+      'Tickets currently waiting for your action; click to open the next one.'],
     active: ['执行中 {count}', '{count} running'],
     // R2-11: setup progress is a countdown ("N left"), not a fraction a reader has to invert. Shared by the header
     // chip and AutomationBar so the two surfaces cannot drift apart.
@@ -563,7 +561,7 @@ export function ticketAcceptanceOf(ticket) {
 export function ticketStatus(ticket) {
   const view = ticketBaseView(ticket)
   const acceptance = ticketAcceptanceOf(ticket)
-  if (acceptance.state === 'accepted') {
+  if (ticket?.historyOnly === true || acceptance.state === 'accepted') {
     return { ...view, group: 'done', needsHuman: false, primary: 'none', acceptance }
   }
   // AC-03: a stop that has been requested but not yet confirmed is its own visible state. Leaving the chip on

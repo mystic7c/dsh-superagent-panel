@@ -88,6 +88,13 @@ Object.assign(PAGE_TEXT, {
   'members.collab.coordinator.unavailableGeneric': ['协调者当前不可用：需要协调判断的新安排等待替换或恢复；已采纳的合法工作继续。', 'The coordinator is unavailable: new arrangements wait for replacement or restoration; adopted work continues.'],
   'members.collab.coordinator.markUnavailable': ['标记不可用', 'Mark unavailable'],
   'members.collab.coordinator.restore': ['恢复可用', 'Restore'],
+  'members.collab.diag.title': ['协作策略与协议诊断', 'Automation policies & protocol diagnostics'],
+  'members.collab.diag.hint': ['自动策略、协调者运行记录、执行桥、事件队列与换版归档', 'Auto policies, coordinator runs, bridge, event queue & stale archive'],
+  'members.collab.policy.modeManual': ['全人工审批', 'Manual approval'],
+  'members.collab.policy.modeGuided': ['常规调整自动', 'Auto read-only'],
+  'members.collab.policy.modeAuto': ['全自动推进', 'Full auto'],
+  'members.collab.policy.fineGrained': ['展开细粒度策略开关', 'Fine-grained policy switches'],
+  'members.collab.messages.protocol': ['消息回执与版本快照', 'Delivery receipts & version snapshot'],
   'members.collab.coordinator.replace': ['替换协调者', 'Replace coordinator'],
   'members.collab.coordinator.unavailableTitle': ['标记协调者不可用', 'Mark coordinator unavailable'],
   'members.collab.coordinator.unavailableReason': ['原因（可选）', 'Reason (optional)'],
@@ -1334,15 +1341,15 @@ export function CollaborationsView({ route }) {
     const current = selected.currentPlan
     let initial
     if (current) {
-      const keyById = new Map((current.tasks ?? []).map((task, index) => [task.id, `t${index + 1}`]))
+      const keyById = new Map((current.tasks ?? []).map((task, index) => [task.id, task.key || `t${index + 1}`]))
       initial = {
         title: pt(t, 'members.collab.defaultPlan.reviseTitle', { title: current.title }), summary: current.summary ?? '', rationale: current.rationale ?? '',
         newRoles: [],
         tasks: (current.tasks ?? []).map((task, index) => ({
-          key: `t${index + 1}`, id: task.id, title: task.title, description: task.description ?? '',
+          key: task.key || `t${index + 1}`, id: task.id, title: task.title, description: task.description ?? '',
           roleId: task.roleId, proposedName: task.instanceName ?? '',
           dependsOn: (task.dependsOn ?? []).map(id => keyById.get(id)).filter(Boolean).join(', '),
-          requiredOutputs: (task.requiredOutputs ?? []).join(', '),
+          originalOutputs: task.requiredOutputs ?? [], requiredOutputs: (task.requiredOutputs ?? []).join(', '),
         })),
       }
     } else initial = defaultPlanForm(null)
@@ -1383,7 +1390,8 @@ export function CollaborationsView({ route }) {
         ...(String(row.roleId).startsWith('new:') ? { roleKey: String(row.roleId).slice(4) } : { roleId: row.roleId }),
         ...(!row.id && row.proposedName.trim() ? { proposedInstance: { name: row.proposedName.trim() } } : {}),
         dependsOn: depList(row.dependsOn),
-        requiredOutputs: listOf(row.requiredOutputs),
+        requiredOutputs: row.originalOutputs?.join(', ')===row.requiredOutputs ? row.originalOutputs :
+          [...new Set([...(row.originalOutputs??[]),...listOf(row.requiredOutputs)])],
       })),
     }
     const result = await action(selected, 'plan.propose', payload)
@@ -1887,6 +1895,12 @@ export function CollaborationsView({ route }) {
                 {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openReplace}>{pt(t, 'members.collab.coordinator.replace')}</Button> : null}
               </div>
             </div>
+            {unavailable ? <div className="sa-role-warning" role="status">
+              {selected.coordinatorNote
+                ? pt(t, 'members.collab.coordinator.unavailable', { reason: selected.coordinatorNote })
+                : pt(t, 'members.collab.coordinator.unavailableGeneric')}
+            </div> : null}
+            {closed ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.closed')}</p> : null}
             {Array.isArray(selected.invalidations) && selected.invalidations.length
               ? <div className="sa-role-warning" role="status" aria-live="polite" data-wait-invalidations="true">
                 <strong>{pt(t, 'members.collab.stale.summary', { count: selected.invalidations.length })}</strong>
@@ -1898,131 +1912,67 @@ export function CollaborationsView({ route }) {
                   </li>)}
                 </ul>
               </div> : null}
-            <div className="sa-instance-section" data-field="coord-stale-archive">
-              <div className="sa-instance-section-head">
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.stale.archive.title')}</span>
-                {archiveEntries.length > 3 ? <Button size="sm" variant="outline" aria-expanded={showArchive}
-                  onClick={() => setShowArchive(current => !current)}>
-                  {pt(t, showArchive ? 'members.collab.stale.archive.hide' : 'members.collab.stale.archive.show', { count: archiveEntries.length })}
-                </Button> : null}
-              </div>
-              {!archiveEntries.length
-                ? <p className="sa-hint">{pt(t, 'members.collab.stale.archive.empty')}</p>
-                : <table className="sa-ck-wf-archive-table sa-ck-wrap">
-                  <thead><tr>
-                    <th>{pt(t, 'members.collab.stale.archive.target')}</th>
-                    <th>{pt(t, 'members.collab.stale.archive.version')}</th>
-                    <th>{pt(t, 'members.collab.stale.archive.kind')}</th>
-                    <th>{pt(t, 'members.collab.stale.archive.arrivedAt')}</th>
-                    <th>{pt(t, 'members.collab.stale.archive.source')}</th>
-                    <th>{pt(t, 'members.collab.stale.archive.reason')}</th>
-                  </tr></thead>
-                  <tbody>
-                    {visibleArchive.map(entry => <tr key={entry.id ?? entry.key} data-stale-archive-key={entry.key}>
-                      <td><span className="sa-mono">{entry.goalId ?? '—'}</span>{entry.target ? <><br /><span className="sa-mono">{entry.target}</span></> : null}</td>
-                      <td className="sa-mono">{archiveVersionText(entry.version)}</td>
-                      <td>{archiveKindText(entry.inputKind)}</td>
-                      <td className="sa-mono">{entry.arrivedAt ?? '—'}</td>
-                      <td className="sa-mono">{archiveSourceText(entry.source)}</td>
-                      <td>{pt(t, 'members.collab.stale.archive.note', { at: entry.arrivedAt ?? '—', reason: entry.reason ?? entry.reasonCode ?? '—' })}</td>
-                    </tr>)}
-                  </tbody>
-                </table>}
-            </div>
-            {unavailable ? <div className="sa-role-warning" role="status">
-              {selected.coordinatorNote
-                ? pt(t, 'members.collab.coordinator.unavailable', { reason: selected.coordinatorNote })
-                : pt(t, 'members.collab.coordinator.unavailableGeneric')}
-            </div> : null}
-            {closed ? <p className="sa-hint">{pt(t, 'members.collab.conclusion.closed')}</p> : null}
 
-            <div className="sa-instance-section">
-              <div className="sa-instance-section-head">
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.coordinator.title')}</span>
-              </div>
-              {selected.coordinator ? <div className="sa-coordination-card">
-                <div className="sa-plan-task-head">
-                  <span className="sa-mono">{selected.coordinator.id}</span>
-                  <span className="sa-plan-task-title">{selected.coordinator.name}</span>
-                  <Tag tone={selected.coordinator.status === 'running' ? 'info' : selected.coordinator.status === 'idle' ? 'outline' : 'quiet'}>
-                    {pt(t, `members.instances.status.${selected.coordinator.status}`)}
-                  </Tag>
-                  <button type="button" className="sa-link-button" onClick={() => navigate({ page: 'members', member: 'instances', id: selected.coordinator.id })}>{pt(t, 'members.collab.coordinator.openInstance')}</button>
-                </div>
-                <span className="sa-hint">{pt(t, 'members.collab.coordinator.roleLine', {
-                  name: selected.coordinator.role?.name ?? selected.coordinator.roleId,
-                  version: selected.coordinator.roleVersion,
-                  status: selected.coordinator.role?.status ?? selected.coordinator.roleStatus ?? '' })}</span>
-                {selected.coordinator.handoff ? <>
-                  <span className="sa-hint">{pt(t, 'members.collab.coordinator.handoff', {
-                    from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span>
-                  <HandoffPackageView packageRef={selected.coordinator.handoff.packageRef} legacy />
-                </> : null}
-                <BridgeView goalId={selected.goalId ?? selected.goal?.id ?? ''} collabId={selected.id} showHandoff />
-                <span className="sa-hint sa-mono">{budgetText}</span>
-                {collabBudget.holds?.map(hold => <span key={hold.id} className="sa-hint sa-mono">
-                  {pt(t, hold.state === 'reserved' ? 'members.collab.budget.pending' : 'members.collab.budget.reconcile')} · {hold.id}
-                </span>)}
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.run.title')}</span>
-                {coordinatorRuns.length ? <ul className="sa-list">{coordinatorRuns.map((run, index) => {
-                  const statusKey = runStatusKey(run.status)
-                  const tokens = Math.max(0, Number(run.usage?.total_tokens ?? run.usage?.tokens) || 0)
-                  const actionKey = run.action ? `members.collab.events.modelAction.${run.action}` : ''
-                  return <li key={run.id ?? `run-${index}`} className="sa-instance-event">
-                    <span className="sa-mono">{run.id ?? '—'}</span>
-                    <Tag tone={run.status === 'failed' ? 'warning' : run.status === 'succeeded' ? 'outline' : 'info'}>
-                      {statusKey ? pt(t, statusKey) : String(run.status ?? '—')}
-                    </Tag>
-                    {run.action ? <span>{MODEL_ACTIONS.includes(run.action) ? pt(t, actionKey) : run.action}</span> : null}
-                    <span className="sa-hint">{pt(t, 'members.collab.run.tokens', { tokens })}</span>
-                    <When at={run.finishedAt ?? run.startedAt} />
-                  </li>
-                })}</ul> : <span className="sa-hint">{pt(t, 'members.collab.run.none')}</span>}
-              </div> : <><p className="sa-hint">{pt(t, 'members.collab.coordinator.none')}</p>
-                <span className="sa-hint sa-mono">{budgetText}</span></>}
-            </div>
-
-            <div className="sa-instance-section">
-              <div className="sa-instance-section-head">
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.policy.title')}</span>
-              </div>
-              <div className="sa-check-row">
-                <label className="sa-check"><input type="checkbox" checked={autoAdoptOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoAdopt: [
-                    ...(event.target.checked ? ['ordinary'] : []),
-                    ...(autoAdoptInitialOn ? ['initial'] : []),
-                  ] }) }} />
-                  {pt(t, 'members.collab.form.autoAdopt')}</label>
-                <label className="sa-check"><input type="checkbox" checked={autoAdoptInitialOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoAdopt: [
-                    ...(autoAdoptOn ? ['ordinary'] : []),
-                    ...(event.target.checked ? ['initial'] : []),
-                  ] }) }} />
-                  {pt(t, 'members.collab.form.autoAdoptInitial')}</label>
-                <label className="sa-check"><input type="checkbox" checked={autoWakeOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoWake: event.target.checked }) }} />
-                  {pt(t, 'members.collab.form.autoWake')}</label>
-                <label className="sa-check"><input type="checkbox" checked={autoRunOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoRun: event.target.checked }) }} />
-                  {pt(t, 'members.collab.form.autoRun')}</label>
-                <label className="sa-check"><input type="checkbox" checked={autoDispatchOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoDispatch: event.target.checked }) }} />
-                  {pt(t, 'members.collab.form.autoDispatch')}</label>
-                <label className="sa-check"><input type="checkbox" checked={autoAcceptConclusionOn} disabled={busy || closed}
-                  onChange={event => { void togglePolicy({ autoAcceptConclusion: event.target.checked }) }} />
-                  {pt(t, 'members.collab.form.autoAcceptConclusion')}</label>
-              </div>
-            </div>
+            {/* Compact human coordinator line */}
+            {selected.coordinator ? <div className="sa-coord-summary-bar">
+              <span className="sa-ck-evidence-title">{pt(t, 'members.collab.coordinator.title')}</span>
+              <span className="sa-plan-task-title">{selected.coordinator.name}</span>
+              <Tag tone={selected.coordinator.status === 'running' ? 'info' : selected.coordinator.status === 'idle' ? 'outline' : 'quiet'}>
+                {pt(t, `members.instances.status.${selected.coordinator.status}`)}
+              </Tag>
+              <span className="sa-hint">{selected.coordinator.role?.name ?? selected.coordinator.roleId}</span>
+              <button type="button" className="sa-link-button" onClick={() => navigate({ page: 'members', member: 'instances', id: selected.coordinator.id })}>{pt(t, 'members.collab.coordinator.openInstance')}</button>
+            </div> : <p className="sa-hint">{pt(t, 'members.collab.coordinator.none')}</p>}
 
             <WaitCyclesSection t={t} collab={selected} busy={busy} closed={closed} onResolve={resolveWait}
               onReconcile={reconcileWait} navigate={navigate} onJumpMessage={jumpToMessage} onReload={reload} />
 
+            {/* Primary Layer 1: Plan proposals & current task assignments */}
             <div className="sa-instance-section">
               <div className="sa-instance-section-head">
                 <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.title')}</span>
                 {!closed ? <Button size="sm" variant="outline" disabled={busy || unavailable || selected.status === 'paused'}
                   onClick={openPlanEditor}>{pt(t, selected.currentPlan ? 'members.collab.plan.revise' : 'members.collab.plan.draftInitial')}</Button> : null}
               </div>
+              {(selected.proposedPlans ?? []).map(plan => <div key={plan.id} className="sa-plan-proposal">
+                {plan.replyCode ? <p className="sa-hint">{pt(t, 'members.collab.plan.replyHint', { code: plan.replyCode, revision: plan.revision })}</p> : null}
+                <div className="sa-plan-task-head">
+                  <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.proposedTitle', { revision: plan.revision })}</span>
+                  <Tag tone={CHANGE_TONE[plan.changeClass] ?? 'quiet'}>{pt(t, `members.collab.change.${plan.changeClass}`)}</Tag>
+                  <span className="sa-plan-task-title">{plan.title}</span>
+                  {!closed ? <>
+                    <Button size="sm" variant="primary" disabled={busy} onClick={() => { void adoptPlan(plan) }}>{pt(t, 'members.collab.plan.adopt')}</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReviseTarget(plan); setReviseReason('') }}>{pt(t, 'members.collab.plan.requestChanges')}</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRejectTarget(plan); setRejectReason('') }}>{pt(t, 'members.collab.plan.reject')}</Button>
+                  </> : null}
+                </div>
+                {selected.observation && plan.changeClass === 'ordinary'
+                  && (selected.observation.planId
+                    ? selected.observation.planId === plan.id
+                    : plan.id === (selected.proposedPlans ?? [])[0]?.id)
+                  ? <ObservationPanel t={t} observation={selected.observation} busy={busy}
+                    onAction={(name, promptId) => { void observationAction(name, promptId) }} /> : null}
+                {plan.summary ? <p className="sa-hint">{plan.summary}</p> : null}
+                {plan.rationale ? <p className="sa-hint">{plan.rationale}</p> : null}
+                {Array.isArray(plan.newRoles) && plan.newRoles.length ? <div className="sa-plan-new-roles">
+                  <span className="sa-field-head">{pt(t, 'members.collab.plan.newRoles')}</span>
+                  <ul className="sa-list">{plan.newRoles.map(entry => <li key={entry.key || entry.roleId} className="sa-hint">
+                    <span className="sa-mono">{entry.roleId || entry.key}</span>
+                    <Tag tone={entry.reused ? 'info' : 'quiet'}>{pt(t, entry.reused
+                      ? 'members.collab.plan.newRoleReused' : 'members.collab.plan.newRoleCreated')}</Tag>
+                    {entry.content?.name || entry.reason ? ` · ${entry.content?.name || entry.reason}` : ''}
+                    {entry.provenance ? ` · ${pt(t, 'members.collab.plan.newRoleSource', {
+                      source: entry.provenance.source ?? '—', instance: entry.provenance.coordinatorInstanceId ?? '—',
+                      run: entry.provenance.coordinatorRunId ?? '—' })}` : ''}
+                    {entry.provenance ? ` · ${pt(t, 'members.collab.plan.newRoleUsage', {
+                      usage: entry.provenance.usage?.status === 'reported'
+                        ? pt(t, 'members.collab.plan.newRoleUsageReported', { total: entry.provenance.usage.total_tokens ?? 0 })
+                        : pt(t, 'members.collab.plan.newRoleUsageUnknown') })}` : ''}
+                  </li>)}</ul>
+                  <p className="sa-hint" role="status">{pt(t, 'members.collab.plan.newRolesUnpublished')}</p>
+                </div> : null}
+                <div className="sa-plan-tasks">{(plan.tasks ?? []).map(task => <PlanTaskCard key={task.id} t={t} task={task} />)}</div>
+              </div>)}
               {selected.currentPlan ? <div className="sa-plan-card">
                 <div className="sa-plan-task-head">
                   <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.current', { revision: selected.currentPlan.revision })}</span>
@@ -2069,199 +2019,9 @@ export function CollaborationsView({ route }) {
               </div> : <div className="sa-plan-card">
                 <p className="sa-hint">{pt(t, 'members.collab.plan.none')} · {pt(t, 'members.collab.plan.noneHint')}</p>
               </div>}
-              {(selected.proposedPlans ?? []).map(plan => <div key={plan.id} className="sa-plan-proposal">
-                {plan.replyCode ? <p className="sa-hint">{pt(t, 'members.collab.plan.replyHint', { code: plan.replyCode, revision: plan.revision })}</p> : null}
-                <div className="sa-plan-task-head">
-                  <span className="sa-ck-evidence-title">{pt(t, 'members.collab.plan.proposedTitle', { revision: plan.revision })}</span>
-                  <Tag tone={CHANGE_TONE[plan.changeClass] ?? 'quiet'}>{pt(t, `members.collab.change.${plan.changeClass}`)}</Tag>
-                  <span className="sa-plan-task-title">{plan.title}</span>
-                  {!closed ? <>
-                    <Button size="sm" variant="primary" disabled={busy} onClick={() => { void adoptPlan(plan) }}>{pt(t, 'members.collab.plan.adopt')}</Button>
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReviseTarget(plan); setReviseReason('') }}>{pt(t, 'members.collab.plan.requestChanges')}</Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRejectTarget(plan); setRejectReason('') }}>{pt(t, 'members.collab.plan.reject')}</Button>
-                  </> : null}
-                </div>
-                {selected.observation && plan.changeClass === 'ordinary'
-                  && (selected.observation.planId
-                    ? selected.observation.planId === plan.id
-                    : plan.id === (selected.proposedPlans ?? [])[0]?.id)
-                  ? <ObservationPanel t={t} observation={selected.observation} busy={busy}
-                    onAction={(name, promptId) => { void observationAction(name, promptId) }} /> : null}
-                {plan.summary ? <p className="sa-hint">{plan.summary}</p> : null}
-                {plan.rationale ? <p className="sa-hint">{plan.rationale}</p> : null}
-                {Array.isArray(plan.newRoles) && plan.newRoles.length ? <div className="sa-plan-new-roles">
-                  <span className="sa-field-head">{pt(t, 'members.collab.plan.newRoles')}</span>
-                  <ul className="sa-list">{plan.newRoles.map(entry => <li key={entry.key || entry.roleId} className="sa-hint">
-                    <span className="sa-mono">{entry.roleId || entry.key}</span>
-                    <Tag tone={entry.reused ? 'info' : 'quiet'}>{pt(t, entry.reused
-                      ? 'members.collab.plan.newRoleReused' : 'members.collab.plan.newRoleCreated')}</Tag>
-                    {entry.content?.name || entry.reason ? ` · ${entry.content?.name || entry.reason}` : ''}
-                    {entry.provenance ? ` · ${pt(t, 'members.collab.plan.newRoleSource', {
-                      source: entry.provenance.source ?? '—', instance: entry.provenance.coordinatorInstanceId ?? '—',
-                      run: entry.provenance.coordinatorRunId ?? '—' })}` : ''}
-                    {entry.provenance ? ` · ${pt(t, 'members.collab.plan.newRoleUsage', {
-                      usage: entry.provenance.usage?.status === 'reported'
-                        ? pt(t, 'members.collab.plan.newRoleUsageReported', { total: entry.provenance.usage.total_tokens ?? 0 })
-                        : pt(t, 'members.collab.plan.newRoleUsageUnknown') })}` : ''}
-                  </li>)}</ul>
-                  <p className="sa-hint" role="status">{pt(t, 'members.collab.plan.newRolesUnpublished')}</p>
-                </div> : null}
-                <div className="sa-plan-tasks">{(plan.tasks ?? []).map(task => <PlanTaskCard key={task.id} t={t} task={task} />)}</div>
-              </div>)}
             </div>
 
-            <div className="sa-instance-section">
-              <div className="sa-instance-section-head">
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.events.title')}</span>
-                <span className="sa-hint">{pt(t, 'members.collab.events.pending', { count: selected.pendingEvents?.length ?? 0 })}</span>
-                {!closed && selected.status !== 'paused' && !unavailable && !selected.runningWakeup && (selected.pendingEvents?.length ?? 0) > 0
-                  ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void wake() }}>{pt(t, 'members.collab.events.wake')}</Button> : null}
-              </div>
-              {selected.runningWakeup ? <div className="sa-plan-card">
-                <div className="sa-plan-task-head">
-                  <span className="sa-mono">{selected.runningWakeup.id}</span>
-                  <span className="sa-plan-task-title">{pt(t, 'members.collab.events.waking', {
-                    id: selected.runningWakeup.id, count: selected.runningWakeup.eventIds?.length ?? 0 })}</span>
-                  {!closed && selected.status !== 'paused' && !unavailable ? <Button size="sm" variant="primary" disabled={busy}
-                    onClick={() => { void runCoordinator() }}>{pt(t, 'members.collab.events.runModel')}</Button> : null}
-                  {!closed ? <Button size="sm" variant="outline" disabled={busy}
-                    onClick={() => { void finishWakeup() }}>{pt(t, 'members.collab.events.finish')}</Button> : null}
-                </div>
-                {selected.runningWakeup.reason ? <p className="sa-hint">{selected.runningWakeup.reason}</p> : null}
-              </div> : null}
-              {!(selected.runningWakeup || (selected.pendingEvents?.length ?? 0) > 0) && !closed && !unavailable
-                ? <p className="sa-hint">{pt(t, 'members.collab.events.idle')}</p> : null}
-              {selected.events?.length ? <details className="sa-role-audit"><summary>{t('history')}</summary>
-                <ul className="sa-list">{selected.events.slice().reverse().slice(0, 40).map(event => <li key={event.id} className="sa-instance-event">
-                  <span className="sa-mono">{event.id}</span>
-                  <span>{pt(t, eventKindKey(event.kind), { kind: event.kind })}</span>
-                  <span className="sa-hint">{eventSummary(event)}</span>
-                  <Tag tone={event.status === 'pending' ? 'info' : event.status === 'delivered' ? 'warning' : 'quiet'}>
-                    {pt(t, `members.collab.event.${event.status}`)}
-                  </Tag>
-                  <When at={event.at ?? event.createdAt} />
-                </li>)}</ul>
-              </details> : <p className="sa-hint">{pt(t, 'members.collab.events.none')}</p>}
-            </div>
-
-            <div className="sa-instance-section">
-              <div className="sa-instance-section-head">
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.messages.title')}</span>
-                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openMessage}>{pt(t, 'members.collab.messages.add')}</Button> : null}
-              </div>
-              {selected.messageGaps?.length ? <div className="sa-plan-task-head" role="status" aria-live="polite">
-                <Tag tone="warning">{pt(t, 'members.collab.messages.gaps')}: {selected.messageGaps.map(([from, to]) => `${from}–${to}`).join(', ')}</Tag>
-                {selected.messageGaps.map(([from, to]) => <Button key={`${from}-${to}`} size="sm" variant="outline" disabled={busy}
-                  onClick={() => { void backfillRange(from, to) }}>{pt(t, 'members.collab.messages.backfill')} {from}–{to}</Button>)}
-              </div> : null}
-              <p className="sa-hint" role="status" aria-live="polite">{messageNotice}</p>
-              {selected.messages?.length ? <ul className="sa-list">{selected.messages.map(item => {
-                const author = messageMembers.find(member => member.id === item.fromInstanceId)
-                const recipient = messageMembers.find(member => member.id === item.toInstanceId)
-                const receipts = Array.isArray(item.receipts) ? item.receipts : []
-                const replies = Array.isArray(item.replyIds) ? item.replyIds : []
-                const snapshot = item.snapshot
-                const taskSnapshot = snapshot?.taskSnapshot
-                const receiptStages = ['delivered', 'read', 'replied', 'resolved']
-                return <li key={item.id} id={`sa-msg-${item.id}`} tabIndex={-1} className="sa-plan-task" data-message-id={item.id}>
-                  <div className="sa-plan-task-head">
-                    <span className="sa-mono">{item.id}</span>
-                    <Tag tone="quiet">{pt(t, `members.collab.messages.${item.kind}`)}</Tag>
-                    <span className="sa-hint">{author ? `${author.name} (${author.id})` : (item.fromInstanceId ?? pt(t, 'members.collab.messages.fromOperator'))}</span>
-                    {item.toInstanceId ? <span className="sa-hint" data-message-to={item.toInstanceId}>{pt(t, 'members.collab.messages.to')}: {recipient ? `${recipient.name} (${recipient.id})` : item.toInstanceId}</span> : null}
-                    {item.taskId ? <span className="sa-mono">{pt(t, 'members.collab.messages.taskShort')} {item.taskId}</span> : null}
-                    {item.expectedAction ? <span className="sa-hint">{pt(t, 'members.collab.messages.expectedAction')}: {item.expectedAction}</span> : null}
-                    {item.status ? <Tag tone={item.status === 'open' ? 'warning' : item.status === 'resolved' ? 'outline' : 'quiet'}>
-                      {pt(t, `members.collab.messages.status.${item.status}`)}</Tag> : null}
-                    {!closed ? <Button size="sm" variant="ghost" disabled={busy}
-                      onClick={() => openReply(item)}>{pt(t, 'members.collab.messages.reply')}</Button> : null}
-                    {!closed && item.status === 'open' ? <Button size="sm" variant="ghost" disabled={busy}
-                      onClick={() => { void resolveMessage(item) }}>{pt(t, 'members.collab.messages.resolve')}</Button> : null}
-                    <When at={item.at} />
-                  </div>
-                  {item.replyTo ? <div className="sa-plan-task-head">
-                    <span className="sa-hint">{pt(t, 'members.collab.messages.replyTo')}:</span>
-                    <Button size="sm" variant="ghost" onClick={() => jumpToMessage(item.replyTo)}>{item.replyTo}</Button>
-                  </div> : null}
-                  {replies.length ? <div className="sa-plan-task-head">
-                    <span className="sa-hint">{pt(t, 'members.collab.messages.replies')}:</span>
-                    {replies.map(id => <Button key={id} size="sm" variant="ghost" onClick={() => jumpToMessage(id)}>{id}</Button>)}
-                  </div> : null}
-                  {(() => {
-                    const preview = typeof item.bodyPreview === 'string' ? item.bodyPreview : (typeof item.body === 'string' ? item.body : '')
-                    const legacy = item.originalAvailable === false || item.bodyStatus === 'legacy-unverified'
-                    const truncated = item.truncated === true || legacy
-                    const canFetch = item.originalAvailable === true
-                    return <div data-message-body={item.id} data-body-status={item.bodyStatus ?? 'complete'}>
-                      <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview}</p>
-                      {truncated ? <div className="sa-plan-task-head">
-                        <Tag tone="warning">{legacy ? pt(t, 'members.collab.messages.legacyUnverified') : pt(t, 'members.collab.messages.truncated')}</Tag>
-                        {!legacy ? <span className="sa-hint">{pt(t, 'members.collab.messages.truncatedNotice')}</span> : null}
-                        {canFetch ? <Button size="sm" variant="outline" data-view-original={item.id}
-                          onClick={() => openMessageBody(item)}>{pt(t, 'members.collab.messages.viewOriginal')}</Button> : null}
-                      </div> : null}
-                    </div>
-                  })()}
-                  {item.evidenceRefs?.length ? <div className="sa-plan-task-head">
-                    <span className="sa-hint">{pt(t, 'members.collab.messages.evidence')}:</span>
-                    {item.evidenceRefs.map(ref => <Tag key={ref} tone="quiet">{ref}</Tag>)}
-                  </div> : null}
-                  {item.actionResult ? <p className="sa-hint">{pt(t, 'members.collab.messages.actionResult')}: {item.actionResult}</p> : null}
-                  <ClaimsBlock t={t} claims={item.claims} evidenceBindings={item.evidenceBindings} />
-                  {snapshot ? <div className="sa-plan-task-head">
-                    <span className="sa-hint">{pt(t, 'members.collab.messages.snapshot')}: seq {snapshot.seq ?? '—'} · r{snapshot.planRevision ?? '—'}{taskSnapshot ? ` · ${taskSnapshot.id} ${taskSnapshot.title ?? ''}` : ''}</span>
-                  </div> : null}
-                  {receipts.length ? <ul className="sa-list sa-message-receipts">
-                    <li className="sa-hint">{pt(t, 'members.collab.messages.receipts')}</li>
-                    {receipts.map(receipt => {
-                      const receiver = messageMembers.find(member => member.id === receipt.instanceId)
-                      const delivery = receipt.deliveryStatus ?? 'pending'
-                      return <li key={receipt.instanceId} className="sa-plan-task-head" data-receipt-instance={receipt.instanceId}>
-                        <span className="sa-hint">{pt(t, 'members.collab.messages.to')}: {receiver ? `${receiver.name} (${receiver.id})` : receipt.instanceId}</span>
-                        <Tag tone={delivery === 'failed' ? 'warning' : delivery === 'delivered' ? 'outline' : 'quiet'}>
-                          {pt(t, `members.collab.messages.delivery.${delivery}`)}
-                          {delivery === 'failed' && receipt.lastDeliveryError ? ` · ${receipt.lastDeliveryError}` : ''}
-                        </Tag>
-                        {receiptStages.map(stage => {
-                          const at = receipt[`${stage}At`]
-                          return <span key={stage} className="sa-hint" data-receipt-stage={stage}>
-                            {pt(t, `members.collab.messages.receipt.${stage}`)}: {at
-                              ? <When at={at} />
-                              : pt(t, 'members.collab.messages.receiptPending')}
-                          </span>
-                        })}
-                        {!closed && delivery === 'delivered' && !receipt.readAt ? <Button size="sm" variant="ghost" disabled={busy}
-                          onClick={() => { void readMessage(item, receipt) }}>{pt(t, 'members.collab.messages.markRead')}</Button> : null}
-                        {!closed && delivery === 'failed' ? <Button size="sm" variant="outline" disabled={busy}
-                          onClick={() => { void retryMessage(item, receipt) }}>{pt(t, 'members.collab.messages.retry')}</Button> : null}
-                      </li>
-                    })}
-                  </ul> : null}
-                </li>
-              })}</ul> : <p className="sa-hint">{pt(t, 'members.collab.messages.none')}</p>}
-            </div>
-
-            <div className="sa-instance-section">
-              <div className="sa-instance-section-head">
-                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.suggestions.title')}</span>
-                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openSuggestion}>{pt(t, 'members.collab.suggestions.add')}</Button> : null}
-              </div>
-              {selected.suggestions?.length ? <ul className="sa-list">{selected.suggestions.slice().reverse().map(item => <li key={item.id} className="sa-plan-task">
-                <div className="sa-plan-task-head">
-                  <span className="sa-mono">{item.id}</span>
-                  <Tag tone={item.status === 'open' ? 'info' : item.status === 'accepted' ? 'outline' : 'quiet'}>
-                    {pt(t, `members.collab.suggestion.${item.status}`)}
-                  </Tag>
-                  <span className="sa-hint">{pt(t, `members.collab.suggestion.${item.kind}`)} · {item.instanceId ?? '—'}</span>
-                  {!closed && item.status === 'open' ? <>
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => { void resolveSuggestion(item, 'accepted') }}>{pt(t, 'members.collab.suggestions.accept')}</Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void resolveSuggestion(item, 'rejected') }}>{pt(t, 'members.collab.suggestions.reject')}</Button>
-                  </> : null}
-                </div>
-                {item.note ? <p className="sa-hint">{item.note}</p> : null}
-              </li>)}</ul> : <p className="sa-hint">{pt(t, 'members.collab.suggestions.none')}</p>}
-            </div>
-
+            {/* Primary Layer 2: Conclusions & suggestions */}
             <div className="sa-instance-section">
               <div className="sa-instance-section-head">
                 <span className="sa-ck-evidence-title">{pt(t, 'members.collab.conclusion.title')}</span>
@@ -2318,6 +2078,291 @@ export function CollaborationsView({ route }) {
                 </div> : null}
               </div> : <p className="sa-hint">{pt(t, 'members.collab.conclusion.none')}</p>}
             </div>
+
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.suggestions.title')}</span>
+                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openSuggestion}>{pt(t, 'members.collab.suggestions.add')}</Button> : null}
+              </div>
+              {selected.suggestions?.length ? <ul className="sa-list">{selected.suggestions.slice().reverse().map(item => <li key={item.id} className="sa-plan-task">
+                <div className="sa-plan-task-head">
+                  <span className="sa-mono">{item.id}</span>
+                  <Tag tone={item.status === 'open' ? 'info' : item.status === 'accepted' ? 'outline' : 'quiet'}>
+                    {pt(t, `members.collab.suggestion.${item.status}`)}
+                  </Tag>
+                  <span className="sa-hint">{pt(t, `members.collab.suggestion.${item.kind}`)} · {item.instanceId ?? '—'}</span>
+                  {!closed && item.status === 'open' ? <>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => { void resolveSuggestion(item, 'accepted') }}>{pt(t, 'members.collab.suggestions.accept')}</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void resolveSuggestion(item, 'rejected') }}>{pt(t, 'members.collab.suggestions.reject')}</Button>
+                  </> : null}
+                </div>
+                {item.note ? <p className="sa-hint">{item.note}</p> : null}
+              </li>)}</ul> : <p className="sa-hint">{pt(t, 'members.collab.suggestions.none')}</p>}
+            </div>
+
+            {/* Primary Layer 3: Member messages (protocol receipts & snapshots folded by default unless delivery failed) */}
+            <div className="sa-instance-section">
+              <div className="sa-instance-section-head">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.messages.title')}</span>
+                {!closed ? <Button size="sm" variant="outline" disabled={busy} onClick={openMessage}>{pt(t, 'members.collab.messages.add')}</Button> : null}
+              </div>
+              {selected.messageGaps?.length ? <div className="sa-plan-task-head" role="status" aria-live="polite">
+                <Tag tone="warning">{pt(t, 'members.collab.messages.gaps')}: {selected.messageGaps.map(([from, to]) => `${from}–${to}`).join(', ')}</Tag>
+                {selected.messageGaps.map(([from, to]) => <Button key={`${from}-${to}`} size="sm" variant="outline" disabled={busy}
+                  onClick={() => { void backfillRange(from, to) }}>{pt(t, 'members.collab.messages.backfill')} {from}–{to}</Button>)}
+              </div> : null}
+              <p className="sa-hint" role="status" aria-live="polite">{messageNotice}</p>
+              {selected.messages?.length ? <ul className="sa-list">{selected.messages.map(item => {
+                const author = messageMembers.find(member => member.id === item.fromInstanceId)
+                const recipient = messageMembers.find(member => member.id === item.toInstanceId)
+                const receipts = Array.isArray(item.receipts) ? item.receipts : []
+                const replies = Array.isArray(item.replyIds) ? item.replyIds : []
+                const snapshot = item.snapshot
+                const taskSnapshot = snapshot?.taskSnapshot
+                const receiptStages = ['delivered', 'read', 'replied', 'resolved']
+                const hasFailedDelivery = receipts.some(r => (r.deliveryStatus ?? 'pending') === 'failed')
+                return <li key={item.id} id={`sa-msg-${item.id}`} tabIndex={-1} className="sa-plan-task" data-message-id={item.id}>
+                  <div className="sa-plan-task-head">
+                    <span className="sa-mono">{item.id}</span>
+                    <Tag tone="quiet">{pt(t, `members.collab.messages.${item.kind}`)}</Tag>
+                    <span className="sa-hint">{author ? `${author.name} (${author.id})` : (item.fromInstanceId ?? pt(t, 'members.collab.messages.fromOperator'))}</span>
+                    {item.toInstanceId ? <span className="sa-hint" data-message-to={item.toInstanceId}>{pt(t, 'members.collab.messages.to')}: {recipient ? `${recipient.name} (${recipient.id})` : item.toInstanceId}</span> : null}
+                    {item.taskId ? <span className="sa-mono">{pt(t, 'members.collab.messages.taskShort')} {item.taskId}</span> : null}
+                    {item.expectedAction ? <span className="sa-hint">{pt(t, 'members.collab.messages.expectedAction')}: {item.expectedAction}</span> : null}
+                    {item.status ? <Tag tone={item.status === 'open' ? 'warning' : item.status === 'resolved' ? 'outline' : 'quiet'}>
+                      {pt(t, `members.collab.messages.status.${item.status}`)}</Tag> : null}
+                    {!closed ? <Button size="sm" variant="ghost" disabled={busy}
+                      onClick={() => openReply(item)}>{pt(t, 'members.collab.messages.reply')}</Button> : null}
+                    {!closed && item.status === 'open' ? <Button size="sm" variant="ghost" disabled={busy}
+                      onClick={() => { void resolveMessage(item) }}>{pt(t, 'members.collab.messages.resolve')}</Button> : null}
+                    <When at={item.at} />
+                  </div>
+                  {item.replyTo ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.replyTo')}:</span>
+                    <Button size="sm" variant="ghost" onClick={() => jumpToMessage(item.replyTo)}>{item.replyTo}</Button>
+                  </div> : null}
+                  {replies.length ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.replies')}:</span>
+                    {replies.map(id => <Button key={id} size="sm" variant="ghost" onClick={() => jumpToMessage(id)}>{id}</Button>)}
+                  </div> : null}
+                  {(() => {
+                    const preview = typeof item.bodyPreview === 'string' ? item.bodyPreview : (typeof item.body === 'string' ? item.body : '')
+                    const legacy = item.originalAvailable === false || item.bodyStatus === 'legacy-unverified'
+                    const truncated = item.truncated === true || legacy
+                    const canFetch = item.originalAvailable === true
+                    return <div data-message-body={item.id} data-body-status={item.bodyStatus ?? 'complete'}>
+                      <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview}</p>
+                      {truncated ? <div className="sa-plan-task-head">
+                        <Tag tone="warning">{legacy ? pt(t, 'members.collab.messages.legacyUnverified') : pt(t, 'members.collab.messages.truncated')}</Tag>
+                        {!legacy ? <span className="sa-hint">{pt(t, 'members.collab.messages.truncatedNotice')}</span> : null}
+                        {canFetch ? <Button size="sm" variant="outline" data-view-original={item.id}
+                          onClick={() => openMessageBody(item)}>{pt(t, 'members.collab.messages.viewOriginal')}</Button> : null}
+                      </div> : null}
+                    </div>
+                  })()}
+                  {item.evidenceRefs?.length ? <div className="sa-plan-task-head">
+                    <span className="sa-hint">{pt(t, 'members.collab.messages.evidence')}:</span>
+                    {item.evidenceRefs.map(ref => <Tag key={ref} tone="quiet">{ref}</Tag>)}
+                  </div> : null}
+                  {item.actionResult ? <p className="sa-hint">{pt(t, 'members.collab.messages.actionResult')}: {item.actionResult}</p> : null}
+                  <ClaimsBlock t={t} claims={item.claims} evidenceBindings={item.evidenceBindings} />
+                  {(snapshot || receipts.length) ? <details className="sa-ck-fold" open={hasFailedDelivery ? true : undefined}>
+                    <summary>{pt(t, 'members.collab.messages.protocol')}</summary>
+                    <div className="sa-ck-fold-body">
+                      {snapshot ? <div className="sa-plan-task-head">
+                        <span className="sa-hint">{pt(t, 'members.collab.messages.snapshot')}: seq {snapshot.seq ?? '—'} · r{snapshot.planRevision ?? '—'}{taskSnapshot ? ` · ${taskSnapshot.id} ${taskSnapshot.title ?? ''}` : ''}</span>
+                      </div> : null}
+                      {receipts.length ? <ul className="sa-list sa-message-receipts">
+                        <li className="sa-hint">{pt(t, 'members.collab.messages.receipts')}</li>
+                        {receipts.map(receipt => {
+                          const receiver = messageMembers.find(member => member.id === receipt.instanceId)
+                          const delivery = receipt.deliveryStatus ?? 'pending'
+                          return <li key={receipt.instanceId} className="sa-plan-task-head" data-receipt-instance={receipt.instanceId}>
+                            <span className="sa-hint">{pt(t, 'members.collab.messages.to')}: {receiver ? `${receiver.name} (${receiver.id})` : receipt.instanceId}</span>
+                            <Tag tone={delivery === 'failed' ? 'warning' : delivery === 'delivered' ? 'outline' : 'quiet'}>
+                              {pt(t, `members.collab.messages.delivery.${delivery}`)}
+                              {delivery === 'failed' && receipt.lastDeliveryError ? ` · ${receipt.lastDeliveryError}` : ''}
+                            </Tag>
+                            {receiptStages.map(stage => {
+                              const at = receipt[`${stage}At`]
+                              return <span key={stage} className="sa-hint" data-receipt-stage={stage}>
+                                {pt(t, `members.collab.messages.receipt.${stage}`)}: {at
+                                  ? <When at={at} />
+                                  : pt(t, 'members.collab.messages.receiptPending')}
+                              </span>
+                            })}
+                            {!closed && delivery === 'delivered' && !receipt.readAt ? <Button size="sm" variant="ghost" disabled={busy}
+                              onClick={() => { void readMessage(item, receipt) }}>{pt(t, 'members.collab.messages.markRead')}</Button> : null}
+                            {!closed && delivery === 'failed' ? <Button size="sm" variant="outline" disabled={busy}
+                              onClick={() => { void retryMessage(item, receipt) }}>{pt(t, 'members.collab.messages.retry')}</Button> : null}
+                          </li>
+                        })}
+                      </ul> : null}
+                    </div>
+                  </details> : null}
+                </li>
+              })}</ul> : <p className="sa-hint">{pt(t, 'members.collab.messages.none')}</p>}
+            </div>
+
+            {/* Secondary Layer: Automation Policies & Protocol Diagnostics (collapsed by default) */}
+            <details className="sa-coord-diag sa-ck-ledger-fold"
+              open={Boolean(selected.runningWakeup || collabBudget.holds?.some(h => h.state !== 'reserved')) ? true : undefined}>
+              <summary className="sa-ck-ledger-fold-summary">
+                <span className="sa-ck-evidence-title">{pt(t, 'members.collab.diag.title')}</span>
+                <span className="sa-hint">{pt(t, 'members.collab.diag.hint')}</span>
+              </summary>
+              <div className="sa-ck-ledger-fold-body">
+                <div className="sa-instance-section">
+                  <div className="sa-instance-section-head">
+                    <span className="sa-ck-evidence-title">{pt(t, 'members.collab.policy.title')}</span>
+                    <div className="sa-coord-presets">
+                      <Button size="sm" variant={!autoAdoptOn && !autoAdoptInitialOn && !autoDispatchOn && !autoAcceptConclusionOn ? 'primary' : 'outline'}
+                        disabled={busy || closed}
+                        onClick={() => { void togglePolicy({ autoAdopt: [], autoWake: false, autoRun: false, autoDispatch: false, autoAcceptConclusion: false }) }}>
+                        {pt(t, 'members.collab.policy.modeManual')}
+                      </Button>
+                      <Button size="sm" variant={autoAdoptOn && !autoAdoptInitialOn && !autoAcceptConclusionOn ? 'primary' : 'outline'}
+                        disabled={busy || closed}
+                        onClick={() => { void togglePolicy({ autoAdopt: ['ordinary'], autoWake: true, autoRun: true, autoDispatch: true, autoAcceptConclusion: false }) }}>
+                        {pt(t, 'members.collab.policy.modeGuided')}
+                      </Button>
+                      <Button size="sm" variant={autoAdoptOn && autoAdoptInitialOn && autoDispatchOn && autoAcceptConclusionOn ? 'primary' : 'outline'}
+                        disabled={busy || closed}
+                        onClick={() => { void togglePolicy({ autoAdopt: ['ordinary', 'initial'], autoWake: true, autoRun: true, autoDispatch: true, autoAcceptConclusion: true }) }}>
+                        {pt(t, 'members.collab.policy.modeAuto')}
+                      </Button>
+                    </div>
+                  </div>
+                  <details className="sa-ck-fold">
+                    <summary>{pt(t, 'members.collab.policy.fineGrained')}</summary>
+                    <div className="sa-ck-fold-body sa-check-row">
+                      <label className="sa-check"><input type="checkbox" checked={autoAdoptOn} disabled={busy || closed}
+                        onChange={event => { void togglePolicy({ autoAdopt: [
+                          ...(event.target.checked ? ['ordinary'] : []),
+                          ...(autoAdoptInitialOn ? ['initial'] : []),
+                        ] }) }} />
+                        {pt(t, 'members.collab.form.autoAdopt')}</label>
+                      <label className="sa-check"><input type="checkbox" checked={autoAdoptInitialOn} disabled={busy || closed}
+                        onChange={event => { void togglePolicy({ autoAdopt: [
+                          ...(autoAdoptOn ? ['ordinary'] : []),
+                          ...(event.target.checked ? ['initial'] : []),
+                        ] }) }} />
+                        {pt(t, 'members.collab.form.autoAdoptInitial')}</label>
+                      <label className="sa-check"><input type="checkbox" checked={autoWakeOn} disabled={busy || closed}
+                        onChange={event => { void togglePolicy({ autoWake: event.target.checked }) }} />
+                        {pt(t, 'members.collab.form.autoWake')}</label>
+                      <label className="sa-check"><input type="checkbox" checked={autoRunOn} disabled={busy || closed}
+                        onChange={event => { void togglePolicy({ autoRun: event.target.checked }) }} />
+                        {pt(t, 'members.collab.form.autoRun')}</label>
+                      <label className="sa-check"><input type="checkbox" checked={autoDispatchOn} disabled={busy || closed}
+                        onChange={event => { void togglePolicy({ autoDispatch: event.target.checked }) }} />
+                        {pt(t, 'members.collab.form.autoDispatch')}</label>
+                      <label className="sa-check"><input type="checkbox" checked={autoAcceptConclusionOn} disabled={busy || closed}
+                        onChange={event => { void togglePolicy({ autoAcceptConclusion: event.target.checked }) }} />
+                        {pt(t, 'members.collab.form.autoAcceptConclusion')}</label>
+                    </div>
+                  </details>
+                </div>
+
+                <div className="sa-instance-section">
+                  <div className="sa-instance-section-head">
+                    <span className="sa-ck-evidence-title">{pt(t, 'members.collab.events.title')}</span>
+                    <span className="sa-hint">{pt(t, 'members.collab.events.pending', { count: selected.pendingEvents?.length ?? 0 })}</span>
+                    {!closed && selected.status !== 'paused' && !unavailable && !selected.runningWakeup && (selected.pendingEvents?.length ?? 0) > 0
+                      ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void wake() }}>{pt(t, 'members.collab.events.wake')}</Button> : null}
+                  </div>
+                  {selected.runningWakeup ? <div className="sa-plan-card">
+                    <div className="sa-plan-task-head">
+                      <span className="sa-mono">{selected.runningWakeup.id}</span>
+                      <span className="sa-plan-task-title">{pt(t, 'members.collab.events.waking', {
+                        id: selected.runningWakeup.id, count: selected.runningWakeup.eventIds?.length ?? 0 })}</span>
+                      {!closed && selected.status !== 'paused' && !unavailable ? <Button size="sm" variant="primary" disabled={busy}
+                        onClick={() => { void runCoordinator() }}>{pt(t, 'members.collab.events.runModel')}</Button> : null}
+                      {!closed ? <Button size="sm" variant="outline" disabled={busy}
+                        onClick={() => { void finishWakeup() }}>{pt(t, 'members.collab.events.finish')}</Button> : null}
+                    </div>
+                    {selected.runningWakeup.reason ? <p className="sa-hint">{selected.runningWakeup.reason}</p> : null}
+                  </div> : null}
+                  {!(selected.runningWakeup || (selected.pendingEvents?.length ?? 0) > 0) && !closed && !unavailable
+                    ? <p className="sa-hint">{pt(t, 'members.collab.events.idle')}</p> : null}
+                  {selected.events?.length ? <details className="sa-role-audit"><summary>{t('history')}</summary>
+                    <ul className="sa-list">{selected.events.slice().reverse().slice(0, 40).map(event => <li key={event.id} className="sa-instance-event">
+                      <span className="sa-mono">{event.id}</span>
+                      <span>{pt(t, eventKindKey(event.kind), { kind: event.kind })}</span>
+                      <span className="sa-hint">{eventSummary(event)}</span>
+                      <Tag tone={event.status === 'pending' ? 'info' : event.status === 'delivered' ? 'warning' : 'quiet'}>
+                        {pt(t, `members.collab.event.${event.status}`)}
+                      </Tag>
+                      <When at={event.at ?? event.createdAt} />
+                    </li>)}</ul>
+                  </details> : <p className="sa-hint">{pt(t, 'members.collab.events.none')}</p>}
+                </div>
+
+                {selected.coordinator ? <div className="sa-instance-section">
+                  <div className="sa-coordination-card">
+                    <span className="sa-hint">{pt(t, 'members.collab.coordinator.roleLine', {
+                      name: selected.coordinator.role?.name ?? selected.coordinator.roleId,
+                      version: selected.coordinator.roleVersion,
+                      status: selected.coordinator.role?.status ?? selected.coordinator.roleStatus ?? '' })}</span>
+                    {selected.coordinator.handoff ? <>
+                      <span className="sa-hint">{pt(t, 'members.collab.coordinator.handoff', {
+                        from: selected.coordinator.handoff.from, reason: selected.coordinator.handoff.reason ?? '' })}</span>
+                      <HandoffPackageView packageRef={selected.coordinator.handoff.packageRef} legacy />
+                    </> : null}
+                    <BridgeView goalId={selected.goalId ?? selected.goal?.id ?? ''} collabId={selected.id} showHandoff />
+                    <span className="sa-hint sa-mono">{budgetText}</span>
+                    {collabBudget.holds?.map(hold => <span key={hold.id} className="sa-hint sa-mono">
+                      {pt(t, hold.state === 'reserved' ? 'members.collab.budget.pending' : 'members.collab.budget.reconcile')} · {hold.id}
+                    </span>)}
+                    <span className="sa-ck-evidence-title">{pt(t, 'members.collab.run.title')}</span>
+                    {coordinatorRuns.length ? <ul className="sa-list">{coordinatorRuns.map((run, index) => {
+                      const statusKey = runStatusKey(run.status)
+                      const tokens = Math.max(0, Number(run.usage?.total_tokens ?? run.usage?.tokens) || 0)
+                      const actionKey = run.action ? `members.collab.events.modelAction.${run.action}` : ''
+                      return <li key={run.id ?? `run-${index}`} className="sa-instance-event">
+                        <span className="sa-mono">{run.id ?? '—'}</span>
+                        <Tag tone={run.status === 'failed' ? 'warning' : run.status === 'succeeded' ? 'outline' : 'info'}>
+                          {statusKey ? pt(t, statusKey) : String(run.status ?? '—')}
+                        </Tag>
+                        {run.action ? <span>{MODEL_ACTIONS.includes(run.action) ? pt(t, actionKey) : run.action}</span> : null}
+                        <span className="sa-hint">{pt(t, 'members.collab.run.tokens', { tokens })}</span>
+                        <When at={run.finishedAt ?? run.startedAt} />
+                      </li>
+                    })}</ul> : <span className="sa-hint">{pt(t, 'members.collab.run.none')}</span>}
+                  </div>
+                </div> : <span className="sa-hint sa-mono">{budgetText}</span>}
+
+                {archiveEntries.length ? <div className="sa-instance-section" data-field="coord-stale-archive">
+                  <div className="sa-instance-section-head">
+                    <span className="sa-ck-evidence-title">{pt(t, 'members.collab.stale.archive.title')}</span>
+                    {archiveEntries.length > 3 ? <Button size="sm" variant="outline" aria-expanded={showArchive}
+                      onClick={() => setShowArchive(current => !current)}>
+                      {pt(t, showArchive ? 'members.collab.stale.archive.hide' : 'members.collab.stale.archive.show', { count: archiveEntries.length })}
+                    </Button> : null}
+                  </div>
+                  <table className="sa-ck-wf-archive-table sa-ck-wrap">
+                    <thead><tr>
+                      <th>{pt(t, 'members.collab.stale.archive.target')}</th>
+                      <th>{pt(t, 'members.collab.stale.archive.version')}</th>
+                      <th>{pt(t, 'members.collab.stale.archive.kind')}</th>
+                      <th>{pt(t, 'members.collab.stale.archive.arrivedAt')}</th>
+                      <th>{pt(t, 'members.collab.stale.archive.source')}</th>
+                      <th>{pt(t, 'members.collab.stale.archive.reason')}</th>
+                    </tr></thead>
+                    <tbody>
+                      {visibleArchive.map(entry => <tr key={entry.id ?? entry.key} data-stale-archive-key={entry.key}>
+                        <td><span className="sa-mono">{entry.goalId ?? '—'}</span>{entry.target ? <><br /><span className="sa-mono">{entry.target}</span></> : null}</td>
+                        <td className="sa-mono">{archiveVersionText(entry.version)}</td>
+                        <td>{archiveKindText(entry.inputKind)}</td>
+                        <td className="sa-mono">{entry.arrivedAt ?? '—'}</td>
+                        <td className="sa-mono">{archiveSourceText(entry.source)}</td>
+                        <td>{pt(t, 'members.collab.stale.archive.note', { at: entry.arrivedAt ?? '—', reason: entry.reason ?? entry.reasonCode ?? '—' })}</td>
+                      </tr>)}
+                    </tbody>
+                  </table>
+                </div> : null}
+              </div>
+            </details>
           </> : <EmptyState title={pt(t, 'members.collab.empty')} hint={pt(t, 'members.collab.emptyHint')} />}
         </div>
       </div>

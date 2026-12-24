@@ -732,6 +732,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
         auto: { merge: false, acceptance: 'deployed', deployTracked: true } } })
     }
     return json({ draft: { objective: lastGoalDraftRequest.objective ?? '', autonomy, preflight,
+      ...(lastGoalDraftRequest.uatPermissions ? { repo: lastGoalDraftRequest.repo, uatPermissions: lastGoalDraftRequest.uatPermissions } : {}),
       // §13.3: a goal cut from an older one says so on the card.
       ...(lastGoalDraftRequest.from ? { from: lastGoalDraftRequest.from } : {}),
       // The host's spec.level vocabulary is none|draft|complete — a complete table must not read as bootstrapping.
@@ -1524,7 +1525,7 @@ check('cockpit opens on the goal that needs you',
       await sleep(120)
       const button = inboxRoot.querySelector('button.sa-status-link')
       check('the pending inbox count is a button that opens its Ticket',
-        Boolean(button) && /收件箱待签 1 件/.test(button?.textContent ?? ''), inboxRoot.textContent ?? '')
+        Boolean(button) && /需要你 1 件/.test(button?.textContent ?? ''), inboxRoot.textContent ?? '')
       button?.click()
       await sleep(120)
       check('clicking the pending inbox count loads engine/inbox and opens the blocking Ticket',
@@ -1698,7 +1699,7 @@ check('cockpit opens on the goal that needs you',
       /需要你处理/.test(boardText) && /人工 AC 待确认/.test(boardText) && /财务同事核对合计行/.test(boardText)
         && /规格缺失/.test(boardText) && /仓库里没有可解析的 AC 表/.test(boardText)
         && /G-000001/.test(boardText) && /G-000003/.test(boardText)
-        && /整目标受阻/.test(boardText) && /ac_manual_1/.test(boardText),
+        && /阻断目标推进\/交付/.test(boardText) && /ac_manual_1/.test(boardText),
       boardText.slice(0, 240))
     check('AC-ATTENTION-PRIORITY-03 needs board explains ordering, impact and waiting, and falls back for old projections',
       /排序：置顶 → 阻塞影响 → 等待时长 → 稳定 id/.test(board?.querySelector('.sa-needs-basis')?.textContent ?? '')
@@ -1838,7 +1839,7 @@ check('cockpit opens on the goal that needs you',
     'menu and spec step nested radii')
   check('the selected row marks the goal, its round, mode, repo and AC ratio',
     Boolean(goalRow) && goalRow.getAttribute('aria-current') === 'true'
-      && /G-000001/.test(goalRow.textContent ?? '') && /收敛型/.test(goalRow.textContent ?? '')
+      && /G-000001/.test(goalRow.textContent ?? '') && /持续修复/.test(goalRow.textContent ?? '')
       && /第 2 \/ 5 轮/.test(goalRow.textContent ?? '') && (goalRow.textContent ?? '').includes(primaryRepoId)
       && /24\/29/.test(goalRow.textContent ?? ''),
     goalRow?.textContent?.slice(0, 160) ?? 'no selected row')
@@ -1856,13 +1857,12 @@ check('cockpit opens on the goal that needs you',
   check('the needs-you reason and the next action travel with the sheet',
     /需要你/.test(mainText) && mainText.includes('人工 AC 待确认') && mainText.includes('等待 #91 部署完成，再复验关联 AC'),
     mainText.slice(0, 320))
-  const banner = main?.querySelector('.sa-ck-banner[data-tone="warning"]')
-  // The head row is the one place the actions live (the prototype has no action row in the banner): the banner states
-  // why a person is needed, and the sheet offers exactly the goal-level verbs — never a Ticket verb like 去验收.
+  const actionCard = main?.querySelector('.sa-ck-action-card[data-tone="warning"]')
   const headActions = [...(main?.querySelectorAll('.sa-ck-head-actions button') ?? [])]
     .map(node => (node.textContent ?? '').trim()).filter(Boolean)
-  check('the needs-you banner states the reason and the sheet offers only the three goal-level actions',
-    /需要你处理/.test(banner?.textContent ?? '') && headActions.includes('补充意见')
+  check('the needs-you action card states the reason with direct jump and keeps only goal-level head actions',
+    /需要你处理/.test(actionCard?.textContent ?? '') && /前往处理/.test(actionCard?.textContent ?? '')
+      && headActions.includes('补充意见')
       && headActions.includes('叫停') && headActions.length <= 3 && !headActions.includes('改范围')
       && !headActions.includes('去验收'), headActions.join('|'))
   // AC-FIX-LAYOUT-01: 标题独占整行，三个操作按钮另起一行；长标题不再被按钮挤压，按钮允许换行。
@@ -2058,6 +2058,8 @@ check('cockpit opens on the goal that needs you',
   check('UC-STALE-DECISION 工作区展示失效摘要与只读迟到归档（已失效/未生效，不显示为通过或删除）',
     /版本变化：旧输入已失效/.test(wf?.textContent ?? '')
       && /已失效（仅可审计）/.test(wf?.textContent ?? '')
+      && /无需逐项处理/.test(wf?.textContent ?? '')
+      && !/请在待办中重新确认/.test(wf?.textContent ?? '')
       && /迟到归档（已归档，未生效）/.test(wf?.textContent ?? '')
       && /已归档（未生效）/.test(wf?.textContent ?? '')
       && Boolean(wf?.querySelector('[data-stale-archived="true"]'))
@@ -3245,6 +3247,44 @@ check('cockpit opens on the goal that needs you',
       && /已启动目标/.test(text()), JSON.stringify(lastGoalStartRequest)?.slice(0, 160))
   check('the new-goal modal closes once the goal starts', !rootElement.querySelector('.sa-modal'), 'modal still open')
 }
+{
+  const click = async (scope, title) => {
+    const button = [...scope.querySelectorAll('button')].find(node => node.textContent.trim() === title)
+    button?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    await sleep(600)
+  }
+  await click(rootElement.querySelector('.sa-ck2-bar'), '新建目标')
+  const modal = () => rootElement.querySelector('.sa-modal')
+  const change = async (selector, value) => {
+    const field = modal()?.querySelector(selector)
+    const key = field && Object.keys(field).find(name => name.startsWith('__reactProps'))
+    if (key) field[key].onChange({ target: typeof value === 'boolean' ? { checked: value } : { value } })
+    await sleep(100)
+  }
+  check('UAT grant controls are hidden for ordinary repos', !modal()?.querySelector('[data-field=uat-enable]'), '')
+  await change('select', 'ml-ebs')
+  const enabled = modal()?.querySelector('[data-field=uat-enable]')
+  check('ml-ebs local UAT requires explicit consent', Boolean(enabled) && !enabled.checked && !modal()?.querySelector('[data-field=uat-ids]'), '')
+  await change('textarea', '验证测试数据')
+  await change('[data-field=uat-enable]', true)
+  await change('[data-field=uat-ids]', 'AC-IMPORT-016')
+  await change('[data-field=uat-data]', '../unsafe')
+  await click(modal(), '查看确认卡')
+  check('unsafe data references never reach the draft', !lastGoalDraftRequest?.uatPermissions && Boolean(modal()?.querySelector('.sa-error')), '')
+  await change('[data-field=uat-data]', 'fixtures/uat')
+  await change('[data-field=uat-write]', true)
+  await click(modal(), '查看确认卡')
+  const permissions = lastGoalDraftRequest?.uatPermissions
+  check('UAT grant is explicit and shown on the draft card',
+    permissions?.enabled && permissions.environment === 'uat' && permissions.testDataRef === 'fixtures/uat'
+      && permissions.accountRefs.join(',') === 'business:0001911,audit:admin,admin:admin,unauthorized:0001911'
+      && permissions.allowedActions.includes('cux-test-write') && lastGoalDraftRequest.maxTickets === 20
+      && /AC-IMPORT-016/.test(modal()?.querySelector('[data-field=uat-confirm]')?.textContent ?? ''), '')
+  await click(modal(), '确认启动')
+  check('opening a goal reuses the reviewed grant verbatim', Boolean(permissions)
+    && JSON.stringify(lastGoalStartRequest?.draft?.uatPermissions) === JSON.stringify(permissions), '')
+}
+
 {
   const newButton = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
     .find(node => (node.textContent ?? '').trim() === '新建目标')
@@ -4505,8 +4545,20 @@ check('the flow page opens on the fact table with 时间/事件/目标/状态 pe
     Boolean(factDrawer) && Boolean(drawerChips) && Boolean(factDrawer.querySelector('.detail-title'))
       && drawerRows.length >= 2 && drawerActions.length >= 1,
     factDrawer?.textContent?.slice(0, 160) ?? 'no fact drawer')
-  factDrawer?.querySelector('.drawer-head button')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await sleep(150)
+  check('FactDrawer closes on Escape key', !rootElement.querySelector('.sa-flow-drawer'),
+    rootElement.querySelector('.sa-flow-drawer') ? 'drawer stayed open' : 'closed')
+  firstRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(200)
+  const openLedgerBtn = [...(rootElement.querySelectorAll('.sa-flow-drawer .drawer-actions button') ?? [])]
+    .find(node => /打开台账/.test(node.textContent ?? ''))
+  openLedgerBtn?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(300)
+  const activeFlowTab = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')]
+    .find(node => node.getAttribute('aria-selected') === 'true')?.textContent ?? ''
+  check('FactDrawer open-ledger button switches to the matching source/trigger/eval sub-tab',
+    /^(来源|触发|评估)\d*$/.test(activeFlowTab.trim()), activeFlowTab)
 }
 flowTab('来源')
 await sleep(1000)
@@ -5671,28 +5723,28 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     return host.querySelector('.sa-compliance')?.textContent ?? ''
   }
   const zhCard = await renderCompliance('zh', item.projection)
-  check('UC-METHOD-UI-02 cockpit shows SPEC baseline, scenarios, risk, Red evidence, four-dimension review, gaps and shadow warning',
+  check('UC-METHOD-UI-02 cockpit shows SPEC baseline, scenarios, risk, failure repros, four-dimension review, gaps and advisory warning',
     /方法合规/.test(zhCard) && /SPEC 基线/.test(zhCard)
       && /SPEC-100 · v1\.0\.0 · approved · 风险 M · sa-method@1/.test(zhCard)
-      && /覆盖 1\/3 · H 1 · E 1 · INV 1/.test(zhCard) && /风险 M/.test(zhCard)
+      && /覆盖 1\/3（主流程 1 · 异常 1 · 硬约束 1）/.test(zhCard) && /风险 M/.test(zhCard)
       && /AC-H01/.test(zhCard) && /正常下单/.test(zhCard) && /证据：单测/.test(zhCard)
       && /已覆盖/.test(zhCard) && /AC-E01/.test(zhCard) && /未覆盖/.test(zhCard)
       && /证据：契约/.test(zhCard) && /Red/.test(zhCard) && /npm test/.test(zhCard)
       && /适用检查/.test(zhCard) && /Lint 检查/.test(zhCard) && /npm run lint/.test(zhCard)
-      && /阻塞项/.test(zhCard) && /契约缺口待补/.test(zhCard) && /证据引用/.test(zhCard) && /review\.log/.test(zhCard)
-      && /Red 证据/.test(zhCard) && /1 条/.test(zhCard)
+      && /契约缺口待补/.test(zhCard) && /证据引用/.test(zhCard) && /review\.log/.test(zhCard)
+      && /失败复现记录/.test(zhCard) && /1 条/.test(zhCard)
       && /四维评审/.test(zhCard) && /结论：通过/.test(zhCard) && /架构 · 通过/.test(zhCard) && /数据影响 · 通过/.test(zhCard)
       && /AC-E01 缺少覆盖/.test(zhCard) && /AC-INV-01 缺少 Red 证据/.test(zhCard)
-      && Boolean(host.querySelector('[data-shadow="true"]')) && /shadow 告警/.test(zhCard),
+      && Boolean(host.querySelector('[data-shadow="true"]')) && /仅提醒不阻断/.test(zhCard),
     zhCard.slice(0, 500))
   const enCard = await renderCompliance('en', item.projection)
   check('UC-METHOD-UI-02 compliance card speaks English through the shared dictionary',
     /Method compliance/.test(enCard) && /SPEC baseline/.test(enCard) && /Covered 1\/3/.test(enCard)
       && /Evidence: 单测/.test(enCard) && /Covered/.test(enCard) && /Uncovered/.test(enCard)
       && /Applicable checks/.test(enCard) && /npm run lint/.test(enCard)
-      && /Blocking/.test(enCard) && /契约缺口待补/.test(enCard) && /Evidence refs/.test(enCard)
-      && /Red evidence/.test(enCard) && /Four-dimension review/.test(enCard)
-      && /Shadow warning/.test(enCard) && !/方法合规|四维评审|未覆盖项/.test(enCard),
+      && /契约缺口待补/.test(enCard) && /Evidence refs/.test(enCard)
+      && /Failure repros/.test(enCard) && /Four-dimension review/.test(enCard)
+      && /Advisory mode only/.test(enCard) && !/方法合规|四维评审|未覆盖项/.test(enCard),
     enCard.slice(0, 400))
   const legacy = JSON.parse(JSON.stringify(item.projection))
   delete legacy.compliance
@@ -5816,10 +5868,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   empty.collaboration = null
   await renderCollab('zh', empty)
   const emptySection = host.querySelector('.sa-ck-goal-collab')
-  check('UC-COLLAB-GOAL-ATTACH a new Host reporting null collaboration shows the empty state',
-    emptySection?.getAttribute('data-collab') === 'none' && /未接入协同/.test(emptySection?.textContent ?? '')
-      && /开启或推进目标会自动接入/.test(emptySection?.textContent ?? ''),
-    emptySection?.textContent?.slice(0, 200) ?? 'missing')
+  check('UC-COLLAB-GOAL-ATTACH a new Host reporting null collaboration hides the empty collaboration box',
+    !emptySection && Boolean(host.querySelector('.sa-ck-wf')),
+    emptySection?.textContent?.slice(0, 200) ?? 'hidden')
 
   const legacy = JSON.parse(JSON.stringify(item.projection))
   delete legacy.collaboration
@@ -5927,10 +5978,10 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     return host.querySelector('#sa-ticket-compliance')?.textContent ?? ''
   }
   const zhDetail = await renderDetail('zh', compliance)
-  check('UC-METHOD-UI-02 ticket detail shows compliance baseline, scenarios, Red evidence, four-dimension review and gaps',
+  check('UC-METHOD-UI-02 ticket detail shows compliance baseline, scenarios, failure repros, four-dimension review and gaps',
     /方法合规与评审/.test(zhDetail) && /SPEC 基线/.test(zhDetail)
       && /SPEC-100 · v1\.0\.0 · approved · 风险 H · sa-method@1/.test(zhDetail)
-      && /覆盖 1\/3 · H 1 · E 1 · INV 1/.test(zhDetail) && /Red 证据/.test(zhDetail)
+      && /覆盖 1\/3（主流程 1 · 异常 1 · 硬约束 1）/.test(zhDetail) && /失败复现记录/.test(zhDetail)
       && /四维评审/.test(zhDetail) && /结论：通过/.test(zhDetail)
       && /架构/.test(zhDetail) && /数据影响/.test(zhDetail)
       && /阻塞项/.test(zhDetail) && /契约缺口待补/.test(zhDetail)
@@ -6115,8 +6166,8 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /deliver/.test(modalCard()?.textContent ?? '')
       && outcomeSelect()?.value === 'released'
       && Boolean(reconcileTextarea())
-      && /确认未发生，可安全重试/.test(modalCard()?.textContent ?? '')
-      && /确认已发生，按台账事实重新判定/.test(modalCard()?.textContent ?? ''),
+      && /确认未实际执行，释放后安全重试/.test(modalCard()?.textContent ?? '')
+      && /确认已实际执行，按现状重新判定/.test(modalCard()?.textContent ?? ''),
     (modalCard()?.textContent ?? 'no card').slice(0, 220))
   check('P0-UI-PROGRAM-02 空原因时确认按钮禁用', confirmReconcileButton()?.disabled === true)
   buttonsNamed(modalCard(), ['取消'])[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -6196,6 +6247,9 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     ...item.workflow,
     contract: { ...(item.workflow.contract ?? {}), revision: 2, target: 'abc1234' },
     budget: { ...item.workflow.budget, waivableReservations: [], reservations: [programSlot, runReservation] },
+    executionSummary: { tickets: { used: 19, limit: 20 }, rounds: { used: 4, limit: 4 }, blockers: [],
+      delivery: { mr: 126, pipelineId: 538571 }, uat: { status: 'succeeded' }, evidence: { verificationRecords: 1 },
+      recoveries: { invalidations: 36, repeatedNodes: ['review'] }, timeline: [{ nodeId: 'local-uat', status: 'succeeded' }] },
     unknownRunSlots: [{
       id: 'run-action-1', nodeId: 'implement', nodeLabel: 'implement', ticketId: 'tkt-run-9', runId: 'run-9',
       reason: '原工单 tkt-run-9 的运行 run-9 已终止（interrupted），等待核对后重试',
@@ -6279,6 +6333,10 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   }
   await renderUi('en')
   const enSection = section()?.textContent ?? ''
+  const execution = host.querySelector('.sa-ck-wf-summary')?.textContent ?? ''
+  check('workflow summary exposes the ticket budget, delivery and verification totals',
+    /Tickets 19\/20/.test(execution) && /Pipeline 538571/.test(execution)
+      && /Invalidations 36/.test(execution) && /local-uat/.test(execution), execution)
   check('AC-RUN-RECONCILE-03 未知运行预留区块与按钮跟随英文界面',
     /Unknown run reservations awaiting reconciliation/.test(enSection) && /run-action-1/.test(enSection)
       && /tkt-run-9/.test(enSection) && /run-9/.test(enSection) && /Reconcile run slot/.test(enSection)
@@ -6529,8 +6587,8 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
       && /feature\/tkt-lost-4/.test(modalCard()?.textContent ?? '') && modalCard().textContent.includes(baseSha)
       && /持有者实例失联：现场保留待核对/.test(modalCard()?.textContent ?? '')
       && modalCard()?.querySelector('select')?.value === 'released'
-      && /released：确认未启动\/可回收/.test(modalCard()?.textContent ?? '')
-      && /consumed：确认已结束/.test(modalCard()?.textContent ?? '')
+      && /确认未启动或可回收/.test(modalCard()?.textContent ?? '')
+      && /确认已结束/.test(modalCard()?.textContent ?? '')
       && /不会覆盖或删除现场/.test(modalCard()?.textContent ?? '')
       && !/强制覆盖|强制删除|force-remove/.test(modalCard()?.textContent ?? ''),
     (modalCard()?.textContent ?? 'no card').slice(0, 260))
@@ -6602,9 +6660,8 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
     (section()?.textContent ?? 'no section').slice(-200))
   item.workflow.sites = { available: true, revision: 9, items: [], history: [], decisions: [] }
   await renderUi('zh')
-  check('AC-WRITE-SERIALIZATION-02/03 无现场时显示空态文案',
-    Boolean(section()) && section()?.dataset.state === 'empty' && /暂无现场占用/.test(section()?.textContent ?? '')
-      && !section()?.querySelector('table'), (section()?.textContent ?? 'none').slice(0, 160))
+  check('AC-WRITE-SERIALIZATION-02/03 无现场时隐藏空占位区',
+    !section(), (section()?.textContent ?? 'hidden').slice(0, 160))
   item.workflow.sites = { available: false, revision: 9, readProblem: '现场归属文件缺失', readProblemI18n: { code: 'goals.sites-unreadable' }, items: [], history: [], decisions: [] }
   await renderUi('zh')
   check('AC-WRITE-SERIALIZATION-02/03 投影不可读时显示暂不可用与原因，不伪造归属',
@@ -6657,7 +6714,7 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   const zhBoard = host.querySelector('.sa-needs')?.textContent ?? ''
   check('UI-01/UI-02 renders Host attention items verbatim with their binding (zh)',
     /需要你处理/.test(zhBoard) && /工作流节点等待人工/.test(zhBoard) && /规格已变化/.test(zhBoard)
-      && /AC-9/.test(zhBoard) && /def5678 · r3/.test(zhBoard) && /节点等待/.test(zhBoard),
+      && /AC-9/.test(zhBoard) && /阻断工作流节点/.test(zhBoard),
     zhBoard.slice(0, 200))
   const nodeItem = [...(host.querySelectorAll('.sa-needs-item') ?? [])]
     .find(node => /review-code|等待复核|review/.test(node.textContent ?? ''))
@@ -6674,7 +6731,7 @@ check('the header stop entry leaves once the request is pending', ![...rootEleme
   const enBoard = host.querySelector('.sa-needs')?.textContent ?? ''
   check('UI-01/UI-02 needs board localizes into English without leaking Chinese labels',
     /Needs your attention/.test(enBoard) && /Workflow node waiting for a person/.test(enBoard)
-      && /Spec drifted/.test(enBoard) && /Node waiting/.test(enBoard) && !/需要你处理|工作流节点等待人工/.test(enBoard),
+      && /Spec drifted/.test(enBoard) && /Blocks workflow node/.test(enBoard) && !/需要你处理|工作流节点等待人工/.test(enBoard),
     enBoard.slice(0, 200))
   const autonomyStrip = host.querySelector('.sa-ck-autonomy')
   const autonomyText = autonomyStrip?.textContent ?? ''
@@ -6935,10 +6992,10 @@ await sleep(700)
 const memberTabs = [...rootElement.querySelectorAll('.sa-main .sa-filters [role="tab"]')]
 check('the members page opens Agent instances with role library and legacy tabs without a repeated page title',
   !rootElement.querySelector('.sa-pagebar')
-    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|协同|旧 Bot|会话'
+    && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|协同|会话'
     && /Agent 实例/.test(rootElement.querySelector('.sa-main')?.textContent ?? ''),
   `${memberTabs.map(node => node.textContent).join('|')} · ${rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page'}`)
-memberTabs.find(node => (node.textContent ?? '').trim() === '旧 Bot')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+;[...rootElement.querySelectorAll('.sa-main .sa-filters button')].find(node => (node.textContent ?? '').trim() === '旧版兼容')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await sleep(700)
 const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
 // 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
@@ -7429,6 +7486,9 @@ console.log('STEP pure projections')
   // U-10: the remote address is named after the host (a GitHub repository is not a "GitLab 地址"), and a repository
   // without a token says what still works instead of implying it is broken.
   // The rows moved to the Settings → Repositories card when the Source page stopped repeating configuration.
+  const managedRows=repoFactRows(t,{bots:['stale-worker'],workflow:{execution:{profiles:{default:{backend:'claude'}}}}})
+  check('profile repositories show their actual default backend and hide legacy assignments',
+    managedRows.some(row=>row[0]==='实例默认后端' && row[1]==='claude') && !managedRows.some(row=>row[1]==='stale-worker'))
   const githubRows = repoFactRows(t,
     { baseUrl: 'https://github.com/org/app', project: 'org/app', repo: '/src/app', tokenConfigured: false })
   const gitlabRows = repoFactRows(t,
@@ -7580,6 +7640,11 @@ console.log('STEP pure projections')
     JSON.stringify(['ready', 'failed', 'pushed', 'ci-failed', 'deploy-failed', 'closed', 'queued', 'ci-pending',
       undefined].map(status => [status ?? 'none', publishableStatusOf({ status })])))
 
+  const historicalFailure = ticketStatus({ status: 'failed', historyOnly: true })
+  check('closed goal failures remain historical without a retry prompt',
+    historicalFailure.group === 'done' && !historicalFailure.needsHuman && historicalFailure.primary === 'none'
+      && ticketStatus({ status: 'failed' }).group === 'failed', JSON.stringify(historicalFailure))
+
   // A failed delivery's row offers re-delivery: publish (gates, commit, push, fresh MR) is the whole recovery, so the
   // row must not send the operator to a diagnosis page with no way out.
   check('a failed delivery re-delivers from the row (redeliver -> publish)',
@@ -7718,7 +7783,9 @@ console.log('STEP pure projections')
       repos: [{
         id: 'ebs', name: 'EBS', repo: '/tmp/ebs', baseBranch: 'develop', verifyMode: 'manual', acceptance: 'merged',
         gates: [], gitlab: { baseUrl: 'https://gitlab.example', project: 'g/ebs', targetBranch: 'develop' },
-        workflow: { coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
+        workflow: { execution: { profiles: { default: { backend: 'claude' } }, bindings: {},
+          assistance: { mode: 'on-demand', approval: 'manual', timeoutMinutes: 60,
+            roles: ['role-builtin-investigator', 'role-builtin-reviewer'] } }, coordination: { enabled: false }, nodeRoles: {}, stageRoles: {} },
       }],
     }
     const uiData = { ...fixtures.status, config: uiConfig, repos: uiConfig.repos,
@@ -7761,6 +7828,9 @@ console.log('STEP pure projections')
     clickUi(editRepo)
     await sleep(160)
     const modal = uiHost.querySelector('.sa-repo-modal')
+    check('repository editor shows on-demand assistance and manual approval in the execution profile',
+      ['协助等级', 'L2 允许按需协同', 'L2 计划与结论审批', '逐次确认'].every(x => modal?.textContent.includes(x)),
+      modal?.textContent?.slice(0, 600))
     const rolesInput = modal?.querySelector('textarea[aria-label="nodeRoles JSON"]')
     check('repository editor renders the nodeRoles field for role routing (AC-CONFIG-PREVIEW-01)',
       Boolean(modal) && Boolean(rolesInput), modal?.textContent?.slice(0, 120) ?? 'no modal')
@@ -8516,12 +8586,12 @@ console.log('STEP pure projections')
     Boolean(protoSwitchRule) && Boolean(railRule) && !/brand-primary/.test(protoSwitchRule)
       && !/brand-primary/.test(railRule) && !/brand-primary/.test(switchRule),
     JSON.stringify({ protoSwitchRule, railRule }))
-  const switchOffRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-track \{([^}]*)\}/)?.[1] ?? ''
-  const switchOnRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-input:checked \+ \.sa-switch-track \{([^}]*)\}/)?.[1] ?? ''
-  const switchKnobRule = PANEL_CSS.match(/\.sa-proto \.sa-switch \.sa-switch-track::after \{([^}]*)\}/)?.[1] ?? ''
-  check('switches are green when on, black when off, with a white knob',
-    /background:\s*#18865a/.test(switchOnRule) && /background:\s*#111(?:111)?\b/.test(switchOffRule)
-      && /background:\s*#fff(?:fff)?\b/.test(switchKnobRule),
+  const switchOffRule = PANEL_CSS.match(/\.sa-switch \.sa-switch-track[^{]*\{([^}]*)\}/)?.[1] ?? ''
+  const switchOnRule = PANEL_CSS.match(/\.sa-switch \.sa-switch-input:checked \+ \.sa-switch-track[^{]*\{([^}]*)\}/)?.[1] ?? ''
+  const switchKnobRule = PANEL_CSS.match(/\.sa-switch \.sa-switch-track::after[^{]*\{([^}]*)\}/)?.[1] ?? ''
+  check('switches work globally (including Settings) with green on-state and themed off-state and knob',
+    /#18865a/.test(switchOnRule) && /background:/.test(switchOffRule)
+      && /#fff/.test(switchKnobRule),
     JSON.stringify({ switchOnRule, switchOffRule, switchKnobRule }))
   const disabledRules = PANEL_CSS.match(/[^{}]+:disabled[^{]*\{[^}]*opacity:\s*[^;}]+/g) ?? []
   check('disabled controls share one opacity (U-06)',

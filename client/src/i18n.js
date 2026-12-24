@@ -89,6 +89,12 @@ export const TEXT = {
   },
   statusTitle: ['系统状态', 'System status'],
   term: {
+    goal: ['目标', 'Goal'],
+    ac: ['验收条件（AC）', 'Acceptance Criterion (AC)'],
+    candidate: ['验收版本', 'Frozen Candidate'],
+    workflowNode: ['工作流节点', 'Workflow Node'],
+    humanConfirm: ['人工确认', 'Human Confirmation'],
+    collaboration: ['协作与实例', 'Collaboration & Instance'],
     agent: ['智能体', 'Agent'],
     mainSession: ['主 Session', 'Main Session'],
     executorSession: ['执行器 Session', 'Executor Session'],
@@ -124,6 +130,12 @@ export const TEXT = {
     publish: ['发布', 'Publish'],
   },
   meaning: {
+    goal: ['要推进到交付或验收终点的业务事项，由一轮轮工单协作完成；面板中所有进度和待办都围绕目标组织。', 'A business outcome driven to delivery or acceptance across rounds of Tickets; progress and pending actions organize around goals.'],
+    ac: ['验收条件（Acceptance Criteria）：衡量目标是否达成的可核对条款，分为自动单测、契约、UAT 与人工确认四类。', 'Acceptance Criteria: verifiable checks that define when a goal is done across unit, contract, UAT, and manual review.'],
+    candidate: ['被冻结的代码提交或部署版本，所有复核、测试与人工确认都严格绑定到该版本，版本变化后需重新核对。', 'A frozen commit or deployment revision that reviews, tests, and human verdicts bind to; changes require re-verification.'],
+    workflowNode: ['目标交付流水线中的一个步骤（如需求、实现、独立复核、验收核对、发布），遇到需要人工拍板或异常时会暂停等待你处理。', 'A step in a goal pipeline (requirements, implementation, independent review, AC verification, delivery) that pauses when human input is needed.'],
+    humanConfirm: ['需要操作者核对证据并写明依据后拍板的决定（如人工 AC 通过/未达成、放行闸门、确认范围）；每次决定都会保留服务端回执。', 'An explicit operator decision recorded with rationale and a server receipt (manual AC verdict, gate release, scope confirmation).'],
+    collaboration: ['多个岗位实例围绕同一目标分工合作的执行单元：协调者负责计划和分工，成员负责调查、实现或独立复核。', 'A team of role instances collaborating on one goal: a coordinator plans work while member instances investigate, implement, or review.'],
     agent: ['在这个仓库上主动工作的编码智能体：监听来源、判断请求、开立工单并执行。', 'The coding agent that works proactively on this repository: it watches Sources, judges requests, opens Tickets and executes them.'],
     mainSession: ['负责路由与评估的 DSH Session，把触发变成决定。', 'The DSH Session that routes and evaluates, turning Triggers into Decisions.'],
     executorSession: ['执行一个工单的 DSH Session，拥有独立的目录与分支。', 'The DSH Session that executes one Ticket, with its own directory and branch.'],
@@ -157,7 +169,7 @@ export const TEXT = {
     accept: ['同意一条触发进入执行：它变成工单并占用一个执行槽位。', 'Accepting a Trigger into execution: it becomes a Ticket and takes an executor slot.'],
     publish: ['把一个已结束的交付补发出去：重跑闸门、提交、推送并开 MR。', 'Re-sending a finished delivery: rerun the gates, commit, push and open an MR.'],
   },
-  glossaryGroup: { roles: ['角色', 'Roles'], source: ['来源', 'Source'], trigger: ['触发与线程', 'Triggers and Threads'], eval: ['评估与策略', 'Eval and Policy'], execution: ['执行', 'Execution'] },
+  glossaryGroup: { core: ['核心概念（当前面板）', 'Core concepts'], roles: ['角色与运行', 'Roles & Runtime'], source: ['来源', 'Source'], trigger: ['触发与线程', 'Triggers and Threads'], eval: ['评估与策略', 'Eval and Policy'], execution: ['执行与交付', 'Execution & Delivery'] },
   decision: { accept: ['接单', 'Accept'], reopen: ['续做', 'Reopen'], stop: ['停止', 'Stop'], ignore: ['忽略', 'Ignore'], unavailable: ['未完成', 'Unavailable'], wouldAccept: ['本会接单', 'Would accept'] },
   // A bare 明确 / 推断 on the row read as a stray word (ui review A-10); the tag now names what it classifies.
   strength: { explicit: ['明确请求', 'Explicit request'], inferred: ['推断候选', 'Inferred candidate'] },
@@ -916,6 +928,8 @@ export const TEXT = {
     "goals.cancel-not-queued": ["只有排队中的目标可以取消；进行中的目标请先停止", "Only a queued goal can be cancelled; stop an in-progress goal first"],
     "goals.stop-done": ["目标已收口，不能再叫停。", "The goal is closed and cannot be stopped."],
     "goals.ac-table-missing": ["仓库里还没有可解析的 AC 表：先把用例规格合进仓库，或保持交付型目标（规格自举）。", "The repository has no parseable AC table yet; merge the test specification into the repository first, or keep a delivery-type goal (spec bootstrap)."],
+    "goals.ticket-sync-invalid": ["需要运行中的工作流、操作者、请求编号和续额原因", "An active workflow, actor, request ID and reason are required."],
+    "goals.ticket-sync-stale": ["工作流快照已变化或工单续额超出授权范围", "Workflow snapshot changed or the requested ticket limit exceeds authorization."],
     "goals.scope-done": ["目标已收口：范围调整要开新目标（沿用范围建新目标），不能改这份台账。", "The goal is closed: scope changes require a new goal (create one reusing the scope); this ledger cannot be edited."],
     "goals.correction-kind-invalid": ["修正类型只能是 augment 或 negate", "Correction kind must be augment or negate"],
     "goals.correction-goal-done": ["目标已收口：纠偏只对进行中的轮次生效，要接着改请开新目标。", "The goal is closed: corrections apply only to an active round; create a new goal to keep changing it."],
@@ -960,7 +974,7 @@ export const TEXT = {
     "goals.local-uat-not-enabled": ["该目标没有本地 UAT 节点", "This goal has no local UAT node"],
     "goals.local-uat-grant-locked": ["本地 UAT 已启动或结束，不能改写本次测试授权", "Local UAT has started or ended; this test grant cannot be changed"],
     "goals.local-uat-grant-stale": ["测试授权所依据的契约版本或候选已变化", "The contract revision or candidate for this test grant has changed"],
-    "goals.local-uat-grant-invalid": ["测试授权缺少环境或范围内 UAT AC", "The test grant lacks the environment or in-scope UAT ACs"],
+    "goals.local-uat-grant-invalid": ["请核对 UAT 环境、AC 范围、角色账号、允许操作和脱敏测试数据引用", "Check the UAT environment, AC scope, role accounts, allowed actions and sanitized test data reference"],
     "goals.local-uat-goal-closed": ["目标已停止或收口", "The goal has stopped or closed"],
     "goals.program-slot-id-required": ["slotId 不能为空", "slotId cannot be empty"],
     "goals.program-slot-id-too-long": ["slotId 过长（最多 200 个字符）", "slotId is too long (at most 200 characters)"],
@@ -996,6 +1010,7 @@ export const TEXT = {
     "goals.run-slot-reason-required": ["核对要写明依据", "A reconciliation requires a reason"],
     "goals.run-slot-reason-too-long": ["核对依据过长（最多 500 个字符）", "The reconciliation reason is too long (at most 500 characters)"],
     "goals.run-slot-request-id-invalid": ["requestId 须为 1 到 160 个字符", "requestId must be 1 to 160 characters"],
+    "goals.instance-assignment": ["实例工作流不接受旧 Bot 改派，请核对岗位和执行配置", "Instance workflows cannot be reassigned to legacy bots. Check role and execution settings."],
     "goals.node-run-slot-pending": ["请先核对节点 {nodeId} 的运行预留，再重试或改派", "Reconcile the run reservation for node {nodeId} before retrying or reassigning."],
     "goals.run-slot-exit-pending": ["请先在工单 {ticketId} 确认运行 {runId} 已退出，再核对运行预留", "Confirm that run {runId} exited on ticket {ticketId} before reconciling its reservation."],
     "goals.run-slot-unknown": ["目标 {goal} 没有运行预留 {id}", "Goal {goal} has no run reservation {id}"],
@@ -1659,11 +1674,14 @@ export const TEXT = {
 }
 
 /** Bilingual lookup helpers used by the views to render enum values and glossary rows. */
-export const GLOSSARY = { roles: ['agent', 'mainSession', 'executorSession'], source: ['source', 'channel'],
-  trigger: ['trigger', 'thread', 'correlation', 'subscription', 'fanout', 'disposition'],
-  eval: ['policy', 'policyVersion', 'eval', 'gate', 'assessment', 'decision', 'mandate', 'scope', 'strength'],
-  execution: ['executor', 'environment', 'ticket', 'assignment', 'input', 'report', 'attention',
-    'acceptance', 'inFlight', 'dryRun', 'accept', 'publish'] }
+export const GLOSSARY = {
+  core: ['goal', 'ac', 'candidate', 'workflowNode', 'humanConfirm', 'collaboration'],
+  roles: ['agent', 'mainSession', 'executorSession'],
+  source: ['source', 'channel'],
+  trigger: ['trigger', 'thread', 'correlation', 'subscription'],
+  eval: ['policy', 'eval', 'gate', 'decision', 'scope'],
+  execution: ['executor', 'ticket', 'report', 'attention', 'acceptance', 'dryRun', 'accept', 'publish'],
+}
 export const GLOSSARY_VALUES = {
   decision: ['decision.accept', 'decision.reopen', 'decision.stop', 'decision.ignore', 'decision.unavailable', 'decision.wouldAccept'],
   strength: ['strength.explicit', 'strength.inferred'],

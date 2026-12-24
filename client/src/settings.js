@@ -297,8 +297,8 @@ Object.assign(PAGE_TEXT, {
     'To be recognized as a goal, a group message must start with “目标：” or “目标:” (or be just “目标”). Anything else is taken as a plain Ticket and never enters the goal list; send “收到” to confirm the draft and “开” to start.'],
   'st.evalHint': ['评估方式与规则目录由代码版本决定；判定模型的地址、模型名与令牌可以在这里修改，保存后下一轮轮询生效。',
     'The evaluation mode and rule catalog come from the code version; the decision model endpoint, model and token can be changed here and apply on the next poll after saving.'],
-  'st.runHint': ['执行器总开关、运行方式、闸门与超时。改完保存后立即生效；手工建单在「执行」页，worker 后端在「Worker」分组。',
-    'The executor master switch, how work runs, gates/timeout and the manual Ticket form. Changes apply after saving; the worker backend lives in its own Worker group.'],
+  'st.runHint': ['执行器总开关、运行方式、闸门与超时。改完保存后立即生效；手工建单请点右上角「队列」按钮，worker 后端在「Worker」分组。',
+    'The executor master switch, how work runs, gates and timeouts. Changes apply after saving; open Queue at top-right to create a manual Ticket, and configure backends under Worker.'],
   'st.defaultBackend': ['默认后端', 'Default backend'],
   'st.fallbackBackend': ['降级后端（可选）', 'Fallback backend (optional)'],
   'st.fallbackNone': ['不降级', 'No fallback'],
@@ -507,7 +507,7 @@ Object.assign(PAGE_TEXT, {
   'st.execEnabledHint': ['关闭时工单只排队，不运行 worker、不发布 MR。',
     'When off, Tickets only queue: no worker runs and no MR is published.'],
   'st.autoRun': ['自动执行新工单', 'Auto-run new Tickets'],
-  'st.autoRunHint': ['新接的工单自动交给执行器；关闭后需要手动干跑或发布。',
+  'st.autoRunHint': ['新接的工单自动交给执行器运行；关闭后需要手动试跑或发布。',
     'Newly accepted Tickets go to the executor automatically; when off, run or publish them by hand.'],
   'st.allowPush': ['允许推送分支', 'Allow branch pushes'],
   'st.allowPushHint': ['执行器可以推送分支到远端仓库并创建 MR。', 'The executor may push a branch to the remote and open an MR.'],
@@ -587,15 +587,15 @@ Object.assign(PAGE_TEXT, {
   'st.paused': ['暂停处理', 'Pause processing'],
   'st.pausedHint': ['总暂停：不轮询、不自动执行、不核对 UAT；已排队的工单保持不动。',
     'Total pause: no polling, no auto-run and no UAT verification; queued Tickets stay as they are.'],
-  'st.pausedIntake': ['暂停接单（保留游标）', 'Pause intake (keep cursor)'],
-  'st.pausedIntakeHint': ['不读取新消息，来源游标不前进：恢复后这些请求仍然会进来。已在跑的工单不受影响。',
-    'Reads no new messages and does not advance the source cursor, so they arrive after resuming. Running work is unaffected.'],
-  'st.pausedDispatch': ['暂停派发（保留队列）', 'Pause dispatch (keep queue)'],
-  'st.pausedDispatchHint': ['不自动开始新的工单；队列和在跑任务都保留，手工开始仍可用。',
-    'Starts no new Ticket automatically; the queue and running work are kept and manual starts still work.'],
-  'st.mrMode': ['发布 MR 方式', 'MR creation mode'],
-  'st.mrModeHint': ['api：用远端 API 建 MR；push：用 git push options 建 MR。',
-    'api: create the MR through the remote API; push: create it with git push options.'],
+  'st.pausedIntake': ['暂停读取新群消息（恢复后补接）', 'Pause reading new group messages'],
+  'st.pausedIntakeHint': ['暂时不读取新消息，恢复后会接着未读位置继续补接；已在跑的工单不受影响。',
+    'Stops reading new messages and catches up from where it left off once resumed. Running work is unaffected.'],
+  'st.pausedDispatch': ['暂停启动新工单（队列保留）', 'Pause starting new Tickets (keep queue)'],
+  'st.pausedDispatchHint': ['不自动启动新工单；排队与在跑任务都会保留，仍可手动启动。',
+    'Starts no new Ticket automatically; queued and running work stay intact and manual starts still work.'],
+  'st.mrMode': ['创建合并请求（MR）方式', 'MR creation mode'],
+  'st.mrModeHint': ['推荐选「远端 API」；如平台未开放 API，可改用 Git 推送参数创建。',
+    'Remote API is recommended; use Git push options when API creation is unavailable.'],
   'st.mrModeApi': ['远端 API（api）', 'Remote API (api)'],
   'st.mrModePush': ['推送选项（push）', 'Push options (push)'],
   'st.workerBackend': ['Worker 后端', 'Worker backend'],
@@ -633,6 +633,21 @@ Object.assign(PAGE_TEXT, {
   'st.budgetHint': ['1–20 的整数，默认 2。控制同时运行的任务数；在跑任务保留启动时的配置快照。',
     'Whole number 1–20, default 2. Caps concurrently running tasks; running tickets keep the config snapshot they started with.'],
   'st.budgetInvalid': ['并发预算上限必须是 1–20 之间的整数。', 'The concurrency budget must be a whole number between 1 and 20.'],
+  'st.helpMode': ['协助等级', 'Assistance level'],
+  'st.helpApproval': ['L2 计划与结论审批', 'L2 plan and conclusion approval'],
+  'st.helpManual': ['逐次确认', 'Manual approval'],
+  'st.helpPolicy': ['遵循仓库与目标授权', 'Use repository and goal policy'],
+  'st.helpLegacy': ['沿用现有协同设置', 'Use existing coordination settings'],
+  'st.helpOff': ['L0 标准工作流', 'L0 Standard workflow'],
+  'st.helpOne': ['L1 允许专项协助', 'L1 Specialist assistance'],
+  'st.helpTeam': ['L2 允许按需协同', 'L2 On-demand teams'],
+  'st.helpHint': ['L2 需开启协同试点。仅收到节点申请时组队。下方执行配置可编辑 assistance.roles 和 timeoutMinutes。', 'L2 requires the coordination pilot. Teams start on request. Edit assistance.roles and timeoutMinutes below.'],
+  'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
+  'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
+  'st.profileBackend': ['实例默认后端', 'Default instance backend'],
+  'st.legacyDispatch': ['旧版派单', 'Legacy dispatch'],
+  'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
+  'st.executionHint': ['null 保留旧派单。profiles 设置后端，bindings 按节点引用配置。资源只填引用名，禁止填写口令。', 'Use null for legacy dispatch. Define profiles and node bindings. Supply resource names only, never secrets.'],
   'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
   'st.workflowPilotHint': ['开启后新运行使用协同工作流；在跑任务与历史 Run 保留原快照。',
     'When on, new runs use the coordinated workflow; running tickets and historical Runs keep their snapshots.'],
@@ -692,7 +707,7 @@ export const REPO_CONFIG_SAMPLE = `{
 export const emptyRepoForm = () => ({
   id: '', name: '', kind: 'web', path: '', baseBranch: 'dev', featurePrefix: 'feature/', verifyMode: 'web-uat',
   acceptance: 'deployed', baseUrl: '', project: '', targetBranch: 'dev', uatUrl: '', healthUrl: '', makeDefault: false,
-  bots: [],
+  bots: [], profileBackend: 'dsh',
 })
 
 /** Group order of the left column; labels come from the shared settingsGroup dictionary in i18n.js, except the
@@ -1151,7 +1166,8 @@ export function repoFactRows(t, repo) {
     [pt(t, 'repo.baseUrl', { host }), repo.baseUrl ? <span className="sa-mono" translate="no">{String(repo.baseUrl)}</span> : t('empty')],
     [pt(t, 'repo.localPath'), repo.repo ? <span className="sa-mono" translate="no">{String(repo.repo)}</span> : t('empty')],
     [pt(t, 'repo.branches'), `${repo.baseBranch ?? t('empty')} → ${repo.targetBranch ?? t('empty')}`],
-    [pt(t, 'repo.bots'), bots.length ? bots.join(t('listSeparator')) : pt(t, 'repos.botsUnlimited')],
+    repo.workflow?.execution?.profiles?.default ? [pt(t,'st.profileBackend'),repo.workflow.execution.profiles.default.backend] :
+      [pt(t, 'repo.bots'), bots.length ? bots.join(t('listSeparator')) : pt(t, 'repos.botsUnlimited')],
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
@@ -2524,6 +2540,8 @@ export function LiveSettingsPage({ route }) {
       featurePrefix: form.featurePrefix.trim(),
       verifyMode: form.verifyMode,
       acceptance: form.acceptance,
+      ...(form.profileBackend ? {workflow:{execution:{profiles:{default:{backend:form.profileBackend}},
+        bindings:{},assistance:{mode:'off',roles:['role-builtin-investigator','role-builtin-reviewer']}}}} : {}),
       bots: Array.isArray(form.bots) ? form.bots : [],
       gitlab: {
         baseUrl: form.baseUrl.trim(),
@@ -2570,6 +2588,8 @@ export function LiveSettingsPage({ route }) {
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
       coordinationEnabled: workflow.coordination?.enabled === true,
+      policyText:JSON.stringify(workflow.coordination?.policy ?? {},null,2),
+      executionText: JSON.stringify(workflow.execution ?? null,null,2),
       nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
       stageRolesText: JSON.stringify(workflow.stageRoles ?? {}, null, 2),
     })
@@ -2582,6 +2602,14 @@ export function LiveSettingsPage({ route }) {
       const gates = previous.gates.map((gate, position) => position === index ? { ...gate, [key]: value } : gate)
       return { ...previous, gates }
     })
+  }
+  const editExecution=(()=>{try{return JSON.parse(repoEdit?.executionText||'null')}catch{return null}})()
+  const editHelp=patch=>{
+    const execution={...editExecution}
+    if(patch.mode==='legacy') delete execution.assistance
+    else execution.assistance={roles:['role-builtin-investigator','role-builtin-reviewer'],approval:'manual',timeoutMinutes:60,...execution.assistance,...patch}
+    setRepoEditConfirm(false)
+    setRepoEdit(previous=>({...previous,executionText:JSON.stringify(execution,null,2)}))
   }
   const saveRepoEdit = async () => {
     if (repoEditBusy || !repoEdit) return
@@ -2607,10 +2635,13 @@ export function LiveSettingsPage({ route }) {
       try { parsed = JSON.parse(String(text ?? '').trim() || '{}') } catch { return null }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
       for (const role of Object.values(parsed)) {
-        if (typeof role !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(role)) return null
+        if (typeof role !== 'string' || !/^(?:R-\d+|[a-z0-9][a-z0-9-]{1,63})$/.test(role)) return null
       }
       return parsed
     }
+    let execution,policy
+    try { execution=JSON.parse(repoEdit.executionText || 'null');policy=JSON.parse(repoEdit.policyText||'{}') }
+    catch { setRepoEditError(pt(t,'st.executionInvalid')); return }
     const nodeRoles = parseRoles(repoEdit.nodeRolesText)
     const stageRoles = parseRoles(repoEdit.stageRolesText)
     if (!nodeRoles || !stageRoles) { setRepoEditError(pt(t, 'st.workflowRolesInvalid')); return }
@@ -2646,8 +2677,8 @@ export function LiveSettingsPage({ route }) {
         bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab, method: methodPatch,
         workflow: {
           ...beforeWorkflow,
-          coordination: { ...(beforeWorkflow.coordination ?? {}), enabled: repoEdit.coordinationEnabled === true },
-          nodeRoles, stageRoles,
+          coordination: { ...(beforeWorkflow.coordination ?? {}), policy, enabled: repoEdit.coordinationEnabled === true },
+          nodeRoles, stageRoles, execution,
         },
       })
       await reload()
@@ -4180,6 +4211,46 @@ export function LiveSettingsPage({ route }) {
             onChange={next => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, coordinationEnabled: next })) }} />
         </div>
         <label className="sa-field">
+          <span className="sa-field-head">{pt(t,'st.profileBackend')}</span>
+          <Select label={pt(t,'st.profileBackend')} value={editExecution?.profiles?.default?.backend??'legacy'}
+            options={[...(!editExecution ? [{value:'legacy',label:pt(t,'st.legacyDispatch')}] : []),
+              ...['dsh','claude','codex'].map(value=>({value,label:value}))]}
+            onChange={backend=>{
+              if(backend==='legacy') return
+              const next=editExecution??{bindings:{},assistance:{mode:'off',roles:['role-builtin-investigator','role-builtin-reviewer']}}
+              setRepoEditConfirm(false)
+              setRepoEdit(prev=>({...prev,executionText:JSON.stringify({...next,profiles:{...next.profiles,default:{backend}}},null,2)}))
+            }} />
+        </label>
+        {editExecution?.profiles?.default && <>
+          <label className="sa-field">
+            <span className="sa-field-head">{pt(t,'st.helpMode')}</span>
+            <Select label={pt(t,'st.helpMode')} value={editExecution.assistance?.mode ?? 'legacy'}
+              options={['legacy','off','specialist','on-demand'].map((value,i)=>({value,label:pt(t,['st.helpLegacy','st.helpOff','st.helpOne','st.helpTeam'][i])}))}
+              onChange={mode=>editHelp({mode})} />
+            <small className="sa-hint">{pt(t,'st.helpHint')}</small>
+          </label>
+          {editExecution.assistance?.mode==='on-demand' && <>
+            <label className="sa-field">
+              <span className="sa-field-head">{pt(t,'st.helpApproval')}</span>
+              <Select label={pt(t,'st.helpApproval')} value={editExecution.assistance.approval??'manual'}
+                options={[{value:'manual',label:pt(t,'st.helpManual')},{value:'policy',label:pt(t,'st.helpPolicy')}]}
+                onChange={approval=>editHelp({approval})} />
+            </label>
+            <label className="sa-field">
+              <span className="sa-field-head">{pt(t,'st.helpPolicyJson')}</span>
+              <textarea className="sa-textarea sa-mono" rows={6} value={repoEdit.policyText}
+                onChange={event=>{setRepoEditConfirm(false);setRepoEdit(previous=>({...previous,policyText:event.target.value}))}} />
+            </label>
+          </>}
+        </>}
+        <label className="sa-field">
+          <span className="sa-field-head">{pt(t,'st.execution')}</span>
+          <textarea className="sa-textarea sa-mono" rows={7} spellCheck={false} value={repoEdit.executionText ?? 'null'}
+            onChange={event=>{setRepoEditConfirm(false);setRepoEdit(previous=>({...previous,executionText:event.target.value}))}} />
+          <small className="sa-hint">{pt(t,'st.executionHint')}</small>
+        </label>
+        <label className="sa-field">
           <span className="sa-field-head">{pt(t, 'st.workflowRoles')} · nodeRoles</span>
           <textarea className="sa-textarea sa-mono" rows={3} spellCheck={false} value={repoEdit.nodeRolesText ?? '{}'}
             aria-label="nodeRoles JSON" placeholder={'{ "implement": "backend-dev" }'}
@@ -4192,7 +4263,7 @@ export function LiveSettingsPage({ route }) {
             onChange={event => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, stageRolesText: event.target.value })) }} />
           <small className="sa-hint">{pt(t, 'st.workflowRolesHint')}</small>
         </label>
-        {botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
+        {!editExecution && botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
         <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
           <span className="sa-field-head">{pt(t, 'repos.gates')}</span>
           {repoEdit.gates.length
@@ -4305,7 +4376,10 @@ export function LiveSettingsPage({ route }) {
             options={[{ value: 'deployed', label: pt(t, 'repos.acceptDeployed') }, { value: 'merged', label: pt(t, 'repos.acceptMerged') }]}
             onChange={next => setRepoForm(previous => ({ ...previous, acceptance: next }))} />
         </label>
-        {botPicker(repoForm.bots, next => setRepoForm(previous => ({ ...previous, bots: next })))}
+        <label className="sa-field"><span className="sa-field-head">{pt(t,'st.profileBackend')}</span>
+          <Select label={pt(t,'st.profileBackend')} value={repoForm.profileBackend}
+            options={['dsh','claude','codex'].map(value=>({value,label:value}))}
+            onChange={profileBackend=>setRepoForm(prev=>({...prev,profileBackend}))} /></label>
         {repoInputField('uatUrl', 'repos.field.uatUrl', { placeholder: 'https://uat.example.com' })}
         {repoInputField('healthUrl', 'repos.field.healthUrl', { placeholder: 'https://uat.example.com/health' })}
       </div>
