@@ -1,5 +1,9 @@
 # 超级智能体面板开发交接
 
+## 协同结论与热加载
+
+同步视图只允许同步投影。异步核验由 refreshLedgers 等待，Engine.stop 作废旧台账与在途结果。回归用例位于 coordination.test.js，使用 --unhandled-rejections=strict 运行。
+
 ## ml-ebs 纯验收及来源任务清单
 
 从新建目标选择 ml-ebs、uat、收敛型和明确的 UC/AC，勾选本地 UAT 及仅验收。API 对应 `acceptanceOnly: true`，只适用于启用执行实例的 change 工作流。默认仍走开发流程。确认时读取 origin/dev，核对本地规格，锁定提交和树。服务使用独立工作树，Flyway 随服务启动。change@6 只含确认契约、启动服务、独立 UAT 和逐 AC 校验。失败时保留证据并暂停。若发现产品缺陷，将失败的 AC、证据和原目标编号交给开发流程，修复进入 dev 后再复验。面板不自动创建后续目标。
