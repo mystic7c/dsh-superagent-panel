@@ -275,7 +275,7 @@ async function main() {
         return data
       }
       const goals=[]
-      for(const {repo,objective,execution} of projects){
+      for(const {repo,objective,execution,sessionGrant} of projects){
         const id='project-'+randomUUID().slice(0,8)
         const local=path.join(root,id)
         const snapshot=async cwd=>Promise.all([['rev-parse','HEAD'],['status','--porcelain','-uall'],['worktree','list','--porcelain']].map(args=>tail('git',args,{cwd})))
@@ -304,10 +304,15 @@ async function main() {
         if(execution.changes||service.origin)fail('only local read-only declarations')
         await writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:id,repos:[item],octo:{watchChatIds:[]},executor:{enabled:false}}))
         const {draft}=await request('goals/draft',{repo:id,objective,env:'uat',planWithAgent:true})
+        if(sessionGrant){
+          if(!execution.session||sessionGrant.commit!==baseline[0].trim()||!draft.plan?.digest)fail('invalid authorization')
+          await writeFile(path.join(state,'session-'+draft.plan.digest+'.json'),JSON.stringify({...sessionGrant,repo:id,plan:draft.plan.digest,
+            credential:execution.session,expires:Date.now()+300000}),{mode:0o600,flag:'wx'})
+        }
         const {goal}=await request('goals',{draft})
         const proof=goal.inspection
         if(goal.state!=='done'||!proof?.released||!proof.restored||proof.commit!==baseline[0].trim()||
-          !proof.observations.every(row=>row.passed&&row.agent?.turns===2))fail('inspection '+JSON.stringify([goal.state,proof.stage,proof.error,proof.result]))
+          !proof.observations.every(row=>row.passed&&row.agent?.turns===2))fail('inspection '+JSON.stringify([goal.state,proof.stage,proof.error,proof.result,proof.restored,proof.released,proof.observations?.map(r=>[r.status,r.passed,r.expected?.slice(0,8),r.sha256?.slice(0,8)])]))
         if(JSON.stringify(before)!==JSON.stringify(await snapshot(repo))||JSON.stringify(baseline)!==JSON.stringify(await snapshot(local)))fail('repository drift')
         if(originalDirs!==await directories(repo))fail('source directory drift')
         goals.push(goal.id)
@@ -406,7 +411,37 @@ async function main() {
           if(draft.plan.nodes.map(n=>n.id).join(',')!=='start,preflight,prepare,execute,review,review-2,restore,release')fail('invalid plan')
           if(await request('goals',{draft:{...draft,authorizeChanges:false}}).then(()=>true,()=>false))fail('missing approval accepted')
         }
-        const {goal}=await request('goals',{draft})
+        const opening=request('goals',{draft})
+        opening.catch(()=>{})
+        let inflight
+        if(agent&&process.env.SA_VERIFY_INFLIGHT==='1'){
+          const dir=path.join(state,'inspections')
+          for(let n=0;n<900&&!inflight;n++){
+            await sleep(100)
+            for(const id of await readdir(dir).catch(()=>[])){
+              const book=await readFile(path.join(dir,id,'changes.json'),'utf8').then(JSON.parse).catch(()=>null)
+              if(book?.rows.length===2&&book.rows.every(r=>r.state==='applied')&&!book.released)inflight=book
+            }
+          }
+          if(!inflight)fail('missing applied checkpoint')
+          for(const stateDir of [path.join(root,'flight-probe'),state]){
+            await writeFile(path.join(home,'profiles',profile,'cordis.patch.yml'),JSON.stringify([{id:'superagent-panel',config:{stateDir}}]))
+            let changed=false
+            for(let n=0;n<240&&!changed;n++){
+              await sleep(500)
+              changed=(await request('config').catch(()=>null))?.file===path.join(stateDir,'live.json')
+            }
+            if(!changed||child.exitCode!==null)fail('inflight reload failed')
+          }
+        }
+        const {goal}=await opening
+        if(inflight){
+          const book=JSON.parse(await readFile(path.join(state,'inspections',goal.id,'changes.json'),'utf8'))
+          const current=(await request('goals')).goals.find(g=>g.id===goal.id)
+          if(current?.projection?.state!=='done'||inflight.goal!==goal.id||!book.released||
+            inflight.rows.some((r,i)=>!r.key||r.key!==book.rows[i]?.key||book.rows[i].state!=='restored'))fail('reload lost original goal')
+          log('PASS reload during applied changes, original receipts restored')
+        }
         if(agent && (goal.inspection.observations?.length!==2||!goal.inspection.observations.every(r=>r.agent?.turns===2&&r.passed)||!goal.inspection.changes?.some(r=>r.uncertain)||!goal.inspection.restored||goal.inspection.changes?.length!==2||goal.inspection.changes.some(c=>c.state!=='restored')))fail('restoration unproven '+JSON.stringify(goal.inspection))
         if(agent) log('agent proof '+JSON.stringify(goal.inspection))
         if((agent && goal.inspection.agent?.turns!==2)||goal.state!=='done'||!goal.inspection.released||goal.inspection.plan!==draft.plan.digest||

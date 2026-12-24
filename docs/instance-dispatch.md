@@ -144,3 +144,13 @@ Host 将每个目标的变更记录写入插件状态目录 inspections/目标�
 复盘由 Host 从当前观察结果、证据、恢复与释放状态生成。只统计本次通过条件。缺失的原件不能以摘要或历史结论代替。外部事项从显式来源绑定识别，目标描述中的编号不参与匹配。
 
 Host 导出 appendAcceptanceRecord(engine, goalId, tools)，仅供持有可信工具能力的调用方显式调用。tools.read 读取当前事项和范围，tools.authorize 核对本次记录追加授权，tools.appendIfCurrent 必须原子校验版本、执行幂等追加并返回回执。缺少任一能力时不得授权。记录只含已核实条件的编号、证据摘要和目标引用，不传凭据、原始响应或自由文本。不会自动改变外部事项状态。隔离验证不连接外部写入工具。
+
+### 隔离验收的登录与恢复
+
+在面板的 execution 中声明 session，值须引用 resources.credentials 中的资源。仅允许本地候选服务、UAT、自主计划和只读观察。查询参数随完整路径冻结，可使用互异的键和值，禁止在 URL 放置秘密。项目仓库无需新增文件。
+
+可信 Host 在预览后按计划摘要签发一次性授权文件 `session-<摘要>.json`，仅当前进程用户可读写。签发者核对候选提交，指定 repo、plan、credential、expires（毫秒）、subject、file、login、logout、userKey、passwordKey、tokenField、reads 及可选的退出回执字段 logoutField 和 logoutValue。file 指向同样受限的密码文件。reads 逐项限定 path 与 field。隔离验证脚本通过 sessionGrant 提供这组信息。此入口尚未接入日常驾驶舱。
+
+Host 仅在已验证服务上登录，按授权读取字段，并在退出时验证回执。令牌只在内存使用。登录后若失去进程且退出无法核实，目标保持阻塞。插件卸载时停止接收新目标，等待正在开立的验收结束。重启对已完整保存的结果复核证据，未确认的操作不得再次发起。
+
+外部追加前先读取来源，授权后再读取一次。两次均须明确 closed 为 false，且工具须提供原子条件追加能力。已有匹配回执时返回重复结果。只提供普通追加接口时停止。

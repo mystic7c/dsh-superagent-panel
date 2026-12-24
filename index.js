@@ -144,12 +144,18 @@ export function apply(ctx, config = {}) {
   // The live engine is the plugin: it only starts when live.json exists and enabled=true. Every route below it is
   // the engine's own API; there is no second "demo" document behind it.
   let engine
+  const admissions=new Set()
+  let retiring=false
   let engineStartError
   const ready = (async () => {
     try {
       engine = await createEngine({ stateDir, ctx, log: line => ctx.logger?.info?.('superagent engine: %s', line) })
       await engine.start()
-      ctx.effect(() => () => engine?.stop())
+      ctx.effect(() => () => {
+        retiring=true
+        if(!admissions.size)return engine?.stop()
+        return Promise.allSettled([...admissions]).then(()=>engine?.stop())
+      })
       ctx.logger?.info?.('superagent live engine: %s', engine.status().engine.phase)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -226,7 +232,11 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'POST' && second === 'goals' && third === undefined) {
-          const goal = await engine.openGoal({ draft: body?.draft ?? body }, { peer })
+          if(retiring){send(res,409,{error:'Host retiring'});return}
+          const opening=engine.openGoal({ draft: body?.draft ?? body }, { peer })
+          admissions.add(opening)
+          let goal
+          try{goal=await opening}finally{admissions.delete(opening)}
           if (goal?.skipped === 'stopped') {
             send(res, 409, { ...goal, error: '引擎已停止或重新加载：请刷新当前目标，核对已提交事实后继续。',
               errorI18n: routeI18n('routes.engine-stopped-reload') })
