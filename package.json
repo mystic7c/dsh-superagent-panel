@@ -22,7 +22,6 @@
   "files": [
     "index.js",
     "lib/**/*.js",
-    "adapters/ml-ebs/*.java", "adapters/ml-ebs/*.py", "adapters/ml-ebs/profile.json",
     "client/index.js",
     "client/index.js.map",
     "client/src/**/*.js",

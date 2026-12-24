@@ -713,10 +713,9 @@ Object.assign(PAGE_TEXT, {
   'ck.new.specNone': ['这个仓库还没有 AC 表：先按交付型自举，草稿工单会起草一份', 'No AC table yet: this starts in delivery mode and the first ticket drafts one'],
   'ck.new.specError': ['规格解析失败', 'Spec parse failed'],
   'ck.new.uat': ['授权本目标执行本地 Agent UAT', 'Authorize local Agent UAT for this goal'],
-  'ck.new.uatRoles': ['0001911 执行业务和无权验证。admin 串行切换专用审计只读与管理授权。结束时恢复原授权。', '0001911 covers business and denied access checks. admin switches between dedicated read-only audit and administration. Restore the original grants afterwards.'],
-  'ck.new.acceptOnly': ['仅验收 origin/dev，逐条实测，不开发、不推送、不等部署', 'Test origin/dev only, without implementation, push or deployment'],
+  'ck.new.uatRoles': ['仅限声明的只读环境','Declared read-only environments only'],
+  'ck.new.acceptOnly': ['仅验收 配置的候选分支，逐条实测，不开发、不推送、不等部署', 'Test the selected branch only, without implementation, push or deployment'],
   'ck.new.taskMap': ['mlwork 验收清单（可选 JSON，含任务版本和 UC/AC）', 'Optional mlwork checklist JSON with revision and UC/AC'],
-  'ck.new.testIds': ['允许修改的专用 CUX 测试记录 ID（逗号分隔，留空限本次新建记录）', 'Dedicated CUX IDs to modify (comma separated, blank for records created this run)'],
   'ck.task.passed': ['实测通过', 'Verified'],
   'ck.task.reference': ['历史证据，需复验', 'Historical evidence, retest required'],
   'ck.task.missing': ['缺少证据', 'Missing evidence'],
@@ -726,14 +725,12 @@ Object.assign(PAGE_TEXT, {
   'ck.task.review': ['验收清单 · 仍需核对 mlwork 原任务版本', 'Acceptance checklist · verify the source task revision in mlwork'],
   'ck.new.uatIds': ['授权的 UAT AC 编号（逗号分隔）', 'Authorized UAT AC IDs (comma-separated)'],
   'ck.new.uatData': ['专用测试数据标识或相对路径，请勿填写凭据', 'Test data identifier or relative path. Never enter credentials.'],
-  'ck.new.business': ['业务 UAT（预检后允许验收范围内审批和推送测试 EBS）', 'Business UAT: approve and post to test EBS after preflight'],
   'ck.uat.preflight': ['只读预检','Read-only preflight'],
   'ck.uat.prepare': ['专用样本准备','Sample preparation'],
   'ck.uat.verify': ['逐项验收','AC verification'],
   'ck.new.samples': ['允许按本次范围通过正式接口准备专用样本（独立工单）', 'Allow a separate ticket to prepare scoped samples via official APIs'],
   'ck.new.remaining': ['按来源清单自动选择剩余 AC', 'Select remaining ACs from source checklist'],
   'ck.new.reused': ['复用已通过的 AC', 'Reused passing ACs'],
-  'ck.new.uatWrite': ['允许写入专用 CUX 测试数据，禁止向 EBS 推送', 'Allow dedicated CUX test writes. Never push to EBS.'],
   'ck.new.uatInvalid': ['请核对 AC 编号和测试数据引用。仅允许标识或相对路径，不能包含密钥、空格或上级目录。', 'Check the AC IDs and data reference. Use identifiers or relative paths without secrets, spaces or parent directories.'],
   'ck.new.uatBlocked': ['本地 UAT 预检未通过，请根据提示返回修改。', 'Local UAT preflight failed. Go back to correct the listed issues.'],
   'ck.new.caps': ['预计 {rounds} 轮内、最多 {tickets} 单；到上限就交回给人', 'Up to {rounds} rounds and {tickets} tickets; then it comes back to you'],
@@ -4894,7 +4891,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     scope: goal ? scopeTextOf(goal) : '',
     mode: goal?.mode === 'delivery' ? 'delivery' : 'loop',
     maxRounds: maxRoundsOf(goal) || 5,
-    maxTickets: maxTicketsOf(goal) || ((goal?.repo ?? defaultRepo) === 'ml-ebs' ? 20 : 8),
+    maxTickets: maxTicketsOf(goal) || 8,
     acceptanceOnly: false, taskMap: '', testIds: '', uat: false, business: false, remaining: false, uatWrite: false, uatIds: '', uatData: '',
     autonomy: false,
   }), [goal, defaultRepo, octo])
@@ -4910,16 +4907,15 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       draftKeyRef.current = `draft_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
     }
   }, [open, blank])
-  const localUat = form.repo === 'ml-ebs' && form.env.trim().toLowerCase() === 'uat' && form.mode === 'loop'
+  const localUat = form.env.trim().toLowerCase() === 'uat' && form.mode === 'loop'
   const uatPermissions = localUat && form.uat ? {
     enabled: true, environment: 'uat',
     acIds: [...new Set(form.uatIds.trim().toUpperCase().split(/[,，\s]+/).filter(Boolean))],
-    accountRefs: ['business:0001911', 'audit:admin', 'admin:admin', 'unauthorized:0001911'],
-    testDataRef: form.uatData.trim() || (form.business ? 'agent-generated' : ''),
-    ...(form.uatWrite ? { testIds: form.testIds.split(/[,，\s]+/).filter(Boolean) } : {}),
-    allowedActions: form.business && form.acceptanceOnly ? ['read-only-verification','business-uat',...(form.prepareSamples ? ['prepare-samples'] : [])] : form.uatWrite ? ['read-only-verification', 'cux-test-write'] : ['read-only-verification'],
+    accountRefs: [], testDataRef: form.uatData.trim() || 'snapshot',
+    allowedActions: ['read-only-verification'],
   } : null
   const payload = () => ({
+    ...(form.expectedBody?{expectedBody:form.expectedBody}:{}),
     objective: form.title.trim(),
     repo: form.repo,
     env: localUat ? 'uat' : form.env.trim(),
@@ -5152,17 +5148,14 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       </div>
       {draft.acceptanceOnly && <strong>{pt(t, 'ck.new.acceptOnly')}</strong>}
       {draft.reused?.length > 0 && <p>{pt(t,'ck.new.reused')} · {draft.reused.join(', ')}</p>}
-      {draft.uatPermissions?.allowedActions?.includes('business-uat') && <p>{pt(t,'ck.new.business')}</p>}
-      {draft.uatPermissions?.allowedActions?.includes('prepare-samples') && <p>{pt(t,'ck.new.samples')}</p>}
       {draft.sourceTask && <pre>{JSON.stringify(draft.sourceTask, null, 2)}</pre>}
-      {draft.uatPermissions?.testIds?.length > 0 && <p>CUX ID · {draft.uatPermissions.testIds.join(', ')}</p>}
+      {draft.plan && <div className="sa-field-wide">{draft.plan.nodes.map(n=>n.id).join(' → ')} · {draft.plan.budget} Agent · {draft.candidate||draft.plan.digest}</div>}
       {draft.uatPermissions?.enabled && <div className="sa-field-wide" data-field="uat-confirm">
         <b>{pt(t, 'ck.new.uat')}</b>
         <p>{pt(t, 'ck.new.uatRoles')}</p>
         <p>{draft.uatPermissions.acIds.join(', ')} · {draft.uatPermissions.testDataRef}</p>
-        {draft.uatPermissions.allowedActions.includes('cux-test-write') && <p>{pt(t, 'ck.new.uatWrite')}</p>}
       </div>}
-      {preflight && (draft.autonomy || methodInfo || draft.repo === 'ml-ebs') ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
+      {preflight && (draft.autonomy || methodInfo || draft.uatPermissions) ? <div className="sa-preflight" aria-label={pt(t, 'ck.new.preflight')}>
         <span className="sa-ck-evidence-title">{pt(t, 'ck.new.preflight')}</span>
         {(preflight.checks ?? []).map(check => <div key={check.id} className={`sa-preflight-row is-${check.state}`} data-state={check.state}>
           <Icon name={check.state === 'ok' ? 'check' : 'alert'} size={14} /><span>{check.text}</span>
@@ -5193,7 +5186,6 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           placeholder={pt(t, 'ck.new.objectivePlaceholder')} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.repo')}</span>
         <Select value={form.repo} onChange={value => setForm({ ...form, repo: value,
-          maxTickets: value === 'ml-ebs' ? 20 : form.maxTickets,
           acceptanceOnly: false, taskMap: '', testIds: '', uat: false, business: false, remaining: false, uatWrite: false, uatIds: '', uatData: '',
           chatId: chatOptionsFor(value).includes(form.chatId) ? form.chatId : defaultChatFor(value) })}
           options={repos.map(repo => ({ value: repo.id, label: repo.name ?? repo.id }))} /></label>
@@ -5216,6 +5208,9 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      {localUat && <label className="sa-field sa-field-wide">仅检查已声明服务的 GET 响应（可选，填写后只执行此检查）
+        <input className="sa-input" data-field="expected-body" value={form.expectedBody||''} maxLength={128}
+          onChange={e=>setForm({...form,expectedBody:e.target.value})}/></label>}
       {localUat && <>
         <label className="sa-check sa-field-wide">
           <input data-field="uat-enable" type="checkbox" checked={form.uat}
@@ -5223,37 +5218,26 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           <span><b>{pt(t, 'ck.new.uat')}</b> <small>{pt(t, 'ck.new.uatRoles')}</small></span>
         </label>
         {form.uat && form.acceptanceOnly && <>
-          <label className="sa-check sa-field-wide"><input type="checkbox" data-field="business-uat" checked={form.business}
-            onChange={e => setForm({...form, business:e.target.checked, prepareSamples:false, uatWrite:false})} />{pt(t,'ck.new.business')}</label>
-          {form.business && <label className="sa-check sa-field-wide"><input type="checkbox" data-field="prepare-samples"
-            checked={!!form.prepareSamples} onChange={e=>setForm({...form,prepareSamples:e.target.checked})}/>{pt(t,'ck.new.samples')}</label>}
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="remaining-only" checked={form.remaining}
             onChange={e => setForm({...form, remaining:e.target.checked})} />{pt(t,'ck.new.remaining')}</label>
         </>}
         <label className="sa-field sa-field-wide">{pt(t, 'ck.new.taskMap')}
           <textarea className="sa-input" data-field="source-task" value={form.taskMap}
-            placeholder='{"taskId":"TASK-261125-00321","revision":"1","digest":"sha256","slices":[{"id":"A","uc":"UC-...","acIds":["AC-..."]}]}'
+            placeholder='{"taskId":"TASK-001","revision":"1","digest":"sha256","slices":[{"id":"A","uc":"UC-...","acIds":["AC-..."]}]}'
             onChange={event => setForm({ ...form, taskMap: event.target.value })} /></label>
         {form.uat && <>
           <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
             onChange={event => setForm({ ...form, business:false, remaining:false, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
-          {form.uatWrite && <label className="sa-field sa-field-wide">{pt(t, 'ck.new.testIds')}
-            <input className="sa-input" value={form.testIds} onChange={event => setForm({ ...form, testIds: event.target.value })} /></label>}
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatIds')}</span>
             <input className="sa-input" data-field="uat-ids" autoComplete="off" value={form.uatIds}
               onChange={event => setForm({ ...form, uatIds: event.target.value })} /></label>
           <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.uatData')}</span>
             <input className="sa-input" data-field="uat-data" autoComplete="off" maxLength={200} value={form.uatData}
               onChange={event => setForm({ ...form, uatData: event.target.value })} /></label>
-          <label className="sa-check sa-field-wide">
-            <input type="checkbox" data-field="uat-write" checked={form.uatWrite}
-              onChange={event => setForm({ ...form, business:false, uatWrite: event.target.checked })} />
-            <span>{pt(t, 'ck.new.uatWrite')}</span>
-          </label>
         </>}
       </>}
       <label className="sa-check sa-field-wide">
-        <input type="checkbox" checked={form.autonomy === true}
+        <input type="checkbox" data-field="autonomy" checked={form.autonomy === true}
           onChange={event => setForm({ ...form, autonomy: event.target.checked })} />
         <span><b>{pt(t, 'ck.new.autonomy')}</b> <small>{pt(t, 'ck.new.autonomyHint')}</small></span>
       </label>

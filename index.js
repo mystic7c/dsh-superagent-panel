@@ -445,7 +445,7 @@ export function apply(ctx, config = {}) {
           return
         }
         if (method === 'GET' && second === 'repo' && third && segments[3] === 'execution-preview') {
-          send(res,200,await engine.inspectExecution(third,undefined,third==='ml-ebs'));return
+          send(res,200,await engine.inspectExecution(third,undefined,false));return
         }
         if (method === 'GET' && second === 'config') { send(res, 200, engine.configView()); return }
         // Worker bots ("Bot") live in the state dir, never in a repository (§4.1). The view carries every backend's

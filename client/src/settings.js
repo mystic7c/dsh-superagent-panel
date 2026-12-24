@@ -198,7 +198,7 @@ Object.assign(PAGE_TEXT, {
   'repos.urlInvalid': ['需要完整的 http(s) 地址。', 'Enter a full http(s) URL.'],
   'repos.fixHint': ['修正标红字段后重试；服务器报错时会给出具体原因。', 'Fix the highlighted fields and try again; a server failure states its reason.'],
   'repos.kindWeb': ['Web / 常规', 'Web'],
-  'repos.kindEbs': ['Oracle EBS', 'Oracle EBS'],
+  'repos.kindExternal': ['外部验收', 'External acceptance'],
   'repos.verifyWebUat': ['Web UAT', 'Web UAT'],
   'repos.verifyManual': ['人工验证（只观察合并）', 'Manual (observe merge only)'],
   'repos.acceptDeployed': ['部署后验收', 'Accept after deploy'],
@@ -647,7 +647,7 @@ Object.assign(PAGE_TEXT, {
   'st.profileBackend': ['实例默认后端', 'Default instance backend'],
   'st.legacyDispatch': ['旧版派单', 'Legacy dispatch'],
   'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
-  'st.executionHint': ['null 保留旧派单。profiles 设置后端，bindings 按节点引用配置。资源只填引用名，禁止填写口令。', 'Use null for legacy dispatch. Define profiles and node bindings. Supply resource names only, never secrets.'],
+  'st.executionHint': ['profiles 选择后端，bindings 绑定岗位。service 示例 {"start":["npm","start"],"port":3000,"health":"/health"}。禁止填写凭据。','Set profiles and bindings. Use service.start, port and health. No secrets.'],
   'st.workflowPilot': ['启用协同试点', 'Enable coordinated pilot'],
   'st.workflowPilotHint': ['开启后新运行使用协同工作流；在跑任务与历史 Run 保留原快照。',
     'When on, new runs use the coordinated workflow; running tickets and historical Runs keep their snapshots.'],
@@ -4354,10 +4354,10 @@ export function LiveSettingsPage({ route }) {
         <label className="sa-field">
           <span className="sa-field-head">{pt(t, 'repos.field.kind')}</span>
           <Select label={pt(t, 'repos.field.kind')} value={repoForm.kind}
-            options={[{ value: 'web', label: pt(t, 'repos.kindWeb') }, { value: 'oracle-ebs', label: pt(t, 'repos.kindEbs') }]}
+            options={[{ value: 'web', label: pt(t, 'repos.kindWeb') }, { value: 'external', label: pt(t, 'repos.kindExternal') }]}
             onChange={next => setRepoForm(previous => ({ ...previous, kind: next,
-              verifyMode: next === 'oracle-ebs' ? 'manual' : 'web-uat',
-              acceptance: next === 'oracle-ebs' ? 'merged' : 'deployed' }))} />
+              verifyMode: next === 'external' ? 'manual' : 'web-uat',
+              acceptance: next === 'external' ? 'merged' : 'deployed' }))} />
         </label>
         {repoInputField('path', 'repos.field.repo', { required: true, placeholder: '/Users/you/work/my-repo', hintKey: 'repos.field.repoHint' })}
         {repoInputField('baseBranch', 'repos.field.baseBranch', { required: true })}

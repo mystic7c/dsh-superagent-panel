@@ -1,5 +1,9 @@
 # UI 开发与验证流程
 
+## 第四批执行约束
+
+创建目标时展示 Host 生成的依赖顺序、预计 Agent 节点数和候选。用同一份草稿确认。测试需要覆盖无规格目录、非默认分支、重复开单、候选变化、响应不符及释放失败。运行 node scripts/check-project-boundaries.mjs 检查生产代码中的项目常量。详见[执行声明](instance-dispatch.md)。
+
 新版前端按 [产品设计 §11.4](product-design.md#114-前后端联合交付与-ui-切片)和 [UI/UX 规格](ui-redesign.md)实施。当前页面核对 [pages.md](pages.md)，原型与素材说明见 [C1 原型](prototypes/c1-review/README.md)。
 
 ## 任务入口与技能

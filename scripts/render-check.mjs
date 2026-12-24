@@ -3173,7 +3173,7 @@ check('cockpit opens on the goal that needs you',
   }
   if (objective) setControlled(objective, '把导出金额补上合计行')
   await sleep(120)
-  const autonomyBox = modal?.querySelector('input[type="checkbox"]')
+  const autonomyBox = modal?.querySelector('[data-field=autonomy]')
   const autonomyKey = autonomyBox && Object.keys(autonomyBox).find(name => name.startsWith('__reactProps'))
   if (autonomyBox) autonomyBox[autonomyKey].onChange({ target: { checked: true } })
   await sleep(150)
@@ -3265,7 +3265,7 @@ check('cockpit opens on the goal that needs you',
     if (key) field[key].onChange({ target: typeof value === 'boolean' ? { checked: value } : { value } })
     await sleep(100)
   }
-  check('UAT grant controls are hidden for ordinary repos', !modal()?.querySelector('[data-field=uat-enable]'), '')
+  check('UAT grant controls available independently of repo name', !!modal()?.querySelector('[data-field=uat-enable]'), '')
   await change('select', 'ml-ebs')
   const enabled = modal()?.querySelector('[data-field=uat-enable]')
   check('ml-ebs local UAT requires explicit consent', Boolean(enabled) && !enabled.checked && !modal()?.querySelector('[data-field=uat-ids]'), '')
@@ -3277,8 +3277,8 @@ check('cockpit opens on the goal that needs you',
     slices: [{ id: 'config', uc: 'UC-IMPORT-005', acIds: ['AC-IMPORT-016'] }] }))
   await change('[data-field=business-uat]', true)
   await change('[data-field=remaining-only]', true)
-  check('business UAT and remaining checklist can be selected for pure acceptance',
-    modal()?.querySelector('[data-field=business-uat]')?.checked && modal()?.querySelector('[data-field=remaining-only]')?.checked, '')
+  check('writes unavailable in read-only mode',
+    !modal()?.querySelector('[data-field=business-uat]') && modal()?.querySelector('[data-field=remaining-only]')?.checked, '')
   await change('[data-field=remaining-only]', false)
   await change('[data-field=uat-ids]', 'AC-IMPORT-016')
   await change('[data-field=uat-data]', '../unsafe')
@@ -3292,8 +3292,8 @@ check('cockpit opens on the goal that needs you',
   const permissions = lastGoalDraftRequest?.uatPermissions
   check('UAT grant is explicit and shown on the draft card',
     permissions?.enabled && permissions.environment === 'uat' && permissions.testDataRef === 'fixtures/uat'
-      && permissions.accountRefs.join(',') === 'business:0001911,audit:admin,admin:admin,unauthorized:0001911'
-      && permissions.allowedActions.includes('cux-test-write') && lastGoalDraftRequest.maxTickets === 20
+      && permissions.accountRefs.length === 0
+      && permissions.allowedActions.join(',')==='read-only-verification'
       && /AC-IMPORT-016/.test(modal()?.querySelector('[data-field=uat-confirm]')?.textContent ?? ''), '')
   await click(modal(), '确认启动')
   check('opening a goal reuses the reviewed grant verbatim', Boolean(permissions)
@@ -3409,7 +3409,7 @@ check('cockpit opens on the goal that needs you',
   const key = objective && Object.keys(objective).find(name => name.startsWith('__reactProps'))
   if (key) objective[key].onChange({ target: { value: '高风险自主推进' } })
   await sleep(150)
-  const box = modal?.querySelector('input[type="checkbox"]')
+  const box = modal?.querySelector('[data-field=autonomy]')
   const boxKey = box && Object.keys(box).find(name => name.startsWith('__reactProps'))
   if (box) box[boxKey].onChange({ target: { checked: true } })
   await sleep(150)
