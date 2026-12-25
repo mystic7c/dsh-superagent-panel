@@ -7863,7 +7863,10 @@ console.log('STEP pure projections')
     await sleep(160)
     const modal = uiHost.querySelector('.sa-repo-modal')
     check('repository editor shows on-demand assistance and manual approval in the execution profile',
-      ['协助等级', 'L2 允许按需协同', '验收协助与 L2 计划审批', '逐次确认'].every(x => modal?.textContent.includes(x)),
+      ['协助等级', 'L0 标准工作流', 'L1 允许专项协助', 'L2 允许按需协同', 'L2 协助审批', '逐次确认']
+        .every(x => modal?.textContent.includes(x))
+        && !modal.textContent.includes('协同策略 JSON')
+        && modal.querySelectorAll('select[aria-label="协助等级"]').length === 1,
       modal?.textContent?.slice(0, 600))
     const rolesInput = modal?.querySelector('textarea[aria-label="nodeRoles JSON"]')
     check('repository editor renders the nodeRoles field for role routing (AC-CONFIG-PREVIEW-01)',

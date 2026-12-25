@@ -16,8 +16,8 @@
 `{id,status,coordinator,policy,taskCount,openTaskCount,instanceCount,latestEvent,latestConclusion}`，
 其中 `latestEvent.at` 与 `latestConclusion.at` 由事件/结论的 `at ?? createdAt ?? updatedAt` 归一化，`instanceCount` 按
 `scope.collaborationId` 等于当前协同统计。旧 Host 完全省略该字段，客户端据此整块不渲染并保持旧界面；仅显式 `null` 才显示空态。
-仓库协同配置位于 `workflow.coordination`（`enabled` 与 `policy`：`autoStart/autoRun/autoDispatch/autoAcceptConclusion/autoWake/autoAdopt`）以及
-`workflow.nodeRoles` / `workflow.stageRoles`；自动接入时目标 `autonomy` 与仓库配置取更严格交集（布尔 AND，`autoAdopt` 取交集），
+仓库只用 `workflow.execution.assistance` 控制节点协助。模式 `off`、`specialist`、`on-demand` 依次对应关闭、最多 L1、最多 L2。L2 的自动行为由 `approval` 与目标自主授权取交集。
+`workflow.coordination.observationThreshold` 只影响观察提示。岗位映射仍使用 `workflow.nodeRoles` 和 `workflow.stageRoles`。
 内置岗位包括协调、调查、实施、审阅四类，节点显式映射到内置岗位不会被误判为 `blocked`。
 
 | 动作或入口 | 兼容语义 |

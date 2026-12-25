@@ -961,6 +961,15 @@ Object.assign(PAGE_TEXT, {
   'ck.wf.node.source.explicit-text': ['（文本指定）', ' (text)'],
   'ck.wf.node.source.inherit': ['（继承）', ' (inherited)'],
   'ck.wf.node.source.other': ['（其他来源）', ' (other source)'],
+  'ck.wf.original': ['查看首验报告', 'View original report'],
+  'ck.wf.helpPending': ['{level} 协助中 · {id}', '{level} assistance pending · {id}'],
+  'ck.wf.helpReturned': ['{level} 已返回 · {id}', '{level} returned · {id}'],
+  'ck.wf.helpSource': ['查看协助来源', 'View assistance request'],
+  'ck.wf.retryReview': ['重新复核原报告', 'Review original report again'],
+  'ck.wf.recover': ['重新核验并恢复', 'Recheck and restore'],
+  'ck.wf.recovered': ['临时变更已恢复', 'Temporary changes restored'],
+  'ck.wf.recoveryError': ['恢复台账不可读，保留租约', 'Recovery ledger unavailable. Leases retained.'],
+  'ck.wf.recoveryPending': ['恢复待核验 · {conflicts} 项冲突，{unresolved} 项未决。请先核对外部修改，重试不会强制覆盖。', 'Recovery pending · {conflicts} conflicts, {unresolved} unresolved. Check external changes first. Retry never forces an overwrite.'],
   'ck.wf.node.retry': ['重试节点', 'Retry node'],
   'ck.wf.node.retriedToast': ['已把 {id} 放回待派', 'Node {id} is pending again'],
   'ck.wf.node.adjustRounds': ['调高轮次上限', 'Raise authorized rounds'],
@@ -2278,7 +2287,9 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
   }
   const needUnknown = needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true
   const needAcConfirm = needKindOf(goal) === 'ac-confirm' && Boolean(needsReason(goal))
-  if (!manual.length && !evidence.length && !pending && !evidenceAc && !needUnknown && !needAcConfirm && !reviewUnavailable) {
+  const missingProof = wfAcs.filter(ac => ac.state !== 'passed' && !ac.excepted && hasEvidenceEntry(ac.id)
+    && !manual.some(row => (row.id ?? row.acId) === ac.id))
+  if (!manual.length && !missingProof.length && !evidence.length && !pending && !evidenceAc && !needUnknown && !needAcConfirm && !reviewUnavailable) {
     return null
   }
   return <div className="sa-ck-manual">
@@ -2295,6 +2306,12 @@ function ManualBlock({ goal, confirm, requestEvidence, refresh, busy, disabled }
         ? <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)} onClick={() => openEvidence(ac)}>{pt(t, 'ck.evidence.action')}</Button>
         : null}
     </div>) : <p className="sa-hint">{needKindOf(goal) === 'ac-confirm' && needsReason(goal) ? needsReasonText(t, goal) : pt(t, 'ck.progress.manualEmpty')}</p>}
+    {missingProof.map(ac => <div className="sa-ck-manual-row" key={ac.id}>
+      <span className="sa-mono">{ac.id}</span>
+      <span className="sa-ck-manual-title">{ac.title}</span>
+      <Button size="sm" variant="ghost" disabled={busy || disabled || Boolean(reviewUnavailable)}
+        onClick={() => openEvidence(ac)}>{pt(t, 'ck.evidence.action')}</Button>
+    </div>)}
     {reviewUnavailable ? <p role="alert" className="sa-hint">{pt(t, 'ck.review.unavailable')}</p> : null}
     {(needKindOf(goal) === 'ac-unknown' || progress.acUnknown === true) ? <p className="sa-hint">{pt(t, 'ck.progress.acUnknown')}</p> : null}
     {evidence.length ? <div className="sa-ck-ac-evidence conf-ac-evidence">
@@ -2717,7 +2734,7 @@ function IntegrationBlock({ wf, busy, disabled, verifyIntegration, createIntegra
   </section>
 }
 
-function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, retryNode, adjustRounds, confirmAc, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
+function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, importValidation, acceptException, acceptWorkflow, verifyIntegration, createIntegration, reconcileProgram, reconcileRun, reconcileSite, recoverChanges, retryNode, adjustRounds, confirmAc, resolveFinding, onOpenTicket, busy, disabled, highlightAcId, onRefresh }) {
   const { t, call, notify } = usePanel()
   const wf = goal?.workflow
   const ledgerRef = useRef(null)
@@ -3418,6 +3435,11 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
           onClick={() => openRunReconcile(item)}>{pt(t, 'ck.wf.runReconcile.open')}</Button>
       </div>)}
     </div> : null}
+    {wf.recovery ? <div className="sa-ck-manual-head" role="status">
+      <span>{pt(t, wf.recovery.unreadable ? 'ck.wf.recoveryError' : 'ck.wf.recoveryPending', wf.recovery)}</span>
+      {wf.recovery.snapshot ? <Button size="sm" variant="outline" disabled={busy}
+        onClick={() => recoverChanges(wf.recovery.snapshot)}>{pt(t, 'ck.wf.recover')}</Button> : null}
+    </div> : null}
     {Array.isArray(wf.nodes) && wf.nodes.length ? <div className="sa-ck-wf-rows">
       <div className="sa-ck-manual-head"><span className="sa-ck-evidence-title">{pt(t, 'ck.wf.nodes')}</span>
         <span className="sa-hint">{budgetText(wf.budget)}{wf.executionSummary?.ticketBreakdown ?
@@ -3503,6 +3525,12 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                   : '—'}
               </td>
               <td><div className="sa-ck-row-actions">
+                {node.assistance ? <span className="sa-hint">{pt(t, node.assistance.returned ? 'ck.wf.helpReturned' : 'ck.wf.helpPending',
+                  { level: node.assistance.level, id: node.assistance.collaborationId || node.assistance.child })}</span> : null}
+                {node.assistance?.source ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.assistance.source)}>
+                  {pt(t, 'ck.wf.helpSource')}</Button> : null}
+                {node.originalTicketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.originalTicketId)}>
+                  {pt(t, 'ck.wf.original')}</Button> : null}
                 {node.ticketId ? <Button size="sm" variant="ghost" onClick={() => onOpenTicket(node.ticketId, node.runId)}>
                   {pt(t, 'ck.tickets.open', { id: node.ticketId })}</Button> : null}
                 {nodeActions.includes('adjust-rounds') && typeof adjustRounds === 'function'
@@ -3515,7 +3543,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
                   ? <Button size="sm" variant="ghost" disabled={busy || disabled || node.retryEligibility?.allowed === false
                     || ['sending', 'checking', 'unknown', 'pending'].includes(retryRequests[node.id]?.status)}
                     aria-describedby={node.retryEligibility ? `sa-retry-reason-${goal.id}-${node.id}` : undefined}
-                    onClick={() => { void submitRetry(node) }}>{pt(t, 'ck.wf.node.retry')}</Button>
+                    onClick={() => { void submitRetry(node) }}>{pt(t, node.originalTicketId ? 'ck.wf.retryReview' : 'ck.wf.node.retry')}</Button>
                   : null}
                 {node.retryEligibility ? <span id={`sa-retry-reason-${goal.id}-${node.id}`} className="sa-hint sa-ck-retry-note">
                   {node.retryEligibility.allowed === false
@@ -5714,7 +5742,7 @@ function GoalSheet({ goal, route, queue, actions, onSelect, readAt }) {
           acceptWorkflow={actions.acceptWorkflow} reconcileProgram={actions.reconcileProgram}
           reconcileRun={actions.reconcileRun} reconcileSite={actions.reconcileSite}
           busy={actions.busy} disabled={['stopped', 'done'].includes(state)}
-          retryNode={actions.retryNode} confirmAc={actions.confirmAc} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
+          recoverChanges={actions.recoverChanges} retryNode={actions.retryNode} confirmAc={actions.confirmAc} resolveFinding={actions.resolveFinding} onOpenTicket={openTicket}
           highlightAcId={focusAc?.id} onRefresh={actions.refresh} />
         <ActivityBlock goal={goal} />
       </div>
@@ -6003,6 +6031,13 @@ export function CockpitPage({ route }) {
       const data = await act('workflow.reconcile-site', payload)
       try { await reloadAll() } catch (error) { notifyError(error) }
       return data
+    },
+    recoverChanges: async snapshot => {
+      try {
+        await act('workflow.recover-changes', { snapshot })
+        notify(pt(t, 'ck.wf.recovered'))
+      } catch (error) { notifyError(error) }
+      finally { await reloadAll().catch(notifyError) }
     },
     retryNode: async (nodeId, body) => {
       const data = await act('workflow.retry', body)

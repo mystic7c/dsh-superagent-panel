@@ -578,14 +578,13 @@ Object.assign(PAGE_TEXT, {
     'Whole number 1–20, default 2. Caps concurrently running tasks; running tickets keep the config snapshot they started with.'],
   'st.budgetInvalid': ['并发预算上限必须是 1–20 之间的整数。', 'The concurrency budget must be a whole number between 1 and 20.'],
   'st.helpMode': ['协助等级', 'Assistance level'],
-  'st.helpApproval': ['验收协助与 L2 计划审批', 'Inspection assistance and L2 approval'],
+  'st.helpApproval': ['L2 协助审批', 'L2 assistance approval'],
   'st.helpManual': ['逐次确认', 'Manual approval'],
   'st.helpPolicy': ['遵循仓库与目标授权', 'Use repository and goal policy'],
   'st.helpOff': ['L0 标准工作流', 'L0 Standard workflow'],
   'st.helpOne': ['L1 允许专项协助', 'L1 Specialist assistance'],
   'st.helpTeam': ['L2 允许按需协同', 'L2 On-demand teams'],
-  'st.helpHint': ['仅收到节点申请时组队。下方可编辑 assistance.roles 和 timeoutMinutes。', 'Teams start on request. Edit assistance.roles and timeoutMinutes below.'],
-  'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
+  'st.helpHint': ['节点可申请只读协助。超时或无进展且确认退出后，Host 最多发起一次专项诊断。', 'Read-only help on request. After a confirmed timeout or stall the Host can initiate one diagnosis.'],
   'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
   'st.profileBackend': ['实例默认后端', 'Default instance backend'],
   'st.execution': ['岗位执行配置与项目资源', 'Role execution profiles and resources'],
@@ -1759,7 +1758,6 @@ export function LiveSettingsPage({ route }) {
       targetBranch: repo.targetBranch ?? repo.gitlab?.targetBranch ?? '',
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
       methodText: repo.method && typeof repo.method === 'object' ? JSON.stringify(repo.method, null, 2) : '',
-      policyText:JSON.stringify(workflow.coordination?.policy ?? {},null,2),
       executionText: JSON.stringify(workflow.execution ?? {},null,2),
       nodeRolesText: JSON.stringify(workflow.nodeRoles ?? {}, null, 2),
       stageRolesText: JSON.stringify(workflow.stageRoles ?? {}, null, 2),
@@ -1776,7 +1774,7 @@ export function LiveSettingsPage({ route }) {
   }
   const editExecution=(()=>{try{return JSON.parse(repoEdit?.executionText||'null')}catch{return null}})()
   const editHelp=patch=>{
-    const execution={...editExecution}
+    const execution={profiles:{default:{backend:'dsh'}},bindings:{},...editExecution}
     execution.assistance={roles:['role-builtin-investigator','role-builtin-reviewer'],approval:'manual',timeoutMinutes:60,...execution.assistance,...patch}
     setRepoEditConfirm(false)
     setRepoEdit(previous=>({...previous,executionText:JSON.stringify(execution,null,2)}))
@@ -1809,8 +1807,8 @@ export function LiveSettingsPage({ route }) {
       }
       return parsed
     }
-    let execution,policy
-    try { execution=JSON.parse(repoEdit.executionText || 'null');policy=JSON.parse(repoEdit.policyText||'{}') }
+    let execution
+    try { execution=JSON.parse(repoEdit.executionText || 'null') }
     catch { setRepoEditError(pt(t,'st.executionInvalid')); return }
     const nodeRoles = parseRoles(repoEdit.nodeRolesText)
     const stageRoles = parseRoles(repoEdit.stageRolesText)
@@ -1845,7 +1843,7 @@ export function LiveSettingsPage({ route }) {
         gitlab, method: methodPatch,
         workflow: {
           ...beforeWorkflow,
-          coordination: { ...(beforeWorkflow.coordination ?? {}), policy },
+          coordination: { observationThreshold: beforeWorkflow.coordination?.observationThreshold },
           nodeRoles, stageRoles, execution,
         },
       })
@@ -3302,7 +3300,7 @@ export function LiveSettingsPage({ route }) {
               setRepoEdit(prev=>({...prev,executionText:JSON.stringify({...next,profiles:{...next.profiles,default:{backend}}},null,2)}))
             }} />
         </label>
-        {editExecution?.profiles?.default && <>
+        {editExecution && <>
           <label className="sa-field">
             <span className="sa-field-head">{pt(t,'st.helpMode')}</span>
             <Select label={pt(t,'st.helpMode')} value={editExecution.assistance?.mode ?? 'off'}
@@ -3310,17 +3308,12 @@ export function LiveSettingsPage({ route }) {
               onChange={mode=>editHelp({mode})} />
             <small className="sa-hint">{pt(t,'st.helpHint')}</small>
           </label>
-          {['specialist','on-demand'].includes(editExecution.assistance?.mode) && <>
+          {editExecution.assistance?.mode==='on-demand' && <>
             <label className="sa-field">
               <span className="sa-field-head">{pt(t,'st.helpApproval')}</span>
               <Select label={pt(t,'st.helpApproval')} value={editExecution.assistance.approval??'manual'}
                 options={[{value:'manual',label:pt(t,'st.helpManual')},{value:'policy',label:pt(t,'st.helpPolicy')}]}
                 onChange={approval=>editHelp({approval})} />
-            </label>
-            <label className="sa-field">
-              <span className="sa-field-head">{pt(t,'st.helpPolicyJson')}</span>
-              <textarea className="sa-textarea sa-mono" rows={6} value={repoEdit.policyText}
-                onChange={event=>{setRepoEditConfirm(false);setRepoEdit(previous=>({...previous,policyText:event.target.value}))}} />
             </label>
           </>}
         </>}
