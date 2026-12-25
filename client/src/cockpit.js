@@ -5161,6 +5161,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
       {draft.acceptanceOnly && <strong>{pt(t, 'ck.new.acceptOnly')}</strong>}
       {draft.reused?.length > 0 && <p>{pt(t,'ck.new.reused')} · {draft.reused.join(', ')}</p>}
       {draft.sourceTask && <pre>{JSON.stringify(draft.sourceTask, null, 2)}</pre>}
+      {draft.plan?.session && <div className="sa-field-wide" data-field="session-confirm">
+        <strong>{draft.plan.session.credential} · UAT · {new Date(draft.plan.session.expires).toLocaleString()}</strong>
+        <ul>{draft.plan.session.uploads.map(file=><li key={file.path}>{file.method} {file.path} · {file.name}</li>)}</ul>
+        <code>{draft.plan.session.binding.slice(0,16)}</code>
+      </div>}
       {draft.plan?.proposal && <div className="sa-field-wide">
         <strong>{draft.plan.proposal.model}</strong>
         <ul>{draft.plan.proposal.sources.map(s=><li key={s.id}>#{s.id} · {s.ref} · {s.digest.slice(0,12)}</li>)}</ul>

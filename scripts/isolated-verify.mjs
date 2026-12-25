@@ -21,7 +21,7 @@
  * Usage: node scripts/isolated-verify.mjs [--inspection [--agent]] [--keep] [--timeout <ms>]
  * Exit: 0 all checks passed; 1 a check failed or the instance could not boot.
  */
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, readFile, rename, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -301,22 +301,23 @@ async function main() {
         const port=await freePort()
         const service={...execution.service,port,start:execution.service.start.map(arg=>arg==='{port}'?String(port):arg)}
         const item={id,name:id,repo:local,baseBranch:'HEAD',workflow:{enabled:true,template:'change',execution:{...execution,service}}}
-        if(execution.changes||service.origin)fail('only local read-only declarations')
+        const authorizeChanges=Boolean(execution.changes)
+        if(service.origin||(authorizeChanges&&(!sessionGrant?.changes?.length||process.env.SA_VERIFY_MUTATIONS!=='1')))fail('missing local mutation authorization')
         await writeFile(config.file,JSON.stringify({enabled:false,defaultRepo:id,repos:[item],octo:{watchChatIds:[]},executor:{enabled:false}}))
-        const {draft}=await request('goals/draft',{repo:id,objective,env:'uat',planWithAgent:true})
         if(sessionGrant){
-          if(!execution.session||sessionGrant.commit!==baseline[0].trim()||!draft.plan?.digest)fail('invalid authorization')
-          await writeFile(path.join(state,'session-'+draft.plan.digest+'.json'),JSON.stringify({...sessionGrant,repo:id,plan:draft.plan.digest,
+          if(!execution.session||sessionGrant.commit!==baseline[0].trim())fail('invalid authorization')
+          await writeFile(path.join(state,'session-'+createHash('sha256').update(JSON.stringify([id,execution.session])).digest('hex')+'.json'),JSON.stringify({...sessionGrant,repo:id,directory:local,service,
             credential:execution.session,expires:Date.now()+300000}),{mode:0o600,flag:'wx'})
         }
+        const {draft}=await request('goals/draft',{repo:id,objective,env:'uat',planWithAgent:true,authorizeChanges})
         const {goal}=await request('goals',{draft})
         const proof=goal.inspection
         if(goal.state!=='done'||!proof?.released||!proof.restored||proof.commit!==baseline[0].trim()||
-          !proof.observations.every(row=>row.passed&&row.agent?.turns===2))fail('inspection '+JSON.stringify([goal.state,proof.stage,proof.error,proof.result,proof.restored,proof.released,proof.observations?.map(r=>[r.status,r.passed,r.expected?.slice(0,8),r.sha256?.slice(0,8)])]))
+          !proof.observations.every(row=>row.passed&&row.agent?.turns===2))fail('inspection '+JSON.stringify([goal.state,proof.failedStage??proof.stage,proof.failureKind,proof.error,proof.result,proof.restored,proof.released,proof.observations?.map(r=>[r.status,r.passed,r.expected?.slice(0,8),r.sha256?.slice(0,8)])]))
         if(JSON.stringify(before)!==JSON.stringify(await snapshot(repo))||JSON.stringify(baseline)!==JSON.stringify(await snapshot(local)))fail('repository drift')
         if(originalDirs!==await directories(repo))fail('source directory drift')
         goals.push(goal.id)
-        log('PASS project '+JSON.stringify({id,goal:goal.id,commit:proof.commit,model:proof.proposal.model,manifest:proof.manifest}))
+        log('PASS project '+JSON.stringify({id,goal:goal.id,commit:proof.commit,model:proof.proposal.model,manifest:proof.manifest,changes:proof.changes?.map(c=>c.state)}))
       }
       const verify=async()=>{
         const view=await request('goals')
@@ -350,20 +351,57 @@ async function main() {
       await mkdir(fixture)
       const git=(...args)=>tail('git',args,{cwd:fixture})
       await git('init','-qb','release/next')
+      const secured=argv.includes('--agent')&&process.env.SA_VERIFY_AUTH==='1'
+      const creating=secured&&process.env.SA_VERIFY_CREATE==='1'
+      const finished=c=>creating&&c.path==='/selection'?c.state==='retained'&&c.receipt==='obj_17':c.state==='restored'
+      const sample='reference,amount\nD-01,1\n'
+      const target=secured?createHash('sha256').update(sample).digest('hex'):'first'
       await writeFile(path.join(fixture,'server.cjs'),`
+        const secured=${secured}
+        const creating=${creating}
+        let token
+        const target=${JSON.stringify(target)}
         const data={'/config':['off',1],'/selection':['none',1]}
         require('http').createServer(async(q,r)=>{
+          if(secured&&q.url==='/login'&&q.method==='POST'){
+            let text=''
+            for await(const chunk of q)text+=chunk
+            if(JSON.parse(text).password!=='fixture-pass')return r.writeHead(401).end()
+            token=require('node:crypto').randomUUID()
+            return r.end(JSON.stringify({token}))
+          }
+          if(secured&&q.url!=='/'&&(!token||q.headers.authorization!=='Bearer '+token))return r.writeHead(403).end()
+          if(secured&&q.url==='/logout'){
+            token=null
+            return r.end(JSON.stringify({ok:data['/config'][1]===3 && data['/selection'][1]===(creating?2:3)}))
+          }
+          if(creating&&q.url==='/selection/obj_17'&&q.method==='GET'&&data['/selection'][1]===2)
+            return r.end(JSON.stringify({record:{id:'obj_17',state:'accepted'}}))
+          if(creating&&q.url==='/selection'){
+            if(q.method!=='POST'||q.headers['if-match']||data[q.url][1]!==1)return r.writeHead(409).end()
+            const form=await new Response(q,{headers:{'content-type':q.headers['content-type']}}).formData()
+            if(form.get('note')!=='isolated'||await form.get('document').text()!==${JSON.stringify(sample)})return r.writeHead(400).end()
+            data[q.url]=[target,2]
+            return r.writeHead(202).end(JSON.stringify({result:{id:'obj_17'}}))
+          }
           const row=data[q.url]
           if(!row){
             if(q.url==='/summary')return r.end(data['/config'][1]===2 && data['/selection'][1]===2?'once':'unexpected')
-            const ready=data['/config'][0]==='on' && data['/selection'][0]==='first'
+            const ready=data['/config'][0]==='on' && data['/selection'][0]===target
             return r.end(q.url==='/shipment/1'?JSON.stringify({shipment:{state:ready?'settled':'hidden'}}):'hello')
           }
           const tag=()=>JSON.stringify(String(row[1]))
-          if(q.method==='PUT'){
+          if(q.method==='PUT'||q.method==='POST'){
             if(q.headers['if-match']!==tag()||!q.headers['idempotency-key']){r.writeHead(412);return r.end()}
             let body=''
             for await(const c of q)body+=c
+            if(secured&&q.url==='/selection'&&row[1]===1){
+              if(q.method!=='POST')return r.writeHead(405).end()
+              const form=await new Response(body,{headers:{'content-type':q.headers['content-type']}}).formData()
+              const file=form.get('document')
+              if(file.name!=='example.csv')return r.writeHead(400).end()
+              body=require('node:crypto').createHash('sha256').update(await file.text()).digest('hex')
+            }
             row[0]=body
             row[1]++
             row[2]=q.headers['idempotency-key']
@@ -389,8 +427,13 @@ async function main() {
           {path:'/shipment/1',field:'shipment.state',description:'shipment state'},
           {path:'/summary',field:'',description:'activation summary'}
         ]}
-        repo.workflow.execution.changes=[{phase:'prepare',path:'/config',value:'on'},{phase:'execute',path:'/selection',value:'first'}]
+        repo.workflow.execution.changes=[{phase:'prepare',path:'/config',value:'on'},{phase:'execute',path:'/selection',value:target,...(creating?{retainReason:'isolated audit'}:{})}]
         repo.workflow.execution.resources={credentials:['fixture-reader']}
+        if(secured){
+          repo.workflow.execution.session='fixture-reader'
+          await writeFile(path.join(root,'pw'),'fixture-pass',{mode:0o600})
+          await writeFile(path.join(root,'sample'),sample,{mode:0o600})
+        }
 
       }
       for(const backend of agent?['claude']:['claude','codex']){
@@ -404,6 +447,17 @@ async function main() {
           if(!response.ok)throw Error(route+' '+response.status+' '+data.error)
           return data
         }
+        const permit=async()=>{
+          if(!secured)return
+          await writeFile(path.join(state,'session-'+createHash('sha256').update(JSON.stringify([repo.id,repo.workflow.execution.session])).digest('hex')+'.json'),JSON.stringify({
+            repo:repo.id,commit:(await git('rev-parse','HEAD')).trim(),directory:fixture,service:repo.workflow.execution.service,credential:'fixture-reader',subject:'test',expires:Date.now()+300000,
+            login:'/login',logout:'/logout',userKey:'username',passwordKey:'password',file:path.join(root,'pw'),
+            tokenField:'token',logoutField:'ok',logoutValue:true,reads:repo.workflow.execution.planning.observations,
+            changes:repo.workflow.execution.changes,uploads:[{path:'/selection',file:path.join(root,'sample'),name:'example.csv',field:'document',method:'POST',
+              ...(creating?{fields:{note:'isolated'},creation:{id:'result.id',confirmId:'record.id',detail:'/selection/{id}',verify:[{field:'record.state',equals:'accepted'}]}}:{})}]
+          }),{mode:0o600,flag:'wx'})
+        }
+        await permit()
         const {draft}=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state settled and the activation summary using both required changes. Require two independent verifications (one per check) and coordinator synthesis.',env:'uat',authorizeChanges:agent,...(agent?{planWithAgent:true}:{expectedBody:'hello'})})
         if(agent){
           if(!draft.plan.proposal?.model||draft.plan.checks[0].expected!=='settled'||draft.plan.checks[1].expected!=='once'||draft.plan.changes?.length!==2)fail('planner output incorrect')
@@ -420,7 +474,7 @@ async function main() {
             await sleep(100)
             for(const id of await readdir(dir).catch(()=>[])){
               const book=await readFile(path.join(dir,id,'changes.json'),'utf8').then(JSON.parse).catch(()=>null)
-              if(book?.rows.length===2&&book.rows.every(r=>r.state==='applied')&&!book.released)inflight=book
+              if(book?.rows.length===2&&book.rows.every(r=>r.state==='applied'||(creating&&r.state==='retained'))&&!book.released)inflight=book
             }
           }
           if(!inflight)fail('missing applied checkpoint')
@@ -439,10 +493,10 @@ async function main() {
           const book=JSON.parse(await readFile(path.join(state,'inspections',goal.id,'changes.json'),'utf8'))
           const current=(await request('goals')).goals.find(g=>g.id===goal.id)
           if(current?.projection?.state!=='done'||inflight.goal!==goal.id||!book.released||
-            inflight.rows.some((r,i)=>!r.key||r.key!==book.rows[i]?.key||book.rows[i].state!=='restored'))fail('reload lost original goal')
+            inflight.rows.some((r,i)=>!r.key||r.key!==book.rows[i]?.key||!finished(book.rows[i])))fail('reload lost original goal')
           log('PASS reload during applied changes, original receipts restored')
         }
-        if(agent && (goal.inspection.observations?.length!==2||!goal.inspection.observations.every(r=>r.agent?.turns===2&&r.passed)||!goal.inspection.changes?.some(r=>r.uncertain)||!goal.inspection.restored||goal.inspection.changes?.length!==2||goal.inspection.changes.some(c=>c.state!=='restored')))fail('restoration unproven '+JSON.stringify(goal.inspection))
+        if(agent && (goal.inspection.observations?.length!==2||!goal.inspection.observations.every(r=>r.agent?.turns===2&&r.passed)||(!creating&&!goal.inspection.changes?.some(r=>r.uncertain))||!goal.inspection.restored||goal.inspection.changes?.length!==2||goal.inspection.changes.some(c=>!finished(c))))fail('restoration unproven '+JSON.stringify(goal.inspection))
         if(agent) log('agent proof '+JSON.stringify(goal.inspection))
         if((agent && goal.inspection.agent?.turns!==2)||goal.state!=='done'||!goal.inspection.released||goal.inspection.plan!==draft.plan.digest||
           (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim()) fail('probe not clean')
@@ -456,6 +510,7 @@ async function main() {
           log('PASS L2 synthesis, parent return and report recheck')
           repo.workflow.execution.assistance.mode='specialist'
           await configure()
+          await permit()
           const negative=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state pending and the activation summary using both required changes. Require only one independent specialist check of shipment state. No synthesis.',env:'uat',authorizeChanges:true,planWithAgent:true})
           const {goal:denied}=await request('goals',{draft:negative.draft})
           const proof=denied.inspection
@@ -463,16 +518,19 @@ async function main() {
           if(proof.help?.level!=='L1'||proof.help.state!=='returned'||proof.help.answer?.passed!==false||proof.help.coordinator)fail('L1 incomplete')
           log('PASS L1 independent negative finding and return')
           if(!denied.stopped || denied.state==='done'||proof.result!=='failed'||proof.agent?.result!=='failed'||
-            proof.sha256!==goal.inspection.sha256||proof.plan===goal.inspection.plan||!proof.released||!proof.restored||proof.changes.some(c=>c.state!=='restored')||
+            proof.sha256!==goal.inspection.sha256||proof.plan===goal.inspection.plan||!proof.released||!proof.restored||proof.changes.some(c=>!finished(c))||
             (await git('worktree','list')).trim().split('\n').length!==1||(await git('status','--porcelain')).trim())
             fail('negative inspection did not reject and release')
           log('PASS negative inspection and resource reuse')
           repo.workflow.execution.assistance.mode='off'
           await configure()
+          await permit()
           const standard=await request('goals/draft',{repo:'fixture',objective:'Verify shipment state settled and the activation summary using both required changes. Standard check.',env:'uat',authorizeChanges:true,planWithAgent:true})
           const {goal:ordinary}=await request('goals',{draft:standard.draft})
           if(ordinary.inspection.help||ordinary.state!=='done'||!ordinary.inspection.restored||!ordinary.inspection.released||
              !ordinary.inspection.observations.every(row=>row.agent.turns===2&&row.passed))fail('standard verification failed')
+          if(creating)log('PASS authenticated multipart creation, business receipt readback, retained record and restored setting')
+          else if(secured)log('PASS authenticated conditional upload, lost reply recovery and logout after restoration')
           log('PASS real agent standard verification with assistance disabled')
           const verifyClosed=async()=>{
             const view=await request('goals')
