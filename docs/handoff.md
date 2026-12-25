@@ -12,12 +12,12 @@
 5. 开发期仅使用独立测试场景与隔离 DSH 验证（`DSH_HOME=/tmp/dsh-plugin-test`），不在开发期使用真实业务仓库做验收。
 
 **分阶段进展**：
-- **阶段 1（4A · 只读退出场景通过，整体仍在审查）**：更新文档与边界门禁（`check-project-boundaries.mjs` 纳入 `gates.mjs`）；重写 `lib/live/workflow.js` 为单版本语义构图器（删除 `change@4/5/6` 等旧版本表与下标切片）；撤除 `inspection.js` / `inspection-recap.js` / `observation-status.js` 平行执行与终态路径，统一 UI/API/自动化的预览、开单与无规格仓库只读工作流。隔离 DSH 中两个无规格、非 `dev` 分支的独立项目已跑通真实 Agent 四节点纯验收图，API 与 ego 均显示 `completed / passed`、每项目 1/1 AC。
+- **阶段 1（4A · 只读退出场景通过，整体仍在审查）**：更新文档与边界门禁（`check-project-boundaries.mjs` 纳入 `gates.mjs`）；重写 `lib/live/workflow.js` 为单版本语义构图器（删除 `change@4/5/6` 等旧版本表与下标切片）；撤除 `inspection.js` / `inspection-recap.js` / `observation-status.js` 平行执行与终态路径，统一 UI/API/自动化的预览、开单与无规格仓库只读工作流。隔离 DSH 中两个无规格、非 `dev` 分支的独立项目已跑通真实 Agent 五节点纯验收图，API 与 ego 均显示 `completed / passed`、每项目 1/1 AC。
 - **阶段 2（4B · 进行中）**：所有报告型 DSH Worker 增加工具与工作树文件读取边界，守卫无法安装时拒绝执行；CLI Worker 使用隔离 `HOME`，只读 CLI 因无法证明读取范围而明确拒绝执行。Host 一次性授权记录已绑定候选、契约、服务与租约并接入 UAT 启动、消费和清理。跨后端可用的受限读取、写权/网络交集、旧 Bot 派单、岗位守卫裁决链及历史回退仍待收口。
 - **阶段 3（第五批 · 进行中）**：通用变更台账迁入 `workflow/<goalId>/`，故障注入覆盖丢回执、取消、并发修改、重启恢复；停止路径须先确认服务退出和租约释放。变更台账尚未接入正式工作流显式阶段。
-- **阶段 4（第六批 · 进行中）**：移除旧的 HTTP 摘要式复核、预填 planner 与登录/上传/DOM 业务协议模块；纯验收图已加入 `plan-freeze` Agent 节点，Host 校验目标版本、AC 完整覆盖、动作授权和只读工具能力后才冻结输出。Host 为条件分配稳定编号，验证任务包携带计划，导入 AC 结果前核对逐条件覆盖、证据引用及候选。早期隔离 DSH 运行暴露了无权工具、夹具目标缺路径、原件缺归档和逐条件引用不一致；逐项修正后，两个真实 Agent 均读取了候选文件并报告逐条件结果，Host 从冻结提交归档原文，台账绑定目标、候选、计划、实例和环境，两个目标均以 `passed` 结束。仍缺正常受限 Agent 独立业务复核、外部服务原始证据与跨异构认证协议验收。
+- **阶段 4（第六批 · 进行中）**：移除旧的 HTTP 摘要式复核、预填 planner 与登录/上传/DOM 业务协议模块；纯只读图加入 `plan-freeze`、`verify-readonly`、`review-evidence`，Host 校验目标版本、AC/条件覆盖、动作及工具能力、首验报告摘要和首验/复核实例隔离。两名正常受限 DSH Agent 分别重读冻结候选，Host 从提交归档两轮原文；两个隔离项目的五节点纯验收均以 `passed` 结束。仍缺服务 UAT 的独立业务复核、外部服务原始证据、两套认证协议和假 HTTP 200 业务对象错配实测。
 - **阶段 5（第七批 · 进行中）**：删除已无生产入口的 `inspection-help.js`；现有协助策略扩展到所有 Agent 诊断节点，写交付与子协助不能触发只读自动诊断。协助开关与全局状态投影尚未统一。
-- **阶段 6（隔离验收 · 进行中）**：`scripts/isolated-verify.mjs --workflow --model-auth --ego` 在临时 `DSH_HOME`、随机端口、独立 state 中验证两套不同分支/文件结构的无规格项目开单、原仓不变、热加载和空租约。ego 中选用已有认证的 DeepSeek-V4.1-Flash，随后通过正式 `workflow.confirm` 启动两个真实 Agent 目标；两者的 `confirm-contract → plan-freeze → verify-readonly → validate-acs` 全部成功，API 状态 `completed / passed`，ego 驾驶舱均显示已完成和 1/1 AC。两项目的验证 Worker 均实际调用 `read`，归档证据文件可读，原仓 `git status` 为空，未生成资源租约；隔离目录在退出后清理。测试仍只覆盖静态文件读取，不包含两套认证方式、外部业务对象、写后恢复、L1–L5 或热加载中的真实运行续接。
+- **阶段 6（隔离验收 · 进行中）**：`scripts/isolated-verify.mjs --workflow --model-auth --ego` 在临时 `DSH_HOME`、随机端口、独立 state 中验证两套不同分支/文件结构的无规格项目开单、原仓不变、热加载和空租约。ego 中选用已有认证的 DeepSeek-V4.1-Flash，通过正式 `workflow.confirm` 启动真实 Agent；两目标的 `confirm-contract → plan-freeze → verify-readonly → review-evidence → validate-acs` 全部成功，API 为 `completed / passed`，ego 驾驶舱均显示已完成和 1/1 AC。每项目首验与复核由不同实例执行且各调用 `read`，冻结原件工件可读；原仓无改动、无资源租约，隔离目录退出后清理。仍只覆盖静态文件读取，不包含两套认证方式、外部业务对象、写后恢复、L1–L5 或热加载中的真实运行续接。
 
 当前独立测试证据：无规格且非 `dev` 的临时 Git 仓库已通过 API、ego 与真实 DSH Agent 的只读验收终态，原件归档和原仓不变已核对；完整 `npm run gates` 的 16 项门禁通过（279.1 秒）。跨后端越权、外部业务对象、写后恢复与阶段 6 的 L1–L5 完整端到端验收仍未通过。旧历史章节中的版本和真实业务项目记录仅供追溯，不代表当前分支完成度。
 

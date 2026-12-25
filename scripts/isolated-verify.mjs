@@ -218,7 +218,7 @@ async function main() {
         const { draft } = await request('goals/draft', { repo: item.id, objective: item.objective,
           acceptanceOnly: true, env: 'test' })
         if (draft.plan?.template !== 'acceptance-only' ||
-          JSON.stringify(draft.plan.nodes.map(node => node.id)) !== JSON.stringify(['confirm-contract', 'plan-freeze', 'verify-readonly', 'validate-acs']))
+          JSON.stringify(draft.plan.nodes.map(node => node.id)) !== JSON.stringify(['confirm-contract', 'plan-freeze', 'verify-readonly', 'review-evidence', 'validate-acs']))
           fail('read-only workflow graph differs for ' + item.id)
         const { goal } = await request('goals', { draft })
         const workflow = JSON.parse(await readFile(path.join(state, 'workflow', goal.id, 'state.json'), 'utf8'))
