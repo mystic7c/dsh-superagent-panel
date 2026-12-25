@@ -18,6 +18,7 @@ const STEPS = [
   ['states', 'npm', ['run', '-s', 'check:states']],
   ['routes', 'npm', ['run', '-s', 'check:routes']],
   ['docs', 'npm', ['run', '-s', 'check:docs']],
+  ['project boundaries', 'node', ['scripts/check-project-boundaries.mjs']],
   ['method checks', 'node', ['scripts/check-method.mjs']],
 ]
 

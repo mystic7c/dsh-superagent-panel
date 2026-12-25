@@ -66,13 +66,12 @@ GitHub Actions 自动开 PR → 人工评审合并 → 面板巡检到合入后�
 | `i18n` | `node scripts/check-keys.mjs` | 客户端用到的文案 key 都存在，中英文词典 key 一致；并盘点 Host（`lib/live/*.js` 与 `index.js`）程序 twin 的全部稳定点分 code（`reason.<code>`），校验中英词条齐全、占位符一致、静态 `values` 键一致与源码重复 key，输出各 code 家族数量及动态扫描边界 |
 | `host-tests` | `node --test lib/live/*.test.js` | Host 全量单测（当前 556 个） |
 | `render` | `node scripts/render-check.mjs` | jsdom 渲染回归（jsdom/React 来自仓库 devDependencies） |
-| `isolated` | `node scripts/isolated-verify.mjs` | 起一个隔离 DSH（临时 `DSH_HOME`/state、随机端口）加载本工作树的面板代码，用 Chrome headless CDP 实机渲染并检查侧栏入口、页签与空状态、console 无错误；结束后清理 |
+| `isolated` | `node scripts/isolated-verify.mjs` | 起隔离 DSH（临时 `DSH_HOME`/state、随机端口）加载本工作树并核对 Host API；`--workflow` 检查两个独立项目的只读开单、热加载与资源状态；浏览器验收使用 `--ego` 暂停实例后由 ego-browser 检查 |
 
 执行器的闸门清单来自 `live.json` 的 `repo.gates`（上面只是仓库配置里的一份快照，增删闸门要改 `live.json`）。
-0.4.15 起第 6 项 `isolated` 由 `node scripts/isolated-verify.mjs` 承担：临时 `DSH_HOME`/state 加真实 Chrome headless
-CDP。因此本机需要 Chrome/Chromium，可用 `CHROME_PATH` 指定可执行文件（找不到时脚本报
-`no Chrome/Chromium binary found (set CHROME_PATH)`）；脚本失败时会打印 `[isolated-verify] FAIL <原因>`，闸门结果里
-能看到同样的输出。
+当前 `isolated-verify.mjs` 只自动检查隔离 Host；`--workflow --ego` 会在两个独立项目开单后保持实例运行，
+供 ego-browser 检查真实页面。`--model-auth` 仅把已有 DeepSeek 账号凭据写到一次性 Home，不能与 `--keep` 同用。
+脚本失败时会打印 `[isolated-verify] FAIL <原因>`。
 
 ## 方法包与检查
 
@@ -228,11 +227,11 @@ node scripts/local-install.mjs --verify     # 只读核对当前安装态
 
 ## 隔离实例验证（`scripts/isolated-verify.mjs`）
 
-`render` 闸门用 jsdom 在 fixture 状态上跑，证明不了真实浏览器里的挂载；`isolated` 闸门改为起一个一次性的
-DSH：临时 `DSH_HOME`（其中的一次性 profile 以 `link:` 装入本工作树的面板代码，**只用于该闸门，不是本机安装态**）
-+ 临时 `DSH_SUPERAGENT_STATE_DIR` + 随机端口，用 Chrome headless 通过 CDP 打开 UI，断言侧栏「超级智能体」入口、
-面板页签与空状态，并检查 console 无错误；截图写到 `verification/`（gitignore）。可单独运行：
-`node scripts/isolated-verify.mjs`，默认清理临时目录，`--keep` 保留现场。
+`render` 闸门用 jsdom 在 fixture 状态上跑，证明不了真实浏览器里的挂载。`isolated-verify.mjs` 起一次性
+DSH：临时 `DSH_HOME`（一次性 profile 以 `link:` 装入本工作树代码，**不是本机安装态**）
++ 临时 `DSH_SUPERAGENT_STATE_DIR` + 随机端口，自动检查 Host API。运行 `--workflow --ego` 后，
+用 ego-browser 读取脚本输出的私有 `browser-url` 文件并检查侧栏、面板和目标详情；截图可留在 `verification/`
+（gitignore）。结束时向脚本发送 SIGINT，默认清理临时目录；`--keep` 仅用于无认证调试。
 
 ## 常见坑
 

@@ -1,32 +1,31 @@
 # 超级智能体面板开发交接
 
-## ml-ebs 业务 UAT 与剩余验收
+## 当前主线 · `refactor/universal-runtime` 通用架构纠偏
 
-新建目标选择 ml-ebs、uat、收敛型、本地 UAT、纯验收，再选择业务 UAT。对应 allowedActions 中的 business-uat。历史只读、CUX 权限不升级。业务模式只使用冻结的 origin/dev，通过项目接口执行测试操作，Agent 数据库查询只读。应用取得正常写池，服务端不再按 URL 和记录 ID 拦截，依靠项目权限和测试环境隔离。后台调度保持关闭。禁止直接写库或对生产操作。
+基于架构方案第 8 节在 `refactor/universal-runtime` 分支按六个阶段推进纠偏，暂不合入 `develop`、不安装到日常 desktop DSH。
 
-面板侧 ~/.dsh/superagent/ml-ebs-uat.sha256 由操作者核实环境后用 local_uat.endpoint_digest(settings(env_path)) 生成，属主本人、权限 0600。摘要覆盖相同的三个数据库端点、CUX schema 和 CAS 地址，密码不入摘要。未配置或地址改变拒绝业务模式。不要自动信任任意新地址。启动前在三个池分别执行只读探测。仅通过 0001911、admin 既有资源串行登录，先核验权限、审批人和样本，按本次标识备样；无授权或无法准备真实核销样本则明确阻塞。结果未知先对账。
+**硬原则**：
+1. 真实项目零侵入，不增加面板专用配置或代码。
+2. 仅保留通用执行能力 + 面板声明式配置两层架构，禁止项目专用适配器与业务协议硬编码。
+3. 统一工作流、调度、授权、验收与收口机制，删除历史兼容逻辑与平行 `inspection` 路径。
+4. Agent 负责自主分析、规划与执行，Host 负责权限边界、资源管理与证据核验。
+5. 开发期仅使用独立测试场景与隔离 DSH 验证（`DSH_HOME=/tmp/dsh-plugin-test`），不在开发期使用真实业务仓库做验收。
 
-粘贴同版本来源清单并选择自动计算剩余范围（remainingOnly），可留空 AC 输入。仅复用同仓库、来源版本和摘要、清单、目标提交、UAT 环境且有当前有效证据的已完成项。预览后 dev 变化须重新计算。重测指定项则明确填写范围并关闭自动计算。来源版本仍须独立核实，不自动关闭 mlwork。
+**分阶段进展**：
+- **阶段 1（4A · 进行中）**：更新文档与边界门禁（`check-project-boundaries.mjs` 纳入 `gates.mjs`）；重写 `lib/live/workflow.js` 为单版本语义构图器（删除 `change@4/5/6` 等旧版本表与下标切片）；撤除 `inspection.js` / `inspection-recap.js` / `observation-status.js` 平行执行与终态路径，统一 UI/API/自动化的预览、开单与无规格仓库只读工作流。
+- **阶段 2（4B · 进行中）**：所有报告型 DSH Worker 增加工具与工作树文件读取边界，守卫无法安装时拒绝执行；CLI Worker 使用隔离 `HOME`，只读 CLI 因无法证明读取范围而明确拒绝执行。Host 一次性授权记录已绑定候选、契约、服务与租约并接入 UAT 启动、消费和清理。跨后端可用的受限读取、写权/网络交集、旧 Bot 派单、岗位守卫裁决链及历史回退仍待收口。
+- **阶段 3（第五批 · 进行中）**：通用变更台账迁入 `workflow/<goalId>/`，故障注入覆盖丢回执、取消、并发修改、重启恢复；停止路径须先确认服务退出和租约释放。变更台账尚未接入正式工作流显式阶段。
+- **阶段 4（第六批 · 进行中）**：移除旧的 HTTP 摘要式复核、预填 planner 与登录/上传/DOM 业务协议模块；证据原文归档已绑定目标、候选、计划、实例和环境。纯验收图已加入 `plan-freeze` Agent 节点，Host 校验目标版本、AC 完整覆盖和动作授权后才冻结输出。该计划与后续逐条件证据尚未贯通，正常受限 Agent 独立业务复核仍待实现。
+- **阶段 5（第七批 · 进行中）**：删除已无生产入口的 `inspection-help.js`；现有协助策略扩展到所有 Agent 诊断节点，写交付与子协助不能触发只读自动诊断。协助开关与全局状态投影尚未统一。
+- **阶段 6（隔离验收 · 进行中）**：`scripts/isolated-verify.mjs --workflow --ego` 已在临时 `DSH_HOME`、随机端口、独立 state 中验证两套不同分支/文件结构的无规格项目只读草稿、开单、原仓不变、热加载和空租约。ego 浏览器打开同一实例，驾驶舱显示两项目目标，详情展示 `confirm-contract → plan-freeze → verify-readonly → validate-acs`，截图位于 `verification/isolated-ego-workflow.png`。`--model-auth` 仅导入已有 DeepSeek 账号记录到一次性 Home；ego 中选用 DeepSeek-V4.1-Flash 并得到最小请求的实际回复，随后隔离目录已清理。真实 Agent 的规划、备样、复核、恢复及完整终态仍待验证。
 
-单测与契约逐条提交 test:类名#方法名 定位、命令、观察和测试文件。UAT 按服务实例归档。业务 UAT 按工单中列出的 action 记录 checks 和证据。样本来源、审批、回链、失败恢复与核销核对缺证据不得通过。validate-acs 在同一轮导入后重新读取台账。
+当前独立测试证据：无规格且非 `dev` 的临时 Git 仓库已通过 API 开单与物理只读图检查；隔离 DSH 两项目开单、热加载与 ego 界面通过；最小模型请求成功；完整 `npm run gates` 的 16 项门禁通过。尚未跑通真实 Agent 的只读验收终态、跨后端越权测试或阶段 6 的两项目完整端到端验收。旧历史章节中的版本和真实业务项目记录仅供追溯，不代表当前分支完成度。
 
 ## 协同结论与热加载
 
 同步视图只允许同步投影。异步核验由 refreshLedgers 等待，Engine.stop 作废旧台账与在途结果。回归用例位于 coordination.test.js，使用 --unhandled-rejections=strict 运行。
 
-## ml-ebs 纯验收及来源任务清单
-
-从新建目标选择 ml-ebs、uat、收敛型和明确的 UC/AC，勾选本地 UAT 及仅验收。API 对应 `acceptanceOnly: true`，只适用于启用执行实例的 change 工作流。默认仍走开发流程。确认时读取 origin/dev，核对本地规格，锁定提交和树。服务使用独立工作树，Flyway 随服务启动。change@6 只含确认契约、启动服务、独立 UAT 和逐 AC 校验。失败时保留证据并暂停。若发现产品缺陷，将失败的 AC、证据和原目标编号交给开发流程，修复进入 dev 后再复验。面板不自动创建后续目标。
-
-CUX 写入需要明确授予 cux-test-write，附脱敏 testDataRef。单次仅选收款、发票、导入其中一类。testIds 为可修改的十进制字符串 ID 列表，留空时只允许操作本实例新建的记录。AR 支持新建、编辑、删除、提交、审批和拒绝。导入支持上传、校验、修订和取消。禁止 EBS 推送、导入执行、跨范围操作和用户管理。账号仅可选 0001911 和 admin。共享 EBS_READ_DB 允许项目 SELECT 和 WITH 查询，拒绝写入、锁定、过程和多语句，使用 Oracle 只读事务并在连接关闭时回滚。保留导入场景已有专用只读配置的兼容入口。
-
-可选 sourceTask 由操作方从 mlwork 核实后填写。示例中的摘要需替换为实际来源快照的 64 位十六进制 SHA-256，跨目标使用同一份完整清单。
-
-```json
-{"taskId":"TASK-261125-00325","revision":"v1","digest":"<sha256>","slices":[{"id":"config","uc":"UC-IMPORT-005","acIds":["AC-IMPORT-016"]}]}
-```
-
-切片可记录 excludedReason。只有同任务版本、清单、提交、环境且当前有效的已完成 UAT 证据才能计入。旧目标缺少快照时只作参考。readyForReview 仅表示已具备核对条件。未连接 mlwork 实时版本复核，taskReady 保持 false，不能据此自动签收。严禁在快照和测试数据引用中填写凭据。
+## 历史参考（改造前记录）
 
 ## G-000098 复盘后的五阶段改造
 

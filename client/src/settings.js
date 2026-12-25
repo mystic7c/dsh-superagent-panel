@@ -638,7 +638,7 @@ Object.assign(PAGE_TEXT, {
   'st.helpOff': ['L0 标准工作流', 'L0 Standard workflow'],
   'st.helpOne': ['L1 允许专项协助', 'L1 Specialist assistance'],
   'st.helpTeam': ['L2 允许按需协同', 'L2 On-demand teams'],
-  'st.helpHint': ['仅收到节点申请时组队。隔离验收自动协助需选择遵循授权。下方可编辑 assistance.roles 和 timeoutMinutes。', 'Teams start on request. Automated inspection assistance requires policy approval. Edit assistance.roles and timeoutMinutes below.'],
+  'st.helpHint': ['仅收到节点申请时组队。下方可编辑 assistance.roles 和 timeoutMinutes。', 'Teams start on request. Edit assistance.roles and timeoutMinutes below.'],
   'st.helpPolicyJson': ['协同策略 JSON（自动启动、执行、派单和验收）', 'Coordination policy JSON (start, run, dispatch and acceptance)'],
   'st.executionInvalid': ['执行配置 JSON 无效', 'Invalid execution profile JSON'],
   'st.profileBackend': ['实例默认后端', 'Default instance backend'],
