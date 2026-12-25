@@ -203,7 +203,10 @@ async function main() {
         await tail('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'fixture'], { cwd: directory })
         await tail('git', ['remote', 'add', 'origin', directory], { cwd: directory })
         const commit = (await tail('git', ['rev-parse', 'HEAD'], { cwd: directory })).trim()
-        fixtures.push({ id: 'isolated-' + (index + 1), directory, branch, file, contents, commit })
+        const objective = index === 0
+          ? 'Verify guide.md contains the heading "# Reference" and states "State must be ready."'
+          : 'Verify object.json contains an object whose state is exactly "settled".'
+        fixtures.push({ id: 'isolated-' + (index + 1), directory, branch, file, contents, commit, objective })
       }
       const repos = fixtures.map(item => ({ id: item.id, name: item.id, repo: item.directory,
         baseBranch: item.branch, workflow: { enabled: true } }))
@@ -212,7 +215,7 @@ async function main() {
       const goals = []
       for (const item of fixtures) {
         const before = await tail('git', ['status', '--porcelain', '-uall'], { cwd: item.directory })
-        const { draft } = await request('goals/draft', { repo: item.id, objective: 'Verify the declared object',
+        const { draft } = await request('goals/draft', { repo: item.id, objective: item.objective,
           acceptanceOnly: true, env: 'test' })
         if (draft.plan?.template !== 'acceptance-only' ||
           JSON.stringify(draft.plan.nodes.map(node => node.id)) !== JSON.stringify(['confirm-contract', 'plan-freeze', 'verify-readonly', 'validate-acs']))
