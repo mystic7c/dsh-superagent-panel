@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, Section, Skeleton, When } from "./widgets.js"
 import { usePanel } from "./api.js"
 import { PAGE_TEXT, pt } from "./localtext.js"
 import { useLiveResource } from "./live-model.js"
-import { RoleGuardPanel } from "./ticket-detail.js"
+import { GuardConflictNotice } from "./ticket-detail.js"
 import { HandoffPackageView, handoffErrorText } from "./handoff-package.js"
 import { BridgeView } from "./bridge.js"
 import { React, h, useEffect, useMemo, useRef, useState } from "./react.js"
@@ -2011,9 +2011,7 @@ export function CollaborationsView({ route }) {
                     {task.description ? <p className="sa-hint">{task.description}</p> : null}
                     {task.requiredOutputs?.length ? <p className="sa-hint">{pt(t, 'members.collab.task.outputsLine', { outputs: task.requiredOutputs.join('；') })}</p> : null}
                     {task.dispatchGuard && task.dispatchGuard.status !== 'allowed'
-                      ? <RoleGuardPanel guard={task.dispatchGuard}
-                        target={{ targetType: 'coordination-task', collaborationId: selected.id, taskId: task.id,
-                          expectedRevision: task.roleGuardRevision ?? 0 }} onDone={reload} /> : null}
+                      ? <GuardConflictNotice guard={task.dispatchGuard} /> : null}
                   </div>)}
                 </div>
               </div> : <div className="sa-plan-card">

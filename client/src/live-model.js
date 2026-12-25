@@ -75,10 +75,10 @@ export function useEngineActions(call) {
     createTicket: ({ title, body, repoId, route }) => call('POST engine/ticket',
       { body: { title, body, ...(repoId ? { repoId } : {}), ...(route ? { route } : {}) } }),
     // `bot` is the one-run override from the detail page (worker-bots spec §7.6): it never changes the Ticket.
-    /** @type {(id: string, options?: {dryRun?: boolean, wait?: boolean, bot?: string}) => Promise<any>} */
+    /** @type {(id: string, options?: {dryRun?: boolean, wait?: boolean, bot?: string, instanceId?: string}) => Promise<any>} */
     // `wait` means the host answers only after the run ends, so the request must not be cut off by the write timeout.
-    runTicket: (id, { dryRun = true, wait = false, bot } = {}) => call('POST engine/ticket/:id/run',
-      { id, body: { dryRun, wait, ...(bot ? { bot } : {}) }, ...wait ? { timeoutMs: 0 } : {} }),
+    runTicket: (id, { dryRun = true, wait = false, bot, instanceId } = {}) => call('POST engine/ticket/:id/run',
+      { id, body: { dryRun, wait, ...(bot ? { bot } : {}), ...(instanceId ? { instanceId } : {}) }, ...wait ? { timeoutMs: 0 } : {} }),
     // Worker bots live in their own store under the state dir (spec §4.1); the Settings page owns the editing.
     bots: () => call('GET engine/bots'),
     // 岗位定义（版本化）与 Agent 实例（产品设计 §2.3–2.5）。
@@ -96,7 +96,6 @@ export function useEngineActions(call) {
     instanceDetail: id => call('GET engine/instance/:id', { id }),
     createInstance: payload => call('POST engine/instances', { body: payload }),
     instanceAction: (id, action, payload) => call('POST engine/instance/:id/action', { id, body: { action, payload: payload ?? {} } }),
-    roleGuardDecision: payload => call('POST engine/role-guard/decision', { body: payload }),
     // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）。
     collaborations: query => call('GET engine/collaborations', { query: query ?? {} }),
     createCollaboration: payload => call('POST engine/collaborations', { body: payload }),

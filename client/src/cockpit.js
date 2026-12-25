@@ -17,7 +17,7 @@ import { PAGE_TEXT, pt } from "./localtext.js"
 import { codedText } from "./i18n.js"
 import { useLiveResource } from "./live-model.js"
 import { panelDefaultRepo, panelRepos, ticketBaseView, ticketStatus } from "./live-ui.js"
-import { RoleGuardPanel, StructuredReportView, TicketDetail } from "./ticket-detail.js"
+import { GuardConflictNotice, StructuredReportView, TicketDetail } from "./ticket-detail.js"
 import { ExecutionQueuePage } from "./execution.js"
 import { React, createPortal, h, useCallback, useEffect, useRef, useState } from "./react.js"
 
@@ -3535,9 +3535,7 @@ function WorkflowBlock({ goal, confirmTarget, confirmScope, bindCandidate, impor
             </tr>
             {node.dispatchGuard && node.dispatchGuard.status !== 'allowed'
               ? <tr className="sa-ck-node-guard-row"><td colSpan={6}>
-                <RoleGuardPanel guard={node.dispatchGuard}
-                  target={{ targetType: 'workflow-node', goalId: goal.id, nodeId: node.id,
-                    expectedRevision: node.roleGuardRevision ?? 0 }} onDone={() => onRefresh?.()} />
+                <GuardConflictNotice guard={node.dispatchGuard} />
               </td></tr> : null}
             </React.Fragment>
           })}</tbody>

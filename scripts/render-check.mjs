@@ -1058,7 +1058,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
   AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
-  TicketHandoffCard, RoleGuardPanel, HandoffPackageView, handoffErrorText, BridgeView,
+  TicketHandoffCard, GuardConflictNotice, HandoffPackageView, handoffErrorText, BridgeView,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
   botToForm, formToBot, methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
@@ -1153,7 +1153,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   LiveRunRows: 'live-ui.js',
   ticketEvents: 'ticket-detail.js',
   TicketRunRows: 'ticket-detail.js',
-  RoleGuardPanel: 'ticket-detail.js',
+  GuardConflictNotice: 'ticket-detail.js',
   CockpitPage: 'cockpit.js',
 }, { react: React })
 
@@ -10290,80 +10290,34 @@ console.log('STEP pure projections')
 }
 
 {
-  // AC-READONLY-ROLE-GUARD-02: role-guard pending/review panel exposes confirm/reassign with dialogs, focus,
-  // snapshot binding, disabled reasons and both languages.
+  // A structured role conflict remains visible, but has no separate decision form or bypass action.
   const host = document.createElement('div')
   document.body.appendChild(host)
   const rRoot = ReactDOM.createRoot(host)
-  const surface = { current: host }
-  const calls = []
-  const notes = []
-  let done = 0
+  const mountGuard = (guard) => rRoot.render(React.createElement(Panel.Provider, { value: { t } },
+    React.createElement(GuardConflictNotice, { guard })))
   const guardBase = {
-    status: 'rejected', reasonCode: 'role_guard_readonly_write', confirmable: false, reviewRequired: false,
+    status: 'rejected', reasonCode: 'role_guard_readonly_write',
     snapshot: { snapshotDigest: 'abcdef1234567890', roleId: 'role-ro', roleVersion: 3, roleName: '调查员' },
     conflictPoints: [{ field: 'task.prompt', excerpt: '顺便改一下代码', rule: 'write-instruction' }],
-    basis: { task: { structuredWrite: false } },
-  }
-  const actions = {
-    instances: async () => ({ instances: [
-      { id: 'inst-ro', name: '只读实例', roleId: 'role-ro', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'investigation', readOnly: true } },
-      { id: 'inst-neutral', name: '中性实例', roleId: 'role-neutral', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'neutral', responsibilities: '协助整理资料' } },
-      { id: 'inst-ro-norm', name: '只读约束实例', roleId: 'role-ro-norm', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', readOnly:true, norms: '只读，不得修改代码' } },
-      { id: 'inst-rw', name: '实现实例', roleId: 'role-rw', roleStatus: 'active', status: 'idle', effectiveBrief: { workType: 'development', responsibilities: '实现需求并修改代码' } },
-    ] }),
-    roleGuardDecision: async payload => { calls.push(payload); return { ok: true } },
-  }
-  const mountGuard = (guard, target = { targetType: 'ticket', targetId: 't1', expectedRevision: 4 }) => {
-    rRoot.render(React.createElement(Panel.Provider, { value: { t, notify: (text, tone) => notes.push({ text, tone }), surface } },
-      React.createElement(PanelState.Provider, { value: { actions } },
-        React.createElement(RoleGuardPanel, { guard, target, onDone: async () => { done += 1 } }))))
   }
   mountGuard(guardBase)
-  await sleep(120)
-  const pending = host.querySelector('[data-testid="role-guard-panel"]')
-  const pendingText = pending?.textContent ?? ''
-  const buttons = () => [...(host.querySelectorAll('.sa-role-guard-actions button') ?? [])]
-  check('capability mismatch permits only reassignment', buttons().length===1 && /改派/.test(buttons()[0].textContent) && /abcdef123456/.test(pendingText),pendingText)
-  // Esc closes the dialog and returns focus to the trigger.
-  const trigger = buttons()[0]
-  trigger?.focus()
-  trigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(80)
-  check('role guard reassign shows writable-target picker and scope copy',
-    /改派将按目标实例的冻结说明重新判定守卫/.test(host.querySelector('.sa-modal')?.textContent ?? '') && Boolean(host.querySelector('.sa-modal select'))
-      && !/只读实例|中性实例|只读约束实例/.test(host.querySelector('.sa-modal select')?.textContent ?? '')
-      && /实现实例/.test(host.querySelector('.sa-modal select')?.textContent ?? ''),
-    host.querySelector('.sa-modal')?.textContent?.slice(0, 180) ?? 'missing')
-  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  const blocked = host.querySelector('[data-testid="guard-conflict-notice"]')
+  check('role permission conflict shows its frozen basis without a decision action',
+    /abcdef123456/.test(blocked?.textContent ?? '') && /顺便改一下代码/.test(blocked?.textContent ?? '')
+      && /标准任务入口重试/.test(blocked?.textContent ?? '') && !blocked?.querySelector('button'),
+    blocked?.textContent?.slice(0, 240) ?? '')
+  mountGuard({ ...guardBase, status: 'allowed' })
   await sleep(80)
-  check('role guard reassign dialog closes on Esc and restores trigger focus',
-    !host.querySelector('.sa-modal') && document.activeElement === trigger,
-    `open=${Boolean(host.querySelector('.sa-modal'))} focus=${document.activeElement?.tagName}`)
-  // Structured write rejections and needs_review cannot be confirmed.
-  mountGuard({ ...guardBase, status: 'rejected', reasonCode: 'role_guard_readonly_write', confirmable: false, basis: { task: { structuredWrite: true } } }, { targetType: 'workflow-node', targetId: 'n1' })
-  await sleep(80)
-  mountGuard({ ...guardBase, status: 'needs_review', reasonCode: 'role_guard_review_required', confirmable: false, reviewRequired: true })
-  await sleep(80)
-  const reviewText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
-  check('role guard needs_review waits for a human and disables automatic confirm',
-    /需人工审阅/.test(reviewText) && buttons().length===1 && /改派/.test(buttons()[0].textContent),
-    reviewText.slice(0, 200))
-  mountGuard({ ...guardBase, status: 'allowed', reasonCode: null,
-    decision: { id: 'rgd_receipt', action: 'reassign', actor: 'u1', at: '2026-12-19T00:00:00Z', reason: '按只读范围输出报告' },
-    })
-  await sleep(80)
-  const receiptText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
-  check('reassignment receipt records decision',
-    /已记录决定/.test(receiptText) && /改派/.test(receiptText),
-    receiptText.slice(0, 220))
+  check('allowed role guard has no pending conflict notice', !host.querySelector('[data-testid="guard-conflict-notice"]'), '')
   t.lang = 'en'
-  mountGuard({ ...guardBase, status: 'rejected' })
+  mountGuard(guardBase)
   await sleep(80)
-  const enText = host.querySelector('[data-testid="role-guard-panel"]')?.textContent ?? ''
-  check('role guard panel renders English copy without leaking Chinese',
-    /Read-only role cannot take a write task/.test(enText) && !/临时说明与岗位约束冲突|确认按只读继续/.test(enText),
-    enText.slice(0, 220))
+  const enText = host.querySelector('[data-testid="guard-conflict-notice"]')?.textContent ?? ''
+  check('role conflict notice renders English copy',
+    /Read-only role cannot take a write task/.test(enText) && /standard task action/.test(enText)
+      && !/顺便改一下代码/.test(enText.split('Conflict points')[0]), enText.slice(0, 240))
   t.lang = 'zh'
   rRoot.unmount(); host.remove()
 

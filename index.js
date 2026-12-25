@@ -15,7 +15,7 @@ import { updateLiveConfig, saveRepoToken, saveTokenFile } from './lib/live/live-
 import { DELIVERABLES, enabledBackends } from './lib/live/routing.js'
 import { executeTicket, refreshTicketCi, injectTicket, publishTicket, checkUat, verifyTicket, resumeTicket,
   resumeInterruptedTicket, answerTicket, ticketBusyAction, ticketBusyMessage, ticketBusyI18n,
-  restoreTicketCandidate, PUBLISHABLE_STATUSES, runOf, unverifiedStartBlock } from './lib/live/executor.js'
+  restoreTicketCandidate, PUBLISHABLE_STATUSES, runOf, unverifiedStartBlock, ticketRunInstance } from './lib/live/executor.js'
 import { openWorkerTerminal } from './lib/live/worker-terminal.js'
 import { chatWithClaude, readTranscript } from './lib/live/worker-chat.js'
 
@@ -536,9 +536,6 @@ export function apply(ctx, config = {}) {
         if (method === 'POST' && second === 'handoff-package' && third === 'load') {
           send(res, 200, await engine.loadHandoffPackage(body ?? {})); return
         }
-        if (method === 'POST' && second === 'role-guard' && (third === 'decision' || third === 'resolve')) {
-          send(res, 200, await engine.resolveRoleGuardDecision(body ?? {})); return
-        }
         // 协同与协调者（产品设计 §3.3/§4.2/§5.3/§6）：协同/计划/事件唤醒/替换/成员建议/结论包。
         if (method === 'GET' && second === 'collaborations') {
           send(res, 200, await engine.coordinationsView({ goalId: url.searchParams.get('goal') ?? url.searchParams.get('goalId') ?? undefined }))
@@ -912,8 +909,20 @@ export function apply(ctx, config = {}) {
             throw new ActionError(400, `后端未启用：${backend}`,
               { errorI18n: routeI18n('routes.backend-disabled', { backend }) })
           }
+          if (body?.instanceId !== undefined && (typeof body.instanceId !== 'string' || !body.instanceId.trim())) {
+            throw new ActionError(400, 'instanceId 必须是非空字符串')
+          }
+          const instanceId = typeof body?.instanceId === 'string' ? body.instanceId.trim() : undefined
+          if (instanceId) {
+            if (body?.bot) throw new ActionError(400, '实例改派与 Bot 指定不能同时使用')
+            const replacement = ticketRunInstance(engine, ticketForRun, instanceId, engine.readConfig().config)
+            const selectedBackend = replacement.effectiveBrief?.backend ?? replacement.backend ?? 'dsh'
+            if (backend && backend !== selectedBackend) {
+              throw new ActionError(409, `实例 ${instanceId} 使用 ${selectedBackend} 后端，不能同时指定 ${backend}`)
+            }
+          }
           const work = executeTicket({ ctx, engine, ticketId: third, dryRun,
-            backend,
+            backend, instanceId,
             // §7.6: a bot chosen for this run only — a new run, an explicit dispatch layer, no change to the
             // Ticket's stored fields or to the bot file.
             bot: typeof body?.bot === 'string' && body.bot.trim() ? body.bot.trim() : undefined,

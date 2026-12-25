@@ -33,6 +33,11 @@ Object.assign(PAGE_TEXT, {
   'report.other': ['其他字段', 'Other fields'],
   // §13.1: a run says which bot ran it, who chose it and what the choice was based on.
   'detail.botLabel': ['Bot', 'Bot'],
+  'detail.instanceRetryLoad': ['选择实例改派', 'Choose a replacement instance'],
+  'detail.instanceRetryPick': ['选择可执行实例', 'Choose an available instance'],
+  'detail.instanceRetryRun': ['改派并重试', 'Reassign and retry'],
+  'detail.instanceRetryEmpty': ['当前没有符合目标与仓库范围的在岗实例。请先在成员页创建或启用实例。', 'No active instance matches this goal and repository. Create or activate one on the Members page.'],
+  'detail.instanceRetryStarted': ['已用选定实例发起重试', 'Retry started with the selected instance'],
   'detail.dismissDefaultReason': ['手动忽略', 'Manually dismissed'],
   'detail.botAdhoc': ['现拉（{id}）', 'Synthesised ({id})'],
   'detail.botSource.explicit-ticket': ['1 显式 · 工单手动指定', '1 explicit · picked on the Ticket'],
@@ -1867,83 +1872,20 @@ export function requestIsTitle(ticket) {
   return !ticket?.body || normalized(ticket.body) === normalized(ticket.title)
 }
 
-/** 与 Host isWritableRoleBrief 等价的降级判定；服务端返回 writable 时优先使用服务端结果。 */
-function isWritableBrief(brief) {
-  if (!brief || typeof brief !== 'object') return false
-  if (brief.readOnly === true || brief.readonly === true || brief.permissions?.readOnly === true) return false
-  if (/^(?:readonly|read-only|read_only)$/i.test(String(brief.mode ?? ''))) return false
-  const workType = String(brief.workType ?? '').toLowerCase()
-  if (['investigation', 'review', 'analysis', 'research'].includes(workType)) return false
-  return ['development','dev','implementation','change'].includes(workType)
-}
-
-/** Render a role-guard verdict with conflict points, basis snapshot and human decision controls. */
-export function RoleGuardPanel({ guard, target, onDone }) {
-  const { t, notify } = usePanel()
-  const model = usePanelData()
-  const act = model?.actions
-  const [reason, setReason] = useState('')
-  const [targetInstanceId, setTargetInstanceId] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [instances, setInstances] = useState([])
-  const [open, setOpen] = useState(null)
+/** Structured permission conflicts remain visible; reassignment and retry use the normal instance and ticket actions. */
+export function GuardConflictNotice({ guard }) {
+  const { t } = usePanel()
   const status = guard?.status ?? ''
+  if (!status || status === 'allowed') return null
   const snap = guard?.snapshot ?? {}
   const conflicts = Array.isArray(guard?.conflictPoints) ? guard.conflictPoints : []
-  const decision = guard?.decision ?? null
-  useEffect(() => {
-    if (status === 'allowed' || !act?.instances) return undefined
-    let alive = true
-    Promise.resolve(act.instances()).then(result => {
-      if (!alive) return
-      const list = Array.isArray(result?.instances) ? result.instances : Array.isArray(result) ? result : []
-      setInstances(list.filter(item => item && item.roleStatus === 'active'
-        && !['exited', 'needs-reassignment'].includes(item.status)
-        && (typeof item.writable === 'boolean' ? item.writable : isWritableBrief(item.effectiveBrief))))
-    }).catch(() => { /* non-fatal: no target loaded */ })
-    return () => { alive = false }
-  }, [status])
-  if (!guard || !status) return null
-  if (status === 'allowed') {
-    return decision ? <div className="sa-role-guard" role="status" data-testid="role-guard-panel">
-      <strong>{pt(t, 'roleGuard.title')} · {pt(t, 'roleGuard.allowed')}</strong>
-      <p className="sa-hint">{pt(t, 'roleGuard.decided')} · {pt(t, 'roleGuard.decisionReceipt', {
-        id: decision.id, action: pt(t, `roleGuard.decision.${decision.action}`), actor: decision.actor ?? '—',
-        time: fullTime(decision.at, t.lang === 'en' ? 'en' : 'zh'), reason: decision.reason ?? '',
-      })}</p>
-    </div> : null
-  }
-  const reasonKey = status === 'rejected' ? 'roleGuard.rejectReason'
-    : 'roleGuard.reviewReason'
+  const reasonKey = status === 'rejected' ? 'roleGuard.rejectReason' : 'roleGuard.reviewReason'
   const summary = pt(t, reasonKey, {
     role: snap.roleName || snap.roleId || '—', version: snap.roleVersion ?? '',
     points: conflicts.map(item => `${item.field}: ${item.excerpt ?? ''}`).join('；'),
   })
-  const closeDialog = () => {
-    if (busy) return
-    setOpen(null)
-    setError('')
-  }
-  const submit = async action => {
-    const trimmed = reason.trim()
-    if (!trimmed) { setError(pt(t, 'roleGuard.reasonRequired')); return }
-    if (action === 'reassign' && !targetInstanceId) { setError(pt(t, 'roleGuard.targetRequired')); return }
-    setBusy(true); setError('')
-    try {
-      await act.roleGuardDecision({
-        ...target, action, reason: trimmed, requestId: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        expectedSnapshot: snap.snapshotDigest ?? '',
-        ...(target?.expectedRevision !== undefined ? { expectedRevision: target.expectedRevision } : {}),
-        ...(action === 'reassign' ? { targetInstanceId } : {}),
-      })
-      notify(pt(t, 'roleGuard.done'))
-      setReason(''); setOpen(null); await onDone?.()
-    } catch (failure) { setError(errorText(failure)) }
-    finally { setBusy(false) }
-  }
   return <div className={`sa-plan-card sa-role-guard sa-role-guard--${status}`} role="status"
-    data-testid="role-guard-panel" aria-live="polite">
+    data-testid="guard-conflict-notice" aria-live="polite">
     <div className="sa-plan-task-head sa-role-guard-head">
       <strong>{pt(t, 'roleGuard.title')} · {pt(t, `roleGuard.status.${status}`)}</strong>
       {guard.reasonCode ? <span className="sa-mono sa-hint">{guard.reasonCode}</span> : null}
@@ -1957,32 +1899,47 @@ export function RoleGuardPanel({ guard, target, onDone }) {
     </div> : null}
     <p className="sa-hint sa-mono sa-role-guard-snapshot">{pt(t, 'roleGuard.snapshot', {
       digest: String(snap.snapshotDigest ?? '').slice(0, 12), role: snap.roleId || '—', version: snap.roleVersion ?? '—' })}</p>
-    <div className="sa-plan-task-head sa-role-guard-actions">
-      <Button size="sm" variant="outline" onClick={() => { setError(''); setOpen('reassign') }}>{pt(t, 'roleGuard.reassign')}</Button>
-    </div>
-    {open ? <Modal open onClose={closeDialog}
-      title={`${pt(t, 'roleGuard.title')} · ${pt(t, 'roleGuard.reassign')}`}
-      closeLabel={t('close')}
-      description={pt(t, 'roleGuard.reassignScope')}
-      footer={<>
-        <Button size="sm" disabled={busy || (open === 'reassign' && !instances.length)}
-          title={open === 'reassign' && !instances.length ? pt(t, 'roleGuard.noTargets') : undefined}
-          onClick={() => { void submit('reassign') }}>
-          {pt(t, 'roleGuard.reassign')}</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={closeDialog}>{t('cancel')}</Button>
-      </>}>
-      <div className="sa-role-guard-form">
-        <p className="sa-hint">{pt(t, 'roleGuard.reassignScope')}</p>
-        {open === 'reassign' ? <label className="sa-field"><span className="sa-field-head">{pt(t, 'roleGuard.target')}</span>
-          <Select label={pt(t, 'roleGuard.target')} value={targetInstanceId}
-            options={instances.map(item => ({ value: item.id, label: `${item.name ?? item.id} · ${item.roleId}` }))}
-            onChange={value => setTargetInstanceId(value)} />
-          {!instances.length ? <span className="sa-hint">{pt(t, 'roleGuard.noTargets')}</span> : null}</label> : null}
-        <label className="sa-field"><span className="sa-field-head">{pt(t, 'roleGuard.reason')}</span>
-          <Input value={reason} onChange={event => setReason(event.target.value)} aria-required="true" /></label>
-        {error ? <p className="sa-hint" role="alert">{error}</p> : null}
-      </div>
-    </Modal> : null}
+    <p className="sa-hint">{pt(t, 'roleGuard.resolveViaInstance')}</p>
+  </div>
+}
+
+/** A blocked plain Ticket can select an existing instance through the normal run action. */
+function TicketGuardRetry({ ticket, actions, reload, canRun }) {
+  const { t, notify } = usePanel()
+  const [choices, setChoices] = useState(null)
+  const [selected, setSelected] = useState('')
+  useEffect(() => { setChoices(null); setSelected('') }, [ticket.id, ticket.dispatchGuard?.snapshot?.snapshotDigest])
+  const load = useAction(async () => {
+    const view = await actions.instances()
+    const items = (view?.instances ?? []).filter(item => {
+      const scopes = [item.scope ?? {}, item.effectiveBrief?.scope ?? {}]
+      return item.roleStatus === 'active' && !['exited', 'needs-reassignment', 'handoff'].includes(item.status)
+        && !item.writeRevokedAt && item.effectiveBrief && item.id !== ticket.assignedInstanceId
+        && scopes.every(scope => (!scope.goalId || scope.goalId === ticket.goalId)
+          && !scope.collaborationId && (!scope.repoId || scope.repoId === ticket.repoId))
+        && (!item.repoId || item.repoId === ticket.repoId)
+        && (!item.effectiveBrief.repoId || item.effectiveBrief.repoId === ticket.repoId)
+    })
+    setChoices(items)
+  })
+  const retry = useAction(async () => {
+    await actions.runTicket(ticket.id, { dryRun: false, wait: false, instanceId: selected })
+    notify(pt(t, 'detail.instanceRetryStarted'))
+  }, { reload })
+  if (ticket.workflow || ticket.collaboration || !canRun) return null
+  return <div className="sa-actions" data-testid="ticket-instance-retry">
+    {choices === null
+      ? <Button size="sm" variant="outline" disabled={load.busy} onClick={() => { void load.run() }}>
+        {pt(t, 'detail.instanceRetryLoad')}</Button>
+      : choices.length
+        ? <>
+          <Select label={pt(t, 'detail.instanceRetryPick')} value={selected} onChange={setSelected}
+            options={[{ value: '', label: pt(t, 'detail.instanceRetryPick') },
+              ...choices.map(item => ({ value: item.id, label: `${item.name || item.id} · ${item.id}` }))]} />
+          <Button size="sm" disabled={!selected || retry.busy} onClick={() => { void retry.run() }}>
+            {pt(t, 'detail.instanceRetryRun')}</Button>
+        </>
+        : <span className="sa-hint">{pt(t, 'detail.instanceRetryEmpty')}</span>}
   </div>
 }
 
@@ -2861,10 +2818,9 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
       </Section>}
 
     {/* 0. 任务交接：接手的人先看这一块——目标、契约、运行链、冻结候选、未决与下一步，每一条都带能追溯的来源。 */}
-    {ticket.dispatchGuard ? <Section id="sa-ticket-role-guard" title={pt(t, 'roleGuard.title')}>
-      <RoleGuardPanel guard={ticket.dispatchGuard}
-        target={{ targetType: 'ticket', ticketId: ticket.id, expectedRevision: ticket.roleGuardRevision ?? 0 }}
-        onDone={refreshAll} />
+    {ticket.dispatchGuard?.status && ticket.dispatchGuard.status !== 'allowed' ? <Section id="sa-ticket-role-guard" title={pt(t, 'roleGuard.title')}>
+      <GuardConflictNotice guard={ticket.dispatchGuard} />
+      <TicketGuardRetry ticket={ticket} actions={act} reload={refreshAll} canRun={canRun} />
     </Section> : null}
 
     <Section id="sa-ticket-handoff" title={pt(t, 'ticket.handoffCard')}>
