@@ -12,14 +12,14 @@
 5. 开发期仅使用独立测试场景与隔离 DSH 验证（`DSH_HOME=/tmp/dsh-plugin-test`），不在开发期使用真实业务仓库做验收。
 
 **分阶段进展**：
-- **阶段 1（4A · 只读退出场景通过，整体仍在审查）**：更新文档与边界门禁（`check-project-boundaries.mjs` 纳入 `gates.mjs`）；重写 `lib/live/workflow.js` 为单版本语义构图器（删除 `change@4/5/6` 等旧版本表与下标切片）；撤除 `inspection.js` / `inspection-recap.js` / `observation-status.js` 平行执行与终态路径，统一 UI/API/自动化的预览、开单与无规格仓库只读工作流。隔离 DSH 中两个无规格、非 `dev` 分支的独立项目已跑通真实 Agent 五节点纯验收图，API 与 ego 均显示 `completed / passed`、每项目 1/1 AC。
+- **阶段 1（4A · 退出条件已收口）**：更新文档与边界门禁（`check-project-boundaries.mjs` 纳入 `gates.mjs`）；重写 `lib/live/workflow.js` 为单版本语义构图器（删除 `change@4/5/6` 等旧版本表与下标切片）；撤除 `inspection.js` / `inspection-recap.js` / `observation-status.js` 平行执行与终态路径。目标表单在非 UAT 环境也可选择仅验收，切换交付模式清除该意图；确认卡、预检与群卡使用只读范围和终点文案。隔离 DSH 中两个无规格、非 `dev` 分支的独立项目已跑通真实 Agent 五节点纯验收图；当前工作树又在一次性 Host 上验证两个 API 开单及 ego 浏览器 `PRE` 环境草稿、确认卡和开单，三者均为 `acceptance-only` 五节点图。第三目标因同仓已有活动目标而排队，未计作本次真实 Agent 完成证据。
 - **阶段 2（4B · 进行中）**：所有报告型 DSH Worker 增加工具与工作树文件读取边界，守卫无法安装时拒绝执行；CLI Worker 使用隔离 `HOME`，报告节点因无法证明读取范围在执行器建工作树前停车。Host 一次性授权记录已绑定候选、契约、服务与租约并接入 UAT 启动、消费和清理。显式 Worker 全禁用、显式默认、手动选择、默认 Bot 所在后端及文件中显式无效后端均不再静默回退；执行器在建工作树前停车。跨后端可用的受限读取、写权/网络交集、旧 Bot 派单、岗位守卫裁决链及其余历史回退仍待收口。
 - **阶段 3（第五批 · 进行中）**：通用变更台账迁入 `workflow/<goalId>/`，故障注入覆盖丢回执、取消、并发修改、重启恢复；停止路径须先确认服务退出和租约释放。`WorkflowStore` 写入完成/停止终态前检查目标变更台账与资源租约，未恢复动作或残留租约阻止终态；损坏台账返回 409，工作流保留活动状态并在恢复后重试。变更台账尚未接入正式工作流显式阶段，终态检查也不能代替写入链路与恢复验收。
 - **阶段 4（第六批 · 进行中）**：移除旧的 HTTP 摘要式复核、预填 planner 与登录/上传/DOM 业务协议模块；纯只读图加入 `plan-freeze`、`verify-readonly`、`review-evidence`，Host 校验目标版本、AC/条件覆盖、动作及工具能力、首验报告摘要和首验/复核实例隔离。两名正常受限 DSH Agent 分别重读冻结候选，Host 从提交归档两轮原文；两个隔离项目的五节点纯验收均以 `passed` 结束。仍缺服务 UAT 的独立业务复核、外部服务原始证据、两套认证协议和假 HTTP 200 业务对象错配实测。
 - **阶段 5（第七批 · 进行中）**：删除已无生产入口的 `inspection-help.js`；现有协助策略扩展到所有 Agent 诊断节点，写交付与子协助不能触发只读自动诊断。协助开关与全局状态投影尚未统一。
 - **阶段 6（隔离验收 · 进行中）**：`scripts/isolated-verify.mjs --workflow --model-auth --ego` 在临时 `DSH_HOME`、随机端口、独立 state 中验证两套不同分支/文件结构的无规格项目开单、原仓不变、热加载和空租约。ego 中选用已有认证的 DeepSeek-V4.1-Flash，通过正式 `workflow.confirm` 启动真实 Agent；两目标的 `confirm-contract → plan-freeze → verify-readonly → review-evidence → validate-acs` 全部成功，API 为 `completed / passed`，ego 驾驶舱均显示已完成和 1/1 AC。每项目首验与复核由不同实例执行且各调用 `read`，冻结原件工件可读；原仓无改动、无资源租约，隔离目录退出后清理。仍只覆盖静态文件读取，不包含两套认证方式、外部业务对象、写后恢复、L1–L5 或热加载中的真实运行续接。
 
-当前独立测试证据：`4bb0d05` 上重跑 `scripts/isolated-verify.mjs --workflow --model-auth --ego --timeout 600000`。无规格且非 `dev` 的两个临时 Git 项目经 ego 开启隔离 profile 的执行器与 DeepSeek-V4.1-Flash，自主完成正式五节点只读图；API 逐目标为 `done/completed`、5/5 节点成功、各 1/1 AC 通过，首验与复核实例分别为 `A-000002/A-000003`、`A-000005/A-000006`。两份复核原件工件的 SHA-256 与台账一致，两个原仓无改动，租约目录不存在；退出后隔离目录已清理。完整 `npm run gates` 的 16 项门禁通过（276.8 秒）。跨后端越权、外部业务对象、写后恢复与阶段 6 的 L1–L5 完整端到端验收仍未通过。旧历史章节中的版本和真实业务项目记录仅供追溯，不代表当前分支完成度。
+当前独立测试证据：`4bb0d05` 上重跑 `scripts/isolated-verify.mjs --workflow --model-auth --ego --timeout 600000`。无规格且非 `dev` 的两个临时 Git 项目经 ego 开启隔离 profile 的执行器与 DeepSeek-V4.1-Flash，自主完成正式五节点只读图；API 逐目标为 `done/completed`、5/5 节点成功、各 1/1 AC 通过，首验与复核实例分别为 `A-000002/A-000003`、`A-000005/A-000006`。两份复核原件工件的 SHA-256 与台账一致，两个原仓无改动，租约目录不存在；退出后隔离目录已清理。阶段 1 收口时当前工作树重跑一次性 Host 的双项目只读草稿、开单、热加载和空租约核验，并用 ego 从 `PRE` 环境表单开出 `G-000003`；确认卡与持久工作流图均是五节点纯验收，显示只读终点且无合并/部署承诺。`api.test.js` 76/76 通过，渲染及完整门禁结果以本阶段提交记录为准。跨后端越权、外部业务对象、写后恢复与阶段 6 的 L1–L5 完整端到端验收仍未通过。旧历史章节中的版本和真实业务项目记录仅供追溯，不代表当前分支完成度。
 
 ## 协同结论与热加载
 

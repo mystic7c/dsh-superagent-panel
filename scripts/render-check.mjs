@@ -643,6 +643,15 @@ window.fetch = global.fetch = async (input, init = {}) => {
       { id: 'method-spec', state: 'ok', text: '方法 sa-method@1：spec-v1 规格完整' },
       { id: 'method-risk', state: 'ok', text: '规格风险等级 M' },
     ], blockers: [], warnings: autonomy ? ['spec'] : [], ready: true, scope: { acCount: 5, manualCount: 1 } }
+    if (String(lastGoalDraftRequest.objective ?? '').includes('零规格只读验收')) {
+      return json({ draft: { ...lastGoalDraftRequest, goalLocal: true, acceptanceOnly: true,
+        spec: { level: 'none', acCount: 0, acs: [], gaps: [] }, acs: [], scenarios: [],
+        plan: { template: 'acceptance-only', nodes: ['confirm-contract', 'plan-freeze', 'verify-readonly', 'review-evidence', 'validate-acs'].map(id => ({ id })),
+          budget: 3, digest: 'read-only-preview' },
+        preflight: { ...preflight, checks: [{ id: 'spec', state: 'ok', text: '无仓库 AC 表：仅验收目标冻结专属只读条件' }] },
+        doneWhen: [{ id: 'all_acs_verified', label: '范围内 AC 全部有通过证据', state: 'waiting' }],
+        auto: { merge: false, acceptance: 'completed', deployTracked: false } } })
+    }
     // §13.6: a goal whose repo has no AC table gets the bootstrap card, which must say what follows the drafting ticket.
     if (String(lastGoalDraftRequest.objective ?? '').includes('没写')) {
       return json({ draft: { objective: lastGoalDraftRequest.objective, autonomy, preflight,
@@ -3294,6 +3303,55 @@ check('cockpit opens on the goal that needs you',
   await click(modal(), '确认启动')
   check('opening a goal reuses the reviewed grant verbatim', Boolean(permissions)
     && JSON.stringify(lastGoalStartRequest?.draft?.uatPermissions) === JSON.stringify(permissions), '')
+}
+
+{
+  const button = (label) => [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('button') ?? [])]
+    .find(node => (node.textContent ?? '').trim() === label)
+  const field = (label) => [...(rootElement.querySelector('.sa-modal')?.querySelectorAll('label.sa-field') ?? [])]
+    .find(node => (node.textContent ?? '').includes(label))?.querySelector('select')
+  const change = async (node, value) => {
+    const key = node && Object.keys(node).find(name => name.startsWith('__reactProps'))
+    if (key) node[key].onChange({ target: typeof value === 'boolean' ? { checked: value } : { value } })
+    await sleep(100)
+  }
+  const newGoal = [...rootElement.querySelectorAll('.sa-ck2-bar button')]
+    .find(node => (node.textContent ?? '').trim() === '新建目标')
+  newGoal?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  await change(field('环境'), 'PRE')
+  check('acceptance-only is selectable outside UAT',
+    Boolean(rootElement.querySelector('.sa-modal [data-field=acceptance-only]'))
+      && !rootElement.querySelector('.sa-modal [data-field=uat-enable]'), '')
+  await change(rootElement.querySelector('.sa-modal [data-field=acceptance-only]'), true)
+  await change(rootElement.querySelector('.sa-modal textarea'), '零规格只读验收')
+  button('查看确认卡')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('non-UAT acceptance draft sends the same read-only intent as the API',
+    lastGoalDraftRequest?.acceptanceOnly === true && lastGoalDraftRequest?.env === 'PRE'
+      && lastGoalDraftRequest?.mode === 'loop' && !lastGoalDraftRequest?.uatPermissions
+      && JSON.stringify(lastGoalDraftRequest?.scope) === '[]', JSON.stringify(lastGoalDraftRequest))
+  const readonlyCard = rootElement.querySelector('.sa-modal')?.textContent ?? ''
+  check('no-spec acceptance confirmation shows the read-only graph and endpoint',
+    /confirm-contract → plan-freeze → verify-readonly → review-evidence → validate-acs/.test(readonlyCard)
+      && /无仓库 AC 表；冻结目标专属只读验收条件/.test(readonlyCard)
+      && /无推送、合并或部署/.test(readonlyCard)
+      && !/协调 Agent 分析需求/.test(readonlyCard)
+      && !/部署 UAT 后算过/.test(readonlyCard), readonlyCard.slice(0, 750))
+  button('返回修改')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  await change(field('模式'), 'delivery')
+  check('delivery mode hides acceptance-only selection',
+    !rootElement.querySelector('.sa-modal [data-field=acceptance-only]'), '')
+  button('查看确认卡')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(600)
+  check('switching to delivery clears the acceptance-only intent',
+    lastGoalDraftRequest?.mode === 'delivery' && !lastGoalDraftRequest?.acceptanceOnly,
+    JSON.stringify(lastGoalDraftRequest))
+  button('返回修改')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
+  button('取消')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await sleep(200)
 }
 
 {

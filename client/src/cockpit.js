@@ -759,12 +759,16 @@ Object.assign(PAGE_TEXT, {
   'ck.new.back': ['返回修改', 'Edit again'],
   'ck.new.required': ['目标和仓库必填，目标至少 2 个字。', 'The objective (2+ characters) and a repository are required.'],
   'ck.new.scopeHint': ['可以留空：系统会按目标描述自动匹配仓库里已有的 UC 标题，匹配到就按该范围做，匹配不到则按交付型处理（现有规格不计入本目标）。也可以手填 UC/AC 编号，逗号分隔，收窄就写在 UC 后面；无规格的仓库留空自举。', 'Can be left empty: the objective is matched against existing UC titles automatically; a hit becomes the scope, and no hit is treated as Delivery (existing specs do not count against this goal). You can also enter UC/AC ids by hand, comma-separated, with AC ids after their UC. A repository without specs stays empty to bootstrap.'],
+  'ck.new.scopeHintReadonly': ['可留空；无规格仓库会冻结目标专属只读验收条件，已有规格按所选范围逐条核对。', 'May be empty; a repository without specs freezes a goal-specific read-only condition, while existing specs use the selected scope.'],
   'ck.new.scopeMatch': ['已按目标自动匹配规格：{hits}（范围可改）', 'Matched specs automatically from the objective: {hits} (scope is editable)'],
   'ck.new.scopeMatchDelivery': ['没有匹配到现有规格，按交付型处理：现有 UC/AC 不计入本目标，按合并与部署验收。', 'No existing spec matched; treated as Delivery: existing UCs/ACs do not count against this goal, and it is accepted by merge and deploy.'],
   'ck.new.scopeHintDelivery': ['交付型可以留空范围：现有 UC/AC 不计入本目标，按合并与部署验收；只有需要按已有 UC/AC 验收时才填范围。', 'Delivery may leave scope empty: existing UCs/ACs are not part of this goal; it is accepted by merge and deploy. Name a scope only when existing UCs/ACs are what you want verified.'],
   'ck.new.deliveryBasis': ['交付型：不逐条核对 AC，按合并与部署验收', 'Delivery: ACs are not verified one by one; accepted by merge and deploy'],
   'ck.new.goalLocalBasis': ['交付型：协调 Agent 分析需求并生成目标专属验收条件，再进入组队、开发、复核、验证与交付', 'Delivery: the coordinating Agent drafts goal-specific acceptance criteria before teaming, implementation, review, verification and delivery'],
   'ck.new.goalLocalScope': ['未限定现有 UC/AC（协调 Agent 生成目标专属验收条件）', 'No existing UCs/ACs restricted (the coordinating Agent drafts goal-specific acceptance criteria)'],
+  'ck.new.readonlyBasis': ['仅验收冻结候选：自主规划只读检查，独立复核原始证据，逐条通过后收口', 'Verify the pinned candidate with read-only checks and independent evidence review'],
+  'ck.new.readonlyScope': ['无仓库 AC 表；冻结目标专属只读验收条件', 'No repository AC table; freeze a goal-specific read-only condition'],
+  'ck.new.readonlyAuto': ['仅验收当前候选；无推送、合并或部署', 'Verify the current candidate without push, merge or deployment'],
   'ck.new.scopeDelivery': ['未限定（交付型，按合并与部署验收）', 'Unrestricted (delivery: accepted by merge and deploy)'],
   'ck.new.started': ['已启动目标 {id}。', 'Started goal {id}.'],
   'ck.new.failed': ['没有启动：{error}', 'Not started: {error}'],
@@ -4911,7 +4915,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
     objective: form.title.trim(),
     repo: form.repo,
     env: localUat ? 'uat' : form.env.trim(),
-    ...(form.acceptanceOnly ? { acceptanceOnly: true } : {}),
+    ...(form.mode === 'loop' && form.acceptanceOnly ? { acceptanceOnly: true } : {}),
     ...(uatPermissions ? { uatPermissions } : {}),
     scope: scopeOfText(form.scope),
     mode: form.mode,
@@ -4969,6 +4973,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
   const uatBlocked = preflightBlockers.some(id => id === 'uat' || id.startsWith('uat-'))
   const preflightBlocked = Boolean(uatBlocked || (draft?.autonomy && preflightBlockers.length) || methodEnforceBlocked)
   const goalLocal = draft?.goalLocal === true
+  const basisKey = draft?.acceptanceOnly ? 'ck.new.readonlyBasis' : 'ck.new.goalLocalBasis'
   const deliveryNoScope = draft?.mode === 'delivery' && !(Array.isArray(draft?.scope) && draft.scope.length)
     && Boolean(draft?.spec) && draft.spec.level !== 'none' && !draft.spec.error
   const hideRepoTable = deliveryNoScope || goalLocal
@@ -4995,11 +5000,11 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         <div><span>{pt(t, 'ck.new.notify')}</span><b>{draft.chatId ? chatLabel(draft.chatId) : pt(t, 'ck.new.notifyNone')}</b>
           <small>{draft.chatId ? pt(t, 'ck.new.notifyHint') : pt(t, 'ck.notify.unbound')}</small></div>
         <div><span>{pt(t, 'ck.new.mode')}</span><b>{pt(t, draft.mode === 'delivery' ? 'ck.mode.delivery' : 'ck.mode.loop')}</b>
-          <small>{goalLocal ? pt(t, 'ck.new.goalLocalBasis') : deliveryNoScope ? pt(t, 'ck.new.deliveryBasis') : pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
+          <small>{goalLocal ? pt(t, basisKey) : deliveryNoScope ? pt(t, 'ck.new.deliveryBasis') : pt(t, 'ck.new.level', { level: draft.spec?.level ?? '—' })}</small></div>
         {/* §13.6 必含「UC 名称与 AC 摘要」: an id alone does not tell the group what it is agreeing to. */}
         <div className="wide"><span>{pt(t, 'ck.new.scope')}</span>
           {goalLocal
-            ? <><b>{pt(t, 'ck.new.goalLocalScope')}</b><small>{pt(t, 'ck.new.goalLocalBasis')}</small></>
+            ? <><b>{pt(t, draft.acceptanceOnly ? 'ck.new.readonlyScope' : 'ck.new.goalLocalScope')}</b><small>{pt(t, basisKey)}</small></>
             : deliveryNoScope
             ? <><b>{pt(t, 'ck.new.scopeDelivery')}</b><small>{pt(t, 'ck.new.deliveryBasis')}</small></>
             : Array.isArray(draft.scope) && draft.scope.length
@@ -5016,7 +5021,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         </div>
         <div className="wide"><span>{pt(t, 'ck.new.spec')}</span>
           {hideRepoTable
-            ? <small>{pt(t, goalLocal ? 'ck.new.goalLocalBasis' : 'ck.new.deliveryBasis')}</small>
+            ? <small>{pt(t, goalLocal ? basisKey : 'ck.new.deliveryBasis')}</small>
             : draft.spec?.specsPath
               ? <code>{draft.spec.specsPath} · {draft.spec.acCount ?? 0} AC</code>
               : <small>{pt(t, 'ck.new.specNone')}</small>}
@@ -5072,7 +5077,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           ? <div className="wide"><span>{pt(t, 'ck.new.conditions')}</span>
             <ul className="sa-ck-list">{draft.doneWhen.filter(item => item?.state !== 'unknown').map(item => <li key={item?.id ?? item?.label}>
               {item?.label ?? item?.title ?? item?.id}{item?.detail ? ` · ${item.detail}` : ''}</li>)}
-              {goalLocal ? <li>{pt(t, 'ck.new.goalLocalBasis')}</li>
+              {goalLocal ? <li>{pt(t, basisKey)}</li>
                 : draft.mode === 'delivery' ? <li>{pt(t, 'ck.new.deliveryBasis')}</li> : null}</ul>
           </div> : null}
         {!goalLocal && draft.spec?.error ? <div className="wide"><span>{pt(t, 'ck.new.specError')}</span>
@@ -5179,7 +5184,7 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
         tickets: Math.min(draft.maxTickets ?? 8, draft.auto?.plan?.maxTickets ?? Infinity) })}
       </div>
       {draft.auto
-        ? <div className="confirm-auto sa-hint">{pt(t, 'ck.new.auto', {
+        ? <div className="confirm-auto sa-hint">{draft.acceptanceOnly ? pt(t, 'ck.new.readonlyAuto') : pt(t, 'ck.new.auto', {
           merge: pt(t, draft.auto.merge ? 'ck.new.autoMergeOn' : 'ck.new.autoMergeOff'),
           acceptance: pt(t, draft.auto.acceptance === 'pr-ready' ? 'ck.new.mrReady' : draft.auto.acceptance === 'merged' ? 'ck.new.autoMerged' : 'ck.new.autoDeployed') })}</div>
         : null}
@@ -5203,17 +5208,17 @@ function NewGoalModal({ open, onClose, onStarted, goal }) {
           options={envs.map(env => ({ value: env, label: env }))} /></label>
       <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'ck.new.scope')}</span>
         <textarea className="sa-textarea" rows={2} value={form.scope} onChange={event => setForm({ ...form, scope: event.target.value })} />
-        <small>{pt(t, form.mode === 'delivery' ? 'ck.new.scopeHintDelivery' : 'ck.new.scopeHint')}</small></label>
+        <small>{pt(t, form.mode === 'delivery' ? 'ck.new.scopeHintDelivery' : form.acceptanceOnly ? 'ck.new.scopeHintReadonly' : 'ck.new.scopeHint')}</small></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.mode')}</span>
-        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, uat: false, remaining: false })}
+        <Select value={form.mode} onChange={value => setForm({ ...form, mode: value, acceptanceOnly: false, uat: false, remaining: false })}
           options={[{ value: 'loop', label: pt(t, 'ck.mode.loop') }, { value: 'delivery', label: pt(t, 'ck.mode.delivery') }]} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxRounds')}</span>
         <Input type="number" min="1" value={form.maxRounds} onChange={event => setForm({ ...form, maxRounds: event.target.value })} /></label>
       <label className="sa-field"><span className="sa-field-head">{pt(t, 'ck.new.maxTickets')}</span>
         <Input type="number" min="1" value={form.maxTickets} onChange={event => setForm({ ...form, maxTickets: event.target.value })} /></label>
+      {form.mode === 'loop' && <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
+        onChange={event => setForm({ ...form, remaining: false, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>}
       {localUat && <>
-        <label className="sa-check sa-field-wide"><input type="checkbox" data-field="acceptance-only" checked={form.acceptanceOnly}
-          onChange={event => setForm({ ...form, remaining: false, acceptanceOnly: event.target.checked })} />{pt(t, 'ck.new.acceptOnly')}</label>
         <label className="sa-check sa-field-wide">
           <input data-field="uat-enable" type="checkbox" checked={form.uat}
             onChange={event => setForm({ ...form, uat: event.target.checked, remaining: false })} />
