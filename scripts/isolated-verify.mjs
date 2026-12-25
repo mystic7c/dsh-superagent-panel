@@ -18,7 +18,7 @@
  *
  * Pass --workflow to open read-only goals against two independent fixture repositories.
  * --model-auth imports only the existing DeepSeek account credential into this throw-away home; it always cleans up.
- * Usage: node scripts/isolated-verify.mjs [--workflow] [--ego] [--model-auth] [--keep] [--timeout <ms>]
+ * Usage: node scripts/isolated-verify.mjs [--workflow|--business|--acceptance] [--ego] [--model-auth] [--keep] [--timeout <ms>]
  * Exit: 0 all checks passed; 1 a check failed or the instance could not boot.
  */
 import { spawn } from 'node:child_process'
@@ -30,8 +30,10 @@ import { fileURLToPath } from 'node:url'
 
 const repoRoot = process.env.SA_VERIFY_BUNDLE || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
+const acceptance = argv.includes('--acceptance')
 const keep = argv.includes('--keep')
 const modelAuth = argv.includes('--model-auth')
+if (acceptance && (!modelAuth || !argv.includes('--ego'))) throw new Error('--acceptance requires --model-auth --ego')
 if (keep && modelAuth) throw new Error('--model-auth cannot be combined with --keep')
 const timeoutArg = argv.indexOf('--timeout')
 const TOTAL_TIMEOUT = timeoutArg >= 0 ? Number(argv[timeoutArg + 1]) || 240_000 : 240_000
@@ -138,9 +140,14 @@ async function main() {
     log('create throw-away profile from the web template')
     await runCli(['--profile', profile, '--from-default-profile', 'web', '--dump-config'], { home })
 
-    log('link this worktree into the profile')
+    log('link bundle into the profile')
     await runCli(['plugin', '--profile', profile, 'add', repoRoot], { home })
 
+    if (acceptance) {
+      const dump = await runCli(['--profile', profile, '--dump-config'], { home })
+      if (!dump.includes('superagent-panel') || /did not activate|skipping.*superagent/i.test(dump)) fail('bundle missing in dump')
+      log('PASS L2 profile composition')
+    }
     let boot,authCookie
     const startHost=async()=>{
       log('boot isolated DSH (random port, state dir isolated)')
@@ -179,7 +186,7 @@ async function main() {
     if (config.enabled !== false) fail(`live engine unexpectedly enabled in the isolated state (enabled=${config.enabled})`)
     log(`config file=${config.file} exists=${config.exists} enabled=${config.enabled}`)
 
-    if (argv.includes('--workflow') || argv.includes('--business')) {
+    if (acceptance || argv.includes('--workflow') || argv.includes('--business')) {
       if (path.dirname(config.file) !== state) fail('state outside isolated directory')
       const request = async (route, body) => {
         const response = await fetch(boot.url.split('/?')[0] + '/superagent/api/engine/' + route, {
@@ -192,14 +199,32 @@ async function main() {
         if (!response.ok) fail(route + ' ' + response.status + ' ' + result.error)
         return result
       }
-      if(argv.includes('--business')){
+      if(acceptance || argv.includes('--business')){
         if(!modelAuth) fail('business requires --model-auth')
         const {businessFixtures}=await import('./isolated-business.mjs')
-        const verify=await businessFixtures({root,state,tail,request,config,servers,log})
+        const verify=await businessFixtures({root,state,tail,request,config,servers,log,acceptance})
         await writeFile(path.join(root,'browser-url'),boot.url,{mode:0o600})
         log('ego browser URL file '+path.join(root,'browser-url'))
         if(argv.includes('--ego')) while(!await readFile(path.join(root,'ready'),'utf8').catch(()=>'')) await sleep(500)
-        await verify()
+        const ids = await verify()
+        if (acceptance) {
+          const {auditAcceptance} = await import('./isolated-acceptance.mjs')
+          const before = await auditAcceptance(state, ids)
+          const patch = path.join(home, 'profiles', profile, 'cordis.patch.yml')
+          for (const stateDir of [path.join(root, 'reload-probe'), state]) {
+            await writeFile(patch, JSON.stringify([{ id: 'superagent-panel', config: { stateDir } }]))
+            for(let i=0; ;i++){
+              await sleep(500)
+              if ((await request('config').catch(()=>null))?.file === path.join(stateDir,'live.json')) break
+              if (i>40 || child.exitCode !== null) fail('hot reload failed')
+            }
+          }
+          const {goals}=await request('goals')
+          if (!ids.every(id=>goals.some(g=>g.id===id))) fail('missing after reload')
+          if (before !== await auditAcceptance(state, ids)) fail('workflow evidence changed after reload')
+          log('PASS hot reload '+ids.join(','))
+          while(!await readFile(path.join(root,'finish'),'utf8').catch(()=>'')) await sleep(500)
+        }
         return
       }
       const fixtures = []

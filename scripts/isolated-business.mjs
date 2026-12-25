@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 
-export async function businessFixtures({ root, state, tail, request, config, servers, log }) {
+export async function businessFixtures({ root, state, tail, request, config, servers, log, acceptance = false }) {
   const repos = []
   const projects = []
-  for (const i of [0, 1, 2]) {
+  for (const i of acceptance ? [0, 1] : [0, 1, 2]) {
     const id = 'lab-' + i
     const directory = join(root, id)
     await mkdir(directory)
@@ -27,16 +27,28 @@ export async function businessFixtures({ root, state, tail, request, config, ser
     const doc = html
       ? '# Library\n查询入口返回 HTML 链接。读取匹配书号链接的详情，核实 article 的 data-book 属性和该元素中 strong 的文本。错误页面为 aside。'
       : '# Warehouse\n实时索引列出箱号和查询路径。核对详情中 parcel 的 code 与同一对象下的 state。错误对象含 problem 字段。'
-    await writeFile(join(directory, 'README.md'), doc)
-    const source = html
-      ? 'export function detail(id){return `<article data-book="${id}"><strong>available</strong></article>`}'
-      : 'export function detail(code){return JSON.stringify({parcel:{code,state:"sealed"}})}'
+    await writeFile(
+      join(directory, 'README.md'),
+      acceptance
+        ? doc + '链接地址是随机生成的不透明路由，地址末段与业务编号无关。详情渲染函数接收服务端查到的业务记录。' + (html ? '可借状态码为 available，借出为 borrowed。' : '已封箱状态码为 sealed，未封箱为 open。')
+        : doc,
+    )
+    const source = acceptance
+      ? html
+        ? 'export function detail(book){return book ? `<article data-book="${book.number}"><strong>${book.availability}</strong></article>` : "<aside>missing</aside>"}'
+        : 'export function detail(box){return JSON.stringify(box ? {parcel:{code:box.number,state:box.status}} : {problem:"missing"})}'
+      : html
+        ? 'export function detail(id){return `<article data-book="${id}"><strong>available</strong></article>`}'
+        : 'export function detail(code){return JSON.stringify({parcel:{code,state:"sealed"}})}'
     await writeFile(join(directory, 'view.mjs'), source)
     await git('add', '.')
     await git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'project')
     await git('remote', 'add', 'origin', directory)
     const commit = (await git('rev-parse', 'HEAD')).trim()
     const { detail } = await import(join(directory, 'view.mjs'))
+    const records = new Map([
+      [path, html ? { number: object, availability: 'available' } : { number: object, status: 'sealed' }],
+    ])
     const counts = { index: 0, detail: 0 }
     const project = { id, objective, commit, counts, git }
     const server = createServer((req, res) => {
@@ -55,8 +67,9 @@ export async function businessFixtures({ root, state, tail, request, config, ser
       }
       if (req.url === path) {
         counts.detail++
+        if (acceptance) return res.end(detail(records.get(req.url)))
         const book = JSON.parse(readFileSync(join(state, 'workflow', project.goal, 'state.json'), 'utf8'))
-        const reviewing = book.nodes.find(n => n.id === 'verify-readonly').status === 'succeeded'
+        const reviewing = book.nodes.find((n) => n.id === 'verify-readonly').status === 'succeeded'
         return res.end(detail(i === 2 && reviewing ? 'BOX-999' : object))
       }
       res.statusCode = 404
@@ -89,6 +102,10 @@ export async function businessFixtures({ root, state, tail, request, config, ser
       workflow: { enabled: true, execution: { resources: { observation: 'live' } } },
     })
     projects.push(project)
+  }
+  if (acceptance) {
+    const { runAcceptance } = await import('./isolated-acceptance.mjs')
+    return () => runAcceptance({ projects, repos, request, state, root, config, log })
   }
   await writeFile(
     config.file,
@@ -136,7 +153,7 @@ export async function businessFixtures({ root, state, tail, request, config, ser
         last = snapshot
       }
       for (const [i, b] of books.entries()) {
-        const review = b.nodes.find(n => n.id === 'review-evidence')
+        const review = b.nodes.find((n) => n.id === 'review-evidence')
         if (b.outcome === 'passed' && review.status !== 'succeeded') throw Error('premature pass')
         const blocked = b.nodes.find(
           (n) => ['failed', 'waiting-human', 'waiting-external'].includes(n.status) && n.id !== 'confirm-contract',
