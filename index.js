@@ -266,16 +266,6 @@ export function apply(ctx, config = {}) {
           send(res, 200, await engine.workflowValidations(third, { requestId: url.searchParams.get('requestId') ?? undefined }))
           return
         }
-        // Standing notes for one bot, injected into the next round (the store writes bot-notes/<botId>.md).
-        if (method === 'GET' && second === 'notes' && third) {
-          send(res, 200, { botId: third, text: await engine.notesFor(third) })
-          return
-        }
-        if (method === 'POST' && second === 'notes' && third === undefined) {
-          const path = await engine.saveNotes({ botId: body?.botId, text: body?.text })
-          send(res, 200, { ok: true, path })
-          return
-        }
         // Read-only AC-table probe for one repository (same answer the draft card's spec block shows).
         if (method === 'POST' && second === 'repo' && third && segments[3] === 'probe') {
           send(res, 200, await engine.probeRepo(third))
@@ -450,23 +440,7 @@ export function apply(ctx, config = {}) {
           send(res,200,await engine.inspectExecution(third,undefined,false));return
         }
         if (method === 'GET' && second === 'config') { send(res, 200, engine.configView()); return }
-        // Worker bots ("Bot") live in the state dir, never in a repository (§4.1). The view carries every backend's
-        // verification state too, so the panel can warn about an unverified backend without a second request.
-        if (method === 'GET' && second === 'bots' && third === undefined) { send(res, 200, await engine.botsView()); return }
-        // Recent per-bot performance plus the ad-hoc ids worth turning into a Bot (1.5.0 §5.5/§5.6). Read-only.
-        if (method === 'GET' && second === 'bots' && third === 'stats') { send(res, 200, engine.botStatsView()); return }
-        // §5.4: what this host can actually run — presets, provider/model rows, skills. One lazy read, cached 60s.
-        if (method === 'GET' && second === 'bots' && third === 'catalog') { send(res, 200, await engine.botCatalog()); return }
-        if (method === 'POST' && second === 'bots' && third === undefined) {
-          try {
-            send(res, 200, await engine.saveBots({ bots: body?.bots }))
-          } catch (error) {
-            const code = typeof error?.code === 'string' ? error.code : 'BOT_SCHEMA_INVALID'
-            const problems = Array.isArray(error?.problems) ? error.problems : []
-            throw new ActionError(400, error instanceof Error ? error.message : String(error), { code, problems })
-          }
-          return
-        }
+        if (method === 'GET' && second === 'workers' && third === 'catalog') { send(res, 200, await engine.workerCatalog()); return }
         // 岗位定义（版本化）与 Agent 实例（产品设计 §2.3–2.5）：读取与写入都在本地 roles.json，错误由引擎抛
         // httpStatus + i18n twin，路由 catch 统一转为 4xx 响应。
         if (method === 'GET' && second === 'roles' && third === undefined) { send(res, 200, engine.rolesView()); return }
@@ -581,7 +555,7 @@ export function apply(ctx, config = {}) {
           send(res, 200, await engine.collaborationAction(third, body.action, collabPayload, { peer })); return
         }
         // "核验": ask one backend whether it can take work right now instead of trusting a cached answer (§4).
-        if (method === 'POST' && second === 'bots' && third === 'verify') {
+        if (method === 'POST' && second === 'workers' && third === 'verify') {
           try {
             send(res, 200, await engine.verifyBackend(body?.backend))
           } catch (error) {

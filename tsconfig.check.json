@@ -63,7 +63,7 @@
     "lib/live/notify.js",
     "lib/live/live-json.js",
     "lib/live/worker.js",
-    "lib/live/worker-bot.js",
+    "lib/live/instance-options.js",
     "lib/live/backend-capability.js",
     "lib/live/dispatch.js",
     "lib/live/prompts.js",

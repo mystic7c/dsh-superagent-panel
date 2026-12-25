@@ -40,16 +40,11 @@ const BLOCKS = {
     'table-row', 't-time', 't-main', 't-title', 't-detail', 't-goal', 't-status', 'table-empty',
     'timeline', 'timeline-item', 'timeline-time', 'timeline-text'],
   members: ['member', 'mn-item', 'mn-name', 'mn-role', 'member-detail', 'node-avatar',
-    'section-head', 'activity-list', 'activity-item', 'activity-time', 'activity-dot', 'activity-body',
-    'activity-action', 'activity-detail', 'sessions-table', 'session-state',
-    'member-nav', 'mn-group', 'mn-body', 'member-top', 'member-id', 'member-meta', 'member-actions',
-    'member-section', 'member-work', 'member-memory'],
+    'member-nav'],
   shared: ['modal', 'modal-backdrop', 'modal-head', 'modal-actions', 'modal-sub',
     'drawer-head', 'drawer-title', 'drawer-body', 'icon-btn', 'toast', 'switch',
     'skeleton', 'skeleton-title', 'skeleton-bar', 'btn', 'btn-primary', 'btn-outline', 'btn-ghost', 'btn-sm'],
-  settings: ['settings', 'settings-nav', 'settings-body', 'pane-head', 'field',
-    'field-label', 'field-group-title', 'repo-card', 'repo-card-top', 'rows', 'row-btn',
-    'row-main', 'row-title', 'row-sub', 'savebar'],
+  settings: ['settings', 'settings-nav', 'settings-body', 'field', 'field-label', 'field-group-title', 'repo-card', 'repo-card-top'],
 }
 
 function tokensOf(raw) {

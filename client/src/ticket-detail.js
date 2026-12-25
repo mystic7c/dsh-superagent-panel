@@ -57,14 +57,9 @@ Object.assign(PAGE_TEXT, {
   'detail.dispatchCache': ['缓存命中，未调模型', 'cache hit — no model call'],
   'detail.dispatchSkipped': ['未进候选：{list}', 'Skipped: {list}'],
   'detail.dispatchBecause': ['理由：{text}', 'Because: {text}'],
-  'detail.botSave': ['存为 Bot', 'Save as bot'],
-  'detail.botSaveReady': ['已填入「设置 → Bot」的编辑器，确认后手动保存。', 'Loaded into Settings → Bots; review and save it yourself.'],
   'detail.botRerun': ['换 Bot 重跑', 'Rerun with bot'],
   'detail.botRerunPick': ['选择 Bot…', 'Pick a bot…'],
   'detail.botRerunDone': ['已用 Bot {id} 重新开始一次运行。', 'Started a new run with bot {id}.'],
-  'detail.botDriftLabel': ['Bot 文件', 'Bot file'],
-  'detail.botDrift': ['仓库里的 Bot 文件已忽略（Bot 只从 stateDir 读）：{path}；实际读取 {store}',
-    'The repository bot file is ignored (bots come from the state dir only): {path}; reading {store}'],
 })
 
 /* Ticket detail (spec 6.5 / 7.4): changes → acceptance → gate results → run records → timeline,
@@ -2305,14 +2300,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
     onClick={() => navigate({ page: 'trigger', id: thread.key })}>{thread.title ?? liveShortId(thread.key)}</Button>])
   // P1 routing: before the next run show who routing suggests (and whether it will be applied).
   const routePreview = data?.routePreview && typeof data.routePreview === 'object' ? data.routePreview : null
-  // §4.1/AC12: a repository's own bot file never takes effect, and the page says so whether or not a route preview
-  // exists (a terminal Ticket has none, and that is when believing the repository's file took effect is most costly).
-  const drift = data?.botDrift && typeof data.botDrift === 'object' ? data.botDrift : undefined
-  if (drift?.ignored) {
-    authRows.push([pt(t, 'detail.botDriftLabel'),
-      <span>{pt(t, 'detail.botDrift', { path: String(drift.worktreeFile ?? ''),
-        store: String(drift.storeFile ?? '') })}</span>])
-  }
   if (routePreview) {
     // Deliverable, required capabilities and backend are separate facts: a read-only report is not "the same route"
     // as a code change, and an operator override must be visible as such.

@@ -846,7 +846,7 @@ window.fetch = global.fetch = async (input, init = {}) => {
   }
   // The Worker group shows what each CLI is configured with; the stub mirrors a machine where both are installed and
   // named a model, so the group must offer those exact ids instead of asking the operator to type them.
-  if (method === 'GET' && p === 'engine/bots/catalog') return json({
+  if (method === 'GET' && p === 'engine/workers/catalog') return json({
     dsh: { presets: ['standard', 'minimal'], providers: [{ provider: 'deepseek', name: 'DeepSeek',
       models: [{ id: 'deepseek-v4', name: 'DeepSeek V4' }] }], skills: [] },
     claude: { path: '/usr/local/bin/claude', models: [{ id: 'claude-sonnet-4-5', name: 'claude-sonnet-4-5' }],
@@ -1057,10 +1057,10 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   openLinkedPanel, openLinkedPanelWhenReady, initialPageQuery, rememberPageState,
   hostOfUrl, hostName, reasonLabel, publishableStatusOf, primaryActionOf, ticketStatus, clampEvalOffset, Menu,
   ticketDismissable, TicketDetail, HistoryChanges, requestIsTitle, durationText, ovQualityOf, ConfirmButton, Modal, CopyButton, ticketVisibleJumps,
-  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, BotsCard, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
+  AutomationBar, failureReasonTextOf, LiveSettingsPage, PanelState, runStatusText, ApiError, apiCall, ThreadDetail, ThreadTimeline, usePanel,
   TicketHandoffCard, GuardConflictNotice, HandoffPackageView, handoffErrorText, BridgeView,
   PanelProvider, usePoll, codedFailure, ticketEvidence, LiveRunRows, ticketEvents, TicketRunRows,
-  botToForm, formToBot, methodMergePatchOf,
+  methodMergePatchOf,
   applyRenderFrame, fitGrid, claudeSessions, chatSummary,
   createSessionOpener, openSessionMessage, MembersPage, RolesLibrary, InstancesView, CollaborationsView,
   inject: pluginInject, CockpitPage } = loadClient({
@@ -1123,10 +1123,7 @@ const { App, translate, codedText, DICTS, PAGE_TEXT, MarkdownLite, diffPlacehold
   AutomationBar: 'live-ui.js',
   failureReasonTextOf: 'overview.js',
   LiveSettingsPage: 'settings.js',
-  BotsCard: 'settings.js',
   runStatusText: 'settings.js',
-  botToForm: 'settings.js',
-  formToBot: 'settings.js',
   applyRenderFrame: 'terminal.js',
   fitGrid: 'terminal.js',
   claudeSessions: 'sessions.js',
@@ -4018,8 +4015,7 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
   check('an explicit repository choice says so instead of claiming a model pick',
     /1 显式 · 仓库指定/.test(claudeRunRow?.textContent ?? '') && /理由：仓库 /.test(claudeRunRow?.textContent ?? ''),
     claudeRunRow?.textContent?.slice(0, 200) ?? 'no run row')
-  check('a repository bot file is reported as ignored, with both paths (§4.1/AC12)',
-    /仓库里的 Bot 文件已忽略/.test(detailText) && /worktree-demo\/worker-bots\.json/.test(detailText), detailText.slice(0, 600))
+  check('ticket details have no legacy Bot configuration', !detailText.includes('worker-bots.json'), detailText.slice(0,600))
   // Historical Bot metadata stays readable, but a new run cannot be assigned through the retired Bot picker.
   const rerunPick = rootElement.querySelector('#sa-run-run_demo select[aria-label]')
   check('the retired Bot rerun picker is absent', rerunPick === null, String(rerunPick?.outerHTML ?? 'absent'))
@@ -4835,26 +4831,7 @@ check('the merge permission is marked as high risk', writeText.includes('高危'
     activeBudget['config-budget']?.values?.running === 5,
     JSON.stringify(activeBudget['config-budget']))
 }
-// 1.5.0 replaced the editable dispatch rules with a read-only 派单 group: it explains how the bot is decided, not how to
-// configure it. The two editable facts it points at are the default bot (Bot page) and backend availability (Worker).
-clickByText('派单', '.sa-settings-nav button')
-await sleep(800)
-const dispatchText = text()
-// The prototype's pane is a `pane-head` with its own H2 plus numbered `row-btn` rules and a read-only savebar; it has
-// no editable save bar of ours.
-const dispatchHead = (rootElement.querySelector('.sa-main .pane-head h2')?.textContent ?? '').trim()
-const dispatchRows = rootElement.querySelectorAll('.sa-main .sa-dispatch-row').length
-check('dispatch group is its own read-only H2 group',
-  dispatchHead === '派单' && dispatchRows >= 6
-    && !rootElement.querySelector('.sa-main .sa-savebar'), JSON.stringify({ dispatchHead, dispatchRows }))
-check('dispatch group explains candidates, pick, no-model, fallback, danger and explicit choice',
-  ['候选', '先取后端此刻可用的 Bot', '挑选', '一次模型调用', '不调模型', '失败回退', '危险行为', '显式指定']
-    .every(fact => dispatchText.includes(fact)), dispatchText.slice(0, 500))
-check('dispatch group points at the Bot page and the Worker group instead of editing anything here',
-  dispatchText.includes('打开 Bot 页') && dispatchText.includes('在「Bot」页选中它后点「设为默认」改')
-    && dispatchText.includes('后端可用性在「Worker」组看'), dispatchText.slice(0, 500))
-check('dispatch group no longer describes probes, rules or capability declarations as editable facts',
-  !/分派规则|探针|能力声明可编辑/.test(dispatchText), dispatchText.slice(0, 500))
+check('retired dispatch group is absent', !rootElement.querySelector('.sa-dispatch-row'), 'dispatch')
 // Back to 写权限: the U-06 two-step saves below drive that group's switches.
 clickByText('写权限', '.sa-settings-nav button')
 await sleep(800)
@@ -4865,7 +4842,7 @@ const navLabels = [...rootElement.querySelectorAll('.sa-settings-nav .sa-setting
 const navNames = navLabels.map(label => label.replace(/\d+$/, ''))
 check('settings rail separates writable groups from reference groups',
   navNames.slice(0, 7).join('/') === '来源/通知设置/评估/运行/Worker/写权限/仓库'
-    && navNames.slice(7).join('/') === '派单/提示词'
+    && navNames.slice(7).join('/') === '提示词'
     && Boolean(rootElement.querySelector('.sa-settings-nav-sep')) && text().includes('参考'), JSON.stringify(navLabels))
 // The prototype's rails carry a count for the lists behind them (`nav-count`); repositories is the one the fixture has.
 check('the settings rail shows how many repositories sit behind it (nav-count)',
@@ -7044,7 +7021,7 @@ check('the topbar carries the four pages in contract order', tabLabels.join('|')
 const legacyRoutes = ['overview', 'pilot', 'source', 'trigger', 'eval', 'bots', 'sessions'].map(page => parseRoute({ page }))
 check('legacy route names resolve onto the four pages',
   legacyRoutes.map(route => `${route?.page}:${route?.flow ?? route?.member ?? ''}`).join('|')
-    === 'cockpit:|cockpit:|flow:source|flow:trigger|flow:eval|members:bots|members:sessions'
+    === 'cockpit:|cockpit:|flow:source|flow:trigger|flow:eval|members:instances|members:sessions'
     && parseRoute({ page: 'execution' })?.queue === '1'
     && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.queue === undefined
     && parseRoute({ page: 'execution', id: 'tkt_demo_accept' })?.id === 'tkt_demo_accept'
@@ -7061,16 +7038,7 @@ check('the members page opens Agent instances with role library and legacy tabs 
     && memberTabs.map(node => (node.textContent ?? '').trim()).join('|') === '实例|岗位库|协同|会话'
     && /Agent 实例/.test(rootElement.querySelector('.sa-main')?.textContent ?? ''),
   `${memberTabs.map(node => node.textContent).join('|')} · ${rootElement.querySelector('.sa-main')?.textContent?.slice(0, 80) ?? 'no members page'}`)
-;[...rootElement.querySelectorAll('.sa-main .sa-filters button')].find(node => (node.textContent ?? '').trim() === '旧版兼容')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-await sleep(700)
-const botsTabText = rootElement.querySelector('.sa-main')?.textContent ?? ''
-// 1.5.0 renamed the sections into real headings (Bot / 后端与派单): the page is now the store line, the list, one
-// backend card per CLI and the pending section — this walkthrough only proves the surface is mounted, since the fetch
-// stub answers every engine endpoint with `{}` and the detailed contract is pinned by the bots-group block above.
-check('the Bot tab carries the v3 bot surface: store line, built-ins, backend cards, new-bot action',
-  /Bot 文件/.test(botsTabText) && /后端与派单/.test(botsTabText)
-    && /新建 Bot/.test(botsTabText) && /没有证据|派单可用/.test(botsTabText)
-    && !/Bot 列表|后端核验状态|运行后端能力/.test(botsTabText), botsTabText.slice(0, 240))
+check('members excludes retired Bot settings', !rootElement.querySelector('.sa-members-legacy-btn'), 'legacy button')
 check('Settings no longer carries a Bot group', ![...rootElement.querySelectorAll('.sa-settings-nav button')]
   .some(node => (node.textContent ?? '').trim() === 'Bot'))
 // Keyboard shortcut: Alt+4 jumps to 设置 (the last tab), Alt+1 returns to 驾驶舱. Scope the query to the topbar: the
@@ -7971,543 +7939,6 @@ console.log('STEP pure projections')
     uiHost.remove()
   }
 
-  // §13.2/AC-B1: the Bot page keeps the two built-ins on top as read-only rows, shows every backend's *dispatch*
-  // availability — available / unverified / checking / missing, each with its reason and CLI path, never a capability
-  // matrix — and one bot's recent performance. Saving sends the v3 fields only; the host's error code is shown in
-  // place, next to the sentence, never swallowed.
-  {
-    const BOT_KEYS = ['id', 'name', 'description', 'whenToUse', 'backend', 'deliverable', 'model', 'preset', 'skills', 'prompt', 'budget']
-    const BUILTIN_IDS = ['generalist', 'reviewer']
-    const bot = (id, name, extra = {}) => ({ id, name, description: '', whenToUse: '通用改动', backend: 'dsh', ...extra })
-    const stored = [
-      bot('generalist', '通用', { description: '默认 Bot，覆盖面最广', whenToUse: '没有更合适的 Bot 时兜底' }),
-      bot('reviewer', '审阅者', { description: '只看不改', whenToUse: '只需要评审结论的工单' }),
-      bot('mine', '我的 Bot', {
-        description: '只做最小改动', whenToUse: '小修小补的验收流程改动', backend: 'claude',
-        preset: 'default', model: { provider: 'anthropic', model: 'claude-sonnet' },
-        skills: { prefer: ['ponytail'], policy: 'prompt' }, prompt: { role: '只做最小改动' },
-        budget: { timeoutMs: 600000, maxIdleMs: 300000, maxRepairs: 2 },
-      }),
-    ]
-    // No backend CLI exists in CI, so availability is injected the way the host reports it rather than probed: dsh is
-    // ready, claude has no smoke evidence, codex has no CLI at all. `checking` gets its own remount below — that is
-    // the state right after a CLI upgrade, when an old smoke row no longer proves anything.
-    const backendsOf = dshState => ({
-      dsh: { state: dshState, reason: dshState === 'available' ? '预设解析成功' : '版本变了，复核期间不派单',
-        ...(dshState === 'available' ? { verifiedAt: nowIso } : {}) },
-      claude: { state: 'unverified', reason: '没有冒烟证据', cliPath: '/usr/local/bin/claude' },
-      codex: { state: 'missing', reason: 'CLI 不在', cliPath: '/opt/codex' },
-    })
-    const store = dshState => ({ file: join(stateDir, 'worker-bots.json'), exists: true, builtin: false, version: 3,
-      bots: stored, backends: backendsOf(dshState), enabledBackends: ['dsh'] })
-    // 最近表现 comes from the runs each id actually executed; a Bot with no runs must say so instead of showing zeros.
-    const stats = {
-      bots: { mine: { runs: 4, passed: 3, passRate: 0.75, avgRepairs: 0.5, gatePassRate: 1, medianMs: 65000,
-        lastAt: nowIso } },
-      pending: [
-        { id: 'adhoc:9f2c', count: 3, name: '临时冒烟', description: '1.4 时代现拉的冒烟 Bot',
-          whenToUse: '跑冒烟测试', backend: 'dsh', role: '只跑冒烟，不改代码' },
-        { id: 'adhoc:1a2b', count: 4, name: '临时对账', description: '对账脚本 Bot',
-          whenToUse: '对账', backend: 'dsh', role: '只对账' },
-        { id: 'adhoc:7c7c', count: 5, name: '临时补数', description: '补数 Bot',
-          whenToUse: '补数', backend: 'dsh', role: '只补数' },
-      ],
-      generatedAt: nowIso,
-    }
-    // 谁会把活派给它 reads live.json (repos[].bot and executor.bot), not the bot itself: a Bot never declares its own
-    // claimants, which is why the detail pane is the only place that answer can come from.
-    const config = { executor: { bot: 'generalist' },
-      repos: [{ id: primaryRepoId, bot: 'mine' }, { id: 'repo-other', bot: 'generalist' }] }
-    // §5.4: the advanced editor offers what the host says it can run — named presets, provider → model rows, and the
-    // discovered skills. The stub mirrors a real DSH catalogue; the CLI backends expose nothing, which is the point.
-    const catalog = {
-      dsh: {
-        presets: ['standard', 'minimal'],
-        providers: [
-          { provider: 'deepseek', name: 'DeepSeek', models: [
-            { id: 'deepseek-v4', name: 'DeepSeek V4' }, { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' }] },
-          { provider: 'zai', name: 'Z.ai', models: [{ id: 'glm-4.7', name: 'GLM-4.7' }] },
-        ],
-        skills: [{ name: 'ponytail', description: '最简解法' }, { name: 'review', description: '评审' }],
-      },
-      // The CLIs answer from their own configuration files: models and skills are lists too, never free text.
-      claude: { path: '/usr/local/bin/claude', models: [
-        { id: 'claude-sonnet-4-5', name: 'claude-sonnet-4-5' }, { id: 'deepseek-flash[1m]', name: 'deepseek-flash[1m]' }],
-      skills: [{ name: 'review', description: '评审' }] },
-      codex: { path: '/opt/homebrew/bin/codex', models: [{ id: 'gpt-6-astra', name: 'gpt-6-astra' }],
-        skills: [{ name: 'codex-skill', description: '' }] },
-    }
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = ReactDOM.createRoot(host)
-    const lists = []
-    const patches = []
-    // §13.4: the member detail reads 参与目标 off the goals projection and 最近活动/会话记录 off the run ledger, so the
-    // harness answers those two reads and nothing else.
-    const runLedger = { items: [
-      { id: 'run_a1', botId: 'generalist', ticketId: 'tkt_demo_running', status: 'done', startedAt: '2026-12-05T10:00:00.000Z',
-        completedAt: '2026-12-05T10:06:00.000Z' },
-      { id: 'run_a2', botId: 'generalist', ticketId: 'tkt_demo_ready', status: 'failed', startedAt: '2026-12-05T09:00:00.000Z',
-        completedAt: '2026-12-05T09:15:00.000Z' },
-    ] }
-    const panel = { t, navigate() {}, notify() {}, back() {}, openSession() {}, backLabel: '',
-      call: async request => (/^GET engine\/goals$/.test(String(request))
-        ? { goals: goalsState.items, queue: goalsState.queue }
-        : /^GET engine\/operations/.test(String(request)) ? runLedger : {}) }
-    const notesSaved = []
-    const actions = {
-      patchSettings: async patch => { patches.push(patch); return {} },
-      bots: async () => store('available'),
-      botStats: async () => stats,
-      botCatalog: async () => catalog,
-      config: async () => config,
-      saveBots: async list => {
-        lists.push(list)
-        // Mirrors the host: a built-in id in the payload is refused wholesale (it used to come from the display list).
-        const builtinIds = list.filter(item => BUILTIN_IDS.includes(item.id)).map(item => item.id)
-        if (builtinIds.length) {
-          throw new ApiError(`内置 Bot 不可编辑：${builtinIds.join('；')}`, 400,
-            { code: 'BOT_SCHEMA_INVALID', problems: builtinIds.map(id => `内置 Bot 不可编辑：${id}`) })
-        }
-        // A pasted paragraph over the v3 limit is a schema error now, not an "unverified backend": backends are a
-        // runtime fact and no longer gate a save.
-        if (list.some(item => String(item.whenToUse ?? '').length > 300)) {
-          throw new ApiError('什么时候派给它不超过 300 字', 400,
-            { code: 'BOT_SCHEMA_INVALID', problems: ['whenToUse 超过 300 字'] })
-        }
-        return { ...store('available'), bots: list }
-      },
-      verifyBotBackend: async () => ({}),
-      // Standing notes live in their own store (bot-notes/<id>.md), so the pane reads and writes them through these.
-      botNotes: async () => ({ text: '导出页合计行只加在导出页' }),
-      saveBotNotes: async (botId, text) => { notesSaved.push({ botId, text }); return { ok: true } },
-    }
-    const renderBots = nextActions => root.render(React.createElement(Panel.Provider, { value: panel },
-      React.createElement(PanelState.Provider,
-        { value: { data: fixtures.status, error: undefined, reload: async () => {}, actions: nextActions } },
-        React.createElement(BotsCard))))
-    renderBots(actions)
-    await sleep(180)
-    const botsText = () => host.textContent ?? ''
-    const detailPane = () => host.querySelector('.sa-bots-detail')
-    const editorEl = () => host.querySelector('.sa-bots-editor')
-    const editorText = () => editorEl()?.textContent ?? ''
-    const rowOf = name => [...host.querySelectorAll('.sa-bot-row')]
-      .find(node => (node.textContent ?? '').includes(name))
-    const backendRow = id => [...host.querySelectorAll('.sa-row')]
-      .find(row => (row.querySelector('.sa-row-title')?.textContent ?? '').startsWith(id))
-    const openRow = async name => {
-      rowOf(name)?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-      await sleep(160)
-    }
-    const clickIn = async (scope, label, delay = 160) => {
-      [...(scope?.querySelectorAll('button') ?? [])]
-        .find(node => (node.textContent ?? '').trim() === label)
-        ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-      await sleep(delay)
-    }
-    const setValue = (element, value) => {
-      const key = element ? Object.keys(element).find(name => name.startsWith('__reactProps$')) : undefined
-      if (key) element[key].onChange?.({ target: { value } })
-    }
-    // §13.4: the member page is Chinese — a session result must read 完成/失败, not the operation's raw `done`/`failed`.
-    check('a member session reads its result in the panel vocabulary, not the raw run status',
-      runStatusText(t, 'done') === '完成' && runStatusText(t, 'failed') === '失败'
-        && runStatusText(t, 'something-new') === 'something-new' && runStatusText(t, '') === '—',
-      JSON.stringify({ done: runStatusText(t, 'done'), raw: runStatusText(t, 'something-new') }))
-    check('the bots group lists the store file and the saved bots',
-      /Bot 文件/.test(botsText()) && /worker-bots\.json/.test(botsText())
-        && /通用/.test(botsText()) && /我的 Bot/.test(botsText()), botsText().slice(0, 240))
-    // A built-in is a fixed row: it opens read-only, offers copy and duplicate, and never grows edit/delete controls.
-    const memberTop = detailPane()?.querySelector('.member-top')
-    check('the member detail heads itself the way the prototype does (member-top / member-id / member-meta)',
-      Boolean(memberTop?.querySelector('.member-id h2')) && Boolean(memberTop?.querySelector('.member-meta'))
-        && (memberTop?.querySelector('.node-avatar')?.textContent ?? '').length > 0,
-      memberTop?.className ?? 'no member-top')
-    const botGroups = [...document.querySelectorAll('.sa-bot-nav .mn-group h3')].map(node => node.textContent.trim())
-    check('the member rail groups bots the way the prototype does (mn-group: 内置 / 自定义)',
-      botGroups.length === 2 && botGroups[0] === '内置' && botGroups[1] === '自定义',
-      JSON.stringify(botGroups))
-    check('a built-in Bot opens read-only and offers copy but not edit or delete (§4.5/§13.2)',
-      /内置/.test(detailPane()?.querySelector('.member-meta .sa-tag')?.textContent ?? '')
-        && /复制为 JSON/.test(detailPane()?.textContent ?? '') && /另存为副本/.test(detailPane()?.textContent ?? '')
-        && !/删除/.test(detailPane()?.textContent ?? '')
-        // Standing notes are their own store (bot-notes/<id>.md), not part of the read-only Bot config.
-        && [...(detailPane()?.querySelectorAll('button') ?? [])]
-          .filter(node => !node.closest('.sa-bot-notes-actions'))
-          .every(node => (node.textContent ?? '').trim() !== '编辑'),
-      detailPane()?.textContent?.slice(0, 200) ?? 'no detail pane')
-    // §13.4/§13.9: a member's detail answers 「现在在干什么 / 参与目标」 off the goals read model, as the prototype's
-    // member page does — membership is `participants`, not a second roster the panel keeps.
-    const memberPanel = detailPane()
-    check('a member\'s detail says what it is working on and which goals it joined (§13.4)',
-      /现在在干什么/.test(memberPanel?.textContent ?? '')
-        && /把报表导出的金额列补上合计行/.test(memberPanel?.textContent ?? '')
-        && /来自 G-000001/.test(memberPanel?.textContent ?? '')
-        && [...(memberPanel?.querySelectorAll('.sa-bot-goal-list button') ?? [])]
-          .some(node => /G-000001/.test(node.textContent ?? '') && /24 \/ 29 AC/.test(node.textContent ?? '')),
-      memberPanel?.textContent?.slice(0, 240) ?? 'no member panel')
-    {
-      // The goal id stays on one line and the title owns the remaining width; the title must not paint over the id.
-      const goalRow = memberPanel?.querySelector('.sa-bot-goal-list .sa-row-title')
-      check('bot goal rows keep the goal id and title in separate non-overlapping columns',
-        goalRow?.querySelector('.sa-bot-goal-id')?.textContent === 'G-000001'
-          && /把报表导出/.test(goalRow?.querySelector('.sa-bot-goal-name')?.textContent ?? '')
-          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-id \{[^}]*flex: none;[^}]*white-space: nowrap/.test(PANEL_CSS)
-          && /\.sa-bot-goal-list \.sa-row-title \.sa-bot-goal-name \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/.test(PANEL_CSS),
-        goalRow?.textContent ?? 'no goal row')
-      check('legacy bot rows keep the avatar left and body right for every row',
-        /\.sa-proto \.sa-bot-row \{ flex-wrap: nowrap; \}/.test(PANEL_CSS)
-          && /\.sa-proto \.sa-bot-row \.sa-row-main\.mn-body \{[^}]*flex: 1 1 0;/.test(PANEL_CSS),
-        'bot row layout')
-    }
-    {
-      // §13.5 `notes.save`: the standing-notes block is its own store, so exercise read → edit → save end to end; a
-      // read-only label alone would not prove the panel can actually write what the next round reads.
-      check('a member reads its standing notes back from bot-notes', /导出页合计行只加在导出页/.test(memberPanel?.textContent ?? ''),
-        memberPanel?.textContent?.slice(0, 160) ?? 'no notes text')
-      await clickIn(memberPanel?.querySelector('.sa-bot-notes-actions'), '编辑')
-      const notesInput = memberPanel?.querySelector('.sa-bot-notes textarea')
-      setValue(notesInput, '合计行只加在导出页；空行显示 0')
-      await sleep(60)
-      await clickIn(memberPanel?.querySelector('.sa-bot-notes-actions'), '保存工作记忆')
-      check('the notes editor saves through notes.save for that bot (§13.5)',
-        notesSaved.length === 1 && notesSaved[0].botId === 'generalist'
-          && /合计行只加在导出页；空行显示 0/.test(notesSaved[0].text),
-        JSON.stringify(notesSaved).slice(0, 160))
-    }
-    {
-      // Cancel is not save: the read-only detail must fall back to what bot-notes/<id>.md says on disk, not keep
-      // showing the discarded draft (the file was still empty while the pane displayed the typed line).
-      await clickIn(detailPane()?.querySelector('.sa-bot-notes-actions'), '编辑')
-      setValue(detailPane()?.querySelector('.sa-bot-notes textarea'), '取消不应显示这条')
-      await sleep(60)
-      await clickIn(detailPane()?.querySelector('.sa-bot-notes-actions'), '取消')
-      await sleep(180)
-      check('cancelling the notes editor shows the saved notes again, not the discarded draft',
-        !/取消不应显示这条/.test(detailPane()?.textContent ?? '')
-          && /导出页合计行只加在导出页/.test(detailPane()?.textContent ?? ''),
-        detailPane()?.querySelector('.sa-bot-notes')?.textContent?.slice(0, 160) ?? 'no notes block')
-    }
-    {
-      // §13.9: the prototype's member list carries an avatar and a presence word derived from the backend gate, not a
-      // made-up "online" count.
-      const rows = [...(botsText() ? document.querySelectorAll('.sa-bot-row') : [])]
-      const generalistRow = rows.find(node => /generalist/.test(node.textContent ?? ''))
-      const mineRow = rows.find(node => /我的 Bot|mine/.test(node.textContent ?? ''))
-      check('a member row shows an avatar and the backend-gated presence',
-        Boolean(generalistRow?.querySelector('.sa-bot-avatar'))
-          && /在线/.test(generalistRow?.querySelector('.sa-bot-presence')?.textContent ?? '')
-          && /待命/.test(mineRow?.querySelector('.sa-bot-presence')?.textContent ?? '')
-          && /在线/.test(memberPanel?.querySelector('.sa-bot-presence')?.textContent ?? ''),
-        `${generalistRow?.querySelector('.sa-bot-presence')?.textContent ?? 'none'} · ${mineRow?.querySelector('.sa-bot-presence')?.textContent ?? 'none'}`)
-    }
-    {
-      const memberText = memberPanel?.textContent ?? ''
-      check('a member shows its recent activity and session log from the run ledger (§13.4)',
-        memberText.includes('最近活动') && memberText.includes('会话记录')
-          && memberText.includes('tkt_demo_running') && memberText.includes('6 分钟')
-          && /最近 2 次/.test(memberText), memberText.slice(-400))
-    }
-    {
-      // The session log is the prototype's four-column table, not a list of loose rows.
-      const table = memberPanel?.querySelector('div.sessions-table')
-      const head = [...(table?.querySelectorAll('.table-head span') ?? [])].map(node => node.textContent)
-      const rows = [...(table?.querySelectorAll('.table-row') ?? [])]
-      const activity = [...(memberPanel?.querySelectorAll('.activity-item') ?? [])]
-      check('recent activity is the prototype activity rows: time, dot, actor · action, detail',
-        activity.length >= 1
-          && Boolean(activity[0].querySelector('.activity-time'))
-          && Boolean(activity[0].querySelector('.activity-dot'))
-          && /·/.test(activity[0].querySelector('.activity-action')?.textContent ?? '')
-          && Boolean(activity[0].querySelector('.activity-detail')),
-        `${activity.length} rows`)
-      check('the session log is the prototype table: when, work, result, length',
-        head.length === 4 && head[0] === '时间' && head[1] === '事务' && head[2] === '结果' && head[3] === '时长'
-          && rows.length >= 1
-          && Boolean(rows[0].querySelector('.session-state'))
-          && Boolean(rows[0].querySelector('.t-time')),
-        `${head.join('|')} rows=${rows.length}`)
-    }
-    // The only hard fact about a backend is whether it can take work right now; three of the four states are "skip",
-    // each with the reason the operator has to act on (AC-B1).
-    check('only an available backend reads as ready, and the others say why they are skipped (AC-B1)',
-      /派单可用/.test(backendRow('dsh')?.textContent ?? '')
-        && /没有冒烟证据/.test(backendRow('claude')?.textContent ?? '')
-        && /CLI 不在/.test(backendRow('codex')?.textContent ?? ''),
-      [backendRow('dsh'), backendRow('claude'), backendRow('codex')]
-        .map(row => row?.textContent?.slice(0, 80) ?? 'missing').join(' | '))
-    check('an unavailable backend names its CLI path and offers 核验',
-      /\/usr\/local\/bin\/claude/.test(backendRow('claude')?.textContent ?? '')
-        && /CLI：\/opt\/codex/.test(backendRow('codex')?.textContent ?? '')
-        && [...(backendRow('codex')?.querySelectorAll('button') ?? [])]
-          .some(node => (node.textContent ?? '').trim() === '核验'),
-      backendRow('codex')?.textContent?.slice(0, 200) ?? 'no codex row')
-    check('the Bot page carries no capability matrix',
-      !host.querySelector('.sa-capabilities') && !/运行后端能力|能力：edit/.test(botsText()), botsText().slice(0, 300))
-    // The list identifies a Bot; the right pane owns its tags and actions, so none of them are printed twice.
-    const firstRow = host.querySelector('.sa-bot-row')
-    check('the store list identifies a Bot without repeating its tag row',
-      /通用/.test(firstRow?.textContent ?? '') && /generalist/.test(firstRow?.textContent ?? '')
-        && !/内置/.test(firstRow?.textContent ?? '') && !firstRow?.querySelector('button'),
-      firstRow?.textContent?.slice(0, 120) ?? 'no row')
-    check('a Bot row keeps the name and presence on one head line, with the id on its own line',
-      Boolean(firstRow?.querySelector('.sa-bot-row-head .mn-name'))
-        && Boolean(firstRow?.querySelector('.sa-bot-row-head .sa-bot-presence'))
-        && Boolean(firstRow?.querySelector('.sa-bot-row-id'))
-        && !firstRow?.querySelector('.sa-row-title'),
-      firstRow?.innerHTML?.slice(0, 240) ?? 'no row')
-    await openRow('我的 Bot')
-    check('picking a Bot swaps the right pane to that Bot’s declarations (§5)',
-      /只做最小改动/.test(detailPane()?.textContent ?? '') && /小修小补/.test(detailPane()?.textContent ?? '')
-        && /预设/.test(detailPane()?.textContent ?? '') && /default/.test(detailPane()?.textContent ?? '')
-        && /anthropic · claude-sonnet/.test(detailPane()?.textContent ?? ''),
-      detailPane()?.textContent?.slice(0, 300) ?? 'no detail pane')
-    // The default Bot is `executor.bot` — a setting, not a Bot edit — so the pane offers the switch in place and a
-    // built-in can hold it without becoming editable.
-    check('the detail pane offers 设为默认 for a Bot that is not the default',
-      /设为默认/.test(detailPane()?.textContent ?? ''), detailPane()?.textContent?.slice(0, 200) ?? 'no pane')
-    await clickIn(detailPane(), '设为默认')
-    await sleep(160)
-    check('making a Bot the default writes executor.bot, not the bot store (§2.2)',
-      patches.some(patch => patch['executor.bot'] === 'mine') && lists.length === 0,
-      JSON.stringify({ patches, lists: lists.length }))
-    // Preset, model, skills and budget are inherited from 设置 → 运行: the pane reports them, an input would duplicate a
-    // setting that has exactly one home.
-    check('the detail pane reports the inherited budget and offers no input for it',
-      /预算（只读，继承自设置）/.test(detailPane()?.textContent ?? '') && /跟随设置/.test(detailPane()?.textContent ?? '')
-        && detailPane()?.querySelectorAll('input, select, textarea').length === 0,
-      detailPane()?.textContent?.slice(0, 300) ?? 'no detail pane')
-    check('the detail pane says who sends this Bot work',
-      /仓库纳入候选：/.test(detailPane()?.textContent ?? '') && (detailPane()?.textContent ?? '').includes(primaryRepoId)
-        && /工单手动指定/.test(detailPane()?.textContent ?? ''),
-      detailPane()?.textContent?.slice(0, 400) ?? 'no detail pane')
-    check('recent performance is read from real runs',
-      /最近 4 单/.test(detailPane()?.textContent ?? '') && /75%/.test(detailPane()?.textContent ?? '')
-        && /100%/.test(detailPane()?.textContent ?? '') && /1 分/.test(detailPane()?.textContent ?? ''),
-      detailPane()?.textContent?.slice(0, 400) ?? 'no detail pane')
-    // An ad-hoc id that ran three times is worth turning into a real Bot; clicking it prefills the editor instead of
-    // saving a hidden `adhoc:` id that the next run would still not find.
-    // §13.8: at most two ad-hoc Bots per visit, and the rest must be named rather than silently hidden.
-    // 待沉淀 sits below the backend list, past where the bots pane text ends: read that section itself.
-    const pendingText = [...host.querySelectorAll('section h3, .sa-section-title, h3')]
-      .map(node => node.closest('section')).find(section => /待沉淀/.test(section?.textContent ?? ''))?.textContent ?? ''
-    check('the pending ad-hoc Bots are capped at two per visit (§13.8)',
-      /一张卡最多收 2 个/.test(pendingText) && /临时冒烟/.test(pendingText) && /临时对账/.test(pendingText)
-        && !/临时补数/.test(pendingText) && /还有 1 个排在后面/.test(pendingText), pendingText.slice(0, 240))
-    check('an ad-hoc bot that ran three times is listed under 待沉淀 (§5.6)',
-      /待沉淀/.test(botsText()) && /adhoc:9f2c/.test(botsText()) && /临时冒烟/.test(botsText())
-        && /跑过 3 次/.test(botsText()), botsText().slice(-500))
-    const pendingRow = [...host.querySelectorAll('.sa-row')].find(row => /adhoc:9f2c/.test(row.textContent ?? ''))
-    await clickIn(pendingRow, '编辑')
-    check('clicking a pending bot prefills the new-Bot editor instead of saving a hidden id (§5.6)',
-      // The pane title (新建 Bot) sits outside `.sa-bots-editor`, so the button label is what identifies create mode.
-      /创建/.test(editorText())
-        && [...(editorEl()?.querySelectorAll('input') ?? [])].some(input => input.value === '临时冒烟')
-        && [...(editorEl()?.querySelectorAll('textarea') ?? [])].some(input => input.value === '跑冒烟测试'),
-      editorText().slice(0, 240) || 'no editor')
-    await clickIn(editorEl(), '取消')
-    await openRow('我的 Bot')
-    await clickIn(detailPane(), '编辑')
-    const editorControls = () => [...host.querySelectorAll(
-      '.sa-bots-editor input:not([type="checkbox"]), .sa-bots-editor select, .sa-bots-editor textarea')]
-    // Five questions only: who it is, one line, when to send it work, which backend, and how it behaves. Preset/model/
-    // skills live behind the advanced row; the capability switches, tools and budget inputs of the old editor are gone.
-    // NOTE: BotsCard passes the 高级设置 label as DisclosureRow *children* instead of `title`, so the collapsed row
-    // renders without a visible label (reported as a UI bug) — this pins the structure, not the missing text.
-    const advancedRow = () => host.querySelector('.sa-bots-editor .sa-disclosure-row')
-    check('the bot editor is five human fields plus a collapsed advanced row (§5)',
-      /名称/.test(editorText()) && /一句话说明/.test(editorText()) && /什么时候派给它/.test(editorText())
-        && /角色提示词/.test(editorText())
-        && editorControls().length === 5
-        && host.querySelectorAll('.sa-bots-editor input[type="checkbox"]').length === 0
-        && host.querySelectorAll('.sa-bots-editor .sa-field-grid').length === 1
-        && advancedRow()?.getAttribute('aria-expanded') === 'false',
-      `${editorControls().length} controls :: ${editorText().slice(0, 240)}`)
-    // 1.5.2: the editor carries no explanatory sentences at all — the fields and the pickers say what they hold, and
-    // a hint that named a settings page was wrong often enough to be removed rather than reworded.
-    check('the editor carries no explanatory hint sentences (1.5.2)',
-      host.querySelectorAll('.sa-bots-editor .sa-hint').length === 0,
-      editorText().slice(-220))
-    host.querySelector('.sa-bots-editor .sa-disclosure-row')
-      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(140)
-    // This Bot runs on Claude: the preset select is greyed out (only DSH has host presets) and the model is a picker
-    // fed by the CLI's own configuration, never a free-text id.
-    const presetSelect = () => [...host.querySelectorAll('.sa-bots-editor select')].find(select => select.disabled)
-    const modelPicker = () => host.querySelector('.sa-bots-editor .sa-model-picker .sa-menu-picker')
-    check('opening 高级设置 reveals the overrides without switching to a different editor',
-      host.querySelectorAll('.sa-bots-editor .sa-field-grid').length === 2 && editorControls().length === 8
-        && /偏好 Skill/.test(editorText()) && /Skill 策略/.test(editorText()) && /交付物/.test(editorText()),
-      `${editorControls().length} controls`)
-    check('a CLI bot greys out the preset and picks its model from the CLI catalogue (§5.4)',
-      presetSelect()?.disabled === true && Boolean(modelPicker())
-        && !host.querySelector('.sa-bots-editor input[aria-label="模型"]')
-        && host.querySelectorAll('.sa-bots-editor input[type="checkbox"]').length >= 1,
-      `${presetSelect()?.disabled} :: ${editorText().slice(-200)}`)
-    modelPicker()?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(140)
-    check('the CLI model picker lists the models its configuration names',
-      [...host.querySelectorAll('.sa-model-pop .sa-model-item')].map(node => node.textContent)
-        .some(text => text.includes('deepseek-flash[1m]')),
-      host.querySelector('.sa-model-pop')?.textContent?.slice(0, 200) ?? 'no popover')
-    host.querySelector('.sa-model-pop .sa-model-item')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(140)
-    // The DOM maxLength stops typing, not a paste from a script; the host is the authority and its code must land on
-    // screen verbatim (§13.2).
-    setValue(host.querySelector('.sa-bots-editor textarea[aria-label="什么时候派给它"]'), '长'.repeat(301))
-    await sleep(120)
-    await clickIn(editorEl(), '保存', 180)
-    check('a rejected save shows the host error code in place (§13.2)',
-      /BOT_SCHEMA_INVALID/.test(editorText()) && /300 字/.test(editorText()), editorText().slice(-300))
-    const afterReject = lists.at(-1) ?? []
-    const legacy = afterReject.find(item => item.id === 'mine')
-    // 1.5.0 dropped requires/tools/stages/capabilities from the contract: a save must not carry fields the host would
-    // drop anyway, and must keep the advanced overrides the editor still exposes. NOTE: the five-field editor has no
-    // budget control and formToBot never emits `budget`, so editing a 1.4 Bot silently deletes a stored override
-    // (reported as a UI bug) — the assertions below cover what the editor does own.
-    check('a save sends only the v3 fields and keeps the advanced overrides',
-      legacy !== undefined && Object.keys(legacy).every(key => BOT_KEYS.includes(key))
-        && legacy.preset === 'default'
-        // A CLI model has no provider: the picker wrote the id the CLI's config named, which is what the CLI accepts.
-        && legacy.model?.model === 'claude-sonnet-4-5' && legacy.model?.provider === undefined
-        && legacy.skills?.prefer?.[0] === 'ponytail'
-        && legacy.prompt?.role === '只做最小改动',
-      JSON.stringify({ keys: Object.keys(legacy ?? {}), model: legacy?.model, preset: legacy?.preset }).slice(0, 260))
-    check('a save sends no host-added or retired keys (§4.2)',
-      afterReject.every(item => !('capabilities' in item) && !('environment' in item)
-        && !('requires' in item) && !('tools' in item) && !('stages' in item) && !('ruleWarnings' in item)),
-      JSON.stringify(afterReject.map(item => Object.keys(item))).slice(0, 260))
-    check('a save never sends a built-in Bot back to the host (1.2.5)',
-      afterReject.every(item => !BUILTIN_IDS.includes(item.id)),
-      JSON.stringify(afterReject.map(item => item.id)).slice(0, 200))
-    await clickIn(editorEl(), '取消')
-    await openRow('我的 Bot')
-    await clickIn(detailPane(), '编辑')
-    // Renaming edits the row it opened: the id is derived (never typed), so the store must still hold exactly one Bot.
-    const renameInput = [...host.querySelectorAll('.sa-bots-editor input')].find(node => node.value === '我的 Bot')
-    if (!renameInput) skip('renaming a Bot replaces it instead of adding a second one', 'the name input was not found')
-    else {
-      setValue(renameInput, '我的 Bot 2')
-      await sleep(120)
-      await clickIn(editorEl(), '保存', 180)
-      const renamed = lists.at(-1) ?? []
-      check('renaming a Bot replaces it instead of adding a second one (P2)',
-        renamed.some(item => item.id === 'mine' && item.name === '我的 Bot 2')
-          && renamed.filter(item => item.id === 'mine').length === 1
-          && !renamed.some(item => BUILTIN_IDS.includes(item.id)),
-        JSON.stringify(renamed.map(item => [item.id, item.name])))
-    }
-    // Remount with dsh in `checking`: after a CLI upgrade the old smoke row proves nothing, so the backend is skipped
-    // until 核验 runs again — never quietly treated as ready.
-    root.unmount()
-    const checkingRoot = ReactDOM.createRoot(host)
-    checkingRoot.render(React.createElement(Panel.Provider, { value: panel },
-      React.createElement(PanelState.Provider,
-        { value: { data: fixtures.status, error: undefined, reload: async () => {},
-          actions: { ...actions, bots: async () => store('checking') } } },
-        React.createElement(BotsCard))))
-    await sleep(180)
-    check('a backend whose CLI version changed is skipped while it is re-checked (AC-B1)',
-      /版本变了，复核期间不派单/.test(botsText()) && !/派单可用/.test(botsText()),
-      backendRow('dsh')?.textContent?.slice(0, 160) ?? 'no dsh row')
-    // Create a Bot end to end: the draw is derived from the name, and the payload carries the v3 fields only — this is
-    // the path that used to fail against the real host because it still carried the three built-ins (1.2.5).
-    await clickIn(host, '新建 Bot')
-    check('creating a Bot asks only for the five fields, not a capability matrix (§5)',
-      /创建/.test(editorText()) && editorControls().length === 5
-        && host.querySelectorAll('.sa-bots-editor input[type="checkbox"]').length === 0,
-      `${editorControls().length} controls :: ${editorText().slice(0, 200)}`)
-    // A new Bot defaults to DSH, so the advanced section now offers the host catalogue: a preset picker, a
-    // provider → model pair of selects, and the discovered skills as checkboxes.
-    host.querySelector('.sa-bots-editor .sa-disclosure-row')
-      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(140)
-    const advancedSelects = () => [...host.querySelectorAll('.sa-bots-editor select')]
-    const skillBoxes = () => [...host.querySelectorAll('.sa-bots-editor input[type="checkbox"]')]
-    const openModelPicker = async () => {
-      host.querySelector('.sa-bots-editor .sa-model-picker .sa-menu-picker')
-        ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-      await sleep(140)
-    }
-    // Selects, in DOM order: backend, preset, skill policy, deliverable. The model is one picker, not a provider select
-    // followed by a model select, and both halves are chosen by picking a row in its grouped, searchable list.
-    check('a DSH bot picks its preset and model from the host catalogue (§5.4)',
-      advancedSelects().length === 4 && advancedSelects()[1].disabled === false
-        && Boolean(host.querySelector('.sa-bots-editor .sa-model-picker')) && skillBoxes().length === 2,
-      `${advancedSelects().length} selects, ${skillBoxes().length} skills :: ${editorText().slice(-240)}`)
-    await openModelPicker()
-    check('the model picker groups rows by provider and is searchable',
-      [...host.querySelectorAll('.sa-model-pop .sa-model-group')].map(node => node.textContent).join('|') === 'DeepSeek|Z.ai'
-        && host.querySelectorAll('.sa-model-pop .sa-model-item').length === 3,
-      host.querySelector('.sa-model-pop')?.textContent?.slice(0, 200) ?? 'no popover')
-    setValue(host.querySelector('.sa-model-pop input'), 'glm')
-    await sleep(140)
-    check('typing filters the list to the matching provider',
-      host.querySelectorAll('.sa-model-pop .sa-model-item').length === 1
-        && /GLM-4.7/.test(host.querySelector('.sa-model-pop')?.textContent ?? ''),
-      host.querySelector('.sa-model-pop')?.textContent?.slice(0, 200) ?? 'no popover')
-    setValue(host.querySelector('.sa-model-pop input'), 'deepseek')
-    await sleep(140)
-    const deepseekPro = [...host.querySelectorAll('.sa-model-pop .sa-model-item')]
-      .find(node => /DeepSeek V4 Pro/.test(node.textContent ?? ''))
-    deepseekPro?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(140)
-    check('picking a row fills both halves of the model and shows the choice',
-      /DeepSeek V4 Pro/.test(editorText())
-        && !host.querySelector('.sa-model-pop'),
-      editorText().slice(-200))
-    skillBoxes()[0]?.click()
-    await sleep(120)
-    // A backend switch resets everything scoped to the previous backend: a Claude model id must never survive into a
-    // DSH Bot, and the skill picks belong to the backend that offered them.
-    const backendSelect = () => [...host.querySelectorAll('.sa-bots-editor select')][0]
-    setValue(backendSelect(), 'claude')
-    await sleep(180)
-    const switchedSelects = [...host.querySelectorAll('.sa-bots-editor select')]
-    check('switching the backend resets its preset, model and skill picks to that backend’s defaults',
-      switchedSelects[1]?.disabled === true
-        && !/DeepSeek V4 Pro|deepseek-v4-pro|GLM-4.7/.test(editorText())
-        && [...host.querySelectorAll('.sa-bots-editor input[type="checkbox"]')].every(box => box.checked === false),
-      `${switchedSelects.map(select => select.disabled)} :: ${editorText().slice(-220)}`)
-    setValue(backendSelect(), 'dsh')
-    await sleep(180)
-    check('switching back offers the previous backend’s catalogue again, still with nothing picked',
-      [...host.querySelectorAll('.sa-bots-editor select')][1]?.disabled === false
-        && host.querySelectorAll('.sa-bots-editor input[type="checkbox"]').length === 2
-        && !/DeepSeek V4 Pro/.test(editorText()),
-      editorText().slice(-200))
-    await openModelPicker()
-    ;[...host.querySelectorAll('.sa-model-pop .sa-model-item')]
-      .find(node => /DeepSeek V4 Pro/.test(node.textContent ?? ''))
-      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    await sleep(140)
-    host.querySelectorAll('.sa-bots-editor input[type="checkbox"]')[0]?.click()
-    await sleep(120)
-    setValue([...host.querySelectorAll('.sa-bots-editor input')].find(input => input.maxLength === 40), '探针 Bot')
-    setValue(host.querySelector('.sa-bots-editor textarea[aria-label="什么时候派给它"]'), '只跑冒烟测试')
-    // The deliverable select is the sixth field: a tester bot pins "报告" so its runs never wait for a code change.
-    const deliverableSelect = () => [...host.querySelectorAll('.sa-bots-editor select')]
-      .find(select => /按工单内容判断/.test(select.textContent ?? ''))
-    setValue(deliverableSelect(), 'report')
-    await sleep(120)
-    await clickIn(editorEl(), '创建', 200)
-    const created = lists.at(-1) ?? []
-    const minted = created.find(item => item.name === '探针 Bot')
-    check('creating a Bot sends a v3 Bot with a derived id and no built-ins (1.2.5)',
-      Boolean(minted) && /^[a-z0-9-]{2,32}$/.test(String(minted?.id ?? ''))
-        && minted?.whenToUse === '只跑冒烟测试'
-        && Object.keys(minted ?? {}).every(key => BOT_KEYS.includes(key))
-        && minted?.deliverable === 'report'
-        && !created.some(item => BUILTIN_IDS.includes(item.id)),
-      JSON.stringify(created.map(item => [item.id, item.name])).slice(0, 240))
-    check('a catalogue pick reaches the save as a real provider/model pair plus the chosen skill (§5.4)',
-      minted?.model?.provider === 'deepseek' && minted?.model?.model === 'deepseek-v4-pro'
-        && Array.isArray(minted?.skills?.prefer) && minted.skills.prefer.includes('ponytail'),
-      JSON.stringify({ model: minted?.model, skills: minted?.skills }))
-    checkingRoot.unmount()
-    host.remove()
-  }
 
   const menuHost = document.createElement('div')
   document.body.appendChild(menuHost)

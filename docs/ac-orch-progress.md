@@ -168,7 +168,7 @@ Host 全量回归 2601/2601 通过（0 失败，约 161.6 秒），发布工具 
 
 ### E-CONFIG
 
-[仓库归一化](../lib/live/repos.js) · [Bot 定义](../lib/live/worker-bot.js) · [配置回归](../lib/live/repos.test.js) · [未知模板拒绝与兼容回归](../lib/live/unknown-workflow-template.test.js)。
+[仓库归一化](../lib/live/repos.js) · [现行实例执行参数](../lib/live/instance-options.js) · [配置回归](../lib/live/repos.test.js) · [未知模板拒绝与兼容回归](../lib/live/unknown-workflow-template.test.js)。
 
 ### E-BACKEND
 

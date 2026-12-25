@@ -74,13 +74,10 @@ export function useEngineActions(call) {
     // `route` persists a manual deliverable/backend choice; the host validates it and never bypasses capability limits.
     createTicket: ({ title, body, repoId, route }) => call('POST engine/ticket',
       { body: { title, body, ...(repoId ? { repoId } : {}), ...(route ? { route } : {}) } }),
-    // `bot` is the one-run override from the detail page (worker-bots spec §7.6): it never changes the Ticket.
-    /** @type {(id: string, options?: {dryRun?: boolean, wait?: boolean, bot?: string, instanceId?: string}) => Promise<any>} */
+    /** @type {(id: string, options?: {dryRun?: boolean, wait?: boolean, instanceId?: string}) => Promise<any>} */
     // `wait` means the host answers only after the run ends, so the request must not be cut off by the write timeout.
-    runTicket: (id, { dryRun = true, wait = false, bot, instanceId } = {}) => call('POST engine/ticket/:id/run',
-      { id, body: { dryRun, wait, ...(bot ? { bot } : {}), ...(instanceId ? { instanceId } : {}) }, ...wait ? { timeoutMs: 0 } : {} }),
-    // Worker bots live in their own store under the state dir (spec §4.1); the Settings page owns the editing.
-    bots: () => call('GET engine/bots'),
+    runTicket: (id, { dryRun = true, wait = false, instanceId } = {}) => call('POST engine/ticket/:id/run',
+      { id, body: { dryRun, wait, ...(instanceId ? { instanceId } : {}) }, ...wait ? { timeoutMs: 0 } : {} }),
     // 岗位定义（版本化）与 Agent 实例（产品设计 §2.3–2.5）。
     roles: () => call('GET engine/roles'),
     roleDetail: id => call('GET engine/role/:id', { id }),
@@ -100,14 +97,7 @@ export function useEngineActions(call) {
     collaborations: query => call('GET engine/collaborations', { query: query ?? {} }),
     createCollaboration: payload => call('POST engine/collaborations', { body: payload }),
     collaborationAction: (id, action, payload) => call('POST engine/collaboration/:id/action', { id, body: { action, payload: payload ?? {} } }),
-    botStats: () => call('GET engine/bots/stats'),
-    botCatalog: () => call('GET engine/bots/catalog'),
-    config: () => call('GET engine/config'),
-    saveBots: bots => call('POST engine/bots', { body: { bots } }),
-    // Standing notes for one Bot (§12): the members page edits them, the next round's brief starts from them.
-    botNotes: (botId) => call('GET engine/notes/:botId', { botId }),
-    saveBotNotes: (botId, text) => call('POST engine/notes', { body: { botId, text } }),
-    verifyBotBackend: backend => call('POST engine/bots/verify', { body: { backend } }),
+    workerCatalog: () => call('GET engine/workers/catalog'),
     publishTicket: (id, commitMessage) => call('POST engine/ticket/:id/publish', { id, body: commitMessage ? { commitMessage } : {} }),
     refreshCi: (id) => call('POST engine/ticket/:id/ci', { id }),
     // One-click merge repair: rebase the conflicted branch onto its base and force-push it with a lease, then let the

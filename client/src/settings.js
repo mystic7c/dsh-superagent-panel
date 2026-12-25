@@ -14,25 +14,7 @@ import { applySettingsPatch, effectiveSettingsOf, formatRouting, formatWorkers, 
 export { applySettingsPatch, effectiveSettingsOf, impactPreviewOf }
 
 Object.assign(PAGE_TEXT, {
-  'st.botsOnline': ['在线', 'Online'],
-  'st.botsStandby': ['待命', 'Standby'],
-  'st.botsWorkTitle': ['现在在干什么', 'Working on now'],
-  'st.botsWorkFrom': ['来自 {id} · 协作链', 'From {id} · collaboration chain'],
-  'st.botsWorkIdle': ['当前没有分到活', 'Nothing assigned right now'],
-  'st.botsGoalsTitle': ['参与目标', 'Goals joined'],
   // The prototype shows how far each joined goal is with an AC ratio pill; without it a row says nothing about progress.
-  'st.botsGoalAc': ['{passed} / {total} AC', '{passed} / {total} AC'],
-  'st.botsRunsTitle': ['最近活动', 'Recent activity'],
-  'st.botsSessionsTitle': ['会话记录', 'Sessions'],
-  'st.botsRunsFrom': ['来自目标动态', 'From goal activity'],
-  'st.botsSessionsWhen': ['时间', 'When'],
-  'st.botsSessionsWork': ['事务', 'Work'],
-  'st.botsSessionsResult': ['结果', 'Result'],
-  'st.botsSessionsDuration': ['时长', 'Length'],
-  'st.botsSessionsCount': ['最近 {count} 次', '{count} recent'],
-  'st.botsRunMinutes': ['{count} 分钟', '{count} min'],
-  'st.botsGoalsCount': ['{count} 个', '{count}'],
-  'st.botsGoalRound': ['{phase} · 第 {round} / {max} 轮', '{phase} · round {round} / {max}'],
   'st.pendingGroups': ['{count} 项待保存', '{count} unsaved'],
   'st.synced': ['配置已同步', 'Config in sync'],
   // ---- AC-01: routing preview and manual override on the create form ---------------------------------------------
@@ -75,8 +57,6 @@ Object.assign(PAGE_TEXT, {
   'st.capTitle': ['运行后端能力', 'Worker capability matrix'],
   'st.capHint': ['当前实现能力，不是产品承诺；后端能力来自各自 CLI/宿主的实际实现，新增后端时需同步更新 README 与本表。',
     'What the current implementation can do — not a product promise. Capabilities come from each CLI/host implementation; update the README and this table when adding a backend.'],
-  'st.capLive': ['本机后端是否已安装并核验，以 Bot 页为准。', 'Whether a backend is installed and verified on this machine lives on the Bot page.'],
-  'st.capLiveLink': ['打开 Bot 页', 'Open the Bot page'],
   'st.capCurrent': ['当前', 'Current'],
   'st.capBackend': ['后端', 'Backend'],
   'st.capStream': ['流式事件', 'Streaming events'],
@@ -185,10 +165,6 @@ Object.assign(PAGE_TEXT, {
   'repos.field.methodInvalid': ['方法覆盖必须是 JSON 对象。', 'Method override must be a JSON object.'],
   'repos.field.verifyMode': ['验证方式', 'Verification mode'],
   'repos.field.acceptance': ['验收方式', 'Acceptance'],
-  'repos.field.bots': ['允许的 Bot（可多选）', 'Allowed Bots (multi-select)'],
-  'repos.field.botsHint': ['只让选中的 Bot 接这个仓库的活；不选表示不限制。多个时派单模型在范围内挑，全部不可用会回退默认 Bot。',
-    'Only the selected Bots may take work from this repository; leave empty for no limit. With several, the dispatch model picks inside the range; if none are available it falls back to the default Bot.'],
-  'repos.noBots': ['还没有可选的 Bot；先去 Bot 页新建。', 'No Bots to choose yet; create one on the Bot page first.'],
   'repos.field.uatUrl': ['UAT 地址（可选）', 'UAT URL (optional)'],
   'repos.field.healthUrl': ['健康检查地址（可选）', 'Health URL (optional)'],
   'repos.field.makeDefault': ['设为默认仓库', 'Make default repository'],
@@ -206,7 +182,6 @@ Object.assign(PAGE_TEXT, {
   'repos.manageHint': ['自动接单群 → 仓库的绑定在「设置 → 来源」里管理；手工建单在「执行」页选择仓库。',
     'Group → repository bindings live under Settings → Source; manual tickets pick a repository under Settings → Runtime.'],
   'repos.gates': ['闸门', 'Gates'],
-  'repos.botsUnlimited': ['不限制', 'Any Bot'],
   'repos.gatesEmpty': ['默认闸门', 'Default gates'],
   'repos.tokenSaved': ['{name} 的 {host} 令牌已保存', '{host} token saved for {name}'],
   'repos.tokenCleared': ['已清除 {name} 的 {host} 令牌', '{host} token cleared for {name}'],
@@ -303,32 +278,6 @@ Object.assign(PAGE_TEXT, {
   'st.fallbackBackend': ['降级后端（可选）', 'Fallback backend (optional)'],
   'st.fallbackNone': ['不降级', 'No fallback'],
   'st.enabledBackends': ['启用的后端', 'Enabled backends'],
-  'st.dispatchHint': ['派单只筛一条硬事实——后端此刻可用；选谁由决策模型读 Bot 自己写的「什么时候派给它」回答。',
-    'Dispatch filters on one hard fact — the backend can take work right now — and a judge model picks the bot by reading its own when-to-use note.'],
-  'st.dispatchHow': ['怎么决定', 'How it decides'],
-  'st.dispatchCandidates': ['候选', 'Candidates'],
-  'st.dispatchCandidatesText': ['先取后端此刻可用的 Bot；仓库若选了 Bot，再收窄到这些 Bot。预算、能力声明不参与过滤，只写报告的 Bot 也在候选里。',
-    'Start with bots whose backend is available right now; if the repository selects bots, narrow to them. Budgets and capability declarations are not filters, so a report-only bot still competes.'],
-  'st.dispatchPick': ['挑选', 'Pick'],
-  'st.dispatchPickText': ['一次模型调用，把候选的说明与工单标题正文给它（截断 4000 字）；它答 {"botId","because"} 或 {"botId":null}。',
-    'One model call sees each candidate note and the Ticket text (cut at 4000 characters) and answers {"botId","because"} or {"botId":null}.'],
-  'st.dispatchNoModel': ['不调模型', 'No model call'],
-  'st.dispatchNoModelText': ['工单手动指定或旧版仓库指定已命中、候选只有 1 个、或同一工单 {cacheSeconds} 秒内缓存命中。缓存按候选集合与它们的说明 + 工单标题正文算，说明一改旧答案就失效。',
-    'A Ticket override or a legacy repository choice hit, only one candidate, or the same Ticket inside the {cacheSeconds}s cache. The cache key covers the candidate set with its notes plus the Ticket text, so editing a note invalidates it.'],
-  'st.dispatchFallback': ['失败回退', 'On failure'],
-  'st.dispatchFallbackText': ['模型不可用、失败、答了候选之外或认为都不合适 → 一律回退默认 Bot，并把降级原因记在这次运行里，执行页与 Bot 统计都看得到。',
-    'Unavailable, failed, answered outside the candidates or found none suitable: all fall back to the default bot, and the reason is recorded on the run and counted in the bot stats.'],
-  'st.dispatchDanger': ['危险行为', 'Dangerous actions'],
-  'st.dispatchDangerText': ['闸门（standards/backend/frontend）、沙箱与拒绝规则是唯一的裁决权；派单不申请权限，UI 也不承诺隔离。只写报告的 Bot 由执行器置只读，改动不落盘、不提交、不推送。',
-    'The gates, the sandbox and the deny rules decide. Dispatch grants no permission and the UI promises no isolation; a report-only bot runs read-only, writing nothing and pushing nothing.'],
-  'st.dispatchExplicit': ['显式指定', 'Explicit choice'],
-  'st.dispatchExplicitText': ['工单手动指定（ticket.botOverride）和旧版仓库指定（repos[].bot）永远先于挑选，即使后端不可用也不会被静默换人。仓库多选（repos[].bots）只收窄候选范围，多个时仍由模型挑。',
-    'The one-run Ticket override and the legacy repository choice (repos[].bot) always come before the pick and are never silently swapped. A repository multi-selection (repos[].bots) only narrows the candidates; with several, the model still picks.'],
-  'st.dispatchDefaultNote': ['默认 Bot（{id}）在「Bot」页选中它后点「设为默认」改；后端可用性在「Worker」组看。',
-    'The default bot ({id}) is changed on the Bot page; backend availability lives in the Worker group.'],
-  'st.dispatchOpenBots': ['打开 Bot 页', 'Open the Bot page'],
-  'st.dispatchReadOnly': ['规则随 config 生效，面板里只读', 'Rules follow config; read-only here'],
-  'st.botsMakeDefault': ['设为默认', 'Make default'],
   'st.writeHint': ['执行器对远端仓库和来源群的写权限。关闭时执行器只准备改动：不推送分支、不合并 MR、不回群。',
     'What the executor may write to the remote repository and to the source group. When off it only prepares changes: no branch push, no MR merge, no group reply.'],
   'st.deployHint': ['这里只读展示 live.json 的位置与工作树根目录；项目、分支、令牌、UAT 与健康检查地址在上方仓库列表里逐行编辑。',
@@ -682,7 +631,6 @@ export const REPO_CONFIG_SAMPLE = `{
       "name": "my-repo",
       "repo": "/absolute/path/to/my-repo",
       "baseBranch": "dev",
-      "bots": ["db-migration", "reviewer"],
       "gitlab": {
         "baseUrl": "https://gitlab.example.com",
         "project": "group/my-repo",
@@ -697,7 +645,7 @@ export const REPO_CONFIG_SAMPLE = `{
 export const emptyRepoForm = () => ({
   id: '', name: '', kind: 'web', path: '', baseBranch: 'dev', featurePrefix: 'feature/', verifyMode: 'web-uat',
   acceptance: 'deployed', baseUrl: '', project: '', targetBranch: 'dev', uatUrl: '', healthUrl: '', makeDefault: false,
-  bots: [], profileBackend: 'dsh',
+  profileBackend: 'dsh',
 })
 
 /** Group order of the left column; labels come from the shared settingsGroup dictionary in i18n.js, except the
@@ -711,7 +659,6 @@ export const SETTINGS_GROUPS = [
   { id: 'eval', labelKey: 'settingsGroup.eval', icon: 'decision' },
   { id: 'run', labelKey: 'settingsGroup.run', icon: 'play' },
   { id: 'worker', labelKey: 'settingsGroup.worker', icon: 'robot' },
-  { id: 'dispatch', labelKey: 'settingsGroup.dispatch', icon: 'decision', reference: true },
   { id: 'write', labelKey: 'settingsGroup.write', icon: 'blocked' },
   { id: 'repos', labelKey: 'settingsGroup.repos', icon: 'pull' },
   { id: 'prompt', labelKey: 'settingsGroup.prompts', icon: 'message', reference: true },
@@ -1107,7 +1054,6 @@ export const ROUTE_BACKENDS = [
   { value: 'codex', labelKey: 'st.workerCodex' },
   { value: 'claude', labelKey: 'st.workerClaude' },
 ]
-/** Static backend contract; the live question (can it take work right now) lives on the Bot page. */
 export const WORKER_CAPABILITIES = [
   { backend: 'dsh', nameKey: 'st.capDsh', capabilities: {
     stream: { yes: true },
@@ -1140,14 +1086,12 @@ export const TEST_LABELS = { config: 'repos.check.config', node: 'repos.check.no
 export function repoFactRows(t, repo) {
   const host = hostName(hostOfUrl(repo?.baseUrl))
   const gates = Array.isArray(repo.gates) ? repo.gates : []
-  const bots = Array.isArray(repo?.bots) && repo.bots.length ? repo.bots : (repo?.bot ? [repo.bot] : [])
   return [
     [pt(t, 'repo.project', { host }), repo.project ? <span className="sa-mono" translate="no">{String(repo.project)}</span> : t('empty')],
     [pt(t, 'repo.baseUrl', { host }), repo.baseUrl ? <span className="sa-mono" translate="no">{String(repo.baseUrl)}</span> : t('empty')],
     [pt(t, 'repo.localPath'), repo.repo ? <span className="sa-mono" translate="no">{String(repo.repo)}</span> : t('empty')],
     [pt(t, 'repo.branches'), `${repo.baseBranch ?? t('empty')} → ${repo.targetBranch ?? t('empty')}`],
-    repo.workflow?.execution?.profiles?.default ? [pt(t,'st.profileBackend'),repo.workflow.execution.profiles.default.backend] :
-      [pt(t, 'repo.bots'), bots.length ? bots.join(t('listSeparator')) : pt(t, 'repos.botsUnlimited')],
+    [pt(t,'st.profileBackend'), repo.workflow?.execution?.profiles?.default?.backend ?? t('empty')],
     [pt(t, 'repos.gates'), gates.length ? gates.map(gate => repoGateLabel(t, gate)).join(t('listSeparator')) : pt(t, 'repos.gatesEmpty')],
     [pt(t, 'repo.verifyMode'), repoVerifyModeText(t, repo.verifyMode)],
     [pt(t, 'repo.acceptance'), repoAcceptanceText(t, repo.acceptance)],
@@ -1443,618 +1387,8 @@ export function HistoryChanges({ t, entry, open, onToggle }) {
 }
 
 Object.assign(PAGE_TEXT, {
-  'st.botsTitle': ['Bot', 'Bots'],
-  'st.botsGroupBuiltin': ['内置', 'Built in'],
-  'st.botsGroupCustom': ['自定义', 'Custom'],
-  'st.botsFile': ['Bot 文件', 'Bot file'],
-  'st.botsBroken': ['Bot 文件无法读取（{code}）：{message}。派单会回退默认 Bot，修好文件后重试。',
-    'The bot file cannot be read ({code}): {message}. Dispatch falls back to the default bot until it is repaired.'],
-  'st.botsDropped': ['已忽略不认识的字段：{keys}（不影响其它字段）。',
-    'Unknown fields were dropped: {keys}. The rest of the bot was kept.'],
-  'st.botsBuiltinTag': ['内置', 'built-in'],
-  'st.botsCopy': ['复制为 JSON', 'Copy as JSON'],
-  'st.botsDuplicate': ['另存为副本', 'Save a copy'],
-  'st.botsDelete': ['删除', 'Delete'],
-  'st.botsDeleteTitle': ['删除 Bot', 'Delete bot'],
-  'st.botsDeleteMessage': ['删除 Bot {id}？仓库的 Bot 选择或工单手动指定它的地方会失效，落回正常派单。',
-    'Delete bot {id}? Repository bot selections and Ticket overrides that name it fall back to normal dispatch.'],
-  'st.botsDeleteConfirm': ['删除', 'Delete'],
-  'st.botsNew': ['新建 Bot', 'New bot'],
-  'st.botsBackends': ['后端与派单', 'Backends and dispatch'],
-  'st.botsBackendsHint': ['只有「派单可用」的后端会让它的 Bot 进入候选。核验在保存后端配置或引擎启动时自动跑一次，失败才需要手动介入。',
-    'Only a backend marked "available" puts its bots in the candidate set. Verification runs when the backend settings are saved and once at engine start; manual checks are for failures.'],
-  'st.botsBackend.available': ['派单可用', 'available'],
-  'st.botsBackend.unverified': ['没有证据，暂不进入候选', 'no evidence yet'],
-  'st.botsBackend.checking': ['版本变了，复核期间不派单', 'version changed — not dispatched while re-checking'],
-  'st.botsBackend.missing': ['CLI 不在', 'CLI missing'],
-  'st.botsBackendPath': ['CLI：{path}', 'CLI: {path}'],
-  'st.botsBackendVerify': ['核验', 'Verify'],
-  'st.botsEdit': ['编辑 Bot', 'Edit bot'],
-  'st.botsEditorNew': ['新建 Bot', 'New bot'],
-  'st.botsPick': ['从左侧选择一个 Bot', 'Pick a Bot on the left'],
-  'st.botsCreate': ['创建', 'Create'],
-  'st.botsFieldName': ['名称', 'Name'],
-  'st.botsFieldDescription': ['一句话说明', 'One line'],
-  'st.botsFieldDescriptionHint': ['给人扫列表看的，不超过 120 字。', 'For a human scanning the list; up to 120 characters.'],
-  'st.botsFieldWhenToUse': ['什么时候派给它', 'When to send it work'],
   // 只做输入示范：既讲清写法（边界 + 反例），又不给编辑器加说明段落（1.5.2 的 design 规则）。
-  'st.botsWhenToUsePlaceholder': ['例如：要打开浏览器操作 UAT 界面的活派给我；改代码、写文档的活别派给我',
-    'e.g. browser work on the UAT UI is mine; code changes and documents are not'],
-  'st.botsFieldBackend': ['后端', 'Backend'],
-  'st.botsFieldDeliverable': ['交付物', 'Deliverable'],
-  'st.botsDeliverableAuto': ['按工单内容判断（默认）', 'Decide per Ticket (default)'],
-  'st.botsDeliverableChange': ['改动：写代码并提交', 'Change: writes code'],
-  'st.botsDeliverableReport': ['报告：只读，不改代码', 'Report: read-only'],
-  'st.botsFieldRole': ['角色提示词', 'Role prompt'],
-  'st.botsAdvanced': ['高级设置', 'Advanced'],
-  'st.botsFieldPreset': ['预设', 'Preset'],
-  'st.botsFieldModel': ['模型', 'Model'],
-  'st.botsFieldPrefer': ['偏好 Skill', 'Preferred skills'],
-  'st.botsSearchModel': ['搜索模型…', 'Search models…'],
-  'st.botsNoModel': ['没有读到可用模型', 'No models found'],
-  'st.botsNoSkills': ['没有读到可用 Skill', 'No skills found'],
-  'st.botsFieldSkillsPolicy': ['Skill 策略', 'Skill policy'],
-  'st.botsPresetHostDefault': ['跟随宿主默认', 'Host default'],
-  'st.botsBudget': ['预算（只读，继承自设置）', 'Budget (read-only, inherited)'],
-  'st.botsBudgetTimeout': ['超时', 'Timeout'],
-  'st.botsBudgetIdle': ['空闲超时', 'Idle timeout'],
-  'st.botsBudgetRepairs': ['最多返工', 'Max repairs'],
-  'st.botsBudgetInherit': ['跟随设置', 'From settings'],
-  'st.botsClaims': ['谁会把活派给它', 'Who sends it work'],
-  'st.botsClaimsDefault': ['默认 Bot：派单失败或候选为空时兜底。', 'Default bot: catches the run when a pick fails or no candidate is available.'],
-  'st.botsClaimsRepo': ['仓库纳入候选：{repos}。单一时直接选，多个时在范围内挑。',
-    'Selected by repositories: {repos}. One candidate is chosen directly; several compete for the pick.'],
-  'st.botsClaimsTicket': ['工单手动指定：在队列或工单抽屉里选「用这个 Bot 跑一次」，只影响这一次 run。',
-    'Picked on a Ticket in the queue or the Ticket drawer: "run once with this bot" affects that run only.'],
-  'st.botsClaimsNone': ['没有仓库选它；工单上可以手动指定。', 'No repository selects it; a Ticket can still name it for one run.'],
-  'st.botsStats': ['最近表现', 'Recent performance'],
-  'st.botsNotes': ['工作记忆', 'Standing notes'],
-  'st.botsNotesPlaceholder': ['下一轮开始时注入这个 Bot 的说明；仓库规则优先。', 'Injected into this Bot at the start of its next round; repository rules still win.'],
-  'st.botsNotesHint': ['存到状态目录 bot-notes/<id>.md，只用于目标工单的下一轮。', 'Stored as bot-notes/<id>.md and injected into the next round of a goal ticket.'],
-  'st.botsNotesSave': ['保存工作记忆', 'Save notes'],
-  'st.botsNotesEmpty': ['还没有工作记忆。', 'No standing notes yet.'],
-  'st.botsStatsPass': ['通过率', 'Pass rate'],
-  'st.botsStatsRepairs': ['平均返工', 'Avg repairs'],
-  'st.botsStatsGate': ['闸门通过率', 'Gate pass rate'],
-  'st.botsStatsMedian': ['中位耗时', 'Median duration'],
-  'st.botsStatsLast': ['最近一次', 'Last run'],
-  'st.botsStatsEmpty': ['还没有它跑过的记录（最近 20 单）。', 'No runs yet (last 20).'],
-  'st.botsStatsRuns': ['最近 {count} 单', 'last {count} runs'],
-  'st.botsPending': ['待沉淀', 'Worth saving'],
-  'st.botsPendingHint': ['这些是 1.4 时代现拉的临时 Bot，同一个名字跑过至少三次。点一下预填编辑器，保存后才成为正式 Bot。',
-    'These are ad-hoc bots from 1.4 that ran at least three times. Click one to prefill the editor; it becomes a real Bot only when saved.'],
-  'st.botsPendingCount': ['跑过 {count} 次', '{count} runs'],
-  'st.botsPendingCap': ['一张卡最多收 {shown} 个：点开预填编辑器，确认后才成为正式 Bot（历史 run 仍归旧 id）。',
-    'At most {shown} per visit: the prefilled editor is the confirmation, and past runs keep their old id.'],
-  'st.botsPendingMore': ['还有 {count} 个排在后面，收完这两个再看。', '{count} more wait behind these two.'],
-  'st.botsPreviewEmpty': ['—', '—'],
 })
-/* ---------------------------------------------------------------------------------------------------------------
-   Bots (1.5.0 §5): identity + whenToUse + role. The store lives under the state dir, so this page edits the file the
-   engine actually reads — a repository's own worker-bots.json is ignored on purpose.
-   --------------------------------------------------------------------------------------------------------------- */
-
-export const BOT_BACKEND_OPTIONS = ['dsh', 'claude', 'codex']
-/** The two built-ins ship with the plugin: always available, never editable, copy to change. */
-export const BOT_BUILTIN_IDS = ['generalist', 'reviewer']
-
-/** A display name becomes the internal id: lowercase kebab, and the caller appends a suffix when it is taken. */
-export const slugOf = name => String(name ?? '').toLowerCase().trim()
-  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30)
-
-export const emptyBotForm = () => ({
-  id: '', name: '', description: '', whenToUse: '', backend: 'dsh', deliverable: '', preset: '', modelProvider: '',
-  modelModel: '', reasoningEffort: 'auto', prefer: '', skillsPolicy: 'prompt', role: '', budget: undefined,
-})
-
-const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-
-/** Store shape → form strings, so a form value is always editable text and never a half-typed number. */
-export function botToForm(bot) {
-  const model = bot?.model && typeof bot.model === 'object' ? bot.model : {}
-  const skills = bot?.skills && typeof bot.skills === 'object' ? bot.skills : {}
-  const prompt = bot?.prompt && typeof bot.prompt === 'object' ? bot.prompt : {}
-  return {
-    ...emptyBotForm(),
-    id: String(bot?.id ?? ''), name: String(bot?.name ?? ''), description: String(bot?.description ?? ''),
-    whenToUse: String(bot?.whenToUse ?? ''), backend: String(bot?.backend ?? 'dsh'),
-    deliverable: String(bot?.deliverable ?? ''), preset: String(bot?.preset ?? ''),
-    modelProvider: String(model.provider ?? ''), modelModel: String(model.model ?? ''),
-    reasoningEffort: String(model.reasoningEffort ?? 'auto'),
-    prefer: (Array.isArray(skills.prefer) ? skills.prefer : []).join(', '),
-    skillsPolicy: String(skills.policy ?? 'prompt'),
-    role: String(prompt.role ?? ''),
-    // The editor shows no budget inputs; the stored override rides along untouched so a save cannot erase it.
-    budget: isPlainObject(bot?.budget) ? bot.budget : undefined,
-  }
-}
-
-const listOf = value => String(value ?? '').split(/[,，\n]/).map(item => item.trim()).filter(Boolean)
-
-/** Form → bot. Empty fields are omitted so the store only carries what the operator actually set. */
-export function formToBot(form) {
-  const bot = { id: String(form.id ?? '').trim().toLowerCase(), name: String(form.name ?? '').trim(),
-    backend: String(form.backend ?? 'dsh') }
-  if (form.description) bot.description = form.description
-  if (form.whenToUse) bot.whenToUse = form.whenToUse
-  if (form.deliverable) bot.deliverable = form.deliverable
-  if (form.preset) bot.preset = form.preset.trim()
-  const model = {}
-  if (form.modelProvider) model.provider = form.modelProvider.trim()
-  if (form.modelModel) model.model = form.modelModel.trim()
-  if (form.reasoningEffort && form.reasoningEffort !== 'auto') model.reasoningEffort = form.reasoningEffort
-  if (model.model) bot.model = model
-  const skills = {}
-  const prefer = listOf(form.prefer)
-  if (prefer.length) skills.prefer = prefer
-  if (form.skillsPolicy && form.skillsPolicy !== 'prompt') skills.policy = form.skillsPolicy
-  if (Object.keys(skills).length) bot.skills = skills
-  if (form.role) bot.prompt = { role: form.role }
-  if (form.budget) bot.budget = form.budget
-  return bot
-}
-
-const formatDuration = ms => {
-  if (!Number.isFinite(ms)) return undefined
-  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} 分`
-  return `${Math.round(ms / 3_600_000)} 小时`
-}
-const formatPercent = ratio => Number.isFinite(ratio) ? `${Math.round(ratio * 100)}%` : undefined
-
-/** The backend card's badge tone: only `available` is green; everything else explains why it is skipped. */
-const backendToneOf = state => state === 'available' ? 'done' : state === 'missing' ? 'warn' : 'quiet'
-
-/** One Bot's recent-run aggregate; empty until the first run, and never invented. */
-function BotStats({ t, stats }) {
-  if (!stats || !stats.runs) return <p className="sa-hint">{pt(t, 'st.botsStatsEmpty')}</p>
-  const rows = [
-    [pt(t, 'st.botsStatsPass'), formatPercent(stats.passRate)],
-    [pt(t, 'st.botsStatsRepairs'), String(stats.avgRepairs ?? 0)],
-    [pt(t, 'st.botsStatsGate'), formatPercent(stats.gatePassRate)],
-    [pt(t, 'st.botsStatsMedian'), formatDuration(stats.medianMs)],
-    [pt(t, 'st.botsStatsLast'), stats.lastAt ? when(stats.lastAt) : undefined],
-  ].filter(([, value]) => value !== undefined && value !== '')
-  return <>
-    <p className="sa-hint">{pt(t, 'st.botsStatsRuns', { count: stats.runs })}</p>
-    <KeyValues rows={rows} />
-  </>
-}
-
-/** The Bot page: list on the left, five-field detail on the right, then the backends and the pending ad-hoc bots. */
-export function BotsCard() {
-  const { t } = usePanel()
-  const { actions } = usePanelData()
-  const [state, setState] = useState({ busy: true, data: undefined, error: undefined })
-  const [editor, setEditor] = useState(undefined)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState(undefined)
-  const [verifying, setVerifying] = useState('')
-  const verifySeq = useRef(0)
-  const [settingDefault, setSettingDefault] = useState('')
-  const [pickedId, setPickedId] = useState('')
-  const [advanced, setAdvanced] = useState(false)
-  const seq = useRef(0)
-  const load = async () => {
-    const seqNow = ++seq.current
-    try {
-      const [view, stats, config, catalog] = await Promise.all([
-        actions.bots(),
-        actions.botStats(),
-        actions.config(),
-        // §5.4: the editor offers real presets/models/skills. Optional — a host that cannot list them still renders
-        // the editor with free-text fields.
-        Promise.resolve().then(() => actions.botCatalog?.()).catch(() => ({})),
-      ])
-      if (seq.current === seqNow) setState({ busy: false, data: { view, stats, config, catalog }, error: undefined })
-    } catch (failure) {
-      if (seq.current === seqNow) setState({ busy: false, data: undefined, error: failure })
-    }
-  }
-  useEffect(() => { void load() }, [])
-  // An old "存为 Bot" hand-off still lands here: review the draft, then save it as a normal Bot.
-  useEffect(() => {
-    let draft
-    try { draft = window.sessionStorage.getItem('superagent-panel/bot-draft') } catch { draft = undefined }
-    if (!draft) return
-    try {
-      const parsed = JSON.parse(draft)
-      if (parsed && typeof parsed === 'object') setEditor({ form: botToForm(parsed), id: parsed.id })
-    } catch { /* a corrupt draft is simply not preloaded */ }
-    try { window.sessionStorage.removeItem('superagent-panel/bot-draft') } catch { /* private mode */ }
-  }, [])
-  if (state.error) return <ErrorState error={state.error} onRetry={() => { void load() }} />
-  if (!state.data) return <Skeleton rows={4} />
-  const { view, stats, config, catalog } = state.data
-  const bots = Array.isArray(view.bots) ? view.bots : []
-  const presetIds = Array.isArray(view.presets) ? view.presets : []
-  // §13.9: the prototype's member list shows presence (在线 / 待命) and an avatar. Presence is a real fact — the backend
-  // this Bot runs on answered the availability gate — not an invented "online" counter.
-  const presenceOf = bot => view.backends?.[bot?.backend]?.state === 'available' ? 'online' : 'standby'
-  const avatarOf = bot => String(bot?.name ?? bot?.id ?? '?').trim().slice(0, 1).toUpperCase()
-  const dshCatalog = catalog && typeof catalog.dsh === 'object' && catalog.dsh ? catalog.dsh : {}
-  const catalogPresets = Array.isArray(dshCatalog.presets) ? dshCatalog.presets : []
-  const catalogProviders = Array.isArray(dshCatalog.providers) ? dshCatalog.providers : []
-  const catalogSkills = Array.isArray(dshCatalog.skills) ? dshCatalog.skills : []
-  const presetChoices = [...new Set([...presetIds, ...catalogPresets])]
-  const backends = view.backends && typeof view.backends === 'object' ? view.backends : {}
-  const builtinOf = bot => BOT_BUILTIN_IDS.includes(bot?.id)
-  const editField = (key, value) => setEditor(current => current ? { ...current, form: { ...current.form, [key]: value } } : current)
-  const openEditor = (bot, prefill) => {
-    setSaveError(undefined)
-    setEditor({ form: botToForm(bot ?? prefill), id: bot?.id })
-  }
-  const closeEditor = () => { if (!saving) setEditor(undefined) }
-  const save = async () => {
-    if (!editor) return
-    setSaving(true)
-    setSaveError(undefined)
-    try {
-      let bot = formToBot(editor.form)
-      if (!editor.id) {
-        const base = slugOf(editor.form.name) || `bot-${Date.now().toString(36).slice(-4)}`
-        let candidate = base
-        let suffix = 2
-        while (bots.some(item => item.id === candidate)) candidate = `${base}-${suffix++}`
-        bot = formToBot({ ...editor.form, id: candidate })
-      }
-      const others = bots.filter(item => !builtinOf(item) && item.id !== bot.id && item.id !== editor.id)
-        .map(item => stripBotForSave(item))
-      await actions.saveBots([...others, bot])
-      if (!editor.id) setPickedId(bot.id)
-      setEditor(undefined)
-      await load()
-    } catch (failure) { setSaveError(failure) } finally { setSaving(false) }
-  }
-  const remove = async bot => {
-    try {
-      await actions.saveBots(bots.filter(item => !builtinOf(item) && item.id !== bot.id).map(stripBotForSave))
-      await load()
-    } catch (failure) { setSaveError(failure); throw failure }
-  }
-  // The default bot is `executor.bot`: it is the fallback when the pick cannot run. It is a setting, not a bot edit,
-  // so it lives here rather than in the editor — a built-in can be the default without being editable.
-  const makeDefault = async id => {
-    setSettingDefault(id)
-    try {
-      await actions.patchSettings({ 'executor.bot': id })
-      await load()
-    } catch (failure) { setSaveError(failure) } finally { setSettingDefault('') }
-  }
-  // The host starts the CLI smoke and answers `checking` immediately: keep reloading until the backend settles, so
-  // the card never stays on "核验中" after the CLI has already answered.
-  const verify = async backend => {
-    const token = ++verifySeq.current
-    setVerifying(backend)
-    try {
-      await actions.verifyBotBackend(backend)
-      await load()
-      for (let round = 0; round < 30; round++) {
-        await new Promise(done => setTimeout(done, 4000))
-        if (verifySeq.current !== token) return
-        const fresh = await actions.bots()
-        const states = Object.values(fresh?.backends ?? {}).map(entry => entry?.state)
-        if (!states.includes('checking')) break
-      }
-      if (verifySeq.current === token) await load()
-    } catch (failure) { setSaveError(failure) } finally { if (verifySeq.current === token) setVerifying('') }
-  }
-  const selected = bots.find(bot => bot.id === pickedId) ?? bots[0]
-  const pick = id => { setPickedId(id); setEditor(undefined); setSaveError(undefined) }
-  const detailForm = selected ? botToForm(selected) : undefined
-  const repoClaims = (Array.isArray(config?.repos) ? config.repos : [])
-    .filter(repo => repo.bot === selected?.id || (Array.isArray(repo.bots) && repo.bots.includes(selected?.id)))
-    .map(repo => repo.id)
-  const defaultBot = config?.executor?.bot ?? 'generalist'
-  const statsOf = stats?.bots?.[selected?.id]
-  const pending = Array.isArray(stats?.pending) ? stats.pending : []
-  // A backend decides what can be configured: DSH answers from host services, a CLI from its own configuration files.
-  // Both get real lists, so the editor never asks for an id from memory.
-  const editorIsDsh = editor?.form?.backend === 'dsh'
-  const backendCatalog = catalog && typeof catalog[editor?.form?.backend] === 'object' && catalog[editor?.form?.backend]
-    ? catalog[editor?.form?.backend] : {}
-  const cliModels = Array.isArray(backendCatalog.models) ? backendCatalog.models : []
-  const modelGroups = editorIsDsh
-    ? catalogProviders.map(row => ({ provider: row.provider, label: row.name, models: Array.isArray(row.models) ? row.models : [] }))
-    : [{ provider: '', label: String(editor?.form?.backend ?? ''), models: cliModels }]
-  const modelLabel = modelGroups.flatMap(group => group.models).find(model => model.id === editor?.form?.modelModel)?.name
-  const skillChoices = editorIsDsh ? catalogSkills : (Array.isArray(backendCatalog.skills) ? backendCatalog.skills : [])
-  const preferTokens = listOf(editor?.form?.prefer ?? '')
-  // A stored preference the catalogue does not know yet (an older save, a skill removed from the host) stays visible
-  // and checkable, so saving the editor never drops it silently.
-  const unknownPrefers = preferTokens.filter(name => !skillChoices.some(skill => skill.name === name))
-    .map(name => ({ name, description: '' }))
-  const allSkills = [...skillChoices, ...unknownPrefers]
-  const togglePrefer = name => {
-    const next = preferTokens.includes(name) ? preferTokens.filter(item => item !== name) : [...preferTokens, name]
-    editField('prefer', next.join(', '))
-  }
-  // A backend change resets everything that is scoped to the previous backend: its preset, its model pair and its
-  // skill preferences. Empty means "this backend's own default", which is what the advanced section shows.
-  const changeBackend = value => setEditor(current => current ? { ...current, form: {
-    ...current.form, backend: value,
-    preset: '', modelProvider: '', modelModel: '', prefer: '', skillsPolicy: 'prompt',
-  } } : current)
-  // Five questions, no capability toggles: who it is, what it is for, when to send it work, which backend, and how it
-  // should behave. Budget and claims stay read-only so the editor never duplicates the settings pages.
-  const editorPane = editor ? <Section title={editor.id ? pt(t, 'st.botsEdit') : pt(t, 'st.botsEditorNew')}>
-    <div className="sa-bots-editor-body sa-bots-editor">
-      <div className="sa-field-grid">
-        <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldName')}</span>
-          <Input value={editor.form.name} maxLength={40}
-            onChange={event => editField('name', event.target.value)} /></label>
-        <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldBackend')}</span>
-          <Select value={editor.form.backend} onChange={changeBackend}
-            options={BOT_BACKEND_OPTIONS.map(backend => ({ value: backend, label: backend }))} /></label>
-        <label className="sa-field sa-field-wide"><span className="sa-field-head">{pt(t, 'st.botsFieldDescription')}</span>
-          <Input value={editor.form.description} maxLength={120}
-            onChange={event => editField('description', event.target.value)} /></label>
-      </div>
-      <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldWhenToUse')}</span>
-        <textarea className="sa-textarea" rows={3} maxLength={300} value={editor.form.whenToUse}
-          aria-label={pt(t, 'st.botsFieldWhenToUse')}
-          placeholder={pt(t, 'st.botsWhenToUsePlaceholder')}
-          onChange={event => editField('whenToUse', event.target.value)} /></label>
-      <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldRole')}</span>
-        <textarea className="sa-textarea" rows={4} value={editor.form.role}
-          aria-label={pt(t, 'st.botsFieldRole')}
-          onChange={event => editField('role', event.target.value)} /></label>
-      <DisclosureRow title={pt(t, 'st.botsAdvanced')} open={advanced}
-        onToggle={() => setAdvanced(value => !value)} />
-      {advanced ? <div className="sa-field-grid">
-        <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldPreset')}</span>
-          <Select value={editor.form.preset} disabled={!editorIsDsh}
-            onChange={value => editField('preset', value)}
-            options={[{ value: '', label: pt(t, 'st.botsPresetHostDefault') },
-              ...presetChoices.map(id => ({ value: id, label: id }))]} /></label>
-        <span className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldModel')}</span>
-          <ModelPicker groups={modelGroups} value={editor.form.modelModel} valueLabel={modelLabel}
-            label={pt(t, 'st.botsFieldModel')} searchLabel={pt(t, 'st.botsSearchModel')}
-            emptyLabel={pt(t, 'st.botsNoModel')} disabled={!modelGroups.some(group => group.models.length)}
-            onChange={choice => setEditor(current => current ? { ...current, form: {
-              ...current.form, modelProvider: choice.provider, modelModel: choice.model,
-            } } : current)} /></span>
-        {allSkills.length
-          ? <div className="sa-field sa-field-wide">
-            <span className="sa-field-head">{pt(t, 'st.botsFieldPrefer')}</span>
-            <div className="sa-check-row">
-              {allSkills.map(skill => <label key={skill.name} className="sa-check">
-                <input type="checkbox" checked={preferTokens.includes(skill.name)} onChange={() => togglePrefer(skill.name)} />
-                <span>{skill.name}</span>
-              </label>)}
-            </div>
-          </div>
-          : <span className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldPrefer')}</span>
-            <span className="sa-hint">{pt(t, 'st.botsNoSkills')}</span></span>}
-        <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldSkillsPolicy')}</span>
-          <Select value={editor.form.skillsPolicy} onChange={value => editField('skillsPolicy', value)}
-            options={[{ value: 'prompt', label: 'prompt' }, { value: 'preset', label: 'preset' }]} /></label>
-        <label className="sa-field"><span className="sa-field-head">{pt(t, 'st.botsFieldDeliverable')}</span>
-          <Select value={editor.form.deliverable} onChange={value => editField('deliverable', value)}
-            options={[{ value: '', label: pt(t, 'st.botsDeliverableAuto') },
-              { value: 'change', label: pt(t, 'st.botsDeliverableChange') },
-              { value: 'report', label: pt(t, 'st.botsDeliverableReport') }]} /></label>
-      </div> : null}
-      {saveError ? <p className="sa-error" role="alert">{saveError.details?.code
-        ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
-      <div className="sa-actions">
-        <Button variant="ghost" disabled={saving} onClick={closeEditor}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={saving || String(editor.form.name ?? '').trim() === ''
-          || String(editor.form.whenToUse ?? '').trim() === ''}
-          onClick={() => { void save() }}>
-          {saving ? t('saving') : editor.id ? t('save') : pt(t, 'st.botsCreate')}
-        </Button>
-      </div>
-    </div>
-  </Section> : null
-  const detailRows = selected ? [
-    [pt(t, 'st.botsFieldBackend'), selected.backend ?? 'dsh'],
-    [pt(t, 'st.botsFieldDeliverable'), { report: pt(t, 'st.botsDeliverableReport'),
-      change: pt(t, 'st.botsDeliverableChange') }[selected.deliverable] ?? pt(t, 'st.botsDeliverableAuto')],
-    [pt(t, 'st.botsFieldWhenToUse'), detailForm.whenToUse || pt(t, 'st.botsPreviewEmpty')],
-    ...(detailForm.preset ? [[pt(t, 'st.botsFieldPreset'), detailForm.preset]] : []),
-    ...(detailForm.modelModel
-      ? [[pt(t, 'st.botsFieldModel'), detailForm.modelProvider
-        ? `${detailForm.modelProvider} · ${detailForm.modelModel}` : detailForm.modelModel]] : []),
-    [pt(t, 'st.botsBudget'),
-      `${pt(t, 'st.botsBudgetTimeout')} ${pt(t, 'st.botsBudgetInherit')} · ${pt(t, 'st.botsBudgetIdle')} ${pt(t, 'st.botsBudgetInherit')} · ${pt(t, 'st.botsBudgetRepairs')} ${pt(t, 'st.botsBudgetInherit')}`],
-  ] : []
-  return <>
-    <Section title={pt(t, 'st.botsTitle')}>
-      {view.code
-        ? <p className="sa-hint sa-info-warn">
-          {pt(t, 'st.botsBroken', { code: String(view.code), message: String(view.error ?? '') })}
-        </p> : null}
-      {(Array.isArray(view.droppedKeys) && view.droppedKeys.length)
-        ? <p className="sa-hint sa-info-warn">{pt(t, 'st.botsDropped', { keys: view.droppedKeys.join(', ') })}</p>
-        : null}
-      <div className="sa-panes">
-        <div className="sa-pane sa-pane-aside">
-          <nav className="sa-bot-nav member-nav" aria-label={pt(t, 'st.botsTitle')}>
-            {[['builtin', bots.filter(builtinOf), 'st.botsGroupBuiltin'],
-              ['custom', bots.filter(bot => !builtinOf(bot)), 'st.botsGroupCustom']]
-              .filter(([, list]) => list.length > 0)
-              .map(([group, list, label]) => <div key={group} className="mn-group">
-                <h3>{pt(t, label)}</h3>
-                <ul className="sa-list sa-bot-list">
-                  {list.map(bot => <li key={bot.id}>
-                    <button type="button" className="sa-row sa-bot-row" aria-current={selected?.id === bot.id}
-                      onClick={() => pick(bot.id)}>
-                      <span className="sa-bot-avatar" aria-hidden="true">{avatarOf(bot)}</span>
-                      <div className="sa-row-main mn-body">
-                        <div className="sa-bot-row-head">
-                          <span className="mn-name">{bot.name ?? bot.id}</span>
-                          <span className="sa-bot-presence" data-presence={presenceOf(bot)}>
-                            <span className="sa-bot-dot" aria-hidden="true" />
-                            {pt(t, presenceOf(bot) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
-                          </span>
-                        </div>
-                        <span className="sa-mono sa-hint sa-bot-row-id">{bot.id}</span>
-                        {bot.description ? <div className="sa-bot-row-desc mn-role">{bot.description}</div> : null}
-                      </div>
-                    </button>
-                  </li>)}
-                </ul>
-              </div>)}
-          </nav>
-          <Button size="sm" variant="outline" icon="plus" onClick={() => openEditor(undefined)}>{pt(t, 'st.botsNew')}</Button>
-          <p className="sa-hint sa-bots-store">{pt(t, 'st.botsFile')} · <span className="sa-mono">{String(view.file ?? '—')}</span></p>
-
-        </div>
-        <div className="sa-pane sa-bots-detail">
-          {editorPane ?? (selected
-            ? <>
-              <div className="member-top">
-                <span className="node-avatar sa-bot-avatar-lg" aria-hidden="true">{avatarOf(selected)}</span>
-                <div className="member-id">
-                  <h2>{selected.name ?? selected.id}</h2>
-                  <div className="member-meta">
-                    {builtinOf(selected) ? <Tag tone="quiet">{pt(t, 'st.botsBuiltinTag')}</Tag> : null}
-                    <span className="sa-bot-presence" data-presence={presenceOf(selected)}>
-                      <span className="sa-bot-dot" aria-hidden="true" />
-                      {pt(t, presenceOf(selected) === 'online' ? 'st.botsOnline' : 'st.botsStandby')}
-                    </span>
-                  </div>
-                </div>
-                <div className="member-actions sa-actions">
-                {builtinOf(selected)
-                  ? null
-                  : <Button size="sm" variant="outline" onClick={() => openEditor(selected)}>{t('edit')}</Button>}
-                {selected.id === defaultBot ? null : <Button size="sm" variant="ghost"
-                  disabled={settingDefault === selected.id}
-                  onClick={() => { void makeDefault(selected.id) }}>{pt(t, 'st.botsMakeDefault')}</Button>}
-                <CopyButton value={JSON.stringify(stripBotForSave(selected), null, 2)} label={pt(t, 'st.botsCopy')} />
-                {builtinOf(selected)
-                  ? <Button size="sm" variant="ghost" onClick={() => openEditor(undefined, { ...selected, id: `${selected.id}-copy`,
-                    name: `${selected.name ?? selected.id} 副本` })}>{pt(t, 'st.botsDuplicate')}</Button>
-                  : <ConfirmButton label={pt(t, 'st.botsDelete')} title={pt(t, 'st.botsDeleteTitle')}
-                    message={pt(t, 'st.botsDeleteMessage', { id: selected.id })} confirmLabel={pt(t, 'st.botsDeleteConfirm')}
-                    onConfirm={async () => { await remove(selected) }} />}
-                </div>
-              </div>
-              <div className="sa-settings-stack">
-                {selected.description ? <p className="sa-hint">{selected.description}</p> : null}
-                <KeyValues rows={detailRows} />
-                <div className="sa-field">
-                  <span className="sa-field-head">{pt(t, 'st.botsFieldRole')}</span>
-                  <p className="sa-hint sa-role-text">{detailForm.role || pt(t, 'st.botsPreviewEmpty')}</p>
-                </div>
-                <div className="sa-field">
-                  <span className="sa-field-head">{pt(t, 'st.botsClaims')}</span>
-                  <p className="sa-hint">
-                    {selected.id === defaultBot ? <>{pt(t, 'st.botsClaimsDefault')}<br /></> : null}
-                    {repoClaims.length
-                      ? <>{pt(t, 'st.botsClaimsRepo', { repos: repoClaims.join('、') })}<br /></>
-                      : <>{pt(t, 'st.botsClaimsNone')}<br /></>}
-                    {pt(t, 'st.botsClaimsTicket')}
-                  </p>
-                </div>
-                <div className="sa-field">
-                  <span className="sa-field-head">{pt(t, 'st.botsStats')}</span>
-                  <BotStats t={t} stats={statsOf} />
-                </div>
-                <BotGoals botId={selected.id} />
-        <BotRuns botId={selected.id} />
-                <BotNotes botId={selected.id} />
-              </div>
-            </>
-            : <EmptyState title={pt(t, 'st.botsPick')} />)}
-        </div>
-      </div>
-    </Section>
-    <Section title={pt(t, 'st.botsBackends')} hint={pt(t, 'st.botsBackendsHint')}>
-      <div className="sa-settings-stack">
-        {BOT_BACKEND_OPTIONS.map(backend => {
-          const entry = backends[backend] ?? { state: 'unverified' }
-          return <div key={backend} className="sa-row">
-            <div className="sa-row-main">
-              <div className="sa-row-title">
-                <Tag tone={backendToneOf(entry.state)}>{backend}</Tag>
-                <span>{pt(t, `st.botsBackend.${entry.state ?? 'unverified'}`)}</span>
-                {entry.verifiedAt ? <When at={entry.verifiedAt} /> : null}
-              </div>
-              <p className="sa-hint">
-                {entry.reason ? <>{codedText(t, entry.reason, entry.reasonI18n)}</> : null}
-                {entry.cliPath ? <span className="sa-mono">{` · ${pt(t, 'st.botsBackendPath', { path: entry.cliPath })}`}</span> : null}
-              </p>
-            </div>
-            <Button size="sm" variant="ghost" disabled={verifying === backend}
-              onClick={() => { void verify(backend) }}>{pt(t, 'st.botsBackendVerify')}</Button>
-          </div>
-        })}
-      </div>
-    </Section>
-    {pending.length ? <Section title={pt(t, 'st.botsPending')}>
-      <div className="sa-settings-stack">
-        {/* §13.8: an ad-hoc Bot only becomes real when a person looks at it and saves it — the editor that opens here is
-            the confirm card. The cap is two per visit so the list cannot turn into a bulk import in one click. */}
-        <p className="sa-hint">{pt(t, 'st.botsPendingCap', { shown: Math.min(2, pending.length) })}</p>
-        {pending.slice(0, 2).map(item => <div key={item.id} className="sa-row">
-          <div className="sa-row-main">
-            <div className="sa-row-title">
-              <span>{item.name}</span>
-              <span className="sa-mono sa-hint">{item.id}</span>
-              <span className="sa-hint">{pt(t, 'st.botsPendingCount', { count: item.count })}</span>
-            </div>
-            {item.description ? <div className="sa-row-meta">{item.description}</div> : null}
-          </div>
-          <Button size="sm" variant="outline" onClick={() => openEditor(undefined, {
-            name: item.name, description: item.description, whenToUse: item.whenToUse,
-            backend: item.backend, prompt: { role: item.role } })}>{t('edit')}</Button>
-        </div>)}
-        {pending.length > 2
-          ? <p className="sa-hint">{pt(t, 'st.botsPendingMore', { count: pending.length - 2 })}</p> : null}
-      </div>
-    </Section> : null}
-    {saveError && !editor ? <p className="sa-error" role="alert">{saveError.details?.code
-      ? `${String(saveError.details.code)}：${saveError.message}` : errorText(saveError)}</p> : null}
-  </>
-}
-
-/**
- * §13.4/§13.9: the prototype's member detail answers 「现在在干什么 / 参与目标」, not just the Bot's config. Membership is
- * read off the goals read model (`participants`), so this costs one poll the cockpit already makes and stays empty on a
- * host without `GET engine/goals` — the member pane must not depend on the goal feature to render.
- */
-function BotGoals({ botId }) {
-  const { t, navigate } = usePanel()
-  const list = useLiveResource('engine/goals', {}, 30000, { pollQuery: { cached: 1 } })
-  const goals = (Array.isArray(list.data?.goals) ? list.data.goals : [])
-    .filter(entry => entry && entry.id && Array.isArray(entry.projection?.participants)
-      && entry.projection.participants.some(item => item?.bot === botId))
-  if (!goals.length) return null
-  const open = goals.filter(entry => entry.projection.state === 'active' && !entry.projection.stopped)
-  const current = open[0]
-  return <>
-    <MemberSection title={pt(t, 'st.botsWorkTitle')}>
-      {current
-        ? <div className="sa-bot-work member-work"><b>{current.projection.title}</b>
-          <span>{pt(t, 'st.botsWorkFrom', { id: current.id })}</span></div>
-        : <p className="sa-hint">{pt(t, 'st.botsWorkIdle')}</p>}
-    </MemberSection>
-    <MemberSection title={pt(t, 'st.botsGoalsTitle')}
-      note={<span className="sa-hint">{pt(t, 'st.botsGoalsCount', { count: goals.length })}</span>}>
-      <ul className="sa-list sa-bot-goal-list">
-        {goals.slice(0, 5).map(entry => {
-          const progress = entry.projection?.progress ?? {}
-          const passed = Number(progress.passed ?? 0), total = Number(progress.total ?? 0)
-          return <li key={entry.id}>
-            <button type="button" className="sa-row" onClick={() => navigate({ page: 'cockpit', goal: entry.id })}>
-              <span className="sa-row-main">
-                <span className="sa-row-title"><span className="sa-mono sa-bot-goal-id">{entry.id}</span><span className="sa-bot-goal-name">{entry.projection.title}</span></span>
-                <span className="sa-row-meta">{pt(t, 'st.botsGoalRound', {
-                  phase: pt(t, `ck.phase.${entry.projection.phase || 'bootstrap'}`),
-                  round: entry.projection.round ?? 0, max: entry.projection.maxRounds ?? 5 })}</span>
-              </span>
-              {total > 0 ? <Tag tone="outline">{pt(t, 'st.botsGoalAc', { passed, total })}</Tag> : null}
-            </button>
-          </li>
-        })}
-      </ul>
-    </MemberSection>
-  </>
-}
-
 /** The member page's run result reads the panel's own vocabulary, never the operation's raw status code (§13.4). */
 export function runStatusText(t, status) {
   const raw = String(status ?? '')
@@ -2064,137 +1398,6 @@ export function runStatusText(t, status) {
   return text === key ? raw : text
 }
 
-/** What a member has been doing (§13.4): its recent runs, plus the session log the prototype puts under 会话记录.
-    Both read the same operation ledger the status poll already keeps an index of — one request, two shapes. */
-function BotRuns({ botId }) {
-  const { t } = usePanel()
-  const runs = useLiveResource('engine/operations', { limit: 40 }, 30000)
-  const mine = (Array.isArray(runs.data?.items) ? runs.data.items : [])
-    .filter(run => (run?.botId ?? run?.bot?.id) === botId)
-    .sort((left, right) => String(right.startedAt ?? '').localeCompare(String(left.startedAt ?? '')))
-  if (!mine.length) return null
-  const toneOfRun = status => status === 'done' || status === 'success' ? 'success'
-    : status === 'failed' || status === 'error' || status === 'cancelled' ? 'error'
-    : status === 'running' ? 'info' : ''
-  const minutesOf = run => {
-    const start = Date.parse(run.startedAt ?? '')
-    const end = Date.parse(run.completedAt ?? run.endedAt ?? '')
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return ''
-    return pt(t, 'st.botsRunMinutes', { count: Math.max(1, Math.round((end - start) / 60000)) })
-  }
-  return <>
-    <div className="sa-field member-section">
-      <div className="section-head">
-        <h3>{pt(t, 'st.botsRunsTitle')}</h3>
-        <span className="count-note">{pt(t, 'st.botsRunsFrom')}</span>
-      </div>
-      <div className="activity-list">
-        {mine.slice(0, 4).map(run => <div key={run.id} className="activity-item">
-          <span className="activity-time"><When at={run.startedAt} /></span>
-          <span className={`activity-dot ${toneOfRun(run.status)}`} aria-hidden="true"></span>
-          <div className="activity-body">
-            <div className="activity-action"><b>{botId}</b> · {runStatusText(t, run.status)}</div>
-            <div className="activity-detail">{[run.ticketId, run.title].filter(Boolean).join(' · ') || run.id}</div>
-          </div>
-        </div>)}
-      </div>
-    </div>
-    <div className="sa-field">
-      <span className="sa-field-head">{pt(t, 'st.botsSessionsTitle')}
-        <span className="sa-hint"> {pt(t, 'st.botsSessionsCount', { count: mine.length })}</span></span>
-      <div className="table sessions-table">
-        <div className="table-head">
-          <span>{pt(t, 'st.botsSessionsWhen')}</span>
-          <span>{pt(t, 'st.botsSessionsWork')}</span>
-          <span>{pt(t, 'st.botsSessionsResult')}</span>
-          <span>{pt(t, 'st.botsSessionsDuration')}</span>
-        </div>
-        {mine.slice(0, 5).map(run => <div key={run.id} className="table-row">
-          <span className="t-time"><When at={run.startedAt} /></span>
-          <span className="t-main">
-            <span className="t-title">{run.title ?? run.ticketId ?? run.id}</span>
-            <span className="t-detail">{[run.ticketId, run.goalId].filter(Boolean).join(' · ') || '—'}</span>
-          </span>
-          <span><span className={`session-state ${toneOfRun(run.status)}`}><i></i>{runStatusText(t, run.status)}</span></span>
-          <span className="t-time">{minutesOf(run) || '—'}</span>
-        </div>)}
-      </div>
-    </div>
-  </>
-}
-
-/** One Bot's standing notes (§12): bot-notes/<id>.md, injected into the next round of a goal ticket. */
-/** The prototype's member detail is a stack of `member-section`s with a small `section-head h3` and an optional
- *  right-aligned count; it reads as sections, not as a settings form, so the read-only parts of a Bot use it. */
-/** @param {{ title: any, note?: any, children?: any }} props */
-function MemberSection({ title, note, children }) {
-  return <section className="member-section">
-    <div className="section-head">
-      <h3>{title}</h3>
-      {note ? <span className="count-note">{note}</span> : null}
-    </div>
-    {children}
-  </section>
-}
-
-function BotNotes({ botId }) {
-  const { t } = usePanel()
-  const { actions } = usePanelData()
-  // Read-only by default: the detail pane never duplicates a setting with its own home, and an Edit toggle keeps the
-  // pane free of stray inputs until a person asks to write.
-  const [editing, setEditing] = useState(false)
-  const [state, setState] = useState({ text: '', busy: true, error: undefined })
-  // Cancelling must put the detail back on what the file says: keeping the edited text in `state.text` made the
-  // read-only view show a draft that was never saved (the file was still empty). Bumping the key re-reads disk.
-  const [reloadKey, setReloadKey] = useState(0)
-  const cancel = () => { setEditing(false); setReloadKey(key => key + 1) }
-  useEffect(() => {
-    let live = true
-    setState({ text: '', busy: true, error: undefined })
-    Promise.resolve()
-      .then(() => actions.botNotes?.(botId))
-      .then(data => { if (live) setState({ text: String(data?.text ?? ''), busy: false, error: undefined }) })
-      .catch(error => { if (live) setState({ text: '', busy: false, error }) })
-    return () => { live = false }
-  }, [botId, reloadKey])
-  const save = () => {
-    setState(current => ({ ...current, busy: true, error: undefined }))
-    Promise.resolve()
-      .then(() => actions.saveBotNotes?.(botId, state.text))
-      .then(() => { setState(current => ({ ...current, busy: false })); setEditing(false) })
-      .catch(error => setState(current => ({ ...current, busy: false, error })))
-  }
-  return <MemberSection title={pt(t, 'st.botsNotes')} note={<span className="sa-hint">{pt(t, 'st.botsNotesHint')}</span>}>
-    <div className="sa-bot-notes member-memory">
-      {editing
-        ? <textarea className="sa-textarea" rows={4} maxLength={8000} value={state.text}
-          aria-label={pt(t, 'st.botsNotes')} placeholder={pt(t, 'st.botsNotesPlaceholder')} disabled={state.busy}
-          onChange={event => setState(current => ({ ...current, text: event.target.value }))}
-          onKeyDown={event => { if (event.key === 'Escape') cancel() }} />
-        : <b className="sa-role-text">{state.text || pt(t, 'st.botsNotesEmpty')}</b>}
-    </div>
-    {state.error ? <p className="sa-error" role="alert">{errorText(state.error)}</p> : null}
-    {/* The edit toggle belongs to the standing-notes store, not to the Bot config: keep it inside this block so the
-        "a built-in Bot never grows edit controls" check still sees it as part of the notes. */}
-    <div className="sa-actions sa-bot-notes-actions">
-      {editing
-        ? <>
-          <Button size="sm" variant="ghost" disabled={state.busy} onClick={cancel}>{t('cancel')}</Button>
-          <Button size="sm" variant="primary" disabled={state.busy} onClick={save}>{pt(t, 'st.botsNotesSave')}</Button>
-        </>
-        : <Button size="sm" variant="outline" disabled={state.busy} onClick={() => setEditing(true)}>{t('edit')}</Button>}
-    </div>
-  </MemberSection>
-}
-
-/** Strip host-added keys before re-saving a listed bot: only the store's own fields may round-trip. */
-function stripBotForSave(bot) {
-  const keys = ['id', 'name', 'description', 'whenToUse', 'backend', 'deliverable', 'model', 'preset', 'skills', 'prompt', 'budget']
-  const out = {}
-  for (const key of keys) if (bot?.[key] !== undefined) out[key] = bot[key]
-  return out
-}
-
 export function LiveSettingsPage({ route }) {
   const { t, notify, navigate } = usePanel()
   const { data, error, reload, actions } = usePanelData()
@@ -2202,19 +1405,10 @@ export function LiveSettingsPage({ route }) {
   const impactGoals = useLiveResource('engine/goals', {}, 30000, { pollQuery: { cached: 1 } })
   // The Worker group shows what the CLIs are actually configured with — the binary the executor will spawn and the
   // models their own config files name — so neither is typed in by hand.
-  const [botCatalog, setBotCatalog] = useState({})
+  const [workerCatalog, setWorkerCatalog] = useState({})
   useEffect(() => {
     let active = true
-    Promise.resolve().then(() => actions.botCatalog?.()).then(value => { if (active) setBotCatalog(value ?? {}) }).catch(() => {})
-    return () => { active = false }
-  }, [])
-  // Repository Bot selection reads the same store as the Bot page; a missing bot list simply leaves the picker empty.
-  const [botChoices, setBotChoices] = useState([])
-  useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => actions.bots?.()).then(value => {
-      if (active && Array.isArray(value?.bots)) setBotChoices(value.bots)
-    }).catch(() => {})
+    Promise.resolve().then(() => actions.workerCatalog?.()).then(value => { if (active) setWorkerCatalog(value ?? {}) }).catch(() => {})
     return () => { active = false }
   }, [])
   const requestedGroup = route?.group && SETTINGS_GROUPS.some(group => group.id === route.group) ? route.group : 'source'
@@ -2522,7 +1716,6 @@ export function LiveSettingsPage({ route }) {
       acceptance: form.acceptance,
       ...(form.profileBackend ? {workflow:{execution:{profiles:{default:{backend:form.profileBackend}},
         bindings:{},assistance:{mode:'off',roles:['role-builtin-investigator','role-builtin-reviewer']}}}} : {}),
-      bots: Array.isArray(form.bots) ? form.bots : [],
       gitlab: {
         baseUrl: form.baseUrl.trim(),
         project: form.project.trim(),
@@ -2562,7 +1755,6 @@ export function LiveSettingsPage({ route }) {
     setRepoEdit({
       id: repo.id, name: repo.name ?? repo.id, repo: repo.repo ?? '',
       baseBranch: repo.baseBranch ?? '', verifyMode: repo.verifyMode ?? 'manual', acceptance: repo.acceptance ?? 'merged',
-      bots: Array.isArray(repo.bots) ? repo.bots.slice() : (repo.bot ? [repo.bot] : []),
       baseUrl: repo.baseUrl ?? repo.gitlab?.baseUrl ?? '', project: repo.project ?? repo.gitlab?.project ?? '',
       targetBranch: repo.targetBranch ?? repo.gitlab?.targetBranch ?? '',
       uatUrl: repo.uatUrl ?? repo.gitlab?.uatUrl ?? '', healthUrl: repo.healthUrl ?? repo.gitlab?.healthUrl ?? '', gates,
@@ -2650,7 +1842,7 @@ export function LiveSettingsPage({ route }) {
       await actions.updateRepo(repoEdit.id, {
         name: repoEdit.name.trim() || repoEdit.id, repo: repoEdit.repo.trim(), gates,
         baseBranch: repoEdit.baseBranch.trim(), verifyMode: repoEdit.verifyMode, acceptance: repoEdit.acceptance,
-        bots: Array.isArray(repoEdit.bots) ? repoEdit.bots : [], gitlab, method: methodPatch,
+        gitlab, method: methodPatch,
         workflow: {
           ...beforeWorkflow,
           coordination: { ...(beforeWorkflow.coordination ?? {}), policy },
@@ -3710,7 +2902,7 @@ export function LiveSettingsPage({ route }) {
     const backendCard = backend => {
       const entry = workers[backend.value] ?? {}
       const on = backend.value in workers && entry.enabled !== false
-      const catalog = botCatalog && typeof botCatalog[backend.value] === 'object' ? botCatalog[backend.value] : {}
+      const catalog = workerCatalog && typeof workerCatalog[backend.value] === 'object' ? workerCatalog[backend.value] : {}
       const models = Array.isArray(catalog.models) ? catalog.models : []
       return <div key={backend.value} className="sa-worker-backend" data-backend={backend.value}>
         <SettingsSwitchRow label={pt(t, backend.labelKey)} disabled={frozen}
@@ -3744,45 +2936,6 @@ export function LiveSettingsPage({ route }) {
     </div>
   }
 
-  /**
-   * 「派单」— the read-only explanation (§5.7). Dispatch is not a setting any more: this page says how the engine
-   * decides, what never reaches the model, what happens when the model cannot answer, and where dangerous actions are
-   * stopped instead. The only editable facts are the default bot (Bot page) and backend availability (Worker group).
-   */
-  const renderDispatch = () => {
-    const dispatch = executor.dispatch && typeof executor.dispatch === 'object' ? executor.dispatch : {}
-    const defaultBot = String(executor.bot ?? 'generalist')
-    const facts = [
-      ['st.dispatchCandidates', {}],
-      ['st.dispatchPick', {}],
-      ['st.dispatchNoModel', { cacheSeconds: String(dispatch.cacheSeconds ?? 600) }],
-      ['st.dispatchFallback', {}],
-      ['st.dispatchDanger', {}],
-      ['st.dispatchExplicit', {}],
-    ]
-    const steps = facts.map(([key, params]) => [pt(t, key), pt(t, `${key}Text`, params)])
-    return <div className="sa-settings-group pane">
-      <div className="pane-head">
-        <h2>{pt(t, 'settingsGroup.dispatch')}</h2>
-        <p>{pt(t, 'st.dispatchHint')}</p>
-      </div>
-      <div className="rows">
-        {steps.map(([title, text], index) => <div key={title} className="row-btn sa-dispatch-row">
-          <span className="chip outline mono">{index + 1}</span>
-          <span className="row-main">
-            <span className="row-title">{title}</span>
-            <span className="row-sub">{text}</span>
-          </span>
-        </div>)}
-      </div>
-      <p className="sa-hint">{pt(t, 'st.dispatchDefaultNote', { id: defaultBot })}</p>
-      <div className="savebar">
-        <span className="chip muted">{pt(t, 'st.dispatchReadOnly')}</span>
-        <span className="spacer"></span>
-        <Button size="sm" variant="outline" onClick={() => navigate({ page: 'bots' })}>{pt(t, 'st.dispatchOpenBots')}</Button>
-      </div>
-    </div>
-  }
 
   // ---- write-permission group: the three things the executor may write, with the high-risk merge called out ------
   const renderWrite = () => {
@@ -3833,7 +2986,6 @@ export function LiveSettingsPage({ route }) {
     if (active === 'eval') return renderEval()
     if (active === 'run') return renderRun()
     if (active === 'worker') return renderWorker()
-    if (active === 'dispatch') return renderDispatch()
     if (active === 'write') return renderWrite()
     if (active === 'repos') return renderRepos()
     if (active === 'prompt') return renderPrompt()
@@ -3909,30 +3061,6 @@ export function LiveSettingsPage({ route }) {
     <Input className="sa-input-full" value={repoEdit?.[field] ?? ''} aria-label={pt(t, labelKey)}
       onChange={event => setRepoEdit(previous => ({ ...previous, [field]: event.target.value }))} />
   </label>
-  // A repository may allow several Bots; the selection is an allow-list, not a single owner. Empty means no restriction.
-  const botPicker = (value, onChange) => {
-    const selected = Array.isArray(value) ? value : []
-    return <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
-      <span className="sa-field-head">{pt(t, 'repos.field.bots')}</span>
-      {botChoices.length
-        ? <div className="sa-botpick">
-          {botChoices.map(bot => {
-            const checked = selected.includes(bot.id)
-            return <label key={bot.id} className={`sa-botpick-item${checked ? ' is-checked' : ''}`}>
-              <input type="checkbox" checked={checked}
-                onChange={() => onChange(checked ? selected.filter(id => id !== bot.id) : [...selected, bot.id])} />
-              <span className="sa-botpick-text">
-                <b>{bot.name || bot.id}</b>
-                <code>{bot.id}</code>
-                {bot.backend ? <em>{bot.backend}</em> : null}
-              </span>
-            </label>
-          })}
-        </div>
-        : <p className="sa-hint">{pt(t, 'repos.noBots')}</p>}
-      <small className="sa-hint">{pt(t, 'repos.field.botsHint')}</small>
-    </div>
-  }
   const repoEditRows = (() => {
     if (!repoEdit) return []
     const current = repos.find(item => item.id === repoEdit.id) ?? {}
@@ -3941,11 +3069,6 @@ export function LiveSettingsPage({ route }) {
     if (repoEdit.name !== nameNow) rows.push([pt(t, 'repos.field.name'), nameNow, repoEdit.name])
     const repoNow = current.repo ?? ''
     if (repoEdit.repo !== repoNow) rows.push([pt(t, 'repos.field.repo'), repoNow, repoEdit.repo])
-    const botsBefore = Array.isArray(current.bots) ? current.bots : (current.bot ? [current.bot] : [])
-    const botsAfter = Array.isArray(repoEdit.bots) ? repoEdit.bots : []
-    if (botsBefore.join('\u0000') !== botsAfter.join('\u0000')) {
-      rows.push([pt(t, 'repos.field.bots'), botsBefore.join('、') || '—', botsAfter.join('、') || '—'])
-    }
     // Every field the editor owns is diffed, not only gates: a silently changed target branch is a delivery risk.
     const changed = [
       ['repos.field.baseBranch', current.baseBranch, repoEdit.baseBranch],
@@ -4220,7 +3343,6 @@ export function LiveSettingsPage({ route }) {
             onChange={event => { setRepoEditConfirm(false); setRepoEdit(previous => ({ ...previous, stageRolesText: event.target.value })) }} />
           <small className="sa-hint">{pt(t, 'st.workflowRolesHint')}</small>
         </label>
-        {!editExecution && botPicker(repoEdit.bots, next => setRepoEdit(previous => ({ ...previous, bots: next })))}
         <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
           <span className="sa-field-head">{pt(t, 'repos.gates')}</span>
           {repoEdit.gates.length

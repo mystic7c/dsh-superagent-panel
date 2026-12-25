@@ -63,7 +63,7 @@ export function parseRoute(value) {
   // A pinned run only makes sense with the record it belongs to (unchanged pre-deep-link behaviour).
   const base = { ...(id ? { id } : {}), ...(id && run ? { run } : {}) }
   if (LEGACY_FLOW.has(page)) return { page: 'flow', flow: page, ...base, ...fields }
-  if (LEGACY_MEMBERS.has(page)) return { page: 'members', member: page, ...base, ...fields }
+  if (LEGACY_MEMBERS.has(page)) return { page: 'members', member: page === 'bots' ? 'instances' : page, ...base, ...fields }
   if (page === 'execution') {
     delete fields.queue
     // No Ticket means the queue itself: the drawer is open, and the stage chip the old page carried still selects a row.

@@ -1,3 +1,5 @@
+> 历史设计。当前执行以 [岗位实例与工作流](../instance-dispatch.md) 为准，旧管理接口和文件派单已移除。
+
 > 本页说明现有 Bot 定义与派单兼容入口。新岗位、实例、专职协调和交接按 [产品设计](../product-design.md)；页面结构按 [UI 规格](../ui-redesign.md)。实际配置与迁移以当前源码和已核验证据为准。
 
 # Worker + Bot：派单与后端
@@ -142,4 +144,4 @@
 4. 指向已移除内置 id（`surgical`）的 `repos[].bot` 与 `ticket.botOverride` 加载时丢弃并记 warning，这一单落到默认 Bot，不报错。
 
 
-当前字段和归一化核对 [worker-bot.js](../../lib/live/worker-bot.js)、[bot-catalog.js](../../lib/live/bot-catalog.js)、[dispatch.js](../../lib/live/dispatch.js)。运行预算、停止和恢复按 [快速开始](../quickstart.md) 核对。
+当前字段和归一化核对 [现行实例执行参数](../../lib/live/instance-options.js)、[bot-catalog.js](../../lib/live/bot-catalog.js)、[dispatch.js](../../lib/live/dispatch.js)。运行预算、停止和恢复按 [快速开始](../quickstart.md) 核对。

@@ -12,22 +12,17 @@ import { React, h, useCallback, useEffect, useMemo, useState } from "./react.js"
 Object.assign(PAGE_TEXT, {
   'members.tab.instances': ['实例', 'Instances'],
   'members.tab.roles': ['岗位库', 'Role library'],
-  'members.tab.bots': ['旧版兼容', 'Legacy settings'],
   'members.tab.sessions': ['会话', 'Sessions'],
   'members.instances.exitDefaultReason': ['人工退出', 'Manually exited'],
   'members.roles.title': ['岗位库', 'Role library'],
   'members.roles.hint': ['岗位定义按稳定身份独立版本化；内置岗位只读，可「以此创建岗位」另存。停用拦截新实例/新任务，移除保留历史。', 'Role definitions are versioned per stable identity. Built-ins are read-only; use Copy as role to save an editable definition. Disabling blocks new instances/tasks; removing keeps history.'],
   'members.roles.count': ['正式启用 {active}/{max} · 草案 {draft} · 停用 {disabled} · 已移除 {removed}', 'Active {active}/{max} · drafts {draft} · disabled {disabled} · removed {removed}'],
   'members.roles.new': ['新建岗位', 'New role'],
-  'members.roles.importLegacy': ['导入旧 Bot 为历史岗位', 'Import legacy bots as roles'],
-  'members.roles.imported': ['已导入 {imported} 个岗位、{drafts} 个草案；跳过 {skipped} 个', 'Imported {imported} roles and {drafts} drafts; skipped {skipped}'],
-  'members.roles.importNone': ['没有可导入的旧 Bot 定义', 'No legacy bot definitions to import'],
   'members.roles.empty': ['还没有自定义岗位', 'No custom roles yet'],
   'members.roles.emptyHint': ['可以新建岗位，或从内置岗位「以此创建岗位」开始。', 'Create a role, or start with Copy as role from a built-in.'],
   'members.roles.source.builtin': ['内置', 'Built-in'],
   'members.roles.source.user': ['用户创建', 'User'],
   'members.roles.source.coordination': ['协同提出', 'Collaboration'],
-  'members.roles.source.legacy-bot': ['旧 Bot 映射', 'Legacy bot'],
   'members.roles.status.draft': ['草案', 'Draft'],
   'members.roles.status.active': ['启用', 'Active'],
   'members.roles.status.disabled': ['停用', 'Disabled'],
@@ -194,7 +189,7 @@ Object.assign(PAGE_TEXT, {
 })
 
 const SOURCE_KEY = { builtin: 'members.roles.source.builtin', user: 'members.roles.source.user',
-  coordination: 'members.roles.source.coordination', 'legacy-bot': 'members.roles.source.legacy-bot' }
+  coordination: 'members.roles.source.coordination' }
 const ROLE_STATUS_KEY = { draft: 'members.roles.status.draft', active: 'members.roles.status.active',
   disabled: 'members.roles.status.disabled', removed: 'members.roles.status.removed' }
 const WORK_TYPE_KEY = { coordination: 'members.roles.work.coordination', investigation: 'members.roles.work.investigation',
