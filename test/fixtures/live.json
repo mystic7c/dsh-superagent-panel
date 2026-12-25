@@ -79,9 +79,6 @@
     "gateTimeoutMs": 600000,
     "workerIdleTimeoutMs": 300000,
     "model": null,
-    "workerBackend": "dsh",
-    "workerModel": "",
-    "workerCommand": "",
     "workers": {
       "dsh": {
         "enabled": true

@@ -774,8 +774,7 @@ export function apply(ctx, config = {}) {
           const reloaded = await engine.refresh()
           // §4: saving the backend configuration re-checks availability once, so the panel can render the new answer
           // without a second click (a CLI path or model change invalidates the old smoke evidence).
-          const backendTouched = Object.keys(patch).some(key => key === 'executor.workerBackend'
-            || key.startsWith('executor.workers') || key === 'executor.routing')
+          const backendTouched = Object.keys(patch).some(key => key.startsWith('executor.workers') || key === 'executor.routing')
           const backends = backendTouched ? await engine.backendStates() : undefined
           // The save only reports states; the CLI smoke behind a "no evidence yet" answer runs in the background so
           // saving a backend never waits on a model call.

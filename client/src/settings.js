@@ -596,12 +596,9 @@ Object.assign(PAGE_TEXT, {
     'Remote API is recommended; use Git push options when API creation is unavailable.'],
   'st.mrModeApi': ['远端 API（api）', 'Remote API (api)'],
   'st.mrModePush': ['推送选项（push）', 'Push options (push)'],
-  'st.workerBackend': ['Worker 后端', 'Worker backend'],
   'st.workerDsh': ['DSH（进程内）', 'DSH (in-process)'],
   'st.workerCodex': ['Codex CLI（本机）', 'Codex CLI (local)'],
   'st.workerClaude': ['Claude Code CLI（本机）', 'Claude Code CLI (local)'],
-  'st.workerBackendHint': ['DSH 在宿主进程内跑；Codex / Claude 在工单 worktree 里拉起本机 CLI 会话。无论哪种，提交、推送、MR、闸门与部署仍由执行器负责。',
-    'DSH runs in-process; Codex / Claude start a local CLI session inside the ticket worktree. In every case the executor still owns commit, push, MR, gates and deployment.'],
   'st.workerModel': ['模型', 'Model'],
   'st.workerModelDefault': ['CLI 自己的默认模型', 'CLI default model'],
   'st.workerPathMissing': ['未找到 CLI', 'CLI not found'],
@@ -922,8 +919,7 @@ export function settingsImpactOf(group, draft, { data = /** @type {any} */ ({}),
   if (group === 'notify' || keys.some(key => key.startsWith('notify.') || key.startsWith('review.'))) {
     add('notify', 'st.impactNotify', { pending: n(data?.review?.counts?.pending) })
   }
-  if (group === 'worker' || keys.some(key => ['executor.workers', 'executor.routing', 'executor.workerBackend',
-    'executor.workerModel', 'executor.workerCommand'].includes(key))) {
+  if (group === 'worker' || keys.some(key => ['executor.workers', 'executor.routing'].includes(key))) {
     add('worker', 'st.impactWorker', { running })
   }
   if (touchesExec || touchesWrite || group === 'worker') add('load', 'st.impactLoad', { running, queued, waiting })
@@ -1004,9 +1000,6 @@ export function settingsPatchOf(group, draft) {
     if ('executor.maxRepairRounds' in draft && draft['executor.maxRepairRounds'] !== '') patch['executor.maxRepairRounds'] = Number(draft['executor.maxRepairRounds'])
     if ('executor.maxConcurrent' in draft && draft['executor.maxConcurrent'] !== '') {
       patch['executor.maxConcurrent'] = Number(draft['executor.maxConcurrent'])
-    }
-    for (const key of ['executor.workerBackend', 'executor.workerModel', 'executor.workerCommand']) {
-      if (key in draft) patch[key] = draft[key]
     }
     // P1 multi-backend routing: workers and routing are sent as whole objects by the Worker group.
     if (group === 'worker') {
@@ -3709,16 +3702,14 @@ export function LiveSettingsPage({ route }) {
   const renderWorker = () => {
     const draft = drafts.worker ?? {}
     const frozen = savingGroup === 'worker'
-    const legacyBackend = ['dsh', 'codex', 'claude'].includes(executor.workerBackend) ? executor.workerBackend : 'dsh'
     const baseWorkers = executor.workers && typeof executor.workers === 'object'
-      ? executor.workers : { [legacyBackend]: { enabled: true } }
+      ? executor.workers : { dsh: { enabled: true } }
     const baseRouting = executor.routing && typeof executor.routing === 'object' ? executor.routing : {}
     const workers = draft['executor.workers'] ?? baseWorkers
     const routing = draft['executor.routing'] ?? baseRouting
     const enabled = ROUTE_BACKENDS.map(backend => backend.value)
       .filter(backend => backend in workers && workers[backend]?.enabled !== false)
-    const defaultBackend = enabled.includes(routing.defaultBackend) ? routing.defaultBackend
-      : enabled.includes(legacyBackend) ? legacyBackend : enabled[0] ?? 'dsh'
+    const defaultBackend = enabled.includes(routing.defaultBackend) ? routing.defaultBackend : enabled[0] ?? ''
     const backendOptions = ROUTE_BACKENDS.map(backend => ({ value: backend.value, label: pt(t, backend.labelKey) }))
     const editWorkers = next => editField('worker', 'executor.workers', next, baseWorkers)
     const editRouting = next => editField('worker', 'executor.routing', next, baseRouting)
