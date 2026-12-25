@@ -912,8 +912,10 @@ export function apply(ctx, config = {}) {
             throw new ActionError(400, 'instanceId 必须是非空字符串')
           }
           const instanceId = typeof body?.instanceId === 'string' ? body.instanceId.trim() : undefined
+          if (body && Object.prototype.hasOwnProperty.call(body, 'bot')) {
+            throw new ActionError(400, '旧 Bot 派单已停用，请选择岗位实例')
+          }
           if (instanceId) {
-            if (body?.bot) throw new ActionError(400, '实例改派与 Bot 指定不能同时使用')
             const replacement = ticketRunInstance(engine, ticketForRun, instanceId, engine.readConfig().config)
             const selectedBackend = replacement.effectiveBrief?.backend ?? replacement.backend ?? 'dsh'
             if (backend && backend !== selectedBackend) {
@@ -922,9 +924,6 @@ export function apply(ctx, config = {}) {
           }
           const work = executeTicket({ ctx, engine, ticketId: third, dryRun,
             backend, instanceId,
-            // §7.6: a bot chosen for this run only — a new run, an explicit dispatch layer, no change to the
-            // Ticket's stored fields or to the bot file.
-            bot: typeof body?.bot === 'string' && body.bot.trim() ? body.bot.trim() : undefined,
             log: line => ctx.logger?.info?.('superagent executor: %s', line) })
             .catch(error => {
               const message = error instanceof Error ? error.message : String(error)

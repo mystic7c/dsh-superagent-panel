@@ -1289,9 +1289,8 @@ export const BOT_DEGRADED = { 'pick-unavailable': 'detail.botDegraded.pick-unava
  * what the judge answered and why, and — when the answer was not a pick — the degradation code in plain words.
  * The counterfactual the doc asks for is the candidate list plus the because: what the judge was offered and said.
  */
-export function RunBot({ run, choices = [], onRerun }) {
-  const { t, notify } = usePanel()
-  const [choice, setChoice] = useState('')
+export function RunBot({ run }) {
+  const { t } = usePanel()
   const bot = run?.bot && typeof run.bot === 'object' ? run.bot : undefined
   const dispatch = run?.dispatch && typeof run.dispatch === 'object' ? run.dispatch : undefined
   if(run?.agentIdentity?.instanceId) {
@@ -1309,7 +1308,6 @@ export function RunBot({ run, choices = [], onRerun }) {
     ? pt(t, BOT_DEGRADED[degradedCode] ?? 'detail.botDegraded.other', { code: degradedCode })
     : ''
   const cacheHit = dispatch?.cacheHit === true || bot.cacheHit === true
-  const options = choices.filter(item => typeof item === 'string' && item !== id)
   return <div className="sa-run-bot" data-degraded={degraded ? 'true' : undefined}>
     <p className="sa-row-meta">
       <Tag tone="outline">{pt(t, 'detail.botLabel')}</Tag>
@@ -1328,17 +1326,6 @@ export function RunBot({ run, choices = [], onRerun }) {
       ? <p className="sa-hint">{pt(t, 'detail.dispatchSkipped', {
         list: skipped.map(item => `${item.id}（${item.reason || item.state}）`).join('；') })}</p>
       : null}
-    <p className="sa-row-meta">
-      {onRerun
-        ? <>
-          <Select label={pt(t, 'detail.botRerunPick')} value={choice} onChange={setChoice}
-            options={[{ value: '', label: pt(t, 'detail.botRerunPick') },
-              ...options.map(item => ({ value: item, label: item }))]} />
-          <Button size="sm" disabled={!choice} onClick={() => { const picked = choice; setChoice(''); void onRerun(picked) }}>
-            {pt(t, 'detail.botRerun')}</Button>
-        </>
-        : null}
-    </p>
   </div>
 }
 
@@ -1376,7 +1363,7 @@ export function RunWorkerChat({ run }) {
 
 /** Run records, newest first: status, stop reason, start time, branch/commit and the failure cause in plain words (the raw
     text is on hover; gates live in their own section; a worker trace folds out under its run). */
-export function TicketRunRows({ runs, choices = [], focusedRunId, onRerun, onReviewCandidate, onOpenRun }) {
+export function TicketRunRows({ runs, focusedRunId, onReviewCandidate, onOpenRun }) {
   const { t } = usePanel()
   return <ul className="sa-list">{runs.map(run => {
     const view = runView(t, run)
@@ -1436,7 +1423,7 @@ export function TicketRunRows({ runs, choices = [], focusedRunId, onRerun, onRev
           : null}
         <RunHandoff run={run} />
         <RunReport run={run} />
-        <RunBot run={run} choices={choices} onRerun={onRerun} />
+        <RunBot run={run} />
         {/* §13.1: a failed, refused or timed-out run shows its trace directly instead of behind a fold. A successful
             run also carries a stopReason ('done'), so the status family decides, not the mere presence of one. */}
         <RunTrace run={run} open={run.status === 'failed' || RUN_FAILURE_STOP_REASONS.includes(String(run.stopReason))} />
@@ -2169,11 +2156,6 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
   // looks like now; the button only exists while a run really froze one.
   const restoreCandidate = useAction(async () => { await act.restoreCandidate(id); notify(pt(t, 'detail.candidateRestored')) },
     { reload: refreshAll })
-  // §7.6: rerun under another bot is a new run with an explicit override; the Ticket keeps its own fields.
-  const rerunBot = useAction(async bot => {
-    await act.runTicket(id, { dryRun: false, wait: false, bot })
-    notify(pt(t, 'detail.botRerunDone', { id: bot }))
-  }, { reload: refreshAll })
   const stopRun = useAction(async () => { await act.stopTicket(id); notify(pt(t, 'ticket.stopDone')) }, { reload: refreshAll })
   // P1-4: the answer buffer stays local until submitted; answering re-runs the Ticket as a new run.
   const [answerText, setAnswerText] = useState('')
@@ -3039,8 +3021,8 @@ export function TicketDetail({ id, page = 'execution', focusRun }) {
         ? <p className="sa-hint" role="status">{pt(t, 'ticket.runFocusMissing', { run: missingFocusRun })}</p>
         : null}
       {runs.length
-        ? <TicketRunRows runs={runs} choices={Array.isArray(data?.botChoices) ? data.botChoices : []}
-          focusedRunId={focusedRunId} onRerun={rerunBot.run} onReviewCandidate={run => openDiff(undefined, run)}
+        ? <TicketRunRows runs={runs}
+          focusedRunId={focusedRunId} onReviewCandidate={run => openDiff(undefined, run)}
           onOpenRun={openRun} />
         : <Hint>{pt(t, 'ticket.noRuns')}</Hint>}
     </Section>

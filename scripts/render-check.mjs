@@ -4020,12 +4020,9 @@ check('the queue row opens the ticket detail', text().includes('权限依据') &
     claudeRunRow?.textContent?.slice(0, 200) ?? 'no run row')
   check('a repository bot file is reported as ignored, with both paths (§4.1/AC12)',
     /仓库里的 Bot 文件已忽略/.test(detailText) && /worktree-demo\/worker-bots\.json/.test(detailText), detailText.slice(0, 600))
-  // 1.5.0: the rerun choices are the store's real bot ids, and the bot that already ran this ticket is left out.
+  // Historical Bot metadata stays readable, but a new run cannot be assigned through the retired Bot picker.
   const rerunPick = rootElement.querySelector('#sa-run-run_demo select[aria-label]')
-  check('the rerun picker offers the store’s other bots and not the one that ran (§7.6)',
-    Boolean(rerunPick) && [...rerunPick.options].some(option => option.value === 'reviewer')
-      && ![...rerunPick.options].some(option => option.value === 'generalist'),
-    [...(rerunPick?.options ?? [])].map(option => option.value).join(','))
+  check('the retired Bot rerun picker is absent', rerunPick === null, String(rerunPick?.outerHTML ?? 'absent'))
   sessionLink?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   await sleep(150)
   check('clicking the run ID asks the host to open the executor Session',
