@@ -1268,6 +1268,8 @@ export const TEXT = {
     "roles.action-unknown": ["未知实例动作：{action}", "Unknown instance action: {action}"],
     "roles.ticket-unknown": ["未知工单：{ticket}", "Unknown Ticket: {ticket}"],
     "roles.ticket-scope-mismatch": ["工单 {ticket} 属于目标 {goal}，与实例作用域 {scope} 不一致", "Ticket {ticket} belongs to goal {goal}, which does not match the instance scope {scope}"],
+    "roles.ticket-instance-scope-mismatch": ["实例作用域不包含工单 {ticket}", "The instance scope does not include Ticket {ticket}"],
+    "roles.instance-scope-mismatch": ["实例幂等键已绑定其他岗位或范围", "The instance request key is bound to a different role or scope"],
     "roles.coordinator-not-executor": ["协调者/协调岗位不能承接执行任务 {task}（职责隔离）：请交给调查、实施或复核实例", "The coordinator role or instance cannot take execution task {task} (separation of duties); assign it to an investigation, implementation or review instance"],
     "coordination.store-corrupt": ["协同台账损坏，已拒绝写入；请恢复原件或备份后再试", "The coordination ledger is corrupt; writes were refused. Restore the original or a backup and try again"],
     "coordination.wait-cycle-blocked": ["协同存在未解除的等待链（{count} 条）：唤醒与派发已暂停", "The collaboration has {count} unresolved wait cycle(s); wake and dispatch are paused"],

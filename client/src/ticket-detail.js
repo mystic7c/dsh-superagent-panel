@@ -1916,7 +1916,8 @@ function TicketGuardRetry({ ticket, actions, reload, canRun }) {
       return item.roleStatus === 'active' && !['exited', 'needs-reassignment', 'handoff'].includes(item.status)
         && !item.writeRevokedAt && item.effectiveBrief && item.id !== ticket.assignedInstanceId
         && scopes.every(scope => (!scope.goalId || scope.goalId === ticket.goalId)
-          && !scope.collaborationId && (!scope.repoId || scope.repoId === ticket.repoId))
+          && !scope.collaborationId && (!scope.ticketId || scope.ticketId === ticket.id)
+          && (!scope.repoId || scope.repoId === ticket.repoId))
         && (!item.repoId || item.repoId === ticket.repoId)
         && (!item.effectiveBrief.repoId || item.effectiveBrief.repoId === ticket.repoId)
     })
