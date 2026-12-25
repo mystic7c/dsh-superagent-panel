@@ -108,8 +108,10 @@ async function main() {
   const home = path.join(root, 'home')
   const state = path.join(root, 'state')
   const profile = `iso-${path.basename(root).slice(-6)}`
+  const servers=[]
   let child
   const cleanup = async () => {
+    for(const server of servers) server.close()
     for (const proc of [child]) {
       if (!proc || proc.exitCode !== null) continue
       proc.kill('SIGTERM')
@@ -177,7 +179,7 @@ async function main() {
     if (config.enabled !== false) fail(`live engine unexpectedly enabled in the isolated state (enabled=${config.enabled})`)
     log(`config file=${config.file} exists=${config.exists} enabled=${config.enabled}`)
 
-    if (argv.includes('--workflow')) {
+    if (argv.includes('--workflow') || argv.includes('--business')) {
       if (path.dirname(config.file) !== state) fail('state outside isolated directory')
       const request = async (route, body) => {
         const response = await fetch(boot.url.split('/?')[0] + '/superagent/api/engine/' + route, {
@@ -189,6 +191,16 @@ async function main() {
         const result = await response.json()
         if (!response.ok) fail(route + ' ' + response.status + ' ' + result.error)
         return result
+      }
+      if(argv.includes('--business')){
+        if(!modelAuth) fail('business requires --model-auth')
+        const {businessFixtures}=await import('./isolated-business.mjs')
+        const verify=await businessFixtures({root,state,tail,request,config,servers,log})
+        await writeFile(path.join(root,'browser-url'),boot.url,{mode:0o600})
+        log('ego browser URL file '+path.join(root,'browser-url'))
+        if(argv.includes('--ego')) while(!await readFile(path.join(root,'ready'),'utf8').catch(()=>'')) await sleep(500)
+        await verify()
+        return
       }
       const fixtures = []
       for (const [index, branch, file, contents] of [
