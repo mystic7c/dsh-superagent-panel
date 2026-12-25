@@ -19,7 +19,7 @@
 - **阶段 5（第七批 · 进行中）**：删除已无生产入口的 `inspection-help.js`；现有协助策略扩展到所有 Agent 诊断节点，写交付与子协助不能触发只读自动诊断。协助开关与全局状态投影尚未统一。
 - **阶段 6（隔离验收 · 进行中）**：`scripts/isolated-verify.mjs --workflow --model-auth --ego` 在临时 `DSH_HOME`、随机端口、独立 state 中验证两套不同分支/文件结构的无规格项目开单、原仓不变、热加载和空租约。ego 中选用已有认证的 DeepSeek-V4.1-Flash，通过正式 `workflow.confirm` 启动真实 Agent；两目标的 `confirm-contract → plan-freeze → verify-readonly → review-evidence → validate-acs` 全部成功，API 为 `completed / passed`，ego 驾驶舱均显示已完成和 1/1 AC。每项目首验与复核由不同实例执行且各调用 `read`，冻结原件工件可读；原仓无改动、无资源租约，隔离目录退出后清理。仍只覆盖静态文件读取，不包含两套认证方式、外部业务对象、写后恢复、L1–L5 或热加载中的真实运行续接。
 
-当前独立测试证据：无规格且非 `dev` 的临时 Git 仓库已通过 API、ego 与真实 DSH Agent 的只读验收终态，原件归档和原仓不变已核对；完整 `npm run gates` 的 16 项门禁通过（279.1 秒）。跨后端越权、外部业务对象、写后恢复与阶段 6 的 L1–L5 完整端到端验收仍未通过。旧历史章节中的版本和真实业务项目记录仅供追溯，不代表当前分支完成度。
+当前独立测试证据：`4bb0d05` 上重跑 `scripts/isolated-verify.mjs --workflow --model-auth --ego --timeout 600000`。无规格且非 `dev` 的两个临时 Git 项目经 ego 开启隔离 profile 的执行器与 DeepSeek-V4.1-Flash，自主完成正式五节点只读图；API 逐目标为 `done/completed`、5/5 节点成功、各 1/1 AC 通过，首验与复核实例分别为 `A-000002/A-000003`、`A-000005/A-000006`。两份复核原件工件的 SHA-256 与台账一致，两个原仓无改动，租约目录不存在；退出后隔离目录已清理。完整 `npm run gates` 的 16 项门禁通过（276.8 秒）。跨后端越权、外部业务对象、写后恢复与阶段 6 的 L1–L5 完整端到端验收仍未通过。旧历史章节中的版本和真实业务项目记录仅供追溯，不代表当前分支完成度。
 
 ## 协同结论与热加载
 
