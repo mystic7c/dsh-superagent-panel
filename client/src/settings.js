@@ -992,7 +992,6 @@ export function settingsPatchOf(group, draft) {
     if ('paused' in draft) patch.paused = draft.paused === true
     if ('pausedIntake' in draft) patch.pausedIntake = draft.pausedIntake === true
     if ('pausedDispatch' in draft) patch.pausedDispatch = draft.pausedDispatch === true
-    if ('gitlab.createMr' in draft) patch['gitlab.createMr'] = draft['gitlab.createMr']
     // P2: the run timeout is editable from Settings; it is stored as milliseconds in live.json.
     // An emptied field means "use the stored value" (the input shows the default as its placeholder); Number('') is 0,
     // which used to persist a zero timeout / zero repair budget (review L-19).
@@ -3635,14 +3634,6 @@ export function LiveSettingsPage({ route }) {
       {switchRow('paused', 'st.paused', 'st.pausedHint', config.paused === true || data.paused === true)}
       {switchRow('pausedIntake', 'st.pausedIntake', 'st.pausedIntakeHint', config.pausedIntake === true)}
       {switchRow('pausedDispatch', 'st.pausedDispatch', 'st.pausedDispatchHint', config.pausedDispatch === true)}
-      <div className="sa-field">
-        <span className="sa-field-head">{pt(t, 'st.mrMode')}</span>
-        <Select label={pt(t, 'st.mrMode')} disabled={frozen}
-          value={field('gitlab.createMr', gitlab.createMr === 'push' ? 'push' : 'api')}
-          options={[{ value: 'api', label: pt(t, 'st.mrModeApi') }, { value: 'push', label: pt(t, 'st.mrModePush') }]}
-          onChange={next => editField('run', 'gitlab.createMr', next, gitlab.createMr === 'push' ? 'push' : 'api')} />
-        <Hint>{pt(t, 'st.mrModeHint')}</Hint>
-      </div>
       <div className="sa-field">
         <label className="sa-field-head" htmlFor="sa-field-timeout">{pt(t, 'st.timeout')}</label>
         <div style={{ display: 'flex', maxWidth: '200px', minWidth: 0 }}>
